@@ -28,8 +28,9 @@ generate:         ## Regenerate sqlc queries, OpenAPI server and TS types
 	cd backend && sqlc generate && oapi-codegen -config oapi-codegen.yaml ../api/openapi.yaml
 	cd frontend && npm run gen:api
 
-test:             ## Go unit tests (engines, extraction contract)
+test:             ## Go unit tests (engines, extraction contract, text analysis)
 	cd backend && go vet ./... && go test ./...
+	cd analysis && go vet ./... && go test ./...
 
 check:            ## Frontend type-check
 	cd frontend && npm run check

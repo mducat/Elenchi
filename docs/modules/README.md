@@ -8,6 +8,7 @@ The design rationale (the `§`, `P1`–`P8`, `ADR-…` references in the code) i
 |---|---|---|
 | HTTP API | [http-api.md](http-api.md) | `api/`, `backend/cmd/api`, `backend/internal/httpapi` |
 | Extraction | [extraction.md](extraction.md) | `backend/internal/extraction`, `internal/pipeline/extract.go` |
+| Text analysis | [analysis.md](analysis.md) | `analysis/` (not wired to the backend yet) |
 | Argumentation engine | [argumentation.md](argumentation.md) | `backend/internal/argumentation`, `trust`, `summary`, `snapshot` |
 | Data and jobs | [data.md](data.md) | `backend/db`, `backend/internal/{store,queue,events,live}`, `cmd/worker`, `cmd/migrate` |
 | Frontend | [frontend.md](frontend.md) | `frontend/` |

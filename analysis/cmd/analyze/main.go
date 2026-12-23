@@ -1,0 +1,105 @@
+// Command analyze tries the analysis module from a terminal.
+//
+//	analyze parse   "Fermer le centre aux voitures réduit le trafic"
+//	analyze compare "Le trafic a baissé" "La circulation a diminué"
+//	analyze find    statements.json "Un texte…"     # [{"id": "…", "text": "…"}]
+//
+// -vocab adds a JSON concept dictionary; -json prints the full result.
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+
+	"elenchi/analysis"
+	"elenchi/analysis/concept"
+)
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "analyze:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	vocab := flag.String("vocab", "", "extra concept dictionary (JSON)")
+	asJSON := flag.Bool("json", false, "print JSON")
+	flag.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+	var extra []concept.Dictionary
+	if *vocab != "" {
+		var d concept.Dictionary
+		if err := readJSON(*vocab, &d); err != nil {
+			return err
+		}
+		extra = append(extra, d)
+	}
+	a, err := analysis.French(extra...)
+	if err != nil {
+		return err
+	}
+	var out any
+	var text strings.Builder
+	switch args := flag.Args(); {
+	case len(args) == 2 && args[0] == "parse":
+		cs := a.Parse(args[1])
+		for _, c := range cs {
+			fmt.Fprintf(&text, "%s\n  → %s\n", c.Text, c.Frame)
+		}
+		out = cs
+	case len(args) == 3 && args[0] == "compare":
+		r := a.Compare(args[1], args[2])
+		for _, s := range args[1:] {
+			for _, c := range a.Parse(s) {
+				fmt.Fprintf(&text, "%s\n  → %s\n", c.Text, c.Frame)
+			}
+		}
+		fmt.Fprintf(&text, "%s\n", r.Verdict)
+		for _, why := range r.Reasons {
+			fmt.Fprintf(&text, "  - %s\n", why)
+		}
+		out = r
+	case len(args) == 3 && args[0] == "find":
+		var st []analysis.Statement
+		if err := readJSON(args[1], &st); err != nil {
+			return err
+		}
+		links := a.Find(args[2], st)
+		for _, l := range links {
+			fmt.Fprintf(&text, "« %s »\n  %s %s : %s\n", l.Passage.Text, l.Verdict, l.Statement.ID, l.Statement.Text)
+			for _, why := range l.Reasons {
+				fmt.Fprintf(&text, "  - %s\n", why)
+			}
+		}
+		out = links
+	default:
+		flag.Usage()
+		os.Exit(2)
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		return enc.Encode(out)
+	}
+	_, err = os.Stdout.WriteString(text.String())
+	return err
+}
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}

@@ -1,4 +1,7 @@
 go 1.24.0
 
 // Lets IDEs and `go` commands run from the repository root.
-use ./backend
+use (
+	./analysis
+	./backend
+)

@@ -1,0 +1,79 @@
+# Text analysis
+
+Reads French sentences with dictionaries and hand-written rules, compares them, and finds
+which statements of a graph a new text talks about. No language model, no machine
+learning, no network, no database. It is a Go module of its own; the backend does not use
+it yet.
+
+```
+cd analysis
+go run ./cmd/analyze compare \
+  "Fermer le centre aux voitures supprime l’essentiel de ce trafic" \
+  "Interdire les autos en ville fait disparaître la majorité de la circulation"
+```
+
+```
+Fermer le centre aux voitures supprime l’essentiel de ce trafic
+  → quantite− objet=trafic (50 % à 100 %) cause=[acces− objet=voiture lieu=centre-ville]
+Interdire les autos en ville fait disparaître la majorité de la circulation
+  → quantite− objet=trafic (50 % à 100 %) cause=[acces− objet=voiture lieu=ville]
+refines
+  - lieu : « centre-ville » fait partie de « ville »
+```
+
+`analyze parse TEXT` shows the structure of a text, `analyze find STATEMENTS.json TEXT`
+searches a list of `{"id", "text"}`. `-json` prints everything, `-vocab FILE` adds a
+dictionary.
+
+## How it works
+
+| Package | Role |
+|---|---|
+| `lexicon` | 537,000 French word forms with lemma and category, from the DELA dictionary |
+| `concept` | The dictionary of meanings, a graph: concepts and actions |
+| `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts |
+| `match` | Two frames → verdict and its reasons; index keys for a database search |
+| `analysis` | The entry point: `Parse`, `Compare`, `Find`, `Keys` |
+
+Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
+figure), `related` (something in common, no link proposed), `none`.
+
+## The concept graph
+
+`analysis/concept/data/concepts.fr.json` holds two kinds of node.
+
+- A **concept** has labels (synonyms, abbreviations, common expressions), and `broader` or
+  `part_of` edges: `voiture` is a `vehicule`, `centre-ville` is part of `ville`.
+- An **action** is defined by its effect, a process and a direction: "interdire" and
+  "fermer" are both `acces` −, "autoriser" is `acces` +. `roles` says where its object and
+  prepositions go: in "fermer le centre aux voitures" the object is the place.
+
+Labels are written in their base form ("voiture particulière"); inflected forms are
+recognised. `Graph.With` merges the vocabulary of one debate over the common one.
+
+## Measured
+
+- `testdata/pairs_dev.tsv`: 9 pairs the rules were written with, all right.
+- `testdata/pairs_holdout.tsv`: 30 pairs written before the rules and never used to change
+  them or the dictionary.
+  15 of 15 on the city-centre subject the dictionary covers, 7 of 15 on other subjects.
+  The 8 errors are all missed links; no wrong link.
+- The demo debate (`scripts/seed_natural_debate.py`): 8 of 9 replies are linked to the post
+  they answer. Some rules were corrected on that debate, so it is not an independent test.
+
+The same author wrote the pairs, then the dictionary and the rules, knowing the pairs: expect
+less on real posts.
+
+## Watch out
+
+- An unknown word only equals itself (it appears as `~mot`). **Coverage comes from the
+  concept graph**: on a subject it does not describe, paraphrases are missed.
+- The grammar is partial: relative clauses are kept as an opaque restriction, pronouns are
+  not resolved, coordinated objects are not split.
+- Do not tune on the holdout pairs. Add your own failing sentence to the dev pairs instead.
+- The module extracts structure clause by clause. It does not build inferences between
+  statements ("donc", "car") yet.
+- The backend image is built from `./backend` alone; wiring the module in means changing
+  its Docker build context.
+- The lexicon data is under the LGPLLR licence, see `analysis/lexicon/data/README.md`.
+  `go run ./cmd/genlexicon` rebuilds it.

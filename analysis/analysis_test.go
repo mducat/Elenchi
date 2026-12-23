@@ -1,0 +1,160 @@
+package analysis
+
+import (
+	"bufio"
+	"os"
+	"strings"
+	"testing"
+
+	"elenchi/analysis/concept"
+	"elenchi/analysis/match"
+)
+
+func analyzer(t testing.TB, extra ...concept.Dictionary) *Analyzer {
+	t.Helper()
+	a, err := French(extra...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func rows(t *testing.T, path string) [][]string {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var out [][]string
+	for sc := bufio.NewScanner(f); sc.Scan(); {
+		if l := sc.Text(); l != "" && !strings.HasPrefix(l, "#") {
+			out = append(out, strings.Split(l, "\t"))
+		}
+	}
+	return out
+}
+
+// verdict folds "related" into "none": it proposes no link.
+func verdict(r match.Result) string {
+	if !r.Verdict.Linked() {
+		return "none"
+	}
+	return string(r.Verdict)
+}
+
+func TestDevPairs(t *testing.T) {
+	a := analyzer(t)
+	for _, r := range rows(t, "testdata/pairs_dev.tsv") {
+		for _, p := range [][2]string{{r[1], r[2]}, {r[2], r[1]}} {
+			if got := a.Compare(p[0], p[1]); verdict(got) != r[0] {
+				t.Errorf("%q / %q: %s, want %s\n%v", p[0], p[1], got.Verdict, r[0], got.Reasons)
+			}
+		}
+	}
+}
+
+// TestHoldoutPairs reports how far the rules carry on sentences written before them. It
+// fails only on a wrong link, the costly mistake, beyond the number known today.
+func TestHoldoutPairs(t *testing.T) {
+	a := analyzer(t)
+	right, total, wrong := map[string]int{}, map[string]int{}, 0
+	for _, r := range rows(t, "testdata/pairs_holdout.tsv") {
+		got := a.Compare(r[2], r[3])
+		total[r[0]]++
+		if verdict(got) == r[1] {
+			right[r[0]]++
+			continue
+		}
+		if got.Verdict.Linked() {
+			wrong++
+		}
+		t.Logf("%s: %s, want %s\n  %s\n  %s", r[0], got.Verdict, r[1], r[2], r[3])
+	}
+	for d := range total {
+		t.Logf("%s: %d/%d", d, right[d], total[d])
+	}
+	t.Logf("wrong links: %d", wrong)
+	if wrong > knownWrongLinks {
+		t.Errorf("%d wrong links, at most %d known", wrong, knownWrongLinks)
+	}
+}
+
+const knownWrongLinks = 0
+
+// Sentences that look alike and must not be linked, or only as contraries.
+func TestLookalikes(t *testing.T) {
+	a := analyzer(t)
+	for _, c := range [][3]string{
+		{"none", "Les vélos réduisent le trafic", "Les bus réduisent le trafic"},
+		{"none", "Fermer le centre aux camions réduit le trafic", "Fermer le centre aux vélos réduit le trafic"},
+		{"none", "Le maire veut fermer le centre aux voitures", "Le centre est fermé aux voitures"},
+		{"none", "Le trafic a baissé à Lyon", "Le trafic a baissé à Paris"},
+		{"none", "Le trafic a baissé en 2019", "Le trafic a baissé en 2023"},
+		{"none", "Le trafic baisse sans fermer le centre", "Fermer le centre réduit le trafic"},
+		{"none", "Le trafic augmente", "Fermer le centre réduit le trafic"},
+		{"none", "Interdire les voitures n’augmente pas la pollution", "Interdire les voitures réduit la pollution"},
+		{"none", "Les magasins qui ferment perdent des clients", "Les magasins gagnent des clients"},
+		{"none", "On ne peut pas interdire les voitures", "On peut autoriser les voitures"},
+		{"opposite", "Il faut interdire les voitures en ville", "Il ne faut pas interdire les voitures en ville"},
+		{"opposite", "Il faut interdire les voitures en ville", "Il faut autoriser les voitures en ville"},
+		{"opposite", "Les voitures sont interdites en ville", "Les voitures ne sont pas interdites en ville"},
+		{"opposite", "Il est faux que le trafic a baissé", "Le trafic a baissé"},
+		{"quantity", "Le trafic a baissé de 30 %", "Le trafic a baissé de 10 %"},
+		{"opposite", "Il est donc faux de dire que le trafic a baissé", "Le trafic a baissé"},
+		{"opposite", "Rien ne prouve que le trafic a baissé", "Le trafic a baissé"},
+		{"same", "Martin pense que le trafic a baissé", "Le trafic a baissé"},
+	} {
+		if got := a.Compare(c[1], c[2]); verdict(got) != c[0] {
+			t.Errorf("%q / %q: %s, want %s\n%v\n%v", c[1], c[2], got.Verdict, c[0], a.Parse(c[1])[0].Frame, a.Parse(c[2])[0].Frame)
+		}
+	}
+}
+
+func TestParseNeverPanics(t *testing.T) {
+	a := analyzer(t)
+	words := strings.Fields("Fermer le centre , . aux voitures ne pas que qui si quand est a fait de du à plus 30 % moitié il faut voir et donc réduit se mieux « » Lyon")
+	seed := uint32(1)
+	for range 20000 {
+		var b strings.Builder
+		for range seed % 9 {
+			seed = seed*1664525 + 1013904223
+			b.WriteString(words[int(seed>>8)%len(words)] + " ")
+		}
+		seed = seed*1664525 + 1013904223
+		for _, c := range a.Parse(b.String()) {
+			_ = c.Frame.String()
+		}
+	}
+}
+
+// Statements are found through the vocabulary of a debate, without touching the code.
+func TestDebateVocabulary(t *testing.T) {
+	s, u := "Les écrans réduisent le sommeil", "Les smartphones réduisent le sommeil"
+	if got := analyzer(t).Compare(s, u); got.Verdict.Linked() {
+		t.Fatalf("linked without vocabulary: %v", got)
+	}
+	a := analyzer(t, concept.Dictionary{Concepts: []concept.Concept{
+		{ID: "ecran", Labels: []string{"écran"}},
+		{ID: "telephone", Labels: []string{"téléphone", "smartphone"}, Broader: []string{"ecran"}},
+	}})
+	if got := a.Compare(s, u); got.Verdict != match.Refines {
+		t.Errorf("got %v, want refines", got)
+	}
+}
+
+func TestOffsets(t *testing.T) {
+	text := "Élodie dort. L’été, le trafic a baissé."
+	for _, c := range analyzer(t).Parse(text) {
+		if got := string([]rune(text)[c.Start:c.End]); got != c.Text {
+			t.Errorf("offsets give %q, want %q", got, c.Text)
+		}
+	}
+}
+
+func BenchmarkCompare(b *testing.B) {
+	a := analyzer(b)
+	for b.Loop() {
+		a.Compare("Fermer le centre aux voitures supprime l’essentiel de ce trafic", "Interdire les autos en ville fait disparaître la majorité de la circulation")
+	}
+}

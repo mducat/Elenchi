@@ -6,7 +6,7 @@ import type {
 	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, VocabularyTerm, VocabularyRelation, VocabularyGraph
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
@@ -75,6 +75,7 @@ export const api = {
 	vocabulary: (id: string) => request<VocabularyTerm[]>('GET', `/debates/${id}/vocabulary`),
 	vocabularyGraph: (debateId?: string) =>
 		request<VocabularyGraph>('GET', `/vocabulary/graph${debateId ? `?debate_id=${debateId}` : ''}`),
+	vocabularyOrigin: (key: string) => request<VocabularyDefinition[]>('GET', `/vocabulary/origin?key=${encodeURIComponent(key)}`),
 	addVocabulary: (id: string, b: { label: string; relation: VocabularyRelation; target?: string; place?: boolean }) =>
 		request<VocabularyTerm>('POST', `/debates/${id}/vocabulary`, b),
 	removeVocabulary: (id: string, labelId: string) => request<void>('DELETE', `/debates/${id}/vocabulary/${labelId}`),

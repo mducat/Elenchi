@@ -9,6 +9,7 @@
 	import { linkLabel, linkStyles, plain, termName } from '$lib/vocabulary';
 	import type { VocabularyGraph as Data, VocabularyNode } from '$lib/types';
 	import VocabularyGraph, { type DrawnEdge, type DrawnNode, type VocabularyShape } from '$lib/components/VocabularyGraph.svelte';
+	import DictionaryScreen from '$lib/components/DictionaryScreen.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	const debateId = $derived(page.url.searchParams.get('debate') ?? undefined);
@@ -111,7 +112,6 @@
 		e.preventDefault();
 	}
 
-	let view = $state<ReturnType<typeof VocabularyGraph> | null>(null);
 	const SHAPES: [VocabularyShape, 'dict.concept' | 'dict.place' | 'dict.action' | 'dict.synonym'][] = [
 		['concept', 'dict.concept'], ['place', 'dict.place'], ['action', 'dict.action'], ['synonym', 'dict.synonym']
 	];
@@ -126,8 +126,8 @@
 	{:else}<button class="link" onclick={() => centreOn(key)}>{n ? termName(n) : key}</button>{/if}
 {/snippet}
 
-<div class="screen">
-	<aside class="side">
+<DictionaryScreen>
+	{#snippet side()}
 		<h1>{t('dict.title')}</h1>
 		<p class="small muted">{debateTitle ? t('dict.introDebate', { d: debateTitle }) : t('dict.intro')}</p>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -170,7 +170,10 @@
 						{/each}
 					</ul>
 				{:else}<p class="small muted">{t('dict.noLinks')}</p>{/if}
-				{#if selected !== focus}<button class="primary" onclick={() => centreOn(selected)}>{t('dict.centre')}</button>{/if}
+				<p class="row">
+					{#if selected !== focus}<button class="primary" onclick={() => centreOn(selected)}>{t('dict.centre')}</button>{/if}
+					{#if term.definition && !isAdded(term)}<a class="btn" href={`/dictionary/origin?of=${encodeURIComponent(term.key)}`}>{t('origin.open')}</a>{/if}
+				</p>
 			</section>
 		{:else}
 			<p class="small muted">{t('dict.hint')}</p>
@@ -202,28 +205,18 @@
 			{#if debateId}<li><svg class="added" viewBox="0 0 28 16" aria-hidden="true"><rect x="1" y="1.5" width="26" height="13" rx="3" /><rect x="4" y="4.5" width="20" height="7" rx="1.5" /></svg>{t('dict.added')}</li>{/if}
 		</ul>
 		{#if data}<p class="small muted" role="status">{t('dict.shown', { n: kept.length })}</p>{/if}
-	</aside>
+	{/snippet}
 
-	<div class="canvas">
+	{#snippet canvas()}
 		{#if data && drawnNodes.length}
-			<VocabularyGraph bind:this={view} nodes={drawnNodes} edges={drawnEdges} {styles} centre={focus} {selected}
+			<VocabularyGraph nodes={drawnNodes} edges={drawnEdges} {styles} centre={focus} {selected}
 				onselect={(id) => (picked = id && byKey.has(id) ? id : null)} onopen={centreOn} />
-			<div class="zoom" role="group" aria-label={t('graph.zoom')}>
-				<button aria-label={t('graph.zoomIn')} title={t('graph.zoomIn')} onclick={() => view?.zoomBy(1.4)}>+</button>
-				<button aria-label={t('graph.zoomOut')} title={t('graph.zoomOut')} onclick={() => view?.zoomBy(1 / 1.4)}>−</button>
-				<button aria-label={t('graph.fit')} title={t('graph.fit')} onclick={() => view?.fit()}>⛶</button>
-			</div>
 		{:else if data}<p class="muted empty">{t('dict.empty')}</p>
 		{:else if !error}<Skeleton variant="block" height="100%" />{/if}
-	</div>
-</div>
+	{/snippet}
+</DictionaryScreen>
 
 <style>
-	.screen { position: fixed; inset: 61px 0 0; display: grid; grid-template-columns: 21rem minmax(0, 1fr); background: var(--paper); }
-	.side { overflow-y: auto; padding: 1rem 1.1rem 2rem; background: var(--surface); border-right: 1px solid var(--rule); }
-	.side > * + * { margin-top: .8rem; }
-	.side h1 { font-size: 1.5rem; margin-bottom: 0; }
-	.canvas { position: relative; min-height: 0; }
 	.empty { display: grid; place-content: center; height: 100%; margin: 0; padding: 1rem; text-align: center; }
 
 	.find { position: relative; }
@@ -238,14 +231,6 @@
 	.row label { margin: 0; white-space: nowrap; }
 	.row select { width: auto; }
 
-	.term { padding: .8rem; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); }
-	.term h2 { margin-bottom: .3rem; }
-	.term p { margin-bottom: .5rem; }
-	.term ul { margin: 0 0 .7rem; padding: 0; list-style: none; }
-	.term li { padding: .25rem 0; border-bottom: 1px solid var(--rule); }
-	.eyebrow { margin: 0; font-size: .75rem; color: var(--ink-3); }
-	.link { padding: 0; border: none; background: none; color: var(--accent); font-size: inherit; text-decoration: underline; }
-
 	fieldset { margin: 0; padding: 0; border: none; }
 	legend, .legend-h { padding: 0; margin-bottom: .35rem; font: 600 .875rem var(--sans); color: var(--ink-2); }
 	fieldset label.inline { display: flex; margin: .25rem 0; }
@@ -256,11 +241,4 @@
 	.legend .dots { stroke-dasharray: 2 2; }
 	.legend .added { stroke: var(--warn); }
 
-	.zoom { position: absolute; right: 12px; bottom: 16px; z-index: 2; display: grid; gap: 4px; }
-	.zoom button { width: 38px; height: 38px; padding: 0; font-size: 1.15rem; }
-
-	@media (max-width: 760px) {
-		.screen { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-		.side { border-right: none; border-bottom: 1px solid var(--rule); }
-	}
 </style>

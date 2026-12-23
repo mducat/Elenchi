@@ -81,6 +81,11 @@ export interface VocabularyTerm {
 export interface VocabularyEdge { source: string; target: string; type: string; directed: boolean }
 export interface VocabularyNode { key: string; kind: string; labels: VocabularyLabel[]; definition?: string; place: boolean }
 export interface VocabularyGraph { nodes: VocabularyNode[]; edges: VocabularyEdge[] }
+/** A definition on the way from a notion down to the basic ones; word offsets are code points. */
+export interface VocabularyDefinition {
+	key: string; name: string; kind: string; definition: string; words: { start: number; end: number; target: string }[];
+	basic: boolean; distance: number; steps?: number;
+}
 export type VocabularyRelation = 'SAME_AS' | 'BROADER' | 'PART_OF' | 'NEW';
 export interface SimilarStatement { id: UUID; text: string; kind: StatementKind; score: number; method: string }
 export interface DebateRef { id: UUID; title: string }

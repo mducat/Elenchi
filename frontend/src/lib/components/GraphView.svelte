@@ -19,7 +19,7 @@
 	import type { Graph, GraphNode } from '$lib/types';
 	import { nodeTypeIcon, statusIcon, iconUri, type IconName } from '$lib/graphIcons';
 	import { t, tOr, statusLabel } from '$lib/i18n.svelte';
-	import { MAX_ZOOM, MIN_ZOOM, cssVar, seeded, wheelZoom, zoomAt } from '$lib/canvas';
+	import { MAX_ZOOM, MIN_ZOOM, cssVar, elkPositions, seeded, wheelZoom, zoomAt } from '$lib/canvas';
 
 	let {
 		graph,
@@ -138,9 +138,6 @@
 			.update();
 	}
 
-	// The ELK engine is large (~1.5 MB): loaded the first time the layout is used.
-	let elkEngine: Promise<{ layout: (g: any) => Promise<any> }> | null = null;
-	const loadElk = () => (elkEngine ??= import('elkjs/lib/elk.bundled.js').then((m: any) => new (m.default ?? m)()));
 	let layoutRun = 0;
 	// A fit requested by a run that a newer run superseded still has to happen.
 	let fitPending = false;
@@ -148,37 +145,24 @@
 	let placed = $state(false);
 
 	async function runElk(instance: cytoscape.Core, fit: boolean, run: number) {
-		const elk = await loadElk();
-		const ids = new Set(instance.nodes().map((n) => n.id()));
-		const res = await elk.layout({
-			id: 'root',
-			layoutOptions: {
-				'elk.algorithm': 'layered',
-				// Edges run premise → inference → conclusion and attacker → attacked:
-				// pointing them up puts the debated thesis on top.
-				'elk.direction': 'UP',
-				'elk.edgeRouting': 'POLYLINE',
-				'elk.spacing.nodeNode': String(Math.round(fontSize * 1.4)),
-				'elk.layered.spacing.nodeNodeBetweenLayers': String(Math.round(fontSize * 3.2)),
-				'elk.spacing.componentComponent': String(Math.round(fontSize * 4)),
-				'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-				'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
-				'elk.layered.thoroughness': '40',
-				// Short, straight links: the network-simplex placement minimises total edge length.
-				'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
-				'elk.layered.cycleBreaking.strategy': 'GREEDY',
-				'elk.separateConnectedComponents': 'true',
-				'elk.aspectRatio': String(Math.max(1, container.clientWidth / Math.max(1, container.clientHeight)))
-			},
-			children: instance.nodes().map((n) => ({ id: n.id(), width: n.outerWidth(), height: n.outerHeight() })),
-			edges: instance
-				.edges()
-				.map((e) => ({ id: e.id(), sources: [e.source().id()], targets: [e.target().id()] }))
-				.filter((e) => ids.has(e.sources[0]) && ids.has(e.targets[0]) && e.sources[0] !== e.targets[0])
+		const pos = await elkPositions(instance, {
+			// Edges run premise → inference → conclusion and attacker → attacked:
+			// pointing them up puts the debated thesis on top.
+			'elk.direction': 'UP',
+			'elk.edgeRouting': 'POLYLINE',
+			'elk.spacing.nodeNode': String(Math.round(fontSize * 1.4)),
+			'elk.layered.spacing.nodeNodeBetweenLayers': String(Math.round(fontSize * 3.2)),
+			'elk.spacing.componentComponent': String(Math.round(fontSize * 4)),
+			'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
+			'elk.layered.crossingMinimization.greedySwitch.type': 'TWO_SIDED',
+			'elk.layered.thoroughness': '40',
+			// Short, straight links: the network-simplex placement minimises total edge length.
+			'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+			'elk.layered.cycleBreaking.strategy': 'GREEDY',
+			'elk.separateConnectedComponents': 'true',
+			'elk.aspectRatio': String(Math.max(1, container.clientWidth / Math.max(1, container.clientHeight)))
 		});
 		if (run !== layoutRun || cy !== instance) return; // superseded or destroyed meanwhile
-		const pos = new Map<string, { x: number; y: number }>();
-		for (const c of res.children ?? []) pos.set(c.id, { x: c.x + c.width / 2, y: c.y + c.height / 2 });
 		instance.nodes().positions((n: any) => pos.get(n.id()) ?? n.position());
 		if (fit) instance.fit(undefined, 40);
 	}

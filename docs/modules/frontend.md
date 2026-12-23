@@ -13,6 +13,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `/debates/[id]/focus` | One suggested action at a time (prototype) |
 | `/statements/[id]`, `/users/[handle]` | Statement and profile |
 | `/dictionary` | The dictionary of the text analysis as a graph; `?debate=` adds the words of a debate, `?focus=` centres on a notion |
+| `/dictionary/origin?of=` | What the definition of a notion rests on, down to the basic notions |
 | `/search`, `/discover`, `/groups`, `/moderation` | Search, discovery, groups, moderation |
 
 ## Shared code (`src/lib`)
@@ -27,7 +28,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `pending.ts` | Busy state on buttons, prevents double submission |
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
-| `canvas.ts` | What both graphs share: zoom, repeatable layouts |
+| `canvas.ts` | What both graphs share: zoom, repeatable and layered layouts |
 
 ## Watch for
 

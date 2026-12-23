@@ -54,3 +54,24 @@ test('a debate shows its own words, and a new type of link needs no change', asy
 	await expect(page.getByRole('listitem').filter({ hasText: /tramounet some new link ville/ })).toBeVisible();
 	await expect(page.getByLabel('some new link')).toBeChecked();
 });
+
+test('a definition is followed down to the basic notions', async ({ browser }) => {
+	const page = await pageAs(browser, null, 'fr');
+	await page.goto('/dictionary?focus=voiture');
+	await page.getByRole('link', { name: 'D’où vient cette notion' }).click();
+	await expect(page.getByRole('heading', { name: /D’où vient « voiture »/ })).toBeVisible();
+	await expect.poll(() => drawn(page, 'nodes', 'id')).toEqual(expect.arrayContaining(['voiture', 'vehicule', 'moteur']));
+
+	// A word on the graph is read in place, then can become the new start.
+	await page.getByRole('button', { name: 'véhicule', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'véhicule', exact: true })).toBeVisible();
+	await expect(page).toHaveURL(/of=voiture/);
+	await page.getByRole('button', { name: 'Partir de cette notion' }).click();
+	await expect(page).toHaveURL(/of=vehicule/);
+
+	const before = (await drawn(page, 'nodes', 'id')).length;
+	await page.getByLabel('Distance').selectOption({ label: 'jusqu’au bout' });
+	await expect.poll(async () => (await drawn(page, 'nodes', 'id')).length).toBeGreaterThan(before);
+	await emit(page, '~chose', 'tap');
+	await expect(page.getByText('elle se comprend sans définition')).toBeVisible();
+});

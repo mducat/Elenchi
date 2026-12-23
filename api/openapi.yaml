@@ -203,6 +203,25 @@ paths:
               schema: {$ref: '#/components/schemas/VocabularyGraph'}
         default: {$ref: '#/components/responses/Error'}
 
+  /vocabulary/origin:
+    get:
+      operationId: getVocabularyOrigin
+      tags: [vocabulary]
+      description: |
+        What the definition of a notion rests on, followed word by word down to the basic
+        notions, those understood without a definition. Common dictionary only.
+      parameters:
+        - {name: key, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 100}}
+      responses:
+        '200':
+          description: The notion, then everything its definition rests on, nearest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/VocabularyDefinition'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/vocabulary:
     get:
       operationId: listVocabulary
@@ -1386,6 +1405,28 @@ components:
       properties:
         nodes: {type: array, items: {$ref: '#/components/schemas/VocabularyNode'}}
         edges: {type: array, items: {$ref: '#/components/schemas/VocabularyEdge'}}
+    VocabularyDefinition:
+      type: object
+      required: [key, name, kind, definition, words, basic, distance]
+      properties:
+        key: {type: string, description: "Key of a term, or `~` and a word that only definitions use"}
+        name: {type: string}
+        kind: {type: string, description: "CONCEPT, ACTION or WORD (only used by definitions)"}
+        definition: {type: string, description: Empty when nothing defines it}
+        words:
+          type: array
+          description: Words of the definition that lead to another one, in order
+          items: {$ref: '#/components/schemas/VocabularyDefinitionWord'}
+        basic: {type: boolean, description: Understood without a definition; nothing below it is followed}
+        distance: {type: integer, description: Steps from the notion asked for}
+        steps: {type: integer, description: Longest way down to the basic notions; absent when a circle prevents it}
+    VocabularyDefinitionWord:
+      type: object
+      required: [start, end, target]
+      properties:
+        start: {type: integer, description: Unicode code point where the word starts}
+        end: {type: integer}
+        target: {type: string, description: Key of the definition it leads to}
     VocabularyNode:
       type: object
       required: [key, kind, labels, place]

@@ -145,6 +145,11 @@ definitions; the senses were checked by reading the list of forms, not every sen
 `GET /vocabulary/graph` returns the terms and their links for display (`/dictionary` in the
 frontend). It adds links that follow from the effects of actions (`vocabulary/links.go`).
 
+`GET /vocabulary/origin?key=` follows a definition down to the basic notions
+(`vocabulary/origin.go`, shown at `/dictionary/origin`). Until the list of basic notions is adopted,
+it takes those without a definition and those that only a circle defines. The API loads the word
+lexicon, about 75 MB, at the first request.
+
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
 French post with the statements of the debate. Same or more specific claims are proposed as
 duplicates, contrary ones as objections, with the reasons. Someone always confirms.

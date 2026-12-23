@@ -176,6 +176,28 @@ func TestNotAVerb(t *testing.T) {
 	}
 }
 
+// Subordinate clauses keep their structure, and the main clause its own words.
+func TestSubordinates(t *testing.T) {
+	a := analyzer(t)
+	for _, c := range [][3]string{
+		{"same", "Il faut que le vote soit obligatoire", "Le vote doit être obligatoire"},
+		{"same", "Il est important que les élus protègent les abeilles", "Les élus doivent protéger les abeilles"},
+		{"opposite", "Il ne faut pas que le vote soit obligatoire", "Le vote doit être obligatoire"},
+		{"same", "Ce sont les voitures qui polluent la ville", "Les voitures polluent la ville"},
+		{"same", "Je constate que le trafic a baissé", "La circulation a diminué"},
+		{"none", "Il est regrettable que le trafic baisse", "Le trafic baisse"},
+		{"same", "Bien que coûteux, le train réduit la pollution", "Malgré son prix, le train réduit la pollution"},
+		{"none", "Les élèves qui dorment peu réussissent mal", "Les élèves qui lisent beaucoup réussissent mal"},
+		{"same", "Les villes qui interdisent les voitures attirent les touristes", "Les villes qui bannissent les autos attirent les touristes"},
+		{"refines", "Les villes qui interdisent les voitures attirent les touristes", "Les villes attirent les touristes"},
+		{"same", "La loi ne devrait pas nous imposer ce choix", "La loi ne doit pas imposer ce choix"},
+	} {
+		if got := verdict(a.Compare(c[1], c[2])); got != c[0] {
+			t.Errorf("%s / %s: got %s, want %s\n%s\n%s", c[1], c[2], got, c[0], a.Parse(c[1])[0].Frame, a.Parse(c[2])[0].Frame)
+		}
+	}
+}
+
 // Statements are found through the vocabulary of a debate, without touching the code.
 func TestDebateVocabulary(t *testing.T) {
 	s, u := "Les écrans réduisent le sommeil", "Les tablettes réduisent le sommeil"

@@ -107,14 +107,14 @@ var (
 	lights       = set("faire permettre contribuer aider laisser")
 	copulas      = set("être rester demeurer devenir")
 	mainly       = set("surtout principalement essentiellement majoritairement")
-	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais")
+	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais seul meilleur véritable futur ancien vieux beau")
 	// rare verbs share their forms with everyday nouns, adjectives and prepositions.
 	rare = set("membrer politiquer facer idéer carboner sommer miser clairer avir outrer typer positiver priser poindre médeciner fauter angler " +
 		"chiner chinoiser écheler concréter pager haver arer porteuser permaner articler pierrer ligner feuiller monopoler phraser conter " +
 		"corser volanter airer kilométrer siester machiner annexer artistiquer victimer broncher euthanasier harmonier sempler littératurer " +
 		"monder imager hydrogéner minuter lettrer rimer pommer gardienner multipler suffixer cadetter tomer rôler esclavager régimer " +
 		"ouvrager impréciser choser négativer passiver lourder verrer zoner transir bouillir retraire")
-	reporting = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
+	reporting = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver constater considérer remarquer savoir rappeler reconnaître sembler paraître")
 	degrees   = set("peu beaucoup trop assez très plus moins")
 	// synonyms gives one name to adverbs of the same meaning.
 	synonyms = map[string]string{"rapidement": "vite", "énormément": "beaucoup", "souvent": "fréquemment", "extrêmement": "très"}

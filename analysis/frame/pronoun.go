@@ -19,7 +19,7 @@ var impersonal = set("falloir agir sembler paraître convenir suffire exister re
 // "La piste réduit le bruit." then "Elle coûte cher" gives "La piste coûte cher". It gives
 // the claim back when the gender, the number or the sentence leaves a doubt.
 func (p *Parser) Resolve(before, claim string) string {
-	us := p.units(p.tokenize(claim))
+	us := p.units(p.tokenize(claim), false)
 	if len(us) < 2 {
 		return claim
 	}
@@ -70,7 +70,7 @@ func plainObject(us []unit) []unit {
 // tells it, and its number.
 func (p *Parser) subject(text string) (np string, fem, plural, known bool) {
 	ts := p.tokenize(text)
-	us := p.units(ts)
+	us := p.units(ts, false)
 	v := findFinite(us)
 	if v < 1 {
 		return "", false, false, false

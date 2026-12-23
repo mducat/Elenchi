@@ -36,6 +36,7 @@ type Attributes struct {
 	Scalar    bool              `json:"scalar,omitempty"`
 	Roles     map[string]string `json:"roles,omitempty"`
 	Needs     string            `json:"needs,omitempty"`
+	Phrase    bool              `json:"phrase,omitempty"`
 }
 
 // Supports reports whether texts in a language can be analysed.
@@ -87,14 +88,17 @@ func Sync(ctx context.Context, st *store.Store) error {
 			return nil
 		}
 		for _, c := range d.Concepts {
-			if err := put(c.ID, KindConcept, "", Attributes{Place: c.Kind == "place", Measures: c.Measures}, c.Labels,
-				map[string][]string{LinkBroader: c.Broader, LinkPartOf: c.PartOf}); err != nil {
+			links := map[string][]string{LinkBroader: c.Broader, LinkPartOf: c.PartOf}
+			for k, targets := range c.Links {
+				links[string(k)] = targets
+			}
+			if err := put(c.ID, KindConcept, c.Definition, Attributes{Place: c.Kind == "place", Measures: c.Measures}, c.Labels, links); err != nil {
 				return err
 			}
 		}
 		for _, a := range d.Actions {
 			if err := put(a.ID, KindAction, a.Definition, Attributes{Process: a.Process, Direction: a.Direction, Binary: a.Binary,
-				Scalar: a.Scalar, Roles: a.Roles, Needs: a.Needs}, a.Labels, nil); err != nil {
+				Scalar: a.Scalar, Roles: a.Roles, Needs: a.Needs, Phrase: a.Phrase}, a.Labels, nil); err != nil {
 				return err
 			}
 		}
@@ -108,6 +112,7 @@ type Term struct {
 	Labels  []db.ListVocabularyLabelsRow
 	Broader []string
 	PartOf  []string
+	Links   map[concept.Link][]string // from the definition
 }
 
 // Shared reports whether the term belongs to the common dictionary.
@@ -139,10 +144,16 @@ func List(ctx context.Context, q *db.Queries, debate uuid.UUID) ([]Term, error) 
 	}
 	for _, k := range links {
 		t := at[k.TermID]
-		if k.Kind == LinkBroader {
+		switch k.Kind {
+		case LinkBroader:
 			t.Broader = append(t.Broader, k.TargetKey)
-		} else {
+		case LinkPartOf:
 			t.PartOf = append(t.PartOf, k.TargetKey)
+		default:
+			if t.Links == nil {
+				t.Links = map[concept.Link][]string{}
+			}
+			t.Links[concept.Link(k.Kind)] = append(t.Links[concept.Link(k.Kind)], k.TargetKey)
 		}
 	}
 	return out, nil
@@ -176,7 +187,17 @@ func Graph(terms []Term) (*concept.Graph, error) {
 		}
 		switch {
 		case t.Kind == KindConcept && known[t.Key] == KindConcept:
-			c := concept.Concept{ID: t.Key, Labels: labels, Broader: present(t.Broader), PartOf: present(t.PartOf), Measures: a.Measures}
+			c := concept.Concept{ID: t.Key, Labels: labels, Broader: present(t.Broader), PartOf: present(t.PartOf), Measures: a.Measures, Definition: t.Definition}
+			for k, targets := range t.Links {
+				targets = slices.DeleteFunc(slices.Clone(targets), func(key string) bool { return known[key] == "" })
+				if len(targets) == 0 {
+					continue
+				}
+				if c.Links == nil {
+					c.Links = map[concept.Link][]string{}
+				}
+				c.Links[k] = targets
+			}
 			if a.Place {
 				c.Kind = "place"
 			}
@@ -184,7 +205,7 @@ func Graph(terms []Term) (*concept.Graph, error) {
 		case t.Kind == KindAction && (a.Process != "" || defined[t.Key]):
 			defined[t.Key] = true
 			d.Actions = append(d.Actions, concept.Action{ID: t.Key, Labels: labels, Definition: t.Definition, Process: a.Process, Direction: a.Direction,
-				Binary: a.Binary, Scalar: a.Scalar, Roles: a.Roles, Needs: a.Needs})
+				Binary: a.Binary, Scalar: a.Scalar, Roles: a.Roles, Needs: a.Needs, Phrase: a.Phrase})
 		}
 	}
 	g, err := concept.New(shared)

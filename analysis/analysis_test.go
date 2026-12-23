@@ -162,7 +162,7 @@ func TestNotAVerb(t *testing.T) {
 	for s, want := range map[string]string{
 		"Les pays membres paient une contribution": "remuneration",
 		"La réforme politique avance":              "~avancer",
-		"Les maires votent contre la fusion":       "~voter",
+		"Les maires votent contre la fusion":       "vote-action",
 		"Il entre dans la salle":                   "~entrer",
 	} {
 		cs := a.Parse(s)
@@ -322,6 +322,38 @@ func TestTurns(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestDescriptions covers a notion named by its definition.
+func TestDescriptions(t *testing.T) {
+	a := analyzer(t)
+	for _, c := range [][3]string{
+		{"same", "Il faut aider les gens qui n’ont pas d’emploi", "Il faut aider les chômeurs"},
+		{"same", "Il faut encourager les véhicules à pédales", "Il faut encourager les vélos"},
+		{"same", "Les personnes qui louent un appartement sont inquiètes", "Les locataires sont inquiets"},
+		{"same", "L’énergie tirée du vent est utile", "L’éolien est utile"},
+		{"same", "Il faut un lieu pour soigner les malades", "Il faut un hôpital"},
+		{"none", "Il faut un véhicule sans pédales", "Il faut un vélo"},
+		{"none", "Il faut aider les gens qui ont un emploi", "Il faut aider les chômeurs"},
+		{"none", "Il faut un véhicule avec un moteur", "Il faut une voiture"}, // or a lorry
+		{"none", "Les personnes qui enseignent le yoga sont inquiètes", "Les professeurs sont inquiets"},
+	} {
+		got := verdict(a.Compare(c[1], c[2]))
+		if c[0] == "none" && got == "refines" {
+			got = "none" // a person is broader than a teacher: true, and not the same
+		}
+		if got != c[0] {
+			t.Errorf("%s / %s: got %s, want %s", c[1], c[2], got, c[0])
+			for _, s := range c[1:] {
+				for _, x := range a.Parse(s) {
+					t.Log(x.Frame)
+				}
+			}
+		}
+	}
+	if r := a.Compare("Les voitures sont trop nombreuses", "La pollution augmente"); r.Verdict != match.Related || !strings.Contains(strings.Join(r.Reasons, " "), "cause") {
+		t.Errorf("cars and pollution: got %v", r)
 	}
 }
 

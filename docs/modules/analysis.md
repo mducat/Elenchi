@@ -142,23 +142,43 @@ quoting or naming what they reject.
 What went wrong, and is fixed: "membres", "politiques" or "contre" taken for verbs, "une langue
 neutre" read as "une langue", and clauses like "c'est vrai" matched with one another.
 
-### Would a full syntactic parser help?
+### Long sentences
 
-The written pairs say no: of 33 errors on the ten-subject holdout, 18 miss a word in the
-dictionary, 8 need a rule for a construction, 7 need knowledge of the world, and only 2 are
-sentences cut up wrongly. **Real posts say otherwise.** Their sentences are longer, and on about
-40 claims of the working half, read before the fixes, about one in four had the wrong main verb
-or a mixed-up object. Subordinate clauses, coordination and pronouns are the next work, along
-with the dictionary.
+Real sentences are longer than the written pairs, so three constructions have their own rules:
 
-Both holdouts have now been read: take new texts before measuring the next change.
+- **Subordinate clauses** (`frame/subordinate.go`): "X que S" gives the frame of S, relative
+  clauses ("qui", "que") become a nested frame that restricts the noun.
+- **Coordination** (`frame/coordination.go`): "le train et le vélo" is a list of members, and a
+  second clause without a subject takes the first one's.
+- **Pronouns** (`frame/pronoun.go`): "il", "elle", "ils", "elles" at the start of a claim are
+  replaced by the subject of the previous claim, only when gender and number leave no doubt.
+  The proposed statement shows the noun, the quote keeps the original words.
+
+149 sentences taken from the same comments were annotated by hand (main verb, subject, object),
+by one person. The third set was annotated before the rules were run on it and never used to
+correct them before this measure:
+
+| 48 sentences of the third set | Before | After |
+|---|---|---|
+| Main verb right | 34 | 40 |
+| Main verb, subject and object right | 23 | 31 |
+
+A second set of 52, kept aside for the first two constructions and pronouns, went from 37 to 41
+main verbs and from 26 to 29 complete sentences on its first run. Its errors were then used.
+
+The results on written pairs did not change. On the held-out half of the comments, a quick
+reading of 40 links finds about one in five wrong. That half had been read before, so take it as
+an indication, not a measure.
+
+All three sets have now been read: annotate new sentences before measuring the next change.
 
 ## Watch out
 
 - An unknown word only equals itself (it appears as `~mot`). **Coverage comes from the
   concept graph**: on a subject it does not describe, paraphrases are missed.
-- The grammar is partial: relative clauses are kept as an opaque restriction, pronouns are
-  not resolved, coordinated objects are not split.
+- The grammar is partial: about a third of real sentences are still misread. Typos, subjects cut
+  by commas and rare adjectives before a noun are the usual causes. "le", "la", "les", "leur",
+  "ce" and pronouns that could name two things are left as they are.
 - Do not tune on the holdout pairs. Add your own failing sentence to the dev pairs instead.
 - The backend image is built from the repository root, since it needs `analysis/`.
 - The word lexicon takes about 100 MB of memory in the worker, loaded at the first French post.

@@ -15,6 +15,7 @@ type Parser struct {
 	lex    *lexicon.Lexicon
 	graph  *concept.Graph
 	labels map[string][]label // by first word
+	plain  map[string]string  // label words without their accents → as written
 	binary map[string]bool    // processes without a middle
 }
 
@@ -27,7 +28,7 @@ type label struct {
 
 // NewParser indexes the labels of the graph.
 func NewParser(lex *lexicon.Lexicon, g *concept.Graph) *Parser {
-	p := &Parser{lex: lex, graph: g, labels: map[string][]label{}, binary: map[string]bool{}}
+	p := &Parser{lex: lex, graph: g, labels: map[string][]label{}, binary: map[string]bool{}, plain: map[string]string{}}
 	g.Labels(func(text, id string) {
 		l := label{id: id}
 		if a := g.Action(id); a != nil {
@@ -47,6 +48,11 @@ func NewParser(lex *lexicon.Lexicon, g *concept.Graph) *Parser {
 			p.labels[l.words[0]] = append(p.labels[l.words[0]], l)
 		}
 	})
+	for w := range p.labels {
+		if x := unaccented(w); x != w {
+			p.plain[x] = w
+		}
+	}
 	for _, ls := range p.labels { // longest expression first
 		slices.SortStableFunc(ls, func(a, b label) int { return len(b.words) - len(a.words) })
 	}
@@ -114,6 +120,9 @@ func (p *Parser) match(ts []token, i int) (int, label, bool) {
 				continue
 			}
 			n, viaV, ok := matchWords(ts[i:], l)
+			if ok && viaV && bestN == n && !bestV && ts[i].norm == best.words[0] {
+				continue // "étudiant" is the student before a form of "étudier"
+			}
 			if ok && len(l.words) >= len(best.words) { // on a tie the last declared wins: a debate redefines a word
 				best, bestN, bestV = l, n, viaV
 			}
@@ -176,11 +185,17 @@ type Clause struct {
 
 // Parse splits a text into clauses and analyses each of them.
 func (p *Parser) Parse(text string) []Clause {
-	us := p.units(p.tokenize(text))
+	us := dropIdle(asides(p.units(p.tokenize(text))))
 	runes := []rune(text)
 	var out []Clause
+	var before []unit
 	for _, c := range split(us) {
-		f := p.clause(c)
+		full := c
+		if before != nil && (connectors[c[0].norm] || us[slices.IndexFunc(us, func(u unit) bool { return u.start == c[0].start })-1].norm == ",") {
+			full = share(before, c)
+		}
+		before = full
+		f := p.clause(full)
 		s, e := c[0].start, c[len(c)-1].last
 		out = append(out, Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f})
 	}
@@ -223,9 +238,15 @@ func split(us []unit) [][]unit {
 			if conditions[left[0].norm] || (len(right) > 0 && conditions[right[0].norm]) {
 				continue
 			}
+			if pending(left) { // "je souhaite que le vote, dès 16 ans, soit …"
+				continue
+			}
+			if len(left) > 2 && left[0].norm == "ce" && left[1].norm == "qui" {
+				continue // "ce qui compte, c'est …"
+			}
 			if v := findFinite(left); v == len(left)-1 && us[i].norm != "," {
 				continue // "il est donc faux": inside the clause
-			} else if v >= 0 && findFinite(right) >= 0 {
+			} else if v >= 0 && (findFinite(right) >= 0 || startsWithInfinitive(right) && lastInfinitive(left) > 0) {
 				flush(i)
 				start = i
 			}
@@ -245,11 +266,19 @@ func notVerb(us []unit, i int) bool {
 	if prepositions[u.norm] {
 		return true
 	}
+	if i > 0 && pronounEn(us, i-1) {
+		return false
+	}
 	if u.act != nil && u.viaV || !u.is(lexicon.Noun) && !u.is(lexicon.Adjective) {
 		return false
 	}
 	l := u.lemma(lexicon.Finite)
 	return rare[l] || strings.HasSuffix(u.norm, "es") && strings.HasSuffix(l, "er")
+}
+
+// pronounEn recognises "en" before a verb: "il en résulte", "n'en veut plus".
+func pronounEn(us []unit, i int) bool {
+	return us[i].norm == "en" && i > 0 && clitics[us[i-1].norm]
 }
 
 // findFinite returns the index of the main finite verb, or -1. Many French forms are both
@@ -281,7 +310,7 @@ func findFinite(us []unit) int {
 				score += 4
 			case determiners[prev.norm] && !((prev.norm == "le" || prev.norm == "la" || prev.norm == "les") && onlyVerb(&u.token)):
 				score -= 9
-			case prepositions[prev.norm]:
+			case prepositions[prev.norm] && !pronounEn(us, i-1):
 				score -= 9
 			case prev.is(lexicon.Adjective) && !prev.is(lexicon.Noun):
 				score--
@@ -307,6 +336,12 @@ func (p *Parser) clause(us []unit) *Frame {
 	if len(us) == 0 {
 		return nil
 	}
+	if f := p.pseudocleft(us); f != nil {
+		return f
+	}
+	if f, ok := p.concession(us); ok {
+		return f
+	}
 	if f, ok := p.conditional(us); ok {
 		return f
 	}
@@ -325,6 +360,9 @@ func (p *Parser) clause(us []unit) *Frame {
 		if !said && !untrue {
 			break
 		}
+		if findFinite(us[i+1:]) < 0 {
+			break
+		}
 		f := p.clause(us[i+1:])
 		if f != nil && not != untrue {
 			f.Negated = !f.Negated
@@ -332,17 +370,12 @@ func (p *Parser) clause(us []unit) *Frame {
 		}
 		return f
 	}
-	// A relative clause is not analysed: its words are kept as one opaque restriction.
-	var restriction []unit
-	for i := range us {
-		if i > 0 && relatives[us[i].norm] {
-			if findFinite(us[:i]) >= 0 {
-				restriction, us = us[i:], us[:i]
-			} else if v := findFinite(us[i:]); v > 0 {
-				restriction, us = us[i:i+v+1], slices.Concat(us[:i], us[i+v+1:])
-			}
-			break
-		}
+	if f, ok := p.completive(us); ok {
+		return f
+	}
+	us, rel := relative(us)
+	if rel != nil && rel[0].norm == "qui" && len(us) > 2 && us[0].norm == "ce" && us[1].lemma(lexicon.Finite) == "être" && !hasNegation(us) {
+		return p.clause(slices.Concat(us[2:], rel[1:])) // "ce sont les voitures qui polluent"
 	}
 	var f *Frame
 	if v := findFinite(us); v < 0 {
@@ -350,12 +383,12 @@ func (p *Parser) clause(us []unit) *Frame {
 	} else {
 		f = p.finite(us, v)
 	}
-	if f != nil && restriction != nil {
-		var words []string
-		for i := range restriction[1:] {
-			words = append(words, restriction[i+1].key())
+	if f != nil && rel != nil {
+		a := &Arg{Frame: p.clause(rel[1:])}
+		if a.Frame == nil {
+			a = opaque(rel[1:])
 		}
-		f.rest(restriction[0].norm, &Arg{Concept: strings.Join(words, " ")})
+		f.rest(rel[0].norm, a)
 	}
 	return f
 }
@@ -423,6 +456,7 @@ type opts struct {
 // finite reads a clause around its verb. Comparisons and adverbs are set aside first and
 // kept as restrictions: "plus cher que le bus" is not "cher".
 func (p *Parser) finite(us []unit, v int) *Frame {
+	before, us, v := front(us, v)
 	negated := hasNegation(us[max(0, v-3):v])
 	var compared *Arg
 	var how string
@@ -432,7 +466,7 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 	var manner []string
 	for i := v + 1; i < len(us); i++ {
 		u := &us[i]
-		if !u.punct && u.act == nil && !fillers[u.norm] && !mainly[u.norm] && !(negations[u.norm] && negated) && !quantifier(us[i:]) &&
+		if !u.punct && u.act == nil && !connectors[u.norm] && !fillers[u.norm] && !mainly[u.norm] && !(negations[u.norm] && negated) && !quantifier(us[i:]) &&
 			(degrees[u.norm] || u.id == "" && u.is(lexicon.Adverb) && !u.is(lexicon.Adjective) && !u.is(lexicon.Noun) && !prepositions[u.norm] && !determiners[u.norm]) {
 			if superlative(us, i) && i > 1 && !copulas[us[i-2].lemma(lexicon.Finite, lexicon.Infinitive)] {
 				continue // "les plus riches": it belongs to the noun phrase
@@ -447,6 +481,9 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 	f := p.predicate(us, v, negated)
 	if f == nil {
 		return nil
+	}
+	if len(before) > 1 && prepositions[before[0].norm] {
+		p.complements(f, nil, before, false)
 	}
 	if compared != nil {
 		f.rest(how, compared)
@@ -542,8 +579,17 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 	}
 	// next skips what may stand between an auxiliary and the verb it introduces.
 	next := func(i int) int {
-		for i < len(us) && (negations[us[i].norm] && !us[i].is(lexicon.Participle) || us[i].norm == "de" || us[i].norm == "à" || us[i].norm == "que" ||
-			(us[i].is(lexicon.Adverb) && !us[i].is(lexicon.Adjective) && us[i].act == nil)) {
+		if i+1 < len(us) && us[i].norm == "avant" && us[i+1].norm == "tout" {
+			i += 2
+		}
+		for j := i; j < len(us) && (clitics[us[j].norm] || negations[us[j].norm] || us[j].norm == "en" || us[j].norm == "le" || us[j].norm == "la" || us[j].norm == "les" ||
+			us[j].is(lexicon.Adverb) && !us[j].is(lexicon.Adjective)); j++ {
+			if j+1 < len(us) && us[j+1].is(lexicon.Infinitive) { // "doit nous amener", "devrait pas s'appuyer"
+				return j + 1
+			}
+		}
+		for i < len(us) && (negations[us[i].norm] && !us[i].is(lexicon.Participle) || us[i].norm == "de" || us[i].norm == "à" || us[i].norm == "que" || us[i].norm == "même" ||
+			(us[i].is(lexicon.Adverb) && !us[i].is(lexicon.Adjective) && !prepositions[us[i].norm] && us[i].act == nil)) {
 			i++
 		}
 		return i
@@ -553,6 +599,16 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 		l := u.lemma(lexicon.Finite, lexicon.Infinitive, lexicon.Participle)
 		n := next(i + 1)
 		ahead := func(t lexicon.Tag) bool { return n < len(us) && us[n].is(t) }
+		if modals[l] != "" && n < len(us) && (prepositions[us[n].norm] || prepositions[us[n-1].norm]) {
+			// "ne peut pas au 21e siècle traiter …": the complement goes after the verb.
+			for j := n + 1; j < len(us) && !us[j].punct; j++ {
+				if us[j].is(lexicon.Infinitive) && !us[j].is(lexicon.Noun) && !prepositions[us[j-1].norm] {
+					us = slices.Concat(us[:n], us[j:], us[n:j])
+					break
+				}
+			}
+			u = &us[i]
+		}
 		switch {
 		case modals[l] != "" && ahead(lexicon.Infinitive):
 			o.modality = modals[l]
@@ -608,19 +664,39 @@ func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
 		}
 		return f
 	}
-	for i < len(us)-1 && us[i].act == nil && (determiners[us[i].norm] || preposed[us[i].lemma(lexicon.Adjective)]) {
-		if us[i].lemma(lexicon.Adjective) == "principal" {
+	// "Je suis pour la taxe" is "je soutiens la taxe".
+	if us[i].norm == "accord" && i+2 < len(us) && us[i+1].norm == "avec" { // "d'accord avec"
+		us, i = slices.Clone(us), i+1
+		us[i].norm = "pour"
+	}
+	if side := map[string]string{"pour": "soutenir", "contre": "rejeter"}[us[i].norm]; side != "" && i+1 < len(us) && p.graph.Action(side) != nil {
+		act := p.graph.Action(side)
+		f := &Frame{Process: act.Process, Direction: act.Direction, Negated: o.negated, Modality: o.modality, Theme: p.argument(us[i+1:]), Cause: p.argument(subject)}
+		p.settle(f)
+		return f
+	}
+	noun := false
+	var ahead []string // "une belle langue"
+	for i < len(us)-1 && us[i].act == nil && (determiners[us[i].norm] || preposed[us[i].lemma(lexicon.Adjective)] || noun && (us[i].norm == "de" || coordinator(&us[i]))) {
+		noun = noun || determiners[us[i].norm]
+		switch l := us[i].lemma(lexicon.Adjective); {
+		case l == "principal":
 			o.main = true
+		case !determiners[us[i].norm] && preposed[l]:
+			ahead = append(ahead, "~"+l)
 		}
 		i++
 	}
 	u := &us[i]
-	o.passive = u.is(lexicon.Participle) && (u.viaV || u.act == nil)
+	o.passive = u.is(lexicon.Participle) && (u.viaV || u.act == nil) && !(noun && u.is(lexicon.Noun)) // "est une entreprise"
 	if u.act == nil && !o.passive {
 		f := &Frame{Process: u.key(), Direction: 1, Negated: o.negated, Modality: o.modality, Main: o.main, Theme: p.argument(subject)}
 		// "une langue neutre" is more than "une langue".
 		if more := p.complements(f, nil, us[i+1:], false); more != nil {
 			f.rest("attribut", more)
+		}
+		if ahead != nil {
+			f.rest("qualité", &Arg{Concept: strings.Join(ahead, " ")})
 		}
 		p.settle(f)
 		return f
@@ -651,7 +727,11 @@ func (p *Parser) build(u *unit, subject, rest []unit, o opts) *Frame {
 		f.Process = "~" + l
 	}
 	object := p.complements(f, act, rest, o.passive)
-	if object != nil {
+	switch {
+	case object == nil:
+	case role(act, "subject", "") == "theme" && len(subject) > 0: // "le latin est équitable et neutre"
+		f.rest("attribut", object)
+	default:
 		f.set(role(act, "object", "theme"), object)
 	}
 	if s := p.argument(subject); s != nil {
@@ -757,11 +837,15 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 		end := i
 		for end < len(us) && !us[end].punct && !(end > i && prepositions[us[end].norm] && us[end].norm != "de") {
 			// "réduire le trafic de 30 %": the amount is not part of the object.
+			if end > i && determiners[us[end].norm] && fresh(us, i, end) {
+				break
+			}
 			if end > i && us[end].norm == "de" && end+1 < len(us) && isNumber(&us[end+1]) {
 				break
 			}
 			end++
 		}
+		end = enumeration(us, i, end)
 		chunk := us[i:end]
 		if len(chunk) == 0 {
 			i = max(end, i+1)
@@ -815,6 +899,21 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 	return object
 }
 
+// fresh reports whether the determiner at i opens another noun phrase than the one that
+// starts at from: "sans réserve | la proposition".
+func fresh(us []unit, from, i int) bool {
+	prev := &us[i-1]
+	if us[i].norm == "des" || determiners[prev.norm] || prev.norm == "de" || prev.punct || connectors[prev.norm] || coordinator(prev) || prev.is(lexicon.Adverb) || prev.norm == "que" {
+		return false
+	}
+	for _, u := range us[from:i] {
+		if u.is(lexicon.Infinitive) || u.act != nil {
+			return false
+		}
+	}
+	return !superlative(us, i+1)
+}
+
 func (p *Parser) opensFrame(us []unit) bool {
 	for i := range us {
 		if determiners[us[i].norm] {
@@ -843,6 +942,21 @@ func (p *Parser) argument(us []unit) *Arg {
 				}
 				return a
 			}
+		}
+	}
+	if parts, or := members(us); parts != nil {
+		a := &Arg{Or: or}
+		for _, part := range parts {
+			if b := p.argument(part); b != nil {
+				if b.place != nil && a.place == nil {
+					a.place, b.place = b.place, nil
+				}
+				a.main = a.main || b.main
+				a.And = append(a.And, b)
+			}
+		}
+		if len(a.And) > 1 {
+			return a
 		}
 	}
 	a := &Arg{}
@@ -913,7 +1027,9 @@ func (p *Parser) modifiers(a *Arg, us []unit) {
 	for i := 0; i < len(us); i++ {
 		u := &us[i]
 		switch {
-		case u.punct || determiners[u.norm] && u.norm != "des":
+		case connectors[u.norm] && !coordinator(u):
+			return
+		case u.punct || coordinator(u) || determiners[u.norm] && u.norm != "des":
 			continue
 		case u.norm == "de" || u.norm == "des":
 			if b := p.argument(us[i+1:]); b != nil {
@@ -996,8 +1112,11 @@ func (p *Parser) quantity(us []unit) (*Quantity, int) {
 			return nil, 0
 		}
 		q, i = s, i+1
-	} else if isNumber(&us[i]) {
-		x, _ := strconv.ParseFloat(strings.ReplaceAll(us[i].norm, ",", "."), 64)
+	} else if n := counts[us[i].norm]; isNumber(&us[i]) || n > 1 {
+		x, err := strconv.ParseFloat(strings.ReplaceAll(us[i].norm, ",", "."), 64)
+		if err != nil {
+			x = n
+		}
 		i++
 		q = Quantity{Low: x, High: x}
 		if i < len(us) && us[i].norm == "%" {

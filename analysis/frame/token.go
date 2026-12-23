@@ -19,12 +19,16 @@ type token struct {
 	proper     bool // capitalised inside a sentence: a name
 }
 
-var wordRe = regexp.MustCompile(`\d+(?:[.,]\d+)?|[\p{L}\d]+|%|[.;:!?,«»"()…\n]`)
+var wordRe = regexp.MustCompile(`(?i:aujourd['’]hui)|\d+(?:[.,]\d+)?|[\p{L}\d]+|%|[.;:!?,«»"()…\n]`)
 
 var expand = map[string]string{
 	"l": "le", "d": "de", "qu": "que", "n": "ne", "s": "se", "c": "ce", "j": "je", "m": "me", "t": "te",
 	"au": "à", "aux": "à", "du": "de", "lorsqu": "lorsque", "puisqu": "puisque", "jusqu": "jusque", "quelqu": "quelque",
 }
+
+var accents = strings.NewReplacer("à", "a", "â", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i", "ô", "o", "ù", "u", "û", "u")
+
+func unaccented(w string) string { return accents.Replace(w) }
 
 func (p *Parser) tokenize(text string) []token {
 	var out []token
@@ -38,13 +42,23 @@ func (p *Parser) tokenize(text string) []token {
 		pos = m[1]
 		r, _ := utf8.DecodeRuneInString(w)
 		t.punct = !unicode.IsLetter(r) && !unicode.IsDigit(r) && w != "%"
-		if x, ok := expand[t.norm]; ok {
+		if strings.HasPrefix(t.norm, "aujourd") {
+			t.norm, t.readings = "aujourd'hui", []lexicon.Reading{{Lemma: "aujourd'hui", Tag: lexicon.Adverb}}
+		} else if v := literary[t.norm]; v != "" {
+			t.readings = []lexicon.Reading{{Lemma: v, Tag: lexicon.Finite}}
+		} else if x, ok := expand[t.norm]; ok {
 			t.norm = x
 		} else if !t.punct {
 			t.readings = p.lex.Lookup(t.norm)
 			if t.readings == nil && strings.Contains(t.norm, "œ") {
 				t.readings = p.lex.Lookup(strings.ReplaceAll(t.norm, "œ", "oe"))
 			}
+		}
+		if w := p.plain[unaccented(t.norm)]; w != "" && t.readings == nil && !t.punct { // "esperanto", "europeen"
+			t.norm, t.readings = w, p.lex.Lookup(w)
+		}
+		if connectors[t.norm] { // "mais", "car", "or" are not the maize, the coach and the gold
+			t.readings = []lexicon.Reading{{Lemma: t.norm, Tag: lexicon.Adverb}}
 		}
 		if n > 3 && t.readings == nil && !t.punct && strings.HasSuffix(t.norm, "s") && expand[t.norm] == "" {
 			// A word the dictionary lacks, probably plural ("smartphones").
@@ -94,6 +108,9 @@ func set(words string) map[string]bool {
 	return m
 }
 
+// literary forms, left out of the word list, that posts still use.
+var literary = map[string]string{"fut": "être", "furent": "être", "eut": "avoir", "eurent": "avoir", "fit": "faire", "firent": "faire", "devint": "devenir", "devinrent": "devenir"}
+
 // Closed classes of French words.
 var (
 	determiners  = set("le la les un une des ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs chaque plusieurs quelques aucun aucune tout toute tous toutes")
@@ -103,18 +120,18 @@ var (
 	conditions   = set("si quand lorsque")
 	connectors   = set("et mais or donc car parce puisque pourtant alors ainsi cependant toutefois")
 	relatives    = set("qui dont où")
-	modals       = map[string]string{"devoir": "norme", "falloir": "norme", "pouvoir": "possible", "risquer": "possible", "vouloir": "souhait"}
+	modals       = map[string]string{"devoir": "norme", "falloir": "norme", "pouvoir": "possible", "risquer": "possible", "vouloir": "souhait", "convenir": "norme"}
 	lights       = set("faire permettre contribuer aider laisser")
 	copulas      = set("être rester demeurer devenir")
 	mainly       = set("surtout principalement essentiellement majoritairement")
-	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais")
+	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais seul meilleur véritable futur ancien vieux beau")
 	// rare verbs share their forms with everyday nouns, adjectives and prepositions.
 	rare = set("membrer politiquer facer idéer carboner sommer miser clairer avir outrer typer positiver priser poindre médeciner fauter angler " +
 		"chiner chinoiser écheler concréter pager haver arer porteuser permaner articler pierrer ligner feuiller monopoler phraser conter " +
 		"corser volanter airer kilométrer siester machiner annexer artistiquer victimer broncher euthanasier harmonier sempler littératurer " +
 		"monder imager hydrogéner minuter lettrer rimer pommer gardienner multipler suffixer cadetter tomer rôler esclavager régimer " +
 		"ouvrager impréciser choser négativer passiver lourder verrer zoner transir bouillir retraire")
-	reporting = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
+	reporting = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver constater considérer remarquer savoir rappeler reconnaître sembler paraître")
 	degrees   = set("peu beaucoup trop assez très plus moins")
 	// synonyms gives one name to adverbs of the same meaning.
 	synonyms = map[string]string{"rapidement": "vite", "énormément": "beaucoup", "souvent": "fréquemment", "extrêmement": "très"}

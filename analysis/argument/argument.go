@@ -24,6 +24,7 @@ type Claim struct {
 	Start    int    `json:"start"`
 	End      int    `json:"end"`
 	Text     string `json:"text"`
+	Resolved bool   `json:"resolved,omitempty"` // Text names what a pronoun stands for
 	Reported bool   `json:"reported,omitempty"` // somebody else's, quoted or attributed
 	Disputed bool   `json:"disputed,omitempty"` // rejected by the author
 }

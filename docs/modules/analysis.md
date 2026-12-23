@@ -171,6 +171,34 @@ repose sur l'éducation"). Both sets have now been read.
 On the held-out comments, about one link in six is wrong in a quick reading of 40. Most right
 ones join sentences that are nearly alike.
 
+### Equivalent turns of phrase
+
+`frame/turns.go` gives one structure to sentences built differently:
+
+- **causes**: "X cause Y", "Y est dû à X", "X est responsable de Y", "grâce à X, Y"; when Y is
+  itself a change, "la taxe entraîne une baisse du trafic" is "la taxe réduit le trafic";
+- **foundations**: "X est le fondement de Y", "Y repose sur X";
+- **needs**: "nous avons besoin de X", "X est nécessaire", "il faut X";
+- **positions**: "oui à X", "je suis pour X", "X est une bonne idée". Being for X only comes
+  close to asking for X (`refines`); being against it is the opposite (`claims` in `match/match.go`);
+- **aims**: "le but de X est de V", "X vise à V", never the same as "X V";
+- **gains and losses**: "la ville a perdu des emplois", "les emplois ont baissé en ville";
+- "ne … pas assez" and "insuffisant", "incapable de" and "ne pas pouvoir", "faire de X un Y"
+  and "X devient Y", "une taxe sur X" and "taxer X".
+
+A third set of 62 pairs, half of each a real sentence, was written before these rules and run
+once at the end:
+
+| Third set | Before | After |
+|---|---|---|
+| Paraphrases found (40) | 1 | 9 |
+| Contraries found (8) | 2 | 5 |
+| Unrelated pairs wrongly linked (14) | 0 | 0 |
+
+One paraphrase was called a contrary ("ne pourrait couvrir qu'un quart"), a bug fixed since.
+**Three free rewordings in four are still missed**: most need knowledge of the world ("le fumier
+peut servir d'engrais") or change several things at once. The set has now been read.
+
 ### Long sentences
 
 Real sentences are longer than the written pairs, so three constructions have their own rules:

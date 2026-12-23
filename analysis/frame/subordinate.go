@@ -90,7 +90,7 @@ func (p *Parser) completive(us []unit) (*Frame, bool) {
 	if governor == "falloir" || duty || wishes[governor] {
 		if inner.Modality == "" || inner.Modality == "possible" {
 			inner.Modality = "norme"
-			if wishes[governor] {
+			if wishes[governor] && us[0].norm != "je" && us[0].norm != "nous" { // one's own wish is a proposal
 				inner.Modality = "souhait"
 			}
 		}
@@ -206,6 +206,13 @@ func nextFinite(us []unit, from int) int {
 // front separates what precedes a subject pronoun: "en 2020, nous …", or the noun the
 // pronoun repeats: "les éoliennes, elles …".
 func front(us []unit, v int) (before []unit, rest []unit, at int) {
+	if us[0].norm == causal { // "grâce au vélo, le bruit baisse"
+		for i := 1; i < v; i++ {
+			if us[i].norm == "," {
+				return us[:i], us[i+1:], v - i - 1
+			}
+		}
+	}
 	i := v
 	for i > 0 && (clitics[us[i-1].norm] || (us[i-1].norm == "le" || us[i-1].norm == "la" || us[i-1].norm == "les")) {
 		i--

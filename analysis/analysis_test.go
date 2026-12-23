@@ -281,6 +281,50 @@ func TestProposals(t *testing.T) {
 	}
 }
 
+// TestTurns covers sentences built differently that say the same thing.
+func TestTurns(t *testing.T) {
+	a := analyzer(t)
+	for _, c := range [][3]string{
+		{"same", "L’éducation est le fondement de la démocratie", "La démocratie repose sur l’éducation"},
+		{"same", "Les voitures sont responsables de la pollution", "La pollution est causée par les voitures"},
+		{"same", "La pollution résulte du trafic", "Le trafic entraîne de la pollution"},
+		{"none", "Le trafic entraîne de la pollution", "La pollution entraîne du trafic"},
+		{"same", "La taxe entraîne une baisse du trafic", "La taxe réduit le trafic"},
+		{"same", "Le vélo a pour effet de réduire le bruit", "Grâce au vélo, le bruit diminue"},
+		{"opposite", "À cause du vélo, le bruit augmente", "Le vélo réduit le bruit"},
+		{"same", "Le but de la loi est de protéger les abeilles", "La loi vise à protéger les abeilles"},
+		{"none", "La loi vise à protéger les abeilles", "La loi protège les abeilles"},
+		{"same", "C’est par le vote que la loi change", "Le vote permet de changer la loi"},
+		{"same", "Le problème, c’est la pollution", "La pollution est un problème"},
+		{"same", "Nous avons besoin de médecins", "Il faut des médecins"},
+		{"same", "Le recrutement de médecins est nécessaire", "Il faut recruter des médecins"},
+		{"opposite", "On n’a pas besoin de médecins", "Il faut des médecins"},
+		{"none", "On n’a pas besoin de médecins", "Il ne faut pas de médecins"},
+		{"same", "La ville a perdu des emplois", "Le nombre d’emplois a baissé dans la ville"},
+		{"none", "La ville a perdu des emplois", "La ville a perdu des habitants"},
+		{"same", "Oui à la taxe carbone", "Je suis favorable à la taxe carbone"},
+		{"opposite", "Non à la taxe carbone", "La taxe carbone est une bonne idée"},
+		{"refines", "Je suis pour le développement du vélo", "Il faut développer le vélo"},
+		{"opposite", "Je suis contre le développement du vélo", "Il faut développer le vélo"},
+		{"none", "Je suis contre la taxe carbone", "Il faut réduire le bruit"},
+		{"same", "Le maire est incapable de résoudre le problème", "Le maire ne peut pas résoudre le problème"},
+		{"same", "Le maire ne contrôle pas assez les travaux", "Le contrôle des travaux par le maire est insuffisant"},
+		{"same", "Il faut une taxe sur les billets d’avion", "Il faut taxer les billets d’avion"},
+		{"same", "Il faut faire de l’Europe une fédération", "L’Europe doit devenir une fédération"},
+		{"same", "Moins de voitures en ville", "Il faut réduire le nombre de voitures en ville"},
+		{"none", "Il faut un salaire minimum", "Il faut un salaire maximum"},
+	} {
+		if got := verdict(a.Compare(c[1], c[2])); got != c[0] {
+			t.Errorf("%s / %s: got %s, want %s", c[1], c[2], got, c[0])
+			for _, s := range c[1:] {
+				for _, x := range a.Parse(s) {
+					t.Log(x.Frame)
+				}
+			}
+		}
+	}
+}
+
 // Statements are found through the vocabulary of a debate, without touching the code.
 func TestDebateVocabulary(t *testing.T) {
 	s, u := "Les écrans réduisent le sommeil", "Les tablettes réduisent le sommeil"

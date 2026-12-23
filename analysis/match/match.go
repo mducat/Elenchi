@@ -81,7 +81,7 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 // It never makes them the same claim.
 func (c *comparer) defined(a, b *frame.Frame) string {
 	words := map[concept.Link]string{concept.UsedFor: "sert à", concept.Does: "fait", concept.Causes: "cause", concept.MadeOf: "est composé de",
-		concept.Has: "a", concept.Lacks: "n'a pas"}
+		concept.Has: "a", concept.Lacks: "n'a pas", concept.About: "concerne"}
 	about := func(f *frame.Frame) []string {
 		var ids []string
 		for _, r := range f.Roles() {

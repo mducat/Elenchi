@@ -1,0 +1,12 @@
+# Development pairs: the rules and the concept graph may be tuned on these.
+# verdict	a	b
+# verdicts: same | refines | opposite | quantity | none
+refines	Fermer le centre aux voitures supprime l’essentiel de ce trafic	Interdire les autos en ville fait disparaître la majorité de la circulation
+same	Une baisse du NO2 améliore la santé des habitants	Quand la pollution au dioxyde d’azote recule, les riverains se portent mieux
+refines	Le trafic routier est la principale source de NO2 dans le centre	Au centre-ville, le dioxyde d’azote vient surtout des voitures
+none	Fermer le centre ferait perdre des clients aux petits commerces	Les boutiques verraient leur chiffre d’affaires chuter si on bannit les voitures
+opposite	Fermer le centre aux voitures réduit le trafic	Fermer le centre aux voitures ne réduit pas le trafic
+quantity	Un tiers de nos clients viennent en voiture	Un cinquième de nos clients viennent en voiture
+opposite	Fermer le centre serait bon pour le commerce local	Fermer le centre serait mauvais pour le commerce local
+none	Fermer le centre aux voitures supprime l’essentiel de ce trafic	Fermer le centre serait mauvais pour le commerce local
+none	Une baisse du NO2 améliore la santé des habitants	Un tiers de nos clients viennent en voiture

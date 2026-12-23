@@ -106,7 +106,7 @@ Keep to what a dictionary would say: what a debate disputes is not a definition.
 Measured on 30 pairs written before the definitions: 13 of 20 descriptions recognised on the
 first run, none of the 10 false ones. 16 after fixing the bugs they showed. The same author wrote both:
 expect less from other people.
-In the 2,956 real comments and proposals, 27 descriptions are replaced, all rightly in a full
+In the 2,956 real comments and proposals, 29 descriptions are replaced, all rightly in a full
 reading. Half are only "langue espéranto": people seldom describe what has a name.
 
 ## In PostgreSQL

@@ -110,6 +110,27 @@ expect less from other people.
 In the 2,956 real comments and proposals, 47 descriptions are replaced, all rightly in a full
 reading, once one mistake was fixed. Most are plain ("énergie électrique"): people seldom describe what has a name.
 
+### Down to basic notions
+
+`analysis/meaning` links each word of a definition to its own definition, so any notion can be
+followed down: "démocratie" rests on "régime", then "gouverner", and so on.
+
+- Words that only definitions use ("roue", "partie") are in `meaning/data/words.fr.tsv`. The
+  analysis of texts does not know them, so they change none of its results.
+- `meaning/data/senses.fr.tsv` settles words that mean something else in a definition than in
+  a debate: "partie" is a part, not a political party.
+- `go run ./cmd/definitions [basic notions]`, in `analysis/`, lists the unknown words, the
+  circles and the number of steps down to the notions given.
+
+A dictionary always ends in circles, unless some notions are taken as understood. With 42 of
+them, all 1,297 entries rest on something, in 18 steps at most. **That list is a proposal, not
+yet adopted**: the words left without a definition in `words.fr.tsv`, with "personne", "bon"
+and "mauvais". They are axioms of meaning, not of truth: they say what words rest on, never what
+a debate should admit.
+
+A test fails when a new definition uses a word without an entry or closes a circle. Each word has one sense for all
+definitions; the senses were checked by reading the list of forms, not every sentence.
+
 ## In PostgreSQL
 
 `backend/internal/vocabulary` stores the graph in `vocabulary_term`, `vocabulary_label` and

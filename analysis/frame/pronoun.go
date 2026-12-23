@@ -105,7 +105,7 @@ func (p *Parser) subject(text string) (np string, fem, plural, known bool) {
 // idle expressions add nothing to a claim.
 var idle = [][]string{
 	{"tout", "à", "fait"}, {"en", "effet"}, {"de", "ailleurs"}, {"avant", "tout"}, {"par", "exemple"}, {"à", "mon", "avis"},
-	{"en", "fait"}, {"bien", "sûr"}, {"quand", "même"}, {"en", "réalité"}, {"bien", "entendu"}, {"en", "particulier"}, {"en", "général"}, {"en", "attendant"}, {"par", "conséquent"}, {"selon", "moi"}, {"pour", "moi"},
+	{"en", "fait"}, {"bien", "sûr"}, {"quand", "même"}, {"en", "réalité"}, {"bien", "entendu"}, {"en", "particulier"}, {"en", "général"}, {"en", "attendant"}, {"par", "conséquent"}, {"selon", "moi"}, {"pour", "moi"}, {"de", "abord"},
 }
 
 func dropIdle(us []unit) []unit {

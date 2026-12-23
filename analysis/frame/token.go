@@ -164,16 +164,18 @@ var literary = map[string]string{"fut": "être", "furent": "être", "eut": "avoi
 // Closed classes of French words.
 var (
 	determiners  = set("le la les un une des ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs chaque plusieurs quelques aucun aucune tout toute tous toutes")
-	prepositions = set("à de en dans sur sous par pour avec sans chez vers depuis pendant entre contre selon après avant")
-	clitics      = set("je tu il elle on nous vous ils elles ça cela ceci y se me te lui ne")
-	negations    = set("pas plus jamais aucun aucune")
-	conditions   = set("si quand lorsque")
-	connectors   = set("et mais or donc car parce puisque pourtant alors ainsi cependant toutefois")
-	relatives    = set("qui dont où")
-	modals       = map[string]string{"devoir": "norme", "falloir": "norme", "pouvoir": "possible", "risquer": "possible", "vouloir": "souhait", "convenir": "norme"}
-	lights       = set("faire permettre contribuer aider laisser")
-	copulas      = set("être rester demeurer devenir")
-	attempts     = set("tenter essayer continuer chercher commencer")
+	prepositions = with(set("à de en dans sur sous par pour avec sans chez vers depuis pendant entre contre selon après avant"), causal)
+	// more are the actions of "plus de" and "moins de".
+	more       = map[string]string{"plus": "augmenter", "davantage": "augmenter", "moins": "diminuer"}
+	clitics    = set("je tu il elle on nous vous ils elles ça cela ceci y se me te lui ne")
+	negations  = set("pas plus jamais aucun aucune")
+	conditions = set("si quand lorsque")
+	connectors = set("et mais or donc car parce puisque pourtant alors ainsi cependant toutefois")
+	relatives  = set("qui dont où")
+	modals     = map[string]string{"devoir": "norme", "falloir": "norme", "pouvoir": "possible", "risquer": "possible", "vouloir": "souhait", "convenir": "norme", "viser": "souhait", "mériter": "norme"}
+	lights     = set("faire permettre contribuer aider laisser")
+	copulas    = set("être rester demeurer devenir")
+	attempts   = set("tenter essayer continuer chercher commencer veiller efforcer réussir parvenir arriver")
 	// vague nouns say nothing of the thing they introduce.
 	vague = set("processus phénomène problématique")
 	stops = set("arrêter cesser")
@@ -190,7 +192,7 @@ var (
 		"monder imager hydrogéner minuter lettrer rimer pommer gardienner multipler suffixer cadetter tomer rôler esclavager régimer " +
 		"ouvrager impréciser choser négativer passiver lourder verrer zoner transir bouillir retraire")
 	reporting = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver constater considérer remarquer savoir rappeler reconnaître sembler paraître")
-	degrees   = set("peu beaucoup trop assez très plus moins")
+	degrees   = set("mieux davantage peu beaucoup trop assez très plus moins")
 	// synonyms gives one name to adverbs of the same meaning.
 	synonyms = map[string]string{"rapidement": "vite", "énormément": "beaucoup", "souvent": "fréquemment", "extrêmement": "très"}
 	// times are the moments that may follow a verb without a preposition: "le soir".
@@ -203,3 +205,10 @@ var (
 	futureStems   = map[string]string{"être": "ser", "avoir": "aur", "faire": "fer", "aller": "ir", "pouvoir": "pourr", "devoir": "devr",
 		"falloir": "faudr", "vouloir": "voudr", "voir": "verr", "savoir": "saur", "venir": "viendr", "tenir": "tiendr", "devenir": "deviendr", "obtenir": "obtiendr"}
 )
+
+func with(m map[string]bool, more ...string) map[string]bool {
+	for _, w := range more {
+		m[w] = true
+	}
+	return m
+}

@@ -136,10 +136,13 @@ func matchWords(ts []token, l label) (n int, viaV, ok bool) {
 		if w > 0 && n < len(ts) && (ts[n].norm == "le" || ts[n].norm == "la" || ts[n].norm == "les") {
 			n++
 		}
+		for w == 1 && viaV && len(l.words) > 2 && n < len(ts) && insists[ts[n].norm] && word != ts[n].norm {
+			n++ // "n'a pas besoin de", "met donc fin à"
+		}
 		if n >= len(ts) {
 			return 0, false, false
 		}
-		hit := ts[n].norm == word && (l.action || !onlyVerb(&ts[n]))
+		hit := (ts[n].norm == word || word == "de" && w > 0 && ts[n].norm == "des") && (l.action || !onlyVerb(&ts[n]))
 		for _, r := range ts[n].readings {
 			if r.Lemma != word || (r.Tag.IsVerb() && !l.action && len(l.words) == 1) {
 				continue
@@ -185,7 +188,7 @@ type Clause struct {
 
 // Parse splits a text into clauses and analyses each of them.
 func (p *Parser) Parse(text string) []Clause {
-	us := p.scale(dropIdle(asides(p.units(p.tokenize(text)))))
+	us := causes(p.scale(dropIdle(asides(p.units(p.tokenize(text))))))
 	runes := []rune(text)
 	var out []Clause
 	var before []unit
@@ -202,6 +205,7 @@ func (p *Parser) Parse(text string) []Clause {
 		if f != nil && f.Modality == "" && demand(full) {
 			f.Modality = "norme"
 		}
+		f = p.turn(f)
 		s, e := c[0].start, c[len(c)-1].last
 		out = append(out, Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f})
 	}
@@ -235,6 +239,20 @@ func (p *Parser) scale(us []unit) []unit {
 // proposal to have it. A lone word or "le réseau" proposes nothing.
 func (p *Parser) wanted(us []unit) *Frame {
 	add := p.graph.Action("augmenter")
+	for len(us) > 0 && (us[0].punct || connectors[us[0].norm] || us[0].norm == "aussi") {
+		us = us[1:]
+	}
+	if len(us) > 2 && more[us[0].norm] != "" && (us[1].norm == "de" || us[1].norm == "des") { // "moins de voitures en ville"
+		if add = p.graph.Action(more[us[0].norm]); add == nil {
+			return nil
+		}
+		f := &Frame{Process: add.Process, Direction: add.Direction, Modality: "norme"}
+		if a := p.complements(f, nil, us[2:], false); a != nil && !isNumber(&us[2]) {
+			f.set("theme", a)
+			return f
+		}
+		return nil
+	}
 	if add == nil || len(us) < 2 || determiners[us[0].norm] && us[0].norm != "un" && us[0].norm != "une" && us[0].norm != "des" || !us[0].is(lexicon.Noun) && !determiners[us[0].norm] {
 		return nil
 	}
@@ -270,7 +288,7 @@ func demand(us []unit) bool {
 	switch {
 	case u.is(lexicon.Infinitive) && (u.act != nil || !u.is(lexicon.Noun)):
 		return true
-	case u.act != nil && !u.viaV && u.is(lexicon.Noun) && (us[1].norm == "de" || us[1].norm == "des"):
+	case u.act != nil && !u.viaV && u.is(lexicon.Noun) && (us[1].norm == "de" || us[1].norm == "des" || u.act.Process == "lutte"):
 		return true
 	}
 	return u.is(lexicon.Finite) && (strings.HasSuffix(u.norm, "ons") || strings.HasSuffix(u.norm, "ez")) && !u.is(lexicon.Noun)
@@ -361,7 +379,7 @@ func findFinite(us []unit) int {
 	best, bestScore := -1, 0
 	for i := range us {
 		u := &us[i]
-		if !u.is(lexicon.Finite) || (u.id != "" && u.act == nil) || notVerb(us, i) {
+		if !u.is(lexicon.Finite) || (u.id != "" && u.act == nil) && !risks(us, i) || notVerb(us, i) {
 			continue
 		}
 		score := 1
@@ -403,6 +421,11 @@ func findFinite(us []unit) int {
 	return best
 }
 
+// risks recognises the verb of "la crise risque de durer".
+func risks(us []unit, i int) bool {
+	return i > 0 && i+2 < len(us) && us[i].lemma(lexicon.Finite) == "risquer" && us[i+1].norm == "de" && us[i+2].is(lexicon.Infinitive) && !determiners[us[i-1].norm]
+}
+
 func (p *Parser) clause(us []unit) *Frame {
 	for len(us) > 0 && (us[0].punct || connectors[us[0].norm] || (us[0].norm == "que" && len(us) > 1)) {
 		us = us[1:]
@@ -411,6 +434,9 @@ func (p *Parser) clause(us []unit) *Frame {
 		return nil
 	}
 	if f := p.pseudocleft(us); f != nil {
+		return f
+	}
+	if f := p.cleft(us); f != nil {
 		return f
 	}
 	if f, ok := p.concession(us); ok {
@@ -504,13 +530,12 @@ func (p *Parser) conditional(us []unit) (*Frame, bool) {
 
 // verbless reads "Fermer le centre aux voitures" and "La fermeture du centre".
 func (p *Parser) verbless(us []unit) *Frame {
+	if f := p.stance(us); f != nil {
+		return f
+	}
 	for i := range us {
 		if us[i].is(lexicon.Infinitive) && (i == 0 || !determiners[us[i-1].norm]) {
-			negated := hasNegation(us[:i])
-			if l := us[i].lemma(lexicon.Infinitive); i+2 < len(us) && (us[i+1].norm == "de" || us[i+1].norm == "à") && us[i+2].is(lexicon.Infinitive) && (attempts[l] || stops[l]) {
-				i, negated = i+2, negated != stops[l] // "tenter de résoudre", "arrêter de subventionner"
-			}
-			return p.build(&us[i], nil, us[i+1:], opts{negated: negated})
+			return p.predicate(us[i:], 0, hasNegation(us[:i]))
 		}
 	}
 	if a := p.argument(us); a != nil {
@@ -571,9 +596,15 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 	if enough(us, v, f, manner) {
 		manner = nil
 	}
+	if len(manner) == 1 && more[manner[0]] != "" && f.Process == "quantite" && v > 0 && us[v-1].norm == "y" {
+		manner = nil // "il y a moins de bus"
+	}
 	if manner != nil {
 		slices.Sort(manner)
 		f.rest("manière", &Arg{Concept: "~" + strings.Join(slices.Compact(manner), " ")})
+	}
+	if f.Modality == "" && v > 0 && (us[v].norm == "soient" || us[v].norm == "soit") {
+		f.Modality = "norme" // "que des lignes soient créées"
 	}
 	if f.Modality == "" && isFuture(&us[v]) {
 		f.Modality = "futur"
@@ -650,7 +681,7 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 	}
 	o := opts{negated: negated}
 	for i := v + 1; i < len(us); i++ {
-		if us[i].norm == "que" && o.negated && !us[i-1].is(lexicon.Infinitive) { // "ne … que" restricts, it does not deny
+		if us[i].norm == "que" && o.negated && (!us[i-1].is(lexicon.Infinitive) || findFinite(us[i+1:]) < 0) { // "ne … que" restricts, it does not deny
 			o.negated = false
 		}
 		if mainly[us[i].norm] {
@@ -726,6 +757,21 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 			o.causative = true
 			i = n
 			continue
+		case l == "avoir" && p.purpose(us, n, subject, o) != nil:
+			return p.purpose(us, n, subject, o)
+		case l == "avoir" && !o.negated && v > 0 && us[v-1].norm == "y" && i+3 < len(us) && more[us[i+1].norm] != "" && (us[i+2].norm == "de" || us[i+2].norm == "des") && p.graph.Action(more[us[i+1].norm]) != nil:
+			act := p.graph.Action(more[us[i+1].norm]) // "il y a moins de bus"
+			f := &Frame{Process: act.Process, Direction: act.Direction, Modality: o.modality}
+			if object := p.complements(f, nil, us[i+3:], false); object != nil {
+				f.set("theme", object)
+			}
+			p.settle(f)
+			return f
+		case copulas[l] && n+2 < len(us) && us[n].act != nil && us[n].act.Process == "capacite-de" && us[n+1].norm == "de" && us[n+2].is(lexicon.Infinitive):
+			o.negated = o.negated != (us[n].act.Direction < 0) // "être incapable de" is "ne pas pouvoir"
+			o.modality = "possible"
+			i = n + 2
+			continue
 		case l == "avoir" && ahead(lexicon.Participle) && us[n-1].norm != "de":
 			i = n
 			continue
@@ -745,6 +791,17 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 				if us[j].is(lexicon.Adjective) && (!us[j].is(lexicon.Noun) || role(us[j].act, "subject", "") == "theme") && (j+1 == len(us) || us[j+1].punct || prepositions[us[j+1].norm]) {
 					f := p.copula(us, j, us[i+1:j], o)
 					if f.Cause == nil {
+						f.Cause = p.argument(subject)
+					}
+					return f
+				}
+			}
+		case l == "faire" && u.act == nil && i+3 < len(us) && us[i+1].norm == "de":
+			// "faire de l'Europe une fédération"
+			for j := i + 3; j < len(us)-1; j++ {
+				if us[j].norm == "un" || us[j].norm == "une" {
+					f := p.copula(us, j, us[i+2:j], o)
+					if f != nil && f.Cause == nil {
 						f.Cause = p.argument(subject)
 					}
 					return f
@@ -779,6 +836,12 @@ func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
 		p.settle(f)
 		return f
 	}
+	if f := p.goal(us, subject, i, o); f != nil {
+		return f
+	}
+	if f := p.swapped(us, i, subject, o); f != nil {
+		return f
+	}
 	noun := false
 	var ahead []string // "une belle langue"
 	for i < len(us)-1 && us[i].act == nil && (determiners[us[i].norm] || preposed[us[i].lemma(lexicon.Adjective)] || noun && (us[i].norm == "de" || coordinator(&us[i]))) {
@@ -790,6 +853,11 @@ func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
 			ahead = append(ahead, "~"+l)
 		}
 		i++
+	}
+	if results[us[i].norm] && noun && i+2 < len(us) && us[i+1].norm == "de" && p.graph.Action("provenir") != nil { // "est le fruit de"
+		u := us[i]
+		u.act = p.graph.Action("provenir")
+		return p.build(&u, subject, us[i+1:], o)
 	}
 	u := &us[i]
 	o.passive = u.is(lexicon.Participle) && (u.viaV || u.act == nil) && !(noun && u.is(lexicon.Noun)) // "est une entreprise"
@@ -992,6 +1060,8 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 			object = a
 		case prep == "":
 			f.rest("précision", a)
+		case prep == causal && f.Cause == nil:
+			f.Cause = a
 		case role(act, prep, "") != "" && !(isPlace && act.Roles[prep] == "theme" && f.Theme != nil):
 			f.set(act.Roles[prep], a)
 		case isPlace, prep == "dans" && a.Concept != "", (prep == "en" || prep == "sur" || prep == "chez") && !known && a.Concept != "":
@@ -1167,7 +1237,12 @@ func (p *Parser) nominal(u *unit, rest []unit) *Frame {
 	if len(rest) > 1 && (rest[0].norm == "de" || rest[0].norm == "des") && role(u.act, "de", "") == "" && !isNumber(&rest[1]) {
 		rest = rest[1:]
 	}
-	return p.build(u, nil, rest, opts{})
+	f := p.build(u, nil, rest, opts{})
+	if by := f.Rest["par"]; by != nil && f.Cause == nil && f.Process != "" { // "l'utilisation de l'eau par les usines"
+		f.Cause = by
+		delete(f.Rest, "par")
+	}
+	return f
 }
 
 func (p *Parser) modifiers(a *Arg, us []unit) {

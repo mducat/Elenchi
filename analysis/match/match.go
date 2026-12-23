@@ -58,7 +58,7 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 		return Result{Verdict: None, Reasons: []string{"phrase non analysée"}}
 	}
 	c := &comparer{g: g}
-	switch c.frames(a, b, false) {
+	switch c.claims(a, b) {
 	case equal:
 		return Result{Same, c.reasons}
 	case scope:
@@ -72,6 +72,57 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 		return Result{Related, c.reasons}
 	}
 	return Result{None, c.reasons}
+}
+
+// claims compares two whole sentences: what each asks for, then what each says.
+func (c *comparer) claims(a, b *frame.Frame) level {
+	// "On n'a pas besoin de médecins" goes against "il faut des médecins", and agrees with
+	// no demand.
+	useless := func(f *frame.Frame) bool {
+		return f.Process == "necessite" && f.Modality == "" && f.Theme != nil && f.Negated == (f.Direction > 0)
+	}
+	if useless(b) {
+		a, b = b, a
+	}
+	if useless(a) && b.Modality == "norme" && !b.Negated {
+		if c.frames(asked(a), b, false) < figure {
+			c.note("l'une dit inutile ce que l'autre demande")
+			return opposed
+		}
+		return different
+	}
+	// Being for a thing is close to asking for it, being against it goes against asking.
+	stance := func(f *frame.Frame) bool {
+		return f.Process == "soutien" && f.Modality == "" && !f.Negated && f.Cause == nil && f.Theme != nil
+	}
+	if stance(b) {
+		a, b = b, a
+	}
+	if stance(a) && b.Modality == "norme" {
+		l := c.frames(asked(a), b, false)
+		switch {
+		case l <= scope && a.Direction > 0:
+			c.note("être pour une chose et la demander sont voisins")
+			return scope
+		case l <= scope:
+			c.note("l'une rejette ce que l'autre demande")
+			return opposed
+		}
+		return different
+	}
+	return c.frames(a, b, false)
+}
+
+// asked is the demand for what f is about: "les médecins" → "il faut des médecins".
+func asked(f *frame.Frame) *frame.Frame {
+	if in := f.Theme.Frame; in != nil {
+		d := *in
+		d.Modality = "norme"
+		return &d
+	}
+	d := *f
+	d.Process, d.Direction, d.Negated, d.Modality, d.Cause = "quantite", 1, false, "norme", nil
+	return &d
 }
 
 // frames compares two frames; nested ones stand for a thing inside another frame.
@@ -248,7 +299,12 @@ func (c *comparer) args(role string, a, b *frame.Arg) level {
 		return different
 	}
 	l := equal
-	switch c.g.Relate(a.Concept, b.Concept) {
+	rel := c.g.Relate(a.Concept, b.Concept)
+	if rel == concept.Narrower && !contains(a.Mods, b.Mods) || rel == concept.Broader && !contains(b.Mods, a.Mods) {
+		c.note("%s : « %s » et « %s » sont différents", role, a, b) // "un salaire minimum", "un salaire maximum"
+		return different
+	}
+	switch rel {
 	case concept.Narrower:
 		c.note("%s : « %s » fait partie de « %s »", role, a.Concept, b.Concept)
 		l = scope

@@ -250,6 +250,37 @@ func TestCoordination(t *testing.T) {
 	}
 }
 
+// TestProposals covers the ways a post asks for something, and the words that vary with them.
+func TestProposals(t *testing.T) {
+	a := analyzer(t)
+	for _, c := range [][3]string{
+		{"same", "Supprimer les péages", "Il faut supprimer les péages"},
+		{"same", "Suppression des péages", "Mettons fin aux péages"},
+		{"same", "Un réseau de trains européen", "Il faut un réseau ferroviaire en Europe"},
+		{"same", "Une taxe carbone au niveau européen", "Il faut une taxe carbone en Europe"},
+		{"same", "Tenter de réduire les déchets", "Il faut réduire les déchets"},
+		{"refines", "L’État doit protéger les forêts", "Il faut protéger les forêts"},
+		{"refines", "Il faut développer le recyclage", "Il faut encourager le recyclage"},
+		{"opposite", "Il faut maintenir les péages", "Il faut supprimer les péages"},
+		{"none", "Il faut maintenir les péages", "Il faut créer des péages"},
+		{"opposite", "Il faut des péages", "Il ne faut pas de péages"},
+		{"none", "Il n’y a pas de langue commune", "Il y a des langues"},
+		{"none", "Réduire la vitesse sauve des vies", "Il faut réduire la vitesse"},
+		{"none", "Les Français votent", "La France vote"},
+		{"same", "Il faut un systeme de sante europeen", "Il faut un système de santé européen"},
+		{"same", "La politique agricole doit changer", "La politique de l’agriculture doit changer"},
+	} {
+		if got := verdict(a.Compare(c[1], c[2])); got != c[0] {
+			t.Errorf("%s / %s: got %s, want %s", c[1], c[2], got, c[0])
+			for _, s := range c[1:] {
+				for _, x := range a.Parse(s) {
+					t.Log(x.Frame)
+				}
+			}
+		}
+	}
+}
+
 // Statements are found through the vocabulary of a debate, without touching the code.
 func TestDebateVocabulary(t *testing.T) {
 	s, u := "Les écrans réduisent le sommeil", "Les tablettes réduisent le sommeil"

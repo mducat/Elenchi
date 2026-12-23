@@ -97,15 +97,16 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 - `testdata/pairs_dev.tsv`: 9 pairs the rules were written with, all right.
 - `testdata/pairs_holdout.tsv`: 30 pairs written before the rules and never used to change
   them or the dictionary.
-  15 of 15 on the city-centre subject, 9 of 15 on other subjects (7 before the dictionary
-  grew). The 6 errors are all missed links; no wrong link.
+  15 of 15 on the city-centre subject, 10 of 15 on other subjects (7 before the dictionary
+  grew). The 5 errors are all missed links; no wrong link.
 - `testdata/pairs_topics_holdout.tsv`: 87 pairs on ten subjects (transport, energy, work,
   school, health, housing, digital, farming, democracy, safety), written before the dictionary
-  covered them. **54 of 87 right, 42 before**; 32 links missed and 1 wrong. Unrelated pairs
-  22/22, figures 6/6, contraries 13/18, more specific 8/14, paraphrases only 5/27.
+  covered them. **54 of 87 right, 42 before**. 58 since the dictionary grew again, with 29 links missed and
+  none wrong, but the errors had been read by then. Unrelated pairs 22/22, figures 6/6,
+  contraries 16/18, more specific 9/14, paraphrases only 5/27.
 - `testdata/pairs_topics_dev.tsv`: the other 83 pairs, the only ones used to extend the
-  dictionary and the rules. 69 right, 46 before; 12 missed, 2 wrong. The 3 wrong links of both
-  files say "more specific" for "the same".
+  dictionary and the rules. 68 right, 46 before; 13 missed, 2 wrong. Both wrong links
+  say "more specific" for "the same".
 - `testdata/replies_holdout2.tsv`: 26 replies written after the objection rules were
   finished. 7 of 16 objections found, 3 wrong ones proposed, two of them implicit. **This is
   the figure to expect**: people reject a claim in many more ways than the rules list.
@@ -142,6 +143,34 @@ quoting or naming what they reject.
 What went wrong, and is fixed: "membres", "politiques" or "contre" taken for verbs, "une langue
 neutre" read as "une langue", and clauses like "c'est vrai" matched with one another.
 
+### Vocabulary from real posts
+
+The most frequent unknown words of the working half were added, with their synonyms: the
+dictionary went from 305 to 701 entries and from 695 to 1,756 labels. The rules that go with them:
+
+- a proposal may be written "supprimer X", "suppression de X", "supprimons X", "un réseau de X"
+  or "il faut X" (`demand` and `wanted` in `frame/parse.go`);
+- "européen", "en Europe" and "à l'échelle européenne" name the same place, "politique
+  agricole" is the policy of agriculture;
+- wrong or missing accents are corrected when that gives a known word (`respell`);
+- keeping goes against removing, and favouring is close to developing.
+
+| Texts set aside | Before | After |
+|---|---|---|
+| Words of the frames known to the dictionary | 21 % | 46 % |
+| Second set of pairs, 48 to link: links found | 1 | 5 |
+| Second set, 12 unrelated pairs: wrong links | 0 | 0 |
+
+Each pair is a real sentence and one rewritten freely by the author, before the rules were
+changed. The first set, 55 pairs to link and 14 unrelated, went from 2 to 5 links on its first
+run, with 2 unrelated pairs linked and 2 contraries given another verdict; its errors were
+then used. **Free rewording is still mostly missed**: knowing the words is not enough when the
+sentence is built another way ("l'éducation est le fondement de la démocratie", "la démocratie
+repose sur l'éducation"). Both sets have now been read.
+
+On the held-out comments, about one link in six is wrong in a quick reading of 40. Most right
+ones join sentences that are nearly alike.
+
 ### Long sentences
 
 Real sentences are longer than the written pairs, so three constructions have their own rules:
@@ -167,7 +196,7 @@ A second set of 52, kept aside for the first two constructions and pronouns, wen
 main verbs and from 26 to 29 complete sentences on its first run. Its errors were then used.
 
 The results on written pairs did not change. On the held-out half of the comments, a quick
-reading of 40 links finds about one in five wrong. That half had been read before, so take it as
+reading of 40 links found about one in five wrong at that point. That half had been read before, so take it as
 an indication, not a measure.
 
 All three sets have now been read: annotate new sentences before measuring the next change.

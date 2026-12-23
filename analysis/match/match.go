@@ -76,6 +76,22 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 
 // frames compares two frames; nested ones stand for a thing inside another frame.
 func (c *comparer) frames(a, b *frame.Frame, nested bool) level {
+	// Keeping a thing goes against removing it, but does not mean having more of it.
+	kept := func(x, y *frame.Frame) bool {
+		return x.Process == "maintien" && y.Process == "quantite" && y.Direction < 0
+	}
+	if kept(a, b) || kept(b, a) {
+		a, b = as(a, "quantite"), as(b, "quantite")
+	}
+	// Favouring a thing aims at having more of it, hindering it at having less.
+	if a.Process != b.Process && aims(a) && aims(b) {
+		l := c.frames(as(a, "quantite"), as(b, "quantite"), nested)
+		if l == equal {
+			c.note("« favoriser » et « développer » sont voisins, sans dire la même chose")
+			l = scope
+		}
+		return l
+	}
 	if a.Process != b.Process {
 		c.note("action : « %s » et « %s » sont différentes", a.Process, b.Process)
 		return different
@@ -91,7 +107,8 @@ func (c *comparer) frames(a, b *frame.Frame, nested bool) level {
 	worst := equal
 	ra, rb := a.Roles(), b.Roles()
 	shared := false
-	if (a.Cause == nil) != (b.Cause == nil) && !c.g.Binary(a.Process) {
+	duty := a.Modality == "norme" && b.Modality == "norme" // "l'UE doit réduire" says who should act, not why
+	if (a.Cause == nil) != (b.Cause == nil) && !c.g.Binary(a.Process) && !duty {
 		c.note("l'une énonce une cause, l'autre un simple constat")
 		return different
 	}
@@ -110,12 +127,20 @@ func (c *comparer) frames(a, b *frame.Frame, nested bool) level {
 		c.note("chacune ajoute une précision que l'autre n'a pas")
 		return different
 	}
+	if c.adds(a, b) && c.adds(b, a) {
+		c.note("chacune ajoute une précision que l'autre n'a pas")
+		return different
+	}
 	for _, k := range restKeys(a, b) {
 		if (k == "sans" || k == "contre" || strings.HasSuffix(k, " que")) && (a.Rest[k] == nil || b.Rest[k] == nil) {
 			c.note("une seule dit « %s »", k)
 			return different
 		}
-		worst = max(worst, c.args(k, a.Rest[k], b.Rest[k]))
+		l := c.args(k, a.Rest[k], b.Rest[k])
+		if nested && l < opposed && a.Rest[k] != nil && b.Rest[k] != nil { // "son utilisation par les États"
+			shared = true
+		}
+		worst = max(worst, l)
 	}
 	bare := func(f *frame.Frame) bool {
 		return len(f.Rest) == 0 && !slices.ContainsFunc(f.Roles(), func(r frame.Role) bool { return r.Arg != nil })
@@ -148,11 +173,39 @@ func (c *comparer) frames(a, b *frame.Frame, nested bool) level {
 	case a.Negated != b.Negated && flipped:
 		c.note("nier un sens n'affirme pas l'autre")
 		return different
+	case a.Negated && c.narrower(a.Theme, b.Theme), b.Negated && c.narrower(b.Theme, a.Theme):
+		c.note("nier un cas particulier ne contredit pas le cas général")
+		return different
 	case a.Negated != b.Negated:
 		c.note("l'une nie ce que l'autre affirme")
 		return opposed
 	}
 	return worst
+}
+
+func aims(f *frame.Frame) bool { return f.Process == "promotion" || f.Process == "quantite" }
+
+// as returns a copy of f on another process.
+func as(f *frame.Frame, process string) *frame.Frame {
+	cp := *f
+	cp.Process = process
+	return &cp
+}
+
+// adds reports whether a says something that b leaves out.
+func (c *comparer) adds(a, b *frame.Frame) bool {
+	if a.Place != nil && b.Place == nil || a.Holder != nil && b.Holder == nil || c.narrower(a.Theme, b.Theme) {
+		return true
+	}
+	return slices.ContainsFunc(restKeys(a, a), func(k string) bool { return b.Rest[k] == nil })
+}
+
+// narrower reports whether x is a strict kind of y: "une langue commune" of "une langue".
+func (c *comparer) narrower(x, y *frame.Arg) bool {
+	if x == nil || y == nil || x.Concept == "" || y.Concept == "" {
+		return false
+	}
+	return c.g.Relate(x.Concept, y.Concept) == concept.Narrower || x.Concept == y.Concept && (len(x.Mods) > len(y.Mods) || x.Of != nil && y.Of == nil)
 }
 
 func arrow(f *frame.Frame) string {

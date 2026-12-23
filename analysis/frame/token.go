@@ -26,7 +26,8 @@ var expand = map[string]string{
 	"au": "à", "aux": "à", "du": "de", "lorsqu": "lorsque", "puisqu": "puisque", "jusqu": "jusque", "quelqu": "quelque",
 }
 
-var accents = strings.NewReplacer("à", "a", "â", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i", "ô", "o", "ù", "u", "û", "u")
+var accents = strings.NewReplacer("à", "a", "â", "a", "ç", "c", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i", "ô", "o", "ù", "u", "û", "u",
+	"á", "a", "ä", "a", "í", "i", "ì", "i", "ó", "o", "ò", "o", "ö", "o", "ú", "u", "ü", "u")
 
 func unaccented(w string) string { return accents.Replace(w) }
 
@@ -54,6 +55,9 @@ func (p *Parser) tokenize(text string) []token {
 				t.readings = p.lex.Lookup(strings.ReplaceAll(t.norm, "œ", "oe"))
 			}
 		}
+		if t.readings == nil && !t.punct && expand[t.norm] == "" {
+			t.norm, t.readings = p.respell(t.norm)
+		}
 		if w := p.plain[unaccented(t.norm)]; w != "" && t.readings == nil && !t.punct { // "esperanto", "europeen"
 			t.norm, t.readings = w, p.lex.Lookup(w)
 		}
@@ -68,6 +72,52 @@ func (p *Parser) tokenize(text string) []token {
 		out = append(out, t)
 	}
 	return out
+}
+
+// respell finds a word written with missing or wrong accents: "systeme", "dàns", "democratie".
+func (p *Parser) respell(w string) (string, []lexicon.Reading) {
+	bare := unaccented(w)
+	if prepositions[w] || relatives[w] || fillers[w] || clitics[w] || connectors[w] || determiners[w] || negations[w] || conditions[w] {
+		return w, nil
+	}
+	if bare != w {
+		if bare == "a" {
+			return "à", nil
+		}
+		if closed[bare] {
+			return bare, p.lex.Lookup(bare)
+		}
+	}
+	if len(bare) < 4 {
+		return w, nil
+	}
+	if r := p.lex.Lookup(bare); r != nil {
+		return bare, r
+	}
+	letters := map[byte][]string{'e': {"é", "è", "ê"}, 'a': {"â"}, 'o': {"ô"}, 'i': {"î"}, 'u': {"û"}, 'c': {"ç"}}
+	try := func(from string, start int, f func(string, int) bool) bool {
+		for i := start; i < len(from); i++ {
+			for _, x := range letters[from[i]] {
+				if f(from[:i]+x+from[i+1:], i+len(x)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	found := w
+	var readings []lexicon.Reading
+	hit := func(s string, _ int) bool {
+		if r := p.lex.Lookup(s); r != nil {
+			found, readings = s, r
+			return true
+		}
+		return false
+	}
+	if !try(bare, 0, hit) {
+		try(bare, 0, func(s string, next int) bool { return try(s, next, hit) })
+	}
+	return found, readings
 }
 
 func (t *token) has(f func(lexicon.Tag) bool) bool {
@@ -123,8 +173,16 @@ var (
 	modals       = map[string]string{"devoir": "norme", "falloir": "norme", "pouvoir": "possible", "risquer": "possible", "vouloir": "souhait", "convenir": "norme"}
 	lights       = set("faire permettre contribuer aider laisser")
 	copulas      = set("être rester demeurer devenir")
-	mainly       = set("surtout principalement essentiellement majoritairement")
-	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais seul meilleur véritable futur ancien vieux beau")
+	attempts     = set("tenter essayer continuer chercher commencer")
+	// vague nouns say nothing of the thing they introduce.
+	vague = set("processus phénomène problématique")
+	stops = set("arrêter cesser")
+	// closed words are recognised under a wrong accent.
+	closed = set("le la les un une des de du dans sur par pour avec sans et ou il ils elle elles je tu nous vous on qui que car ca cela est a au aux en se ne pas plus")
+	// empty words add nothing to a noun.
+	empty    = set("être avoir se si comme ou et pas que qui")
+	mainly   = set("surtout principalement essentiellement majoritairement")
+	preposed = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais seul meilleur véritable futur ancien vieux beau")
 	// rare verbs share their forms with everyday nouns, adjectives and prepositions.
 	rare = set("membrer politiquer facer idéer carboner sommer miser clairer avir outrer typer positiver priser poindre médeciner fauter angler " +
 		"chiner chinoiser écheler concréter pager haver arer porteuser permaner articler pierrer ligner feuiller monopoler phraser conter " +

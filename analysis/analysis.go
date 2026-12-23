@@ -48,6 +48,13 @@ func (a *Analyzer) Parse(text string) []frame.Clause { return a.parser.Parse(tex
 // Read breaks a post down into claims, with their reasons and objections.
 func (a *Analyzer) Read(text string) argument.Breakdown {
 	b := argument.French(a.parser.HasVerb).Read(text)
+	for i := 1; i < len(b.Claims); i++ {
+		if b.Claims[i].Reported == b.Claims[i-1].Reported {
+			c := &b.Claims[i]
+			text := a.parser.Resolve(b.Claims[i-1].Text, c.Text)
+			c.Text, c.Resolved = text, text != c.Text
+		}
+	}
 	frames := make([]*frame.Frame, len(b.Claims))
 	for i, c := range b.Claims {
 		if cs := a.Parse(c.Text); len(cs) == 1 { // several clauses: the same first one is not enough
@@ -60,15 +67,23 @@ func (a *Analyzer) Read(text string) argument.Breakdown {
 // Compare links two sentences. With several clauses, the strongest link wins.
 func (a *Analyzer) Compare(s, t string) match.Result {
 	best := match.Result{Verdict: match.None}
-	ct := a.Parse(t)
-	for _, x := range a.Parse(s) {
+	cs, ct := a.Parse(s), a.Parse(t)
+	for _, x := range cs {
 		for _, y := range ct {
 			if r := match.Compare(a.graph, x.Frame, y.Frame); rank(r.Verdict) < rank(best.Verdict) || len(best.Reasons) == 0 && r.Verdict == best.Verdict {
 				best = r
 			}
 		}
 	}
-	return best
+	return partly(best, len(cs) != len(ct))
+}
+
+// partly turns "the same" into "more specific" when one side also says something else.
+func partly(r match.Result, more bool) match.Result {
+	if more && r.Verdict == match.Same {
+		return match.Result{Verdict: match.Refines, Reasons: append(r.Reasons, "l'une dit aussi autre chose")}
+	}
+	return r
 }
 
 // Keys returns the index keys of a text, for a candidate search in a database.
@@ -127,6 +142,7 @@ func (ix *Index) Find(text string) []Link {
 					best = r
 				}
 			}
+			best = partly(best, len(ix.parsed[i]) > 1)
 			if best.Verdict.Linked() {
 				links = append(links, Link{passage, s, best})
 			}

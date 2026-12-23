@@ -186,7 +186,7 @@ func TestSubordinates(t *testing.T) {
 		{"same", "Ce sont les voitures qui polluent la ville", "Les voitures polluent la ville"},
 		{"same", "Je constate que le trafic a baissé", "La circulation a diminué"},
 		{"none", "Il est regrettable que le trafic baisse", "Le trafic baisse"},
-		{"same", "Bien que coûteux, le train réduit la pollution", "Malgré son prix, le train réduit la pollution"},
+		{"refines", "Bien que coûteux, le train réduit la pollution", "Le train réduit la pollution"},
 		{"none", "Les élèves qui dorment peu réussissent mal", "Les élèves qui lisent beaucoup réussissent mal"},
 		{"same", "Les villes qui interdisent les voitures attirent les touristes", "Les villes qui bannissent les autos attirent les touristes"},
 		{"refines", "Les villes qui interdisent les voitures attirent les touristes", "Les villes attirent les touristes"},
@@ -194,6 +194,58 @@ func TestSubordinates(t *testing.T) {
 	} {
 		if got := verdict(a.Compare(c[1], c[2])); got != c[0] {
 			t.Errorf("%s / %s: got %s, want %s\n%s\n%s", c[1], c[2], got, c[0], a.Parse(c[1])[0].Frame, a.Parse(c[2])[0].Frame)
+		}
+	}
+}
+
+// A pronoun takes the place of the subject before it, unless there is a doubt.
+func TestPronouns(t *testing.T) {
+	a := analyzer(t)
+	for text, want := range map[string]string{
+		"La piste cyclable réduit le bruit. Elle coûte cher.":          "La piste cyclable coûte cher",
+		"Les éoliennes produisent peu. Elles détruisent les paysages.": "Les éoliennes détruisent les paysages",
+		"Le maire a menti. Il faut voter.":                             "Il faut voter",
+		"Le maire a menti. Il y a des preuves.":                        "Il y a des preuves",
+		"Le vote est secret. Il est utile de le rappeler.":             "Il est utile de le rappeler",
+		"Le maire a menti. Elle coûte cher.":                           "Elle coûte cher",
+		"L’école est fermée. Elle coûte cher.":                         "Elle coûte cher",
+		"Le train et le bus polluent peu. Il est lent.":                "Il est lent",
+		"Je suis pour la taxe. Elle est juste.":                        "Elle est juste",
+	} {
+		cs := a.Read(text).Claims
+		if got := cs[len(cs)-1].Text; got != want {
+			t.Errorf("%s: got %q, want %q", text, got, want)
+		}
+	}
+	if got := a.Compare("Je suis contre la taxe carbone", "Je soutiens la taxe carbone").Verdict; got != match.Opposite {
+		t.Errorf("for and against: %s", got)
+	}
+	if got := a.Compare("Ce qui est injuste, c’est la hausse des loyers", "La hausse des loyers est injuste").Verdict; got != match.Same {
+		t.Errorf("pseudo-cleft: %s", got)
+	}
+}
+
+func TestCoordination(t *testing.T) {
+	a := analyzer(t)
+	for _, c := range [][3]string{
+		{"same", "Le tramway réduit le bruit et la pollution", "Le tram diminue la pollution et le bruit"},
+		{"refines", "Le tramway réduit le bruit et la pollution", "Le tram diminue la pollution"},
+		{"none", "Le tramway réduit le bruit et la pollution", "Le tram diminue le bruit et le trafic"},
+		{"same", "Le tabac, l’alcool et le stress nuisent à la santé", "Le stress, le tabac et l’alcool nuisent à la santé"},
+		{"refines", "Le tabac et l’alcool nuisent à la santé", "Le tabac nuit à la santé"},
+		{"none", "Il faut choisir le train et le bus", "Il faut choisir le train ou le bus"},
+		{"refines", "La ville réduit le bruit et améliore la santé", "La ville améliore la santé"},
+		{"refines", "Il faut protéger les abeilles et interdire les pesticides", "Il faut interdire les pesticides"},
+		{"none", "Il faut protéger les abeilles et interdire les pesticides", "Il faut interdire les voitures"},
+		{"opposite", "La ville réduit le bruit mais augmente les loyers", "La ville baisse les loyers"},
+	} {
+		if got := verdict(a.Compare(c[1], c[2])); got != c[0] {
+			t.Errorf("%s / %s: got %s, want %s", c[1], c[2], got, c[0])
+			for _, s := range c[1:] {
+				for _, x := range a.Parse(s) {
+					t.Log(x.Frame)
+				}
+			}
 		}
 	}
 }

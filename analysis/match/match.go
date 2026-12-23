@@ -186,6 +186,8 @@ func (c *comparer) args(role string, a, b *frame.Arg) level {
 		}
 		c.note("%s : une seule précise « %s »", role, one)
 		return scope
+	case a.And != nil || b.And != nil:
+		return c.lists(role, a, b)
 	case a.Frame != nil && b.Frame != nil:
 		return c.frames(a.Frame, b.Frame, true)
 	case a.Frame != nil || b.Frame != nil:
@@ -225,6 +227,49 @@ func (c *comparer) args(role string, a, b *frame.Arg) level {
 		l = max(l, c.quantities(role, a.Quantity, b.Quantity))
 	}
 	return l
+}
+
+// lists compares enumerations: each member of the shorter one needs its like in the other.
+func (c *comparer) lists(role string, a, b *frame.Arg) level {
+	members := func(x *frame.Arg) []*frame.Arg {
+		if x.And != nil {
+			return x.And
+		}
+		return []*frame.Arg{x}
+	}
+	short, long := members(a), slices.Clone(members(b))
+	if len(short) > len(long) {
+		short, long = members(b), slices.Clone(members(a))
+	}
+	if len(short) == len(long) && a.Or != b.Or {
+		c.note("%s : « et » n'est pas « ou »", role)
+		return different
+	}
+	worst := equal
+	if len(short) < len(long) {
+		worst = scope
+	}
+	kept := c.reasons
+	for _, x := range short {
+		best, at := different, -1
+		for i, y := range long {
+			if l := c.args(role, x, y); l < best {
+				best, at = l, i
+			}
+		}
+		if at < 0 || best == opposed {
+			c.reasons = kept
+			c.note("%s : « %s » et « %s » sont différents", role, a, b)
+			return different
+		}
+		long = slices.Delete(long, at, at+1)
+		worst = max(worst, best)
+	}
+	c.reasons = kept
+	if worst != equal {
+		c.note("%s : « %s » et « %s » se recoupent", role, a, b)
+	}
+	return worst
 }
 
 func contains(all, some []string) bool {
@@ -269,6 +314,9 @@ func Keys(g *concept.Graph, f *frame.Frame) []string {
 			}
 		}
 		arg(a.Of)
+		for _, b := range a.And {
+			arg(b)
+		}
 		walk(a.Frame)
 	}
 	walk = func(f *frame.Frame) {

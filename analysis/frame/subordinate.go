@@ -13,6 +13,7 @@ var (
 	duties = set("important nécessaire essentiel fondamental indispensable primordial urgent impératif crucial obligatoire")
 	// subjects are the clitics that can only be a subject.
 	subjects = set("je tu il elle on ils elles")
+	quotes   = set("\" « »")
 	thirds   = set("il elle ils elles ce ça cela")
 )
 
@@ -51,6 +52,9 @@ func opaque(us []unit) *Arg {
 // verb or adjective, S is what it is about: "il est aberrant que …".
 func (p *Parser) completive(us []unit) (*Frame, bool) {
 	v := findFinite(us)
+	if first := nextFinite(us, 0); first >= 0 && first < v {
+		v = first
+	}
 	if v < 0 {
 		return nil, false
 	}
@@ -75,7 +79,11 @@ func (p *Parser) completive(us []unit) (*Frame, bool) {
 		return nil, false
 	}
 	negated := hasNegation(us[max(0, v-3):v])
-	inner := p.clause(us[q+1:])
+	about := us[q+1:]
+	if governor == "craindre" || governor == "éviter" || governor == "empêcher" {
+		about = expletive(about)
+	}
+	inner := p.clause(about)
 	if inner == nil {
 		return nil, false
 	}
@@ -102,6 +110,27 @@ func (p *Parser) completive(us []unit) (*Frame, bool) {
 		f.rest("que", s)
 	}
 	return f, true
+}
+
+// expletive drops the "ne" of "je crains qu'il ne pleuve", which denies nothing.
+func expletive(us []unit) []unit {
+	for i := range us {
+		if negations[us[i].norm] {
+			return us
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(us), func(u unit) bool { return u.norm == "ne" })
+}
+
+// pending reports whether a clause opened by "que" still waits for its verb.
+func pending(us []unit) bool {
+	v := nextFinite(us, 0)
+	for i := v + 1; v >= 0 && i < len(us); i++ {
+		if us[i].norm == "que" {
+			return i > v && i <= v+3 && i+1 < len(us) && findFinite(us[i+1:]) < 0
+		}
+	}
+	return false
 }
 
 // relative takes the first relative clause out of us and returns it with its pronoun first.
@@ -198,11 +227,25 @@ func front(us []unit, v int) (before []unit, rest []unit, at int) {
 
 // asides removes what stands in brackets inside a sentence, unless it holds a figure.
 func asides(us []unit) []unit {
+	// Quotation marks around a few words are no break: 'une "valeur commune" à tous'.
+	for i := 0; i < len(us); i++ {
+		if !quotes[us[i].norm] {
+			continue
+		}
+		for j := i + 1; j < len(us) && j <= i+6; j++ {
+			if quotes[us[j].norm] {
+				if i > 0 && findFinite(us[i+1:j]) < 0 {
+					us = slices.Concat(us[:i], us[i+1:j], us[j+1:])
+				}
+				break
+			}
+		}
+	}
 	for i := 1; i < len(us); i++ {
 		if us[i].norm != "(" {
 			continue
 		}
-		for j := i + 1; j < len(us) && us[j].norm != "(" && !isNumber(&us[j]); j++ {
+		for j := i + 1; j < len(us) && us[j].norm != "(" && (!isNumber(&us[j]) || len(us[j].norm) == 4); j++ {
 			if us[j].norm == ")" {
 				us = slices.Concat(us[:i], us[j+1:])
 				i--

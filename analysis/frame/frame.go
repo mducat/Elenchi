@@ -36,6 +36,9 @@ type Arg struct {
 	Of       *Arg      `json:"of,omitempty"` // "la santé des habitants"
 	Quantity *Quantity `json:"quantity,omitempty"`
 	Frame    *Frame    `json:"frame,omitempty"`
+	// And lists the members of "le bruit et la pollution"; the other fields are then empty.
+	And []*Arg `json:"and,omitempty"`
+	Or  bool   `json:"or,omitempty"` // "le train ou le bus"
 
 	place *Arg // place found inside the noun phrase, moved up to the frame
 	main  bool
@@ -70,6 +73,17 @@ func (a *Arg) String() string {
 	}
 	if a.Frame != nil {
 		return "[" + a.Frame.String() + "]"
+	}
+	if a.And != nil {
+		sep := " & "
+		if a.Or {
+			sep = " | "
+		}
+		var parts []string
+		for _, b := range a.And {
+			parts = append(parts, b.String())
+		}
+		return "(" + strings.Join(parts, sep) + ")"
 	}
 	s := a.Concept
 	if len(a.Mods) > 0 {

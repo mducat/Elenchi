@@ -12,7 +12,7 @@
     {"id": "embouteillage", "labels": ["embouteillage", "bouchon", "congestion"]},
     {"id": "peage-urbain", "labels": ["péage urbain", "péage"]},
 
-    {"id": "ville", "kind": "place", "labels": ["ville", "agglomération", "commune"]},
+    {"id": "ville", "kind": "place", "labels": ["ville", "agglomération", "municipalité"]},
     {"id": "centre-ville", "kind": "place", "labels": ["centre-ville", "centre", "cœur de ville", "hypercentre", "centre de la ville"], "part_of": ["ville"]},
     {"id": "peripherie", "kind": "place", "labels": ["périphérie", "banlieue"], "part_of": ["ville"]},
     {"id": "boulevard-peripherique", "kind": "place", "labels": ["périphérique", "périph", "boulevard périphérique"], "part_of": ["ville"]},

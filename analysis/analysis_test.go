@@ -105,6 +105,10 @@ func TestLookalikes(t *testing.T) {
 		{"opposite", "Le vaccin ne sert à rien", "Le vaccin est efficace"},
 		{"none", "Le nucléaire ne doit pas remplacer le charbon", "Le nucléaire remplace le charbon"},
 		{"same", "La taxation est injuste", "La taxation est injuste"},
+		{"none", "Le breton est une langue difficile", "Le breton est une langue celtique"},
+		{"none", "Le breton n’est pas une langue morte", "Le breton est une langue celtique"},
+		{"opposite", "Le breton n’est pas une langue morte", "Le breton est une langue morte"},
+		{"none", "C’est la réalité", "Elles le sont en partie"},
 		{"none", "Le trafic a baissé en 2019", "Le trafic a baissé en 2023"},
 		{"none", "Le trafic baisse sans fermer le centre", "Fermer le centre réduit le trafic"},
 		{"none", "Le trafic augmente", "Fermer le centre réduit le trafic"},
@@ -148,6 +152,26 @@ func TestParseNeverPanics(t *testing.T) {
 		seed = seed*1664525 + 1013904223
 		for _, c := range a.Parse(b.String()) {
 			_ = c.Frame.String()
+		}
+	}
+}
+
+// Everyday nouns, adjectives and prepositions are not taken for rare verbs.
+func TestNotAVerb(t *testing.T) {
+	a := analyzer(t)
+	for s, want := range map[string]string{
+		"Les pays membres paient une contribution": "remuneration",
+		"La réforme politique avance":              "~avancer",
+		"Les maires votent contre la fusion":       "~voter",
+		"Il entre dans la salle":                   "~entrer",
+	} {
+		cs := a.Parse(s)
+		got := ""
+		if len(cs) > 0 && cs[0].Frame != nil {
+			got = cs[0].Frame.Process
+		}
+		if got != want {
+			t.Errorf("%q: got %q, want %q", s, got, want)
 		}
 	}
 }

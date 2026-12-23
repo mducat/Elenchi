@@ -90,6 +90,21 @@ func TestLookalikes(t *testing.T) {
 		{"none", "Fermer le centre aux camions réduit le trafic", "Fermer le centre aux vélos réduit le trafic"},
 		{"none", "Le maire veut fermer le centre aux voitures", "Le centre est fermé aux voitures"},
 		{"none", "Le trafic a baissé à Lyon", "Le trafic a baissé à Paris"},
+		{"none", "Les bus roulent la nuit", "Les bus roulent le matin"},
+		{"none", "Il faut plus de policiers dans les écoles", "Il faut plus de policiers dans les gares"},
+		{"none", "Il faut taxer les plus riches", "Il faut taxer les moins riches"},
+		{"refines", "Il faut protéger les plus pauvres", "Il faut protéger les pauvres"},
+		{"refines", "Les écrans fatiguent les enfants le soir", "Les écrans fatiguent les enfants"},
+		{"none", "Le loyer est de 700 euros", "Le loyer est de 700 dollars"},
+		{"none", "Le loyer est de 700 euros", "Le salaire est de 700 euros"},
+		{"none", "Il faut rendre l’école obligatoire", "Il faut rendre l’école gratuite"},
+		{"same", "Il faut rendre les transports gratuits", "Les transports doivent être gratuits"},
+		{"none", "Les bus sont rares", "Les bus sont trop rares"},
+		{"same", "Il manque des médecins", "Il n’y a pas assez de médecins"},
+		{"opposite", "Il y a trop de bus", "Les bus sont trop rares"},
+		{"opposite", "Le vaccin ne sert à rien", "Le vaccin est efficace"},
+		{"none", "Le nucléaire ne doit pas remplacer le charbon", "Le nucléaire remplace le charbon"},
+		{"same", "La taxation est injuste", "La taxation est injuste"},
 		{"none", "Le trafic a baissé en 2019", "Le trafic a baissé en 2023"},
 		{"none", "Le trafic baisse sans fermer le centre", "Fermer le centre réduit le trafic"},
 		{"none", "Le trafic augmente", "Fermer le centre réduit le trafic"},
@@ -139,13 +154,12 @@ func TestParseNeverPanics(t *testing.T) {
 
 // Statements are found through the vocabulary of a debate, without touching the code.
 func TestDebateVocabulary(t *testing.T) {
-	s, u := "Les écrans réduisent le sommeil", "Les smartphones réduisent le sommeil"
+	s, u := "Les écrans réduisent le sommeil", "Les tablettes réduisent le sommeil"
 	if got := analyzer(t).Compare(s, u); got.Verdict.Linked() {
 		t.Fatalf("linked without vocabulary: %v", got)
 	}
 	a := analyzer(t, concept.Dictionary{Concepts: []concept.Concept{
-		{ID: "ecran", Labels: []string{"écran"}},
-		{ID: "telephone", Labels: []string{"téléphone", "smartphone"}, Broader: []string{"ecran"}},
+		{ID: "tablette", Labels: []string{"tablette", "liseuse"}, Broader: []string{"ecran"}},
 	}})
 	if got := a.Compare(s, u); got.Verdict != match.Refines {
 		t.Errorf("got %v, want refines", got)

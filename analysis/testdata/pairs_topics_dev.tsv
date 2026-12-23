@@ -1,0 +1,86 @@
+# Ten subjects, 170 pairs written before the dictionary covered them and split at random
+# (hash of the pair) with pairs_topics_holdout.tsv. The dictionary and rules may be tuned on these.
+# domain	verdict	a	b
+transport	same	Le tramway désengorge le centre	Le tram réduit les embouteillages au centre
+transport	same	Il faut limiter la vitesse à 30 km/h en ville	La vitesse doit être limitée à 30 km/h en ville
+transport	same	Les bus sont trop rares le soir	Il n’y a pas assez de bus en soirée
+transport	refines	Le train pollue moins que l’avion	Le TGV pollue moins que l’avion
+transport	refines	Les transports en commun doivent être gratuits	Les transports en commun doivent être gratuits pour les étudiants
+transport	opposite	Le stationnement payant attire les clients	Le stationnement payant fait fuir les clients
+transport	none	Les bus réduisent le bruit	Les bus réduisent la pollution
+transport	none	Les taxis protestent contre la réforme	Les chauffeurs routiers dorment peu
+transport	none	Le train est plus rapide que le car	Le car est plus rapide que le train
+energie	same	L’isolation des logements réduit la facture de chauffage	Isoler les maisons fait baisser les dépenses de chauffage
+energie	same	Les panneaux solaires produisent peu en hiver	En hiver, la production des panneaux solaires est faible
+energie	refines	La consommation de gaz a baissé	La consommation de gaz a baissé dans l’industrie
+energie	opposite	La sobriété nuit à l’économie	La sobriété profite à l’économie
+energie	quantity	Le nucléaire produit 70 % de l’électricité	Le nucléaire produit 63 % de l’électricité
+energie	quantity	Les émissions ont baissé de 5 % en 2023	Les émissions ont baissé de 2 % en 2023
+energie	none	Les barrages produisent de l’électricité	Les barrages gênent les poissons
+energie	none	Les déchets nucléaires sont dangereux	Les déchets ménagers sont recyclés
+travail	same	Augmenter le SMIC détruit des emplois	La hausse du salaire minimum supprime des emplois
+travail	same	Il faut taxer les plus riches	Les plus riches doivent être taxés
+travail	refines	Les salaires ont augmenté	Les salaires des infirmières ont augmenté
+travail	refines	Le télétravail réduit les déplacements	Le télétravail réduit les déplacements en voiture
+travail	opposite	L’immigration fait baisser les salaires	L’immigration ne fait pas baisser les salaires
+travail	opposite	Les impôts sont trop élevés	Les impôts sont trop faibles
+travail	quantity	Un salarié sur dix gagne le SMIC	Un salarié sur cinq gagne le SMIC
+travail	quantity	La dette atteint 110 % du PIB	La dette atteint 90 % du PIB
+travail	none	Les patrons veulent baisser les charges	Les syndicats veulent augmenter les salaires
+travail	none	Le travail de nuit fatigue	Le travail de nuit est mieux payé
+travail	none	Les grèves bloquent les trains	Les grèves ont augmenté les salaires
+ecole	same	Les classes sont surchargées	Il y a trop d’élèves par classe
+ecole	same	Le redoublement est inutile	Faire redoubler un élève ne sert à rien
+ecole	same	Il faut mieux payer les professeurs	Les enseignants doivent être mieux payés
+ecole	refines	Les cantines doivent être gratuites	Les cantines doivent être gratuites pour les plus pauvres
+ecole	refines	Il faut interdire les téléphones	Il faut interdire les téléphones en classe
+ecole	opposite	Les notes motivent les élèves	Les notes découragent les élèves
+ecole	quantity	Les classes comptent 30 élèves	Les classes comptent 24 élèves
+ecole	quantity	20 % des élèves ne savent pas lire en sixième	10 % des élèves ne savent pas lire en sixième
+ecole	none	Les élèves apprennent l’anglais	Les parents parlent anglais
+ecole	none	Le sport améliore les résultats scolaires	Le sommeil améliore les résultats scolaires
+sante	same	Le vaccin réduit la mortalité	La vaccination fait baisser le nombre de morts
+sante	same	L’alcool est dangereux pour le foie	Boire de l’alcool abîme le foie
+sante	opposite	L’homéopathie soigne la grippe	L’homéopathie ne soigne pas la grippe
+sante	quantity	Un adulte sur trois est en surpoids	Un adulte sur deux est en surpoids
+sante	quantity	L’attente aux urgences dure 3 heures	L’attente aux urgences dure 8 heures
+sante	none	Les infirmières sont mal payées	Les infirmières soignent les malades
+sante	none	Le tabac coûte cher aux fumeurs	Le tabac rapporte de l’argent à l’État
+sante	none	Les antibiotiques tuent les bactéries	Les bactéries résistent aux antibiotiques
+logement	same	Beaucoup de logements sont vides	De nombreux appartements sont inoccupés
+logement	refines	Le prix des logements baisse	Le prix des maisons baisse
+logement	opposite	Les tours densifient la ville sans la dégrader	Les tours dégradent la ville
+logement	quantity	Le loyer moyen est de 700 euros	Le loyer moyen est de 900 euros
+logement	quantity	La ville compte 25 % de logements sociaux	La ville compte 12 % de logements sociaux
+logement	none	Les agences immobilières prennent une commission	Les notaires prennent des honoraires
+numerique	same	L’IA va supprimer des emplois	L’intelligence artificielle détruira des emplois
+numerique	same	Il faut protéger les données personnelles	Les données personnelles doivent être protégées
+numerique	same	Les fausses informations circulent vite	Les fake news se propagent rapidement
+numerique	same	Les jeux vidéo ne rendent pas violent	Jouer aux jeux vidéo n’augmente pas la violence
+numerique	refines	Les écrans perturbent le sommeil	Les écrans perturbent le sommeil des enfants
+numerique	quantity	Les jeunes passent 4 heures par jour sur leur téléphone	Les jeunes passent 2 heures par jour sur leur téléphone
+numerique	none	Le code s’apprend à l’école	L’école utilise des tablettes
+agriculture	same	L’irrigation épuise les nappes	Arroser les cultures vide les nappes phréatiques
+agriculture	refines	Le bio est meilleur pour la santé	Le bio est meilleur pour la santé des enfants
+agriculture	refines	Il faut protéger les animaux	Il faut protéger les loups
+agriculture	opposite	Le bio nourrit la planète	Le bio ne peut pas nourrir la planète
+agriculture	opposite	Les haies augmentent les rendements	Les haies diminuent les rendements
+agriculture	quantity	Le blé se vend 200 euros la tonne	Le blé se vend 300 euros la tonne
+democratie	same	Les citoyens ne font plus confiance aux élus	La confiance dans les élus a disparu
+democratie	same	Le vote doit être obligatoire	Il faut rendre le vote obligatoire
+democratie	same	Le référendum renforce la démocratie	Consulter le peuple renforce la démocratie
+democratie	refines	Il faut donner le droit de vote aux étrangers	Il faut donner le droit de vote aux étrangers aux élections locales
+democratie	refines	La corruption augmente	La corruption augmente dans les mairies
+democratie	opposite	Il faut abaisser la majorité à 16 ans	Il ne faut pas abaisser la majorité à 16 ans
+democratie	quantity	L’abstention atteint 53 %	L’abstention atteint 28 %
+securite	same	La délinquance recule	La criminalité diminue
+securite	same	Les prisons sont surpeuplées	Il y a trop de détenus en prison
+securite	refines	Les vols ont augmenté	Les vols de vélos ont augmenté
+securite	refines	Il faut désarmer la police	Il faut désarmer la police municipale
+securite	refines	La prison favorise la récidive	La prison favorise la récidive des mineurs
+securite	opposite	La peine de mort dissuade les criminels	La peine de mort ne dissuade pas les criminels
+securite	opposite	La ville est sûre	La ville est dangereuse
+securite	quantity	Le taux d’élucidation est de 10 %	Le taux d’élucidation est de 40 %
+securite	none	Les policiers manquent de moyens	Les policiers patrouillent la nuit
+securite	none	Les juges appliquent la loi	Les députés votent la loi
+securite	none	Les alarmes coûtent moins cher que les gardiens	Les gardiens coûtent moins cher que les alarmes

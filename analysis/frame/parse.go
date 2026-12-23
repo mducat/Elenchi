@@ -73,6 +73,8 @@ type unit struct {
 	id    string // concept or action id
 	act   *concept.Action
 	viaV  bool // the action was recognised through a verb form
+	// nothing marks "ne servir à rien": its negation is part of the expression.
+	nothing bool
 }
 
 func (p *Parser) units(ts []token) []unit {
@@ -82,6 +84,7 @@ func (p *Parser) units(ts []token) []unit {
 		u := unit{token: ts[i], last: ts[i].end}
 		if n > 0 {
 			u.id, u.last, u.viaV = l.id, ts[i+n-1].end, viaV
+			u.nothing = ts[i+n-1].norm == "rien"
 			if l.action {
 				u.act = p.graph.Action(l.id)
 				if clitics[u.norm] && n > 1 { // "se porter mieux": the verb is the second word
@@ -414,7 +417,14 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 		u := &us[i]
 		if !u.punct && u.act == nil && !fillers[u.norm] && !mainly[u.norm] && !(negations[u.norm] && negated) && !quantifier(us[i:]) &&
 			(degrees[u.norm] || u.id == "" && u.is(lexicon.Adverb) && !u.is(lexicon.Adjective) && !u.is(lexicon.Noun) && !prepositions[u.norm] && !determiners[u.norm]) {
-			manner = append(manner, u.norm)
+			if superlative(us, i) && i > 1 && !copulas[us[i-2].lemma(lexicon.Finite, lexicon.Infinitive)] {
+				continue // "les plus riches": it belongs to the noun phrase
+			}
+			if s := synonyms[u.norm]; s != "" {
+				manner = append(manner, s)
+			} else {
+				manner = append(manner, u.norm)
+			}
 		}
 	}
 	f := p.predicate(us, v, negated)
@@ -424,6 +434,9 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 	if compared != nil {
 		f.rest(how, compared)
 	}
+	if enough(us, v, f, manner) {
+		manner = nil
+	}
 	if manner != nil {
 		slices.Sort(manner)
 		f.rest("manière", &Arg{Concept: "~" + strings.Join(slices.Compact(manner), " ")})
@@ -432,6 +445,33 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 		f.Modality = "futur"
 	}
 	return f
+}
+
+// superlative recognises "plus" and "moins" in "les plus riches".
+func superlative(us []unit, i int) bool {
+	return i > 0 && i+1 < len(us) && (us[i].norm == "plus" || us[i].norm == "moins") &&
+		(us[i-1].norm == "le" || us[i-1].norm == "la" || us[i-1].norm == "les") && us[i+1].is(lexicon.Adjective)
+}
+
+// enough reads "il y a trop de bus", "les bus sont trop rares" and "il n'y a pas assez de
+// bus" as one process, being too many or too few.
+func enough(us []unit, v int, f *Frame, manner []string) bool {
+	if len(manner) != 1 || f.Theme == nil {
+		return false
+	}
+	direction := 0
+	switch there := f.Process == "~avoir" && v > 0 && us[v-1].norm == "y"; {
+	case manner[0] == "trop" && !f.Negated && (there || f.Process == "~nombreux"):
+		direction = 1
+	case manner[0] == "trop" && !f.Negated && f.Process == "~rare":
+		direction = -1
+	case manner[0] == "assez" && f.Negated && (there || f.Process == "~nombreux"):
+		direction = -1
+	default:
+		return false
+	}
+	f.Process, f.Direction, f.Negated = "suffisance", direction, false
+	return true
 }
 
 // comparison removes "que …" after "plus", "moins" or "aussi" and returns what it compares to.
@@ -509,7 +549,7 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 			o.causative = true
 			i = n
 			continue
-		case l == "avoir" && ahead(lexicon.Participle):
+		case l == "avoir" && ahead(lexicon.Participle) && us[n-1].norm != "de":
 			i = n
 			continue
 		case l == "voir" && !u.is(lexicon.Participle): // "voir ses ventes chuter"
@@ -518,6 +558,17 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 					f := p.build(&us[j], us[i+1:j], us[j+1:], o)
 					if f.Holder == nil {
 						f.Holder = p.argument(subject)
+					}
+					return f
+				}
+			}
+		case l == "rendre" && u.act == nil:
+			// "rendre le vote obligatoire": what follows is said of the object.
+			for j := i + 2; j < len(us) && !us[j].punct && !prepositions[us[j].norm]; j++ {
+				if us[j].is(lexicon.Adjective) && !us[j].is(lexicon.Noun) && (j+1 == len(us) || us[j+1].punct || prepositions[us[j+1].norm]) {
+					f := p.copula(us, j, us[i+1:j], o)
+					if f.Cause == nil {
+						f.Cause = p.argument(subject)
 					}
 					return f
 				}
@@ -532,6 +583,14 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 
 // copula reads what follows "être": a participle, an adjective or a noun.
 func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
+	// "Le loyer est de 700 euros": the figure is the claim.
+	if q, n := p.quantity(us[i:]); q != nil && us[i-1].norm == "de" {
+		f := &Frame{Process: "valeur", Direction: 1, Negated: o.negated, Modality: o.modality, Theme: p.argument(subject), Extent: q}
+		if unit := p.complements(f, nil, us[i+n:], false); unit != nil {
+			f.rest("unité", unit)
+		}
+		return f
+	}
 	for i < len(us)-1 && us[i].act == nil && (determiners[us[i].norm] || preposed[us[i].lemma(lexicon.Adjective)]) {
 		if us[i].lemma(lexicon.Adjective) == "principal" {
 			o.main = true
@@ -539,7 +598,7 @@ func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
 		i++
 	}
 	u := &us[i]
-	o.passive = u.is(lexicon.Participle) && (u.viaV || u.act == nil && onlyVerb(&u.token))
+	o.passive = u.is(lexicon.Participle) && (u.viaV || u.act == nil)
 	if u.act == nil && !o.passive {
 		f := &Frame{Process: u.key(), Direction: 1, Negated: o.negated, Modality: o.modality, Main: o.main, Theme: p.argument(subject)}
 		p.complements(f, nil, us[i+1:], false)
@@ -555,11 +614,17 @@ func (p *Parser) build(u *unit, subject, rest []unit, o opts) *Frame {
 	if act != nil && act.Needs != "" && !slices.ContainsFunc(rest, func(x unit) bool { return x.norm == act.Needs || (act.Needs == "de" && x.norm == "des") }) {
 		act = nil
 	}
+	if act != nil && u.nothing {
+		o.negated = false
+	}
 	f := &Frame{Direction: 1, Negated: o.negated, Modality: o.modality, Main: o.main}
 	if act != nil {
 		f.Process, f.Direction = act.Process, act.Direction
 	} else {
 		l := u.lemma(lexicon.Infinitive, lexicon.Finite, lexicon.Participle, lexicon.Gerund, lexicon.Noun, lexicon.Adjective)
+		if o.passive { // "limitée" is "limiter", whatever else the word may be
+			l = u.lemma(lexicon.Participle)
+		}
 		if l == "" {
 			l = u.norm
 		}
@@ -607,6 +672,15 @@ func (f *Frame) set(role string, a *Arg) {
 	if a.place != nil && f.Place == nil && role != "place" {
 		f.Place, a.place = a.place, nil
 	}
+}
+
+// add is set for a complement: one that finds its role taken is kept under its preposition.
+func (f *Frame) add(role, prep string, a *Arg) {
+	if role == "holder" && f.Holder != nil || role == "place" && f.Place != nil {
+		f.rest(prep, a)
+		return
+	}
+	f.set(role, a)
 }
 
 func (f *Frame) rest(prep string, a *Arg) {
@@ -682,6 +756,12 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 			i = end
 			continue
 		}
+		if when := times[chunk[len(chunk)-1].norm]; when != "" && (prep == "" || prep == "en") &&
+			(len(chunk) == 1 || len(chunk) == 2 && determiners[chunk[0].norm] && chunk[0].norm != "un") {
+			f.rest("quand", &Arg{Concept: "~" + when})
+			i = end
+			continue
+		}
 		// An action noun or an infinitive takes everything that follows it.
 		if p.opensFrame(chunk) {
 			chunk, end = us[i:], len(us)
@@ -697,16 +777,17 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 		case prep == "" && object == nil && !passive:
 			object = a
 		case prep == "":
+			f.rest("précision", a)
 		case role(act, prep, "") != "" && !(isPlace && act.Roles[prep] == "theme" && f.Theme != nil):
 			f.set(act.Roles[prep], a)
-		case isPlace, (prep == "en" || prep == "dans" || prep == "sur" || prep == "chez") && !known && a.Concept != "":
-			f.set("place", a)
+		case isPlace, prep == "dans" && a.Concept != "", (prep == "en" || prep == "sur" || prep == "chez") && !known && a.Concept != "":
+			f.add("place", prep, a)
 		case prep == "à" && chunk[0].proper: // "à Lyon"
-			f.set("place", a)
+			f.add("place", prep, a)
 		case prep == "par" && passive:
 			f.set("cause", a)
 		case prep == "à", prep == "pour":
-			f.set("holder", a)
+			f.add("holder", prep, a)
 		default:
 			f.rest(prep, a)
 		}
@@ -745,11 +826,26 @@ func (p *Parser) argument(us []unit) *Arg {
 		}
 	}
 	a := &Arg{}
+	// "un adulte sur trois": a share of the noun.
+	for i := 2; i+1 < len(us); i++ {
+		if x, y := count(&us[0]), count(&us[i+1]); us[i].norm == "sur" && x > 0 && y > x {
+			a.Quantity = &Quantity{x / y, x / y, true}
+			us = slices.Concat(us[1:i], us[i+2:])
+			break
+		}
+	}
+	if len(us) > 1 && us[0].norm == "de" && us[1].lemma(lexicon.Adjective) == "nombreux" { // "de nombreux logements"
+		a.Quantity, us = &Quantity{.5, 1, true}, us[2:]
+	}
 	if q, n := p.quantity(us); q != nil {
 		a.Quantity, us = q, us[n:]
 	}
 	for i := 0; i < len(us); i++ {
 		u := &us[i]
+		if superlative(us, i) {
+			a.Mods = append(a.Mods, "~"+u.norm)
+			continue
+		}
 		if determiners[u.norm] || u.norm == "de" || u.punct || negations[u.norm] {
 			continue
 		}
@@ -820,6 +916,8 @@ func (p *Parser) modifiers(a *Arg, us []unit) {
 				}
 			}
 			return
+		case superlative(us, i):
+			a.Mods = append(a.Mods, "~"+u.norm)
 		case u.is(lexicon.Adjective) || u.is(lexicon.Noun) || u.is(lexicon.Participle) || u.id != "" || u.readings == nil:
 			a.Mods = append(a.Mods, u.key())
 		}
@@ -829,6 +927,17 @@ func (p *Parser) modifiers(a *Arg, us []unit) {
 func isNumber(u *unit) bool {
 	_, err := strconv.ParseFloat(strings.ReplaceAll(u.norm, ",", "."), 64)
 	return err == nil
+}
+
+var counts = map[string]float64{"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "vingt": 20, "cent": 100, "mille": 1000}
+
+// count reads a whole number, in figures or in words, or returns 0.
+func count(u *unit) float64 {
+	if n, ok := counts[u.norm]; ok {
+		return n
+	}
+	n, _ := strconv.Atoi(u.norm)
+	return float64(n)
 }
 
 var shares = map[string]Quantity{

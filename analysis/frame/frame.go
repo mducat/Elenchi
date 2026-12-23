@@ -18,7 +18,7 @@ type Frame struct {
 	Process   string    `json:"process"`
 	Direction int       `json:"direction"`
 	Negated   bool      `json:"negated,omitempty"`
-	Modality  string    `json:"modality,omitempty"` // norme | possible | souhait
+	Modality  string    `json:"modality,omitempty"` // norme | possible | souhait | futur
 	Main      bool      `json:"main,omitempty"`     // "principale", "surtout"
 	Theme     *Arg      `json:"theme,omitempty"`    // what the action applies to
 	Place     *Arg      `json:"place,omitempty"`

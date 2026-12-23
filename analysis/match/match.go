@@ -101,8 +101,12 @@ func (c *comparer) frames(a, b *frame.Frame) level {
 		}
 		worst = max(worst, l)
 	}
+	if len(a.Rest) > 0 && len(b.Rest) > 0 && !slices.ContainsFunc(restKeys(a, a), func(k string) bool { return b.Rest[k] != nil }) {
+		c.note("chacune ajoute une précision que l'autre n'a pas")
+		return different
+	}
 	for _, k := range restKeys(a, b) {
-		if (k == "sans" || k == "contre") && (a.Rest[k] == nil || b.Rest[k] == nil) {
+		if (k == "sans" || k == "contre" || strings.HasSuffix(k, " que")) && (a.Rest[k] == nil || b.Rest[k] == nil) {
 			c.note("une seule dit « %s »", k)
 			return different
 		}

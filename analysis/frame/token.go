@@ -109,4 +109,11 @@ var (
 	mainly       = set("surtout principalement essentiellement majoritairement")
 	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais")
 	reporting    = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
+	degrees      = set("peu beaucoup trop assez très plus moins")
+	comparatives = set("plus moins aussi autant")
+	// fillers change nothing to what is claimed.
+	fillers       = set("bien aussi donc ainsi alors déjà encore vraiment effectivement réellement purement simplement ici là oui non ne pas plutôt même en y")
+	futureEndings = set("ai as a ons ez ont")
+	futureStems   = map[string]string{"être": "ser", "avoir": "aur", "faire": "fer", "aller": "ir", "pouvoir": "pourr", "devoir": "devr",
+		"falloir": "faudr", "vouloir": "voudr", "voir": "verr", "savoir": "saur", "venir": "viendr", "tenir": "tiendr", "devenir": "deviendr", "obtenir": "obtiendr"}
 )

@@ -111,7 +111,7 @@ func (p *Parser) match(ts []token, i int) (int, label, bool) {
 				continue
 			}
 			n, viaV, ok := matchWords(ts[i:], l)
-			if ok && len(l.words) > len(best.words) {
+			if ok && len(l.words) >= len(best.words) { // on a tie the last declared wins: a debate redefines a word
 				best, bestN, bestV = l, n, viaV
 			}
 		}
@@ -293,18 +293,18 @@ func (p *Parser) clause(us []unit) *Frame {
 		if us[i].norm != "que" {
 			continue
 		}
-		said, denied := false, false
+		said, not, untrue := false, false, false
 		for j := range us[:i] {
 			u := &us[j]
 			said = said || reporting[u.lemma(lexicon.Finite)] || reporting[u.lemma(lexicon.Infinitive)]
-			denied = denied || u.norm == "ne" || u.lemma(lexicon.Adjective) == "faux"
-			said = said || u.lemma(lexicon.Adjective) == "faux"
+			not = not || u.norm == "ne"
+			untrue = untrue || u.lemma(lexicon.Adjective) == "faux"
 		}
-		if !said {
+		if !said && !untrue {
 			break
 		}
 		f := p.clause(us[i+1:])
-		if f != nil && denied {
+		if f != nil && not != untrue {
 			f.Negated = !f.Negated
 			p.settle(f)
 		}
@@ -398,12 +398,81 @@ type opts struct {
 	modality                          string
 }
 
+// finite reads a clause around its verb. Comparisons and adverbs are set aside first and
+// kept as restrictions: "plus cher que le bus" is not "cher".
 func (p *Parser) finite(us []unit, v int) *Frame {
+	negated := hasNegation(us[max(0, v-3):v])
+	var compared *Arg
+	var how string
+	if !negated {
+		us, compared, how = p.comparison(us, v)
+	}
+	var manner []string
+	for i := v + 1; i < len(us); i++ {
+		u := &us[i]
+		if !u.punct && u.act == nil && !fillers[u.norm] && !mainly[u.norm] && !(negations[u.norm] && negated) && !quantifier(us[i:]) &&
+			(degrees[u.norm] || u.id == "" && u.is(lexicon.Adverb) && !u.is(lexicon.Adjective) && !u.is(lexicon.Noun) && !prepositions[u.norm] && !determiners[u.norm]) {
+			manner = append(manner, u.norm)
+		}
+	}
+	f := p.predicate(us, v, negated)
+	if f == nil {
+		return nil
+	}
+	if compared != nil {
+		f.rest(how, compared)
+	}
+	if manner != nil {
+		slices.Sort(manner)
+		f.rest("manière", &Arg{Concept: "~" + strings.Join(slices.Compact(manner), " ")})
+	}
+	if f.Modality == "" && isFuture(&us[v]) {
+		f.Modality = "futur"
+	}
+	return f
+}
+
+// comparison removes "que …" after "plus", "moins" or "aussi" and returns what it compares to.
+func (p *Parser) comparison(us []unit, v int) ([]unit, *Arg, string) {
+	for i := v + 1; i < len(us); i++ {
+		if !comparatives[us[i].norm] {
+			continue
+		}
+		for j := i + 1; j < len(us) && !us[j].punct; j++ {
+			if us[j].norm == "que" {
+				if a := p.argument(us[j+1:]); a != nil {
+					return slices.Concat(us[:i], us[i+1:j]), a, us[i].norm + " que"
+				}
+			}
+		}
+		break
+	}
+	return us, nil, ""
+}
+
+// isFuture recognises "baissera", "va baisser" being read by its auxiliary.
+func isFuture(u *unit) bool {
+	for _, r := range u.readings {
+		if r.Tag != lexicon.Finite {
+			continue
+		}
+		stem, irregular := futureStems[r.Lemma]
+		if !irregular {
+			stem = strings.TrimSuffix(r.Lemma, "e")
+		}
+		if end, ok := strings.CutPrefix(u.norm, stem); ok && futureEndings[end] {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 	subject := us[:v]
 	for len(subject) > 0 && clitics[subject[len(subject)-1].norm] {
 		subject = subject[:len(subject)-1]
 	}
-	o := opts{negated: hasNegation(us[max(0, v-3):v])}
+	o := opts{negated: negated}
 	for i := v + 1; i < len(us); i++ {
 		if us[i].norm == "que" && o.negated && !us[i-1].is(lexicon.Infinitive) { // "ne … que" restricts, it does not deny
 			o.negated = false
@@ -428,6 +497,10 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 		switch {
 		case modals[l] != "" && ahead(lexicon.Infinitive):
 			o.modality = modals[l]
+			i = n
+			continue
+		case l == "aller" && ahead(lexicon.Infinitive):
+			o.modality = "futur"
 			i = n
 			continue
 		case lights[l] && ahead(lexicon.Infinitive):

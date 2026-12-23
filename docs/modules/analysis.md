@@ -120,12 +120,12 @@ followed down: "démocratie" rests on "régime", then "gouverner", and so on.
 - `meaning/data/senses.fr.tsv` settles words that mean something else in a definition than in
   a debate: "partie" is a part, not a political party.
 - `go run ./cmd/definitions [basic notions]`, in `analysis/`, lists the unknown words, the
-  circles and the number of steps down to the notions given.
+  circles and the number of steps down to the adopted list, or to the notions given.
 
 A dictionary always ends in circles, unless some notions are taken as understood. With 42 of
-them, all 1,297 entries rest on something, in 18 steps at most. **That list is a proposal, not
-yet adopted**: the words left without a definition in `words.fr.tsv`, with "personne", "bon"
-and "mauvais". They are axioms of meaning, not of truth: they say what words rest on, never what
+them, all 1,297 entries rest on something, in 18 steps at most. The list,
+adopted on 2026-12-23, is in `meaning/data/basic.fr.txt`: "chose", "faire", "personne", "bon"
+(under the action `beneficier`), "mauvais" (`nuire`) and so on. They are axioms of meaning, not of truth: they say what words rest on, never what
 a debate should admit.
 
 A test fails when a new definition uses a word without an entry or closes a circle. Each word has one sense for all
@@ -146,8 +146,7 @@ definitions; the senses were checked by reading the list of forms, not every sen
 frontend). It adds links that follow from the effects of actions (`vocabulary/links.go`).
 
 `GET /vocabulary/origin?key=` follows a definition down to the basic notions
-(`vocabulary/origin.go`, shown at `/dictionary/origin`). Until the list of basic notions is adopted,
-it takes those without a definition and those that only a circle defines. The API loads the word
+(`vocabulary/origin.go`, shown at `/dictionary/origin`). The API loads the word
 lexicon, about 75 MB, at the first request.
 
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a

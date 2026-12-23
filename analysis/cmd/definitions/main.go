@@ -1,5 +1,6 @@
 // Command definitions reports how the definitions of the dictionary rest on one another:
-// words nothing defines, circles, and the distance to the basic notions given as arguments.
+// words nothing defines, circles, and the distance to the basic notions, those
+// adopted or, to try another list, those given as arguments.
 package main
 
 import (
@@ -17,6 +18,9 @@ func main() {
 		log.Fatal(err)
 	}
 	basic := os.Args[1:]
+	if len(basic) == 0 {
+		basic = meaning.Basic()
+	}
 	for _, id := range basic {
 		if d.Entry(id) == nil {
 			log.Fatalf("unknown entry %q", id)

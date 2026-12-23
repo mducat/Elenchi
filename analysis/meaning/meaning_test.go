@@ -68,20 +68,24 @@ func TestUnknownWordsAndSenses(t *testing.T) {
 	}
 }
 
-// Whoever adds a definition must define its words too, and not in a circle. The three
-// notions named here and the words left without a definition are the proposed basic ones.
+// Whoever adds a definition must define its words too, and not in a circle.
 func TestShippedDefinitionsRestOnBasicNotions(t *testing.T) {
 	d, err := French()
 	if err != nil {
 		t.Fatal(err)
 	}
-	basic := append(d.Open(), "personne", "beneficier", "nuire")
+	basic := Basic()
+	for _, id := range basic {
+		if d.Entry(id) == nil {
+			t.Fatalf("basic notion %s has no entry", id)
+		}
+	}
 	for _, id := range d.IDs() {
 		if u := d.Unknown(id); len(u) > 0 {
 			t.Errorf("%s: words without an entry: %q", id, u)
 		}
-		if d.Entry(id).Definition == "" && id[0] != '~' {
-			t.Errorf("%s: no definition", id)
+		if d.Entry(id).Definition == "" && !slices.Contains(basic, id) {
+			t.Errorf("%s: neither defined nor basic", id)
 		}
 	}
 	for _, c := range d.Circles(basic) {
@@ -89,8 +93,5 @@ func TestShippedDefinitionsRestOnBasicNotions(t *testing.T) {
 	}
 	if n := len(d.Depths(basic)); n != len(d.IDs()) {
 		t.Errorf("%d entries of %d rest on the basic notions", n, len(d.IDs()))
-	}
-	if len(basic) > 50 {
-		t.Errorf("%d basic notions: define some", len(basic))
 	}
 }

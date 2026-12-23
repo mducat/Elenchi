@@ -24,7 +24,7 @@ from tkinter import messagebox, ttk
 from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
-BACKEND, FRONTEND = ROOT / "backend", ROOT / "frontend"
+BACKEND, ANALYSIS, FRONTEND = ROOT / "backend", ROOT / "analysis", ROOT / "frontend"
 BIN = BACKEND / "bin"
 
 NO_WINDOW = 0x08000000
@@ -182,16 +182,17 @@ def mtime(path):
 
 
 def newest_backend_source():
-    """Latest change under backend/ that ends up in the binaries."""
+    """Latest change under backend/ or analysis/ that ends up in the binaries."""
     latest = 0
-    for folder, dirs, files in os.walk(BACKEND):
-        if "bin" in dirs:
-            dirs.remove("bin")
-        if Path(folder) != BACKEND:
-            latest = max(latest, mtime(folder))  # catches deleted files
-        for f in files:
-            if f.endswith((".go", ".sql", ".json", ".mod", ".sum", ".yaml")) and not f.endswith("_test.go"):
-                latest = max(latest, mtime(os.path.join(folder, f)))
+    for root in (BACKEND, ANALYSIS):
+        for folder, dirs, files in os.walk(root):
+            if "bin" in dirs:
+                dirs.remove("bin")
+            if Path(folder) != BACKEND:
+                latest = max(latest, mtime(folder))  # catches deleted files
+            for f in files:
+                if f.endswith((".go", ".sql", ".json", ".gz", ".mod", ".sum", ".yaml")) and not f.endswith("_test.go"):
+                    latest = max(latest, mtime(os.path.join(folder, f)))
     return latest
 
 

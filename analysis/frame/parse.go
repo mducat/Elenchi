@@ -185,7 +185,7 @@ type Clause struct {
 
 // Parse splits a text into clauses and analyses each of them.
 func (p *Parser) Parse(text string) []Clause {
-	us := dropIdle(asides(p.units(p.tokenize(text))))
+	us := p.scale(dropIdle(asides(p.units(p.tokenize(text)))))
 	runes := []rune(text)
 	var out []Clause
 	var before []unit
@@ -196,10 +196,84 @@ func (p *Parser) Parse(text string) []Clause {
 		}
 		before = full
 		f := p.clause(full)
+		if f == nil {
+			f = p.wanted(full)
+		}
+		if f != nil && f.Modality == "" && demand(full) {
+			f.Modality = "norme"
+		}
 		s, e := c[0].start, c[len(c)-1].last
 		out = append(out, Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f})
 	}
 	return out
+}
+
+// scale reads "à l'échelle européenne" and "au niveau de l'Europe" as "en Europe".
+func (p *Parser) scale(us []unit) []unit {
+	for i := 1; i+1 < len(us); i++ {
+		at := i - 1
+		if us[at].norm == "le" && at > 0 {
+			at--
+		}
+		if us[at].norm != "à" || us[i].norm != "échelle" && us[i].norm != "niveau" && us[i].id != "nombre" {
+			continue
+		}
+		j := i + 1
+		for j < len(us) && (us[j].norm == "de" || us[j].norm == "le" || us[j].norm == "la") {
+			j++
+		}
+		if j < len(us) && p.isPlace(us[j].id) {
+			in := us[at]
+			in.norm = "en"
+			us = slices.Concat(us[:at], []unit{in}, us[j:])
+		}
+	}
+	return us
+}
+
+// wanted reads a title that only names a thing, "un réseau de trains de nuit", as a
+// proposal to have it. A lone word or "le réseau" proposes nothing.
+func (p *Parser) wanted(us []unit) *Frame {
+	add := p.graph.Action("augmenter")
+	if add == nil || len(us) < 2 || determiners[us[0].norm] && us[0].norm != "un" && us[0].norm != "une" && us[0].norm != "des" || !us[0].is(lexicon.Noun) && !determiners[us[0].norm] {
+		return nil
+	}
+	a := p.argument(us)
+	if a == nil || a.Frame != nil || a.Concept == "" || strings.HasPrefix(a.Concept, "~") || len(a.Mods) == 0 && a.Of == nil && a.place == nil {
+		return nil
+	}
+	f := &Frame{Process: add.Process, Direction: add.Direction, Modality: "norme"}
+	f.set("theme", a)
+	return f
+}
+
+// demand recognises a proposal without "il faut": "supprimer les péages", "suppression des
+// péages", "supprimons les péages".
+func demand(us []unit) bool {
+	for len(us) > 0 && (us[0].punct || connectors[us[0].norm] || us[0].is(lexicon.Adverb) && us[0].id == "" && !us[0].is(lexicon.Noun)) {
+		us = us[1:]
+	}
+	if len(us) < 2 {
+		return false
+	}
+	u := &us[0]
+	if u.norm == "ne" && us[1].is(lexicon.Infinitive) {
+		return true
+	}
+	if u.norm == "que" { // "que les citoyens soient consultés"
+		return findFinite(us[1:]) > 0
+	}
+	main, _ := relative(us)
+	if findFinite(main[1:]) >= 0 { // "réduire la vitesse sauve des vies" states a fact
+		return false
+	}
+	switch {
+	case u.is(lexicon.Infinitive) && (u.act != nil || !u.is(lexicon.Noun)):
+		return true
+	case u.act != nil && !u.viaV && u.is(lexicon.Noun) && (us[1].norm == "de" || us[1].norm == "des"):
+		return true
+	}
+	return u.is(lexicon.Finite) && (strings.HasSuffix(u.norm, "ons") || strings.HasSuffix(u.norm, "ez")) && !u.is(lexicon.Noun)
 }
 
 // split cuts at strong punctuation, and before a connector or after a comma when both
@@ -246,7 +320,7 @@ func split(us []unit) [][]unit {
 			}
 			if v := findFinite(left); v == len(left)-1 && us[i].norm != "," {
 				continue // "il est donc faux": inside the clause
-			} else if v >= 0 && (findFinite(right) >= 0 || startsWithInfinitive(right) && lastInfinitive(left) > 0) {
+			} else if (v >= 0 || startsWithInfinitive(left) && us[i].norm != "," && us[i].norm != "et") && (findFinite(right) >= 0 || startsWithInfinitive(right) && lastInfinitive(left) > 0) {
 				flush(i)
 				start = i
 			}
@@ -353,8 +427,10 @@ func (p *Parser) clause(us []unit) *Frame {
 		said, not, untrue := false, false, false
 		for j := range us[:i] {
 			u := &us[j]
-			said = said || reporting[u.lemma(lexicon.Finite)] || reporting[u.lemma(lexicon.Infinitive)]
-			not = not || u.norm == "ne"
+			if reporting[u.lemma(lexicon.Finite)] || reporting[u.lemma(lexicon.Infinitive)] || reporting[u.lemma(lexicon.Participle)] {
+				said, not = true, not || hasNegation(us[max(0, j-3):j])
+			}
+			not = not || u.norm == "ne" && us[min(i-1, j+1)].lemma(lexicon.Finite) == "être" // "il n'est pas vrai que"
 			untrue = untrue || u.lemma(lexicon.Adjective) == "faux"
 		}
 		if !said && !untrue {
@@ -430,7 +506,11 @@ func (p *Parser) conditional(us []unit) (*Frame, bool) {
 func (p *Parser) verbless(us []unit) *Frame {
 	for i := range us {
 		if us[i].is(lexicon.Infinitive) && (i == 0 || !determiners[us[i-1].norm]) {
-			return p.build(&us[i], nil, us[i+1:], opts{negated: hasNegation(us[:i])})
+			negated := hasNegation(us[:i])
+			if l := us[i].lemma(lexicon.Infinitive); i+2 < len(us) && (us[i+1].norm == "de" || us[i+1].norm == "à") && us[i+2].is(lexicon.Infinitive) && (attempts[l] || stops[l]) {
+				i, negated = i+2, negated != stops[l] // "tenter de résoudre", "arrêter de subventionner"
+			}
+			return p.build(&us[i], nil, us[i+1:], opts{negated: negated})
 		}
 	}
 	if a := p.argument(us); a != nil {
@@ -614,6 +694,30 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 			o.modality = modals[l]
 			i = n
 			continue
+		case attempts[l] && ahead(lexicon.Infinitive): // "essayer de réduire" aims at "réduire"
+			i = n
+			continue
+		case stops[l] && ahead(lexicon.Infinitive) && us[n-1].norm == "de":
+			o.negated = !o.negated
+			i = n
+			continue
+		case l == "falloir" && i+1 < len(us) && p.graph.Action("augmenter") != nil:
+			// "il faut des trains": there should be some, or more of them.
+			rest, act := us[n:], p.graph.Action("augmenter")
+			if len(rest) > 2 && (rest[0].norm == "plus" || rest[0].norm == "moins" || rest[0].norm == "davantage") && (rest[1].norm == "de" || rest[1].norm == "des") {
+				if rest[0].norm == "moins" {
+					act = p.graph.Action("diminuer")
+				}
+				rest = rest[2:]
+			}
+			if act != nil && len(rest) > 0 && rest[0].norm != "que" {
+				f := &Frame{Process: act.Process, Direction: act.Direction, Modality: "norme", Negated: o.negated}
+				if object := p.complements(f, nil, rest, false); object != nil {
+					f.set("theme", object)
+				}
+				p.settle(f)
+				return f
+			}
 		case l == "aller" && ahead(lexicon.Infinitive):
 			o.modality = "futur"
 			i = n
@@ -637,8 +741,8 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 			}
 		case l == "rendre" && u.act == nil:
 			// "rendre le vote obligatoire": what follows is said of the object.
-			for j := i + 2; j < len(us) && !us[j].punct && !prepositions[us[j].norm]; j++ {
-				if us[j].is(lexicon.Adjective) && !us[j].is(lexicon.Noun) && (j+1 == len(us) || us[j+1].punct || prepositions[us[j+1].norm]) {
+			for j := i + 2; j < len(us) && !us[j].punct && (!prepositions[us[j].norm] || us[j].norm == "de"); j++ {
+				if us[j].is(lexicon.Adjective) && (!us[j].is(lexicon.Noun) || role(us[j].act, "subject", "") == "theme") && (j+1 == len(us) || us[j+1].punct || prepositions[us[j+1].norm]) {
 					f := p.copula(us, j, us[i+1:j], o)
 					if f.Cause == nil {
 						f.Cause = p.argument(subject)
@@ -772,6 +876,9 @@ func (f *Frame) set(role string, a *Arg) {
 	if a.place != nil && f.Place == nil && role != "place" {
 		f.Place, a.place = a.place, nil
 	}
+	if a.place != nil && a.Of == nil && a.Concept != "" {
+		a.Of, a.place = a.place, nil // two places: each keeps its own
+	}
 }
 
 // add is set for a complement: one that finds its role taken is kept under its preposition.
@@ -823,7 +930,7 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 		if prepositions[u.norm] {
 			prep = u.norm
 			// "perdre du temps", "émettre de la fumée": a partitive, not a preposition.
-			if prep == "de" && object == nil && role(act, "de", "") == "" && !(i+1 < len(us) && isNumber(&us[i+1])) && !passive && act == nil {
+			if prep == "de" && object == nil && role(act, "de", "") == "" && !(i+1 < len(us) && isNumber(&us[i+1])) && !passive && (act == nil || !act.Scalar && act.Needs == "") {
 				prep = ""
 			}
 			i++
@@ -835,7 +942,7 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 			continue
 		}
 		end := i
-		for end < len(us) && !us[end].punct && !(end > i && prepositions[us[end].norm] && us[end].norm != "de") {
+		for end < len(us) && !us[end].punct && !(end > i && prepositions[us[end].norm] && us[end].norm != "de" && !(us[end].norm == "à" && us[end-1].norm == "droit")) {
 			// "réduire le trafic de 30 %": the amount is not part of the object.
 			if end > i && determiners[us[end].norm] && fresh(us, i, end) {
 				break
@@ -871,6 +978,9 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 			chunk, end = us[i:], len(us)
 		}
 		a := p.argument(chunk)
+		if a == nil {
+			a = p.quality(chunk)
+		}
 		i = end
 		if a == nil {
 			continue
@@ -899,11 +1009,21 @@ func (p *Parser) complements(f *Frame, act *concept.Action, us []unit, passive b
 	return object
 }
 
+// quality reads what only holds an adjective of the graph: "une ressource | négligeable".
+func (p *Parser) quality(us []unit) *Arg {
+	for i := range us {
+		if a := us[i].act; a != nil && us[i].is(lexicon.Adjective) {
+			return &Arg{Frame: &Frame{Process: a.Process, Direction: a.Direction}}
+		}
+	}
+	return nil
+}
+
 // fresh reports whether the determiner at i opens another noun phrase than the one that
 // starts at from: "sans réserve | la proposition".
 func fresh(us []unit, from, i int) bool {
 	prev := &us[i-1]
-	if us[i].norm == "des" || determiners[prev.norm] || prev.norm == "de" || prev.punct || connectors[prev.norm] || coordinator(prev) || prev.is(lexicon.Adverb) || prev.norm == "que" {
+	if us[i].norm == "des" || determiners[prev.norm] || prepositions[prev.norm] || prev.punct || connectors[prev.norm] || coordinator(prev) || prev.is(lexicon.Adverb) || prev.norm == "que" {
 		return false
 	}
 	for _, u := range us[from:i] {
@@ -980,6 +1100,12 @@ func (p *Parser) argument(us []unit) *Arg {
 			a.Mods = append(a.Mods, "~"+u.norm)
 			continue
 		}
+		if vague[u.norm] && i+2 < len(us) && us[i+1].norm == "de" { // "le processus d'élargissement"
+			continue
+		}
+		if u.norm == "propre" && i > 0 && determiners[us[i-1].norm] { // "leur propre langue"
+			continue
+		}
 		if determiners[u.norm] || u.norm == "de" || u.punct || negations[u.norm] {
 			continue
 		}
@@ -991,9 +1117,11 @@ func (p *Parser) argument(us []unit) *Arg {
 			return a
 		}
 		if adj := u.lemma(lexicon.Adjective); u.id == "" && preposed[adj] && i+1 < len(us) && !prepositions[us[i+1].norm] {
-			if adj == "principal" {
+			switch adj {
+			case "principal":
 				a.main = true
-			} else {
+			case "vrai", "véritable": // they only insist
+			default:
 				a.Mods = append(a.Mods, "~"+adj)
 			}
 			continue
@@ -1002,6 +1130,9 @@ func (p *Parser) argument(us []unit) *Arg {
 			continue
 		}
 		a.Concept = u.key()
+		if p.isPlace(u.id) && inhabitants(us, i) { // "les Européens": those who live there
+			a.Concept, a.place = "habitant", &Arg{Concept: u.id}
+		}
 		p.modifiers(a, us[i+1:])
 		slices.Sort(a.Mods)
 		return a
@@ -1010,6 +1141,22 @@ func (p *Parser) argument(us []unit) *Arg {
 		return a
 	}
 	return nil
+}
+
+func (p *Parser) isPlace(id string) bool {
+	c := p.graph.Concept(id)
+	return c != nil && c.Kind == "place"
+}
+
+// inhabitants tells "les Français" from "la France" and "le français".
+func inhabitants(us []unit, i int) bool {
+	if !us[i].is(lexicon.Adjective) {
+		return false
+	}
+	if i > 0 && determiners[us[i-1].norm] {
+		return strings.HasSuffix(us[i-1].norm, "s")
+	}
+	return strings.HasSuffix(us[i].norm, "s") && !strings.HasSuffix(us[i].lemma(lexicon.Adjective), "s")
 }
 
 // nominal builds the frame of an action noun: its "de" complement is what it acts on.
@@ -1054,6 +1201,11 @@ func (p *Parser) modifiers(a *Arg, us []unit) {
 			return
 		case superlative(us, i):
 			a.Mods = append(a.Mods, "~"+u.norm)
+		case a.place == nil && p.isPlace(u.id) && u.is(lexicon.Adjective): // "un parlement européen"
+			a.place = &Arg{Concept: u.id}
+		case a.Of == nil && u.is(lexicon.Adjective) && p.graph.Concept(u.id) != nil: // "la politique agricole" is that of agriculture
+			a.Of = &Arg{Concept: u.id}
+		case empty[u.lemma(lexicon.Infinitive, lexicon.Finite)] || empty[u.norm]:
 		case u.is(lexicon.Adjective) || u.is(lexicon.Noun) || u.is(lexicon.Participle) || u.id != "" || u.readings == nil:
 			a.Mods = append(a.Mods, u.key())
 		}

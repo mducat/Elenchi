@@ -44,7 +44,7 @@ func count(c *tally, got, want string) {
 // ones say "refines" for "same": "les maisons" for "les logements".
 func TestTopicPairs(t *testing.T) {
 	a := analyzer(t)
-	for path, known := range map[string]int{"testdata/pairs_topics_dev.tsv": 2, "testdata/pairs_topics_holdout.tsv": 1} {
+	for path, known := range map[string]int{"testdata/pairs_topics_dev.tsv": 2, "testdata/pairs_topics_holdout.tsv": 0} {
 		all, by := measure(t, a, path, testing.Verbose())
 		for _, k := range slices.Sorted(maps.Keys(by)) {
 			t.Logf("%-14s %d/%d right, %d missed, %d wrong", k, by[k].right, by[k].total, by[k].missed, by[k].wrong)

@@ -88,12 +88,12 @@ func TestDebateVocabulary(t *testing.T) {
 
 	var syn, part termView
 	call(t, h, ana, "POST", path, `{"label":"tuture","relation":"SAME_AS","target":"voiture"}`, 201, &syn)
-	call(t, h, ana, "POST", path, `{"label":"freiner","relation":"SAME_AS","target":"diminuer"}`, 201, nil)
+	call(t, h, ana, "POST", path, `{"label":"calmer","relation":"SAME_AS","target":"diminuer"}`, 201, nil)
 	call(t, h, ana, "POST", path, `{"label":"Vieux-Port","relation":"PART_OF","target":"ville","place":true}`, 201, &part)
 	if syn.Key != "voiture" || part.Kind != "CONCEPT" {
 		t.Fatalf("unexpected terms: %+v %+v", syn, part)
 	}
-	const cars, tut = "Interdire les voitures réduit le trafic", "Interdire les tutures freine le trafic"
+	const cars, tut = "Interdire les voitures réduit le trafic", "Interdire les tutures calme le trafic"
 	if v := compare(d.ID, cars, tut); v != match.Same {
 		t.Errorf("with the debate's words: %s, want same", v)
 	}

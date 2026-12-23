@@ -53,6 +53,14 @@ var words []byte
 //go:embed data/senses.fr.tsv
 var senses []byte
 
+// The basic notions, adopted by the project's owner: change the list only with their consent.
+//
+//go:embed data/basic.fr.txt
+var basic string
+
+// Basic lists the notions understood without a definition, on which all the others rest.
+func Basic() []string { return strings.Fields(basic) }
+
 // French links the embedded definitions.
 var French = sync.OnceValues(func() (*Dictionary, error) {
 	lex, err := lexicon.French()
@@ -154,17 +162,6 @@ func (d *Dictionary) Unknown(id string) []string {
 	for _, w := range d.entries[id].Words {
 		if w.Target == "" && !w.Name {
 			out = append(out, string(runes[w.Start:w.End]))
-		}
-	}
-	return out
-}
-
-// Open lists the entries without a definition.
-func (d *Dictionary) Open() []string {
-	var out []string
-	for _, id := range d.order {
-		if d.entries[id].Definition == "" {
-			out = append(out, id)
 		}
 	}
 	return out

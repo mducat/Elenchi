@@ -45,11 +45,7 @@ var shared = sync.OnceValues(func() (*definitions, error) {
 	for _, a := range dict.Actions {
 		d.names[a.ID], d.kinds[a.ID] = a.Labels[0], KindAction
 	}
-	// Basic: what has no definition, and what only a circle would define.
-	basic := m.Open()
-	for _, circle := range m.Circles(basic) {
-		basic = append(basic, circle...)
-	}
+	basic := meaning.Basic()
 	for _, id := range basic {
 		d.basic[id] = true
 	}

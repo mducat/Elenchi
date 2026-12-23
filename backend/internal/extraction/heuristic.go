@@ -5,138 +5,106 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
+
+	"elenchi/analysis/argument"
 )
 
-// Heuristic segments a post with rules: sentences, clauses and marker words. It is
-// deterministic and proposes few units with low confidence, exactly as lazy atomization
-// recommends (§5.3).
-type Heuristic struct{}
-
-// HeuristicVersion identifies the rules in the provenance of a proposal.
-const HeuristicVersion = "heuristic-v0"
-
-var (
-	sentenceSplit = regexp.MustCompile(`[.;!?]+(\s+|$)`)
-	clauseSplit   = regexp.MustCompile(`,\s+|\s+and\s+|\s+et\s+`)
-	inferMarker   = regexp.MustCompile(`(?i)^(?:so|thus|hence|therefore|this shows that|this proves that|this shows|this proves|which shows that|donc|cela montre que|cela prouve que)\s+`)
-	normWords     = regexp.MustCompile(`(?i)\b(should|must|ought|desirable|need to|have to|devrait|doit|faut|souhaitable)\b`)
-	modalWords    = regexp.MustCompile(`(?i)\b(may|might|could|probably|likely|possibly|peut-être|pourrait|probablement)\b`)
-	defWords      = regexp.MustCompile(`(?i)\b(means|is defined as|refers to|signifie|désigne)\b`)
-	qualWords     = regexp.MustCompile(`(?i)^(except|unless|only if|at least|approximately|partly|sauf|à moins que|seulement si)\b`)
-	causalWords   = regexp.MustCompile(`(?i)\b(works|caused?|causes|because|leads? to|results? in|reduced|fonctionne|entraîne|provoque)\b`)
-)
-
-type piece struct {
-	start, end int // rune offsets
+// Heuristic proposes the claims of a post and their links, with the rules of the text
+// analysis module: a link is proposed when words announce it, with a low confidence (§5.3).
+type Heuristic struct {
+	// Read breaks a text down. Nil uses the rules without a dictionary: enough for English,
+	// less precise in French.
+	Read func(text string) argument.Breakdown
 }
 
-func (Heuristic) Extract(req Request) ([]byte, error) {
-	runes := []rune(req.Text)
-	text := string(runes)
+// HeuristicVersion identifies the rules in the provenance of a proposal.
+const HeuristicVersion = "heuristic-v1"
 
-	// Sentence boundaries on the rune slice (regexp works on bytes; convert).
-	byteToRune := make([]int, len(text)+1)
-	ri := 0
-	for bi := range text {
-		byteToRune[bi] = ri
-		ri++
+// Bounds of the output contract.
+const (
+	maxSpans      = 40
+	maxInferences = 20
+	maxRelations  = 40
+	maxCanonical  = 1000
+)
+
+var (
+	normWords   = regexp.MustCompile(`(?i)\b(should|must|ought|desirable|need to|have to|devrait|doit|faut|souhaitable)\b`)
+	modalWords  = regexp.MustCompile(`(?i)\b(may|might|could|probably|likely|possibly|peut-être|pourrait|probablement)\b`)
+	defWords    = regexp.MustCompile(`(?i)\b(means|is defined as|refers to|signifie|désigne)\b`)
+	qualWords   = regexp.MustCompile(`(?i)^(except|unless|only if|at least|approximately|partly|sauf|à moins que|seulement si)\b`)
+	causalWords = regexp.MustCompile(`(?i)\b(works|caused?|causes|because|leads? to|results? in|reduced|fonctionne|entraîne|provoque)\b`)
+)
+
+func (h Heuristic) Extract(req Request) ([]byte, error) {
+	read := h.Read
+	if read == nil {
+		read = argument.English().Read
+		if strings.HasPrefix(strings.ToLower(req.Language), "fr") {
+			read = argument.French(nil).Read
+		}
 	}
-	byteToRune[len(text)] = ri
-
+	b := read(req.Text)
+	runes := []rune(req.Text)
 	out := Output{
 		SchemaVersion: OutputSchemaVersion, Extractor: HeuristicVersion,
 		Language: req.Language, Spans: []Span{}, Inferences: []Inference{}, CriticalQuestions: []CQ{},
 		Relations: []Relation{}, Warnings: []string{"heuristic segmentation: low confidence, review carefully"},
 		Unprocessed: []Unprocessed{},
 	}
-
-	var sentences []piece
-	prev := 0
-	for _, loc := range sentenceSplit.FindAllStringIndex(text, -1) {
-		sentences = append(sentences, piece{byteToRune[prev], byteToRune[loc[0]]})
-		prev = loc[1]
+	ref := map[int]string{}
+	for i, c := range b.Claims {
+		if len(out.Spans) == maxSpans {
+			out.Unprocessed = append(out.Unprocessed, Unprocessed{Start: c.Start, End: len(runes), Reason: "too many claims in one post"})
+			out.Warnings = append(out.Warnings, fmt.Sprintf("only the first %d claims are proposed: split the post to cover the rest", maxSpans))
+			break
+		}
+		if runeLen(c.Text) > maxCanonical {
+			out.Unprocessed = append(out.Unprocessed, Unprocessed{Start: c.Start, End: c.End, Reason: "sentence too long"})
+			continue
+		}
+		ref[i] = fmt.Sprintf("s%d", len(out.Spans)+1)
+		start, end := c.Start, c.End
+		out.Spans = append(out.Spans, Span{
+			Ref: ref[i], Start: &start, End: &end, Quote: string(runes[start:end]), Kind: classify(c.Text), Reported: c.Reported,
+			Confidence: 0.35, CanonicalText: c.Text, MissingInformation: missingInfo(c.Text),
+		})
 	}
-	if prev < len(text) {
-		sentences = append(sentences, piece{byteToRune[prev], len(runes)})
-	}
-
-	n := 0
-	var premiseRefs []string
-	for _, s := range sentences {
-		sent := string(runes[s.start:s.end])
-		var clauses []piece
-		cprev := 0
-		for _, loc := range clauseSplit.FindAllStringIndex(sent, -1) {
-			clauses = append(clauses, piece{cprev, loc[0]})
-			cprev = loc[1]
-		}
-		clauses = append(clauses, piece{cprev, len(sent)})
-		// Only split when every clause is substantial; otherwise keep the sentence whole.
-		if len(clauses) > 1 {
-			for _, c := range clauses {
-				if len(strings.Fields(sent[c.start:c.end])) < 3 {
-					clauses = []piece{{0, len(sent)}}
-					break
-				}
+	for _, l := range b.Links {
+		to, ok := ref[l.To]
+		var from []string
+		for _, i := range l.From {
+			if r := ref[i]; r != "" {
+				from = append(from, r)
 			}
 		}
-		sb2r := make([]int, len(sent)+1)
-		k := 0
-		for bi := range sent {
-			sb2r[bi] = k
-			k++
+		if !ok || len(from) == 0 {
+			continue
 		}
-		sb2r[len(sent)] = k
-
-		for _, c := range clauses {
-			start := s.start + sb2r[c.start]
-			end := s.start + sb2r[c.end]
-			// trim whitespace
-			for start < end && unicode.IsSpace(runes[start]) {
-				start++
-			}
-			for end > start && unicode.IsSpace(runes[end-1]) {
-				end--
-			}
-			if end-start < 3 {
-				continue
-			}
-			quote := string(runes[start:end])
-			canon := quote
-			isConclusion := false
-			if m := inferMarker.FindStringIndex(quote); m != nil {
-				isConclusion = true
-				canon = strings.TrimSpace(quote[m[1]:])
-			}
-			if canon == "" {
-				continue
-			}
-			n++
-			ref := fmt.Sprintf("s%d", n)
-			st, en := start, end
-			out.Spans = append(out.Spans, Span{
-				Ref: ref, Start: &st, End: &en, Quote: quote, Kind: classify(canon),
-				Confidence: 0.35, CanonicalText: upperFirst(canon),
-				MissingInformation: missingInfo(canon),
-			})
-			if isConclusion && len(premiseRefs) > 0 {
+		if l.Kind == argument.Support {
+			if len(out.Inferences) < maxInferences {
 				scheme := "consequences"
-				if causalWords.MatchString(canon) {
+				if causalWords.MatchString(b.Claims[l.To].Text) {
 					scheme = "causal_reasoning"
 				}
 				out.Inferences = append(out.Inferences, Inference{
-					Ref: fmt.Sprintf("i%d", len(out.Inferences)+1), Scheme: scheme,
-					PremiseRefs: append([]string{}, premiseRefs...), ConclusionRef: ref,
-					Warrant: "reconstructed from an explicit inference marker", Reconstructed: true, Confidence: 0.3,
+					Ref: fmt.Sprintf("i%d", len(out.Inferences)+1), Scheme: scheme, PremiseRefs: from, ConclusionRef: to,
+					Warrant: "reconstructed from « " + l.Cue + " »", Reconstructed: true, Confidence: 0.3,
 				})
-				premiseRefs = nil
-			} else {
-				premiseRefs = append(premiseRefs, ref)
 			}
-			if n >= 12 {
+			continue
+		}
+		for _, f := range from {
+			if len(out.Relations) == maxRelations {
 				break
 			}
+			r := Relation{Ref: fmt.Sprintf("r%d", len(out.Relations)+1), FromRef: f, ToRef: to, Kind: "REBUT", Confidence: 0.5}
+			if l.Implicit {
+				r.Confidence = 0.25
+			} else {
+				r.Rationale = "« " + l.Cue + " »"
+			}
+			out.Relations = append(out.Relations, r)
 		}
 	}
 	if len(out.Spans) == 0 {
@@ -144,6 +112,8 @@ func (Heuristic) Extract(req Request) ([]byte, error) {
 	}
 	return json.Marshal(out)
 }
+
+func runeLen(s string) int { return len([]rune(s)) }
 
 func classify(s string) string {
 	switch {
@@ -172,13 +142,4 @@ func missingInfo(s string) []string {
 		m = append(m, "source for the figure")
 	}
 	return m
-}
-
-func upperFirst(s string) string {
-	r := []rune(s)
-	if len(r) == 0 {
-		return s
-	}
-	r[0] = unicode.ToUpper(r[0])
-	return string(r)
 }

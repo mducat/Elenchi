@@ -173,11 +173,15 @@ func TestExtractionFindsRestatedClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	var found []string
+	var objections []db.Suggestion
 	rows, err := s.Store.Q.ListSuggestionsByContribution(ctx, uuid.MustParse(posted.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range rows {
+		if r.Kind == db.SuggestionKindRELATION {
+			objections = append(objections, r)
+		}
 		if r.Kind == db.SuggestionKindDUPLICATE {
 			found = append(found, string(r.Payload))
 		}
@@ -188,5 +192,22 @@ func TestExtractionFindsRestatedClaims(t *testing.T) {
 	}
 	if strings.Contains(all, id["Le péage urbain augmente le trafic"]) {
 		t.Errorf("the contrary is proposed as a duplicate: %s", all)
+	}
+	if len(objections) != 1 || !strings.Contains(string(objections[0].Payload), id["Le péage urbain augmente le trafic"]) {
+		t.Fatalf("the contrary is not proposed as an objection: %+v", objections)
+	}
+	accept := func(id uuid.UUID) string { return "/api/v1/suggestions/" + id.String() + "/review" }
+	if _, code := status(t, h, user, "POST", accept(objections[0].ID), `{"decision":"ACCEPT"}`); code != "dependency_not_accepted" {
+		t.Errorf("objection accepted before its claim: %q", code)
+	}
+	for _, r := range rows {
+		if r.Kind == db.SuggestionKindSPAN {
+			call(t, h, user, "POST", accept(r.ID), `{"decision":"ACCEPT"}`, 200, nil)
+		}
+	}
+	call(t, h, user, "POST", accept(objections[0].ID), `{"decision":"ACCEPT"}`, 200, nil)
+	conflicts, err := s.Store.Q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: uuid.MustParse(d.ID), Limit: 10})
+	if err != nil || len(conflicts) != 1 || conflicts[0].TargetStatementID.UUID.String() != id["Le péage urbain augmente le trafic"] {
+		t.Errorf("conflicts = %+v, %v", conflicts, err)
 	}
 }

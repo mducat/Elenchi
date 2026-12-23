@@ -33,10 +33,27 @@ dictionary.
 | `concept` | The dictionary of meanings, a graph: concepts and actions |
 | `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
-| `analysis` | The entry point: `Parse`, `Compare`, `Find`, `Keys` |
+| `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
+| `analysis` | The entry point: `Read`, `Parse`, `Compare`, `Find`, `Keys` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
+
+## Reasons and objections
+
+`analyze read TEXT` breaks a post down. `argument` follows the words that announce a move,
+listed in `argument/cues.go` for French and English:
+
+- **Reasons**: "donc", "cela montre que", "car", "puisque".
+- **Reported claims**: a quotation of four words or more, "Martin écrit que …", "selon Nadia, …".
+- **Objections**: a reported claim is rejected ("je n'y crois pas", "il est faux de dire
+  que …", "rien ne prouve que …") or answered with "mais", "pourtant", "sauf que". The claim
+  given against it is the objection.
+- **Implicit objections**: a claim quoted, or reported with doubt ("tu dis que", "prétend
+  que"), then another claim with no word to link them. Marked `implicit`, less reliable.
+
+The worker adds the objections nobody announces: a claim that is the opposite of a
+statement of the debate, or gives another figure, is proposed as an objection to it.
 
 ## The concept graph
 
@@ -64,8 +81,7 @@ recognised. `Graph.With` merges the vocabulary of one debate over the common one
 
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
 French post with the statements of the debate. Same or more specific claims are proposed as
-duplicates, with the reasons. A claim that looks alike but says the opposite, or gives
-another figure, is no longer proposed as one. Someone always confirms.
+duplicates, contrary ones as objections, with the reasons. Someone always confirms.
 
 ## Measured
 
@@ -74,8 +90,15 @@ another figure, is no longer proposed as one. Someone always confirms.
   them or the dictionary.
   15 of 15 on the city-centre subject the dictionary covers, 7 of 15 on other subjects.
   The 8 errors are all missed links; no wrong link.
-- The demo debate (`scripts/seed_natural_debate.py`): 8 of 9 replies are linked to the post
-  they answer. Some rules were corrected on that debate, so it is not an independent test.
+- `testdata/replies_holdout2.tsv`: 26 replies written after the objection rules were
+  finished. 7 of 16 objections found, 3 wrong ones proposed, two of them implicit. **This is
+  the figure to expect**: people reject a claim in many more ways than the rules list.
+- `testdata/replies_holdout.tsv`: 30 replies written before the rules, 18 of 18 objections and
+  none wrong. Too good: the author had the same turns of phrase in mind.
+- `testdata/replies_dev.tsv`: the replies the rules were corrected with, all right but two.
+- The demo debate (`scripts/seed_natural_debate.py`), through the API and the worker: 8 of 9
+  replies reach the claim they answer in French, 7 of 9 in English. The rules were corrected
+  on that debate, so it is not an independent test.
 
 The same author wrote the pairs, then the dictionary and the rules, knowing the pairs: expect
 less on real posts.
@@ -87,8 +110,6 @@ less on real posts.
 - The grammar is partial: relative clauses are kept as an opaque restriction, pronouns are
   not resolved, coordinated objects are not split.
 - Do not tune on the holdout pairs. Add your own failing sentence to the dev pairs instead.
-- The module extracts structure clause by clause. It does not build inferences between
-  statements ("donc", "car") yet.
 - The backend image is built from the repository root, since it needs `analysis/`.
 - The word lexicon takes about 100 MB of memory in the worker, loaded at the first French post.
 - The lexicon data is under the LGPLLR licence, see `analysis/lexicon/data/README.md`.

@@ -45,7 +45,7 @@ func TestQuoteMismatchIsRejected(t *testing.T) {
 }
 
 func TestUnknownReferenceIsRejected(t *testing.T) {
-	raw := `{"schema_version":"2.0","extractor":"e","language":"en","abstained":false,
+	raw := `{"schema_version":"2.1","extractor":"e","language":"en","abstained":false,
 	"spans":[{"ref":"s1","implicit":true,"kind":"FACT","confidence":0.5,"canonical_text":"X"}],
 	"inferences":[{"ref":"i1","scheme":"causal_reasoning","premise_refs":["s1"],"conclusion_ref":"s9","reconstructed":true,"confidence":0.5}],
 	"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[]}`
@@ -56,7 +56,7 @@ func TestUnknownReferenceIsRejected(t *testing.T) {
 }
 
 func TestUnknownFieldsAreRejected(t *testing.T) {
-	raw := `{"schema_version":"2.0","extractor":"e","language":"en","abstained":true,
+	raw := `{"schema_version":"2.1","extractor":"e","language":"en","abstained":true,
 	"spans":[],"inferences":[],"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[],"exec":"rm -rf /"}`
 	if _, err := ParseAndValidate([]byte(raw), "x"); !errors.Is(err, ErrInvalidOutput) {
 		t.Fatalf("err = %v", err)
@@ -86,5 +86,43 @@ func TestPreprocessKeepsOffsets(t *testing.T) {
 	}
 	if len([]rune(out)) != len([]rune(in)) || len(warn) != 1 || strings.Contains(out, "example.org") {
 		t.Fatalf("out=%q warn=%v", out, warn)
+	}
+}
+
+func TestHeuristicObjection(t *testing.T) {
+	for _, c := range []struct{ lang, text, from, to string }{
+		{"fr", "Martin écrit que « fermer le centre réduit le trafic ». Je n’y crois pas : le trafic se déplace ailleurs.", "Le trafic se déplace ailleurs", "Fermer le centre réduit le trafic"},
+		{"en", "Martin writes that \"closing the centre removes traffic\". I don't buy it: the traffic moves to the ring road.", "The traffic moves to the ring road", "Closing the centre removes traffic"},
+	} {
+		raw, err := Heuristic{}.Extract(Request{Text: c.text, Language: c.lang})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := ParseAndValidate(raw, c.text)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, raw)
+		}
+		text := map[string]string{}
+		for _, s := range out.Spans {
+			text[s.Ref] = s.CanonicalText
+		}
+		if len(out.Relations) != 1 || text[out.Relations[0].FromRef] != c.from || text[out.Relations[0].ToRef] != c.to {
+			t.Errorf("%s: relations = %+v in %v", c.lang, out.Relations, text)
+		}
+	}
+}
+
+func TestHeuristicRespectsTheContract(t *testing.T) {
+	text := strings.Repeat("Le trafic baisse, donc l’air est meilleur. Il est faux que le bus est vide, car il est plein. ", 60)
+	raw, err := Heuristic{}.Extract(Request{Text: text, Language: "fr"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ParseAndValidate(raw, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Spans) != maxSpans || len(out.Unprocessed) != 1 || len(out.Warnings) != 2 {
+		t.Errorf("%d spans, %v, %v", len(out.Spans), out.Unprocessed, out.Warnings)
 	}
 }

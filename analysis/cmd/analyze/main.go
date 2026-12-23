@@ -1,6 +1,7 @@
 // Command analyze tries the analysis module from a terminal.
 //
 //	analyze parse   "Fermer le centre aux voitures réduit le trafic"
+//	analyze read    "Le trafic baisse, donc l’air est meilleur"
 //	analyze compare "Le trafic a baissé" "La circulation a diminué"
 //	analyze find    statements.json "Un texte…"     # [{"id": "…", "text": "…"}]
 //
@@ -29,7 +30,7 @@ func run() error {
 	vocab := flag.String("vocab", "", "extra concept dictionary (JSON)")
 	asJSON := flag.Bool("json", false, "print JSON")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT")
+		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -54,6 +55,17 @@ func run() error {
 			fmt.Fprintf(&text, "%s\n  → %s\n", c.Text, c.Frame)
 		}
 		out = cs
+	case len(args) == 2 && args[0] == "read":
+		b := a.Read(args[1])
+		for i, c := range b.Claims {
+			fmt.Fprintf(&text, "%d. %s\n", i+1, c.Text)
+		}
+		for _, l := range b.Links {
+			for _, f := range l.From {
+				fmt.Fprintf(&text, "  %d %s %d (« %s »)\n", f+1, l.Kind, l.To+1, l.Cue)
+			}
+		}
+		out = b
 	case len(args) == 3 && args[0] == "compare":
 		r := a.Compare(args[1], args[2])
 		for _, s := range args[1:] {

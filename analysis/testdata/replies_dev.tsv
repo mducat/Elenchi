@@ -1,0 +1,58 @@
+# Replies the rules were corrected with. Same columns as replies_holdout.tsv.
+# They were first held out: version 1 of the rules found 1 of these 13 objections, none wrong.
+Mdr non, la 5G donne pas le cancer. Ya zéro preuve depuis 20 ans d'ondes mobiles.	-	-
+Attends, tu nous sors que les vegans manquent de protéines ? Mon frère est vegan depuis dix ans et il court des marathons.	frère est vegan	vegans manquent
+Je veux bien qu’on dise que le stade coûte cher, sauf qu’il rapporte deux millions par an à la ville.	rapporte deux millions	stade coûte cher
+Le maire a beau répéter que la dette est maîtrisée, elle a doublé en six ans.	a doublé	dette est maîtrisée
+Que les étudiants soient favorisés, permets-moi d’en rire : un sur cinq saute des repas.	un sur cinq	étudiants soient
+# Missed, no word announces the objection: @Lucie tu parles d’un « lac à moitié vide en permanence ». Le lac était plein en mars, j’ai des photos.	lac était plein	lac à moitié vide
+Quant à l’argument du bruit, il ne vaut plus grand-chose : les nouveaux modèles font moins de 40 décibels.	-	-
+On ne peut pas soutenir sérieusement que l’école privée est gratuite. Les familles paient en moyenne 400 euros par an.	familles paient	école privée est gratuite
+Si le tram était aussi inutile que le prétend Hugo, il ne transporterait pas 60 000 personnes par jour.	-	-
+Vous dites : « les chiens errants sont un danger ». Montrez-moi un seul accident recensé. Il n’y en a eu aucun en quinze ans.	aucun en quinze ans	chiens errants
+Hugo a tort quand il dit que le compost attire les rats. Les rats viennent des poubelles ouvertes.	rats viennent	compost attire
+L’idée que la forêt se régénère toute seule est séduisante mais fausse. Les jeunes pousses sont mangées par les cerfs.	jeunes pousses	forêt se régénère
+# Missed, no word announces the objection: Il paraît que le vaccin rend malade. Moi j’ai été vacciné trois fois sans aucun souci.	vacciné trois fois	vaccin rend malade
+Tu avances que le bio ne nourrira pas la planète. Peut-être, mais on jette un tiers de la nourriture produite.	jette un tiers	bio ne nourrira pas
+La gratuité des transports, c’est une fausse bonne idée. À Tallinn, l’usage de la voiture n’a quasiment pas baissé.	-	-
+Plusieurs personnes ici affirment que l’usine pollue la rivière. Les analyses de l’agence de l’eau disent le contraire.	analyses de l	usine pollue
+Je rejoins Sofia sur les horaires. Par contre, elle se trompe quand elle écrit que le personnel est d’accord : le syndicat a voté contre.	syndicat a voté	personnel est d’accord
+Non non et non. Les loups n’attaquent pas l’homme. Aucun cas en France depuis un siècle.	-	-
+Mon voisin dit que son panneau solaire est rentable en huit ans. Le mien l’a été en sept.	-	-
+Le film est long mais on ne voit pas le temps passer.	-	-
+Certes, le pont est vieux, mais il a été contrôlé l’an dernier et il est solide.	-	-
+Tu dis que la salle est trop petite, alors louons le gymnase.	-	-
+Les parents disent que la cour est trop chaude l’été, et nous aussi : il faut planter des arbres.	-	-
+Le journal écrit que la grève durera jusqu’à vendredi. Prévoyez du covoiturage.	-	-
+# From the demo debate (scripts/seed_natural_debate.py).
+Leroy s’appuie sur l’agence, mais le modèle de l’agence a été calibré sur le trafic d’avant 2020 et pourrait être dépassé. Ça ne suffit pas pour affirmer aujourd’hui que « l’agence attribue environ la moitié du NO2 du centre au trafic routier ».	modèle de l’agence a été calibré	L’agence attribue
+« Le modèle de l’agence a été calibré sur le trafic d’avant 2020 » : ce n’est plus vrai depuis le rapport 2024, qui a recalibré le modèle sur les comptages de trafic actuels.	rapport 2024	modèle de l’agence
+Martin écrit que « fermer le centre aux voitures supprime l’essentiel de ce trafic ». Je n’y crois pas : fermer le centre ne fait que déplacer le trafic vers le périphérique, ça ne le réduit pas.	centre ne fait que	centre aux voitures supprime
+Sur le report vers le périphérique : les études sur les fermetures de voies montrent que 15 à 25 % du trafic disparaît purement et simplement, une revue d’environ 70 cas l’a mesuré. Il est donc faux de dire que fermer le centre ne fait que déplacer le trafic vers le périphérique.	études sur les fermetures	centre ne fait que
+Zoé dit qu’« un tiers de nos clients viennent en voiture depuis la périphérie ». Pourtant une enquête auprès des clients du centre a montré que moins d’un sur cinq vient en voiture.	enquête auprès	tiers de nos clients
+La comparaison avec Londres ne tient pas : dire que « notre centre a le même problème de congestion que Londres » oublie que le péage de Londres s’est accompagné d’un fort développement des bus, que notre ville n’a pas prévu.	péage de Londres	centre a le même
+# Once held out too: version 2 of the rules found 1 of these 14 objections, none wrong.
+J’entends souvent que les profs sont toujours en vacances. Ma sœur corrige des copies tous les dimanches.	corrige des copies	profs sont toujours
+Claire assure que la digue résistera. Le bureau d’études est pourtant très clair : elle cédera à la prochaine grande crue.	elle cédera	digue résistera
+Tu as écrit hier que le marché de Noël perd de l’argent. Faux ! Il a dégagé 12 000 euros de bénéfice.	dégagé 12 000	marché de Noël perd
+Penser que les robots vont remplacer les infirmières, c’est mal connaître ce métier. Une infirmière passe la moitié de son temps à rassurer.	infirmière passe	robots vont remplacer
+L’opposition prétend que les travaux ont pris du retard ; le chantier s’est terminé trois semaines avant la date prévue.	chantier s’est terminé	travaux ont pris du retard
+Je lis plus haut que « les cyclistes ne respectent rien ». Les automobilistes grillent autant de feux, d’après la police.	automobilistes grillent	cyclistes ne respectent
+Il n’est pas vrai que la fibre arrive partout en 2025 : notre hameau n’est même pas dans le plan.	notre hameau	fibre arrive partout
+Qui peut croire que la fusion des lycées améliorera les résultats ? Dans la ville voisine, les notes ont chuté après la fusion.	notes ont chuté	fusion des lycées
+D’accord, le loup tue des brebis, Marc le dit assez. Mais les chiens errants en tuent davantage.	-	-
+Marc raconte que la forêt a brûlé à cause d’un orage. L’enquête a établi que le feu est parti d’un barbecue.	feu est parti	forêt a brûlé
+L’affirmation « l’eau du robinet est polluée » est contredite par les mesures : aucun dépassement n’a été relevé cette année.	aucun dépassement	eau du robinet
+Vous vous trompez, la taxe foncière n’a pas doublé, elle a augmenté de 9 %.	-	-
+Je ne partage pas l’avis de Rémi, pour qui le festival dérange tout le quartier. Seules deux plaintes ont été déposées.	deux plaintes	festival dérange
+Mes collègues croient que l’IA fera tout à notre place, ce que démentent les essais menés cet hiver.	essais menés	IA fera tout
+On me dit que le vélo électrique, c’est de la triche. Je pédale quand même une heure par jour.	pédale quand même	vélo électrique
+Le promoteur affirme que l’immeuble ne fera pas d’ombre. L’architecte de la ville a calculé l’inverse.	architecte de la ville	immeuble ne fera pas
+Rémi pense que la foire doit rester en juin. Moi aussi.	-	-
+Selon la mairie, le nouveau rond-point ouvrira en mai. Les commerçants s’en réjouissent.	-	-
+Le guide dit que le sentier est fermé, donc il faut passer par la crête.	-	-
+Elle affirme que son chien est gentil et je la crois : il dort avec mes enfants.	-	-
+Pour moi le débat est clos. La commission a tranché, mais on peut encore déposer un recours.	-	-
+Vous dites que la crèche est pleine. Est-ce qu’une liste d’attente existe ?	-	-
+Bien sûr que le concert était bruyant, c’était un concert de rock !	-	-
+Les experts estiment que la nappe se rechargera en deux ans. Cela suffit pour lever les restrictions.	-	-

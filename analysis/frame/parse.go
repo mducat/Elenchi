@@ -255,7 +255,9 @@ func findFinite(us []unit) int {
 		if i > 0 {
 			prev := &us[i-1]
 			switch {
-			case clitics[prev.norm], relatives[prev.norm]:
+			case clitics[prev.norm], relatives[prev.norm],
+				prev.norm == "ce" && l == "être", // "c'est"
+				prev.text == "l" && l == "avoir": // "une étude l'a mesuré"
 				score += 4
 			case determiners[prev.norm] && !((prev.norm == "le" || prev.norm == "la" || prev.norm == "les") && onlyVerb(&u.token)):
 				score -= 9
@@ -891,3 +893,6 @@ func (p *Parser) quantity(us []unit) (*Quantity, int) {
 	}
 	return &q, i
 }
+
+// HasVerb reports whether a text has a finite verb: a clause, not a mere complement.
+func (p *Parser) HasVerb(text string) bool { return findFinite(p.units(p.tokenize(text))) >= 0 }

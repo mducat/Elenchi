@@ -110,6 +110,11 @@ var (
 	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais")
 	reporting    = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
 	degrees      = set("peu beaucoup trop assez très plus moins")
+	// synonyms gives one name to adverbs of the same meaning.
+	synonyms = map[string]string{"rapidement": "vite", "énormément": "beaucoup", "souvent": "fréquemment", "extrêmement": "très"}
+	// times are the moments that may follow a verb without a preposition: "le soir".
+	times = map[string]string{"soir": "soir", "soirée": "soir", "matin": "matin", "matinée": "matin", "nuit": "nuit", "jour": "jour", "week-end": "week-end",
+		"hiver": "hiver", "été": "été", "printemps": "printemps", "automne": "automne"}
 	comparatives = set("plus moins aussi autant")
 	// fillers change nothing to what is claimed.
 	fillers       = set("bien aussi donc ainsi alors déjà encore vraiment effectivement réellement purement simplement ici là oui non ne pas plutôt même en y")

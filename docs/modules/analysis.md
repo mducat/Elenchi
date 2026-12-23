@@ -97,8 +97,15 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 - `testdata/pairs_dev.tsv`: 9 pairs the rules were written with, all right.
 - `testdata/pairs_holdout.tsv`: 30 pairs written before the rules and never used to change
   them or the dictionary.
-  15 of 15 on the city-centre subject the dictionary covers, 7 of 15 on other subjects.
-  The 8 errors are all missed links; no wrong link.
+  15 of 15 on the city-centre subject, 9 of 15 on other subjects (7 before the dictionary
+  grew). The 6 errors are all missed links; no wrong link.
+- `testdata/pairs_topics_holdout.tsv`: 87 pairs on ten subjects (transport, energy, work,
+  school, health, housing, digital, farming, democracy, safety), written before the dictionary
+  covered them. **54 of 87 right, 42 before**; 32 links missed and 1 wrong. Unrelated pairs
+  22/22, figures 6/6, contraries 13/18, more specific 8/14, paraphrases only 5/27.
+- `testdata/pairs_topics_dev.tsv`: the other 83 pairs, the only ones used to extend the
+  dictionary and the rules. 69 right, 46 before; 12 missed, 2 wrong. The 3 wrong links of both
+  files say "more specific" for "the same".
 - `testdata/replies_holdout2.tsv`: 26 replies written after the objection rules were
   finished. 7 of 16 objections found, 3 wrong ones proposed, two of them implicit. **This is
   the figure to expect**: people reject a claim in many more ways than the rules list.
@@ -113,6 +120,21 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 
 The same author wrote the pairs, then the dictionary and the rules, knowing the pairs: expect
 less on real posts.
+
+### Would a full syntactic parser help?
+
+Not now. The 33 errors on the ten-subject holdout, sorted by hand once it was measured:
+
+| Cause | Pairs | Example |
+|---|---|---|
+| A word or contrary missing from the dictionary | 18 | "freiner" against "faciliter", "natation" as a sport |
+| A construction without a rule | 8 | "il y a moins de chômeurs" for "le chômage a diminué" |
+| Knowledge of the world | 7 | "l'abstention est forte" for "votent peu" |
+
+Of the 8 constructions, only 2 are sentences cut up wrongly ("aider les propriétaires à
+rénover", "les femmes qui travaillent"); the others are parsed well and need a rule on meaning.
+A full parser would fix about 2 errors in 33, the dictionary 18. Those pairs have now been read:
+write new ones before measuring the next change.
 
 ## Watch out
 

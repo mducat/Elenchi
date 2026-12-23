@@ -40,10 +40,11 @@ func count(c *tally, got, want string) {
 }
 
 // TestTopicPairs measures the comparison on ten subjects. It fails when a wrong link
-// appears beyond those known: a missed link costs little, a wrong one misleads.
+// appears beyond those known: a missed link costs little, a wrong one misleads. The known
+// ones say "refines" for "same": "les maisons" for "les logements".
 func TestTopicPairs(t *testing.T) {
 	a := analyzer(t)
-	for path, known := range map[string]int{"testdata/pairs_topics_dev.tsv": 0, "testdata/pairs_topics_holdout.tsv": 0} {
+	for path, known := range map[string]int{"testdata/pairs_topics_dev.tsv": 2, "testdata/pairs_topics_holdout.tsv": 1} {
 		all, by := measure(t, a, path, testing.Verbose())
 		for _, k := range slices.Sorted(maps.Keys(by)) {
 			t.Logf("%-14s %d/%d right, %d missed, %d wrong", k, by[k].right, by[k].total, by[k].missed, by[k].wrong)

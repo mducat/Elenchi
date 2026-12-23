@@ -79,7 +79,11 @@ func (c *comparer) frames(a, b *frame.Frame) level {
 		c.note("action : « %s » et « %s » sont différentes", a.Process, b.Process)
 		return different
 	}
-	if a.Modality != b.Modality {
+	// What cannot be is not: "le bio ne peut pas nourrir la planète" denies "le bio nourrit la planète".
+	denies := func(x, y *frame.Frame) bool {
+		return x.Modality == "possible" && x.Negated && y.Modality == "" && !y.Negated && x.Direction == y.Direction
+	}
+	if a.Modality != b.Modality && !denies(a, b) && !denies(b, a) {
 		c.note("l'une dit ce qui est, l'autre ce qui doit ou peut être")
 		return different
 	}
@@ -111,6 +115,12 @@ func (c *comparer) frames(a, b *frame.Frame) level {
 			return different
 		}
 		worst = max(worst, c.args(k, a.Rest[k], b.Rest[k]))
+	}
+	bare := func(f *frame.Frame) bool {
+		return len(f.Rest) == 0 && !slices.ContainsFunc(f.Roles(), func(r frame.Role) bool { return r.Arg != nil })
+	}
+	if bare(a) && bare(b) { // "la taxation", an action named alone
+		shared = true
 	}
 	if worst >= opposed || !shared {
 		return different

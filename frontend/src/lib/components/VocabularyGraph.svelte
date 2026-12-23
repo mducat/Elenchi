@@ -4,15 +4,15 @@
 
 	cytoscape.use(fcose);
 
-	export type VocabularyShape = 'concept' | 'place' | 'action' | 'synonym';
-	export interface DrawnNode { id: string; label: string; shape: VocabularyShape; added: boolean }
+	export type VocabularyShape = 'concept' | 'place' | 'action' | 'synonym' | 'word';
+	export interface DrawnNode { id: string; label: string; shape: VocabularyShape; added?: boolean; basic?: boolean }
 	export interface DrawnEdge { source: string; target: string; type: string; directed: boolean }
 </script>
 
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t } from '$lib/i18n.svelte';
-	import { MAX_ZOOM, MIN_ZOOM, cssVar, seeded, wheelZoom, zoomAt } from '$lib/canvas';
+	import { MAX_ZOOM, MIN_ZOOM, cssVar, elkPositions, seeded, wheelZoom, zoomAt } from '$lib/canvas';
 	import { linkLabel, type LinkStyle } from '$lib/vocabulary';
 
 	let {
@@ -21,6 +21,7 @@
 		styles,
 		centre = null,
 		selected = null,
+		layered = false,
 		onselect,
 		onopen
 	}: {
@@ -30,6 +31,8 @@
 		/** The notion the view is built around, if any. */
 		centre?: string | null;
 		selected?: string | null;
+		/** From the centre down, link after link, without writing on the links. */
+		layered?: boolean;
 		onselect?: (id: string | null) => void;
 		/** Double-click on a node. */
 		onopen?: (id: string) => void;
@@ -37,11 +40,13 @@
 
 	let container: HTMLDivElement;
 	let cy: cytoscape.Core | null = null;
+	/** Hidden until the nodes are placed (the layered layout is asynchronous). */
+	let placed = $state(false);
 
 	const FONT = 16;
 	// Told apart by shape, never by colour alone (§12.6).
-	const SHAPE: Record<VocabularyShape, string> = { concept: 'round-rectangle', place: 'hexagon', action: 'ellipse', synonym: 'round-rectangle' };
-	const PAD: Record<VocabularyShape, number> = { concept: 20, place: 44, action: 40, synonym: 12 };
+	const SHAPE: Record<VocabularyShape, string> = { concept: 'round-rectangle', place: 'hexagon', action: 'ellipse', synonym: 'round-rectangle', word: 'round-rectangle' };
+	const PAD: Record<VocabularyShape, number> = { concept: 20, place: 44, action: 40, synonym: 12, word: 20 };
 
 	const measureCtx = document.createElement('canvas').getContext('2d');
 	function textWidth(label: string) {
@@ -69,9 +74,10 @@
 		const GAP = 45;
 		const groups = instance.elements().components().map((group) => {
 			if (group.nodes().length > 1) {
+				const large = group.nodes().length > 60; // more room, or the boxes cover one another
 				group.layout({
 					name: 'fcose', quality: 'proof', randomize: true, animate: false, fit: false, nodeDimensionsIncludeLabels: true,
-					idealEdgeLength: () => 110, nodeRepulsion: () => 9000, nodeSeparation: 60, gravity: 0.3
+					idealEdgeLength: () => (large ? 260 : 110), nodeRepulsion: () => (large ? 400000 : 9000), nodeSeparation: large ? 160 : 60, gravity: large ? 0.1 : 0.3
 				} as any).run();
 			}
 			return { group, box: group.boundingBox() };
@@ -98,10 +104,10 @@
 			container,
 			elements: [
 				...nodes.map((n) => ({ data: { id: n.id, label: n.label, shape: n.shape, w: textWidth(n.label) + PAD[n.shape] },
-					classes: `${n.shape}${n.added ? ' added' : ''}${n.id === centre ? ' centre' : ''}` })),
+					classes: `${n.shape}${n.added ? ' added' : ''}${n.basic ? ' basic' : ''}${n.id === centre ? ' centre' : ''}` })),
 				...edges.map((e, i) => {
 					const s = styles.get(e.type);
-					return { data: { id: `e${i}`, source: e.source, target: e.target, label: linkLabel(e.type), color: cssVar(s?.color ?? '--ink-3'),
+					return { data: { id: `e${i}`, source: e.source, target: e.target, label: layered ? '' : linkLabel(e.type), color: cssVar(s?.color ?? '--ink-3'),
 						line: s?.line ?? 'solid', arrow: e.directed ? 'triangle' : 'none' } };
 				})
 			],
@@ -112,6 +118,8 @@
 					'background-color': cssVar('--surface'), 'border-width': 2, 'border-color': cssVar('--ink-3')
 				} },
 				{ selector: 'node.synonym', style: { height: 28, 'font-size': FONT * 0.85, 'border-style': 'dotted', 'background-color': cssVar('--paper'), color: cssVar('--ink-2') } },
+				{ selector: 'node.word', style: { 'background-color': cssVar('--paper'), 'border-width': 1, color: cssVar('--ink-2') } },
+				{ selector: 'node.basic', style: { 'border-color': cssVar('--ok'), 'border-style': 'double', 'border-width': 5, color: cssVar('--ink') } },
 				{ selector: 'node.added', style: { 'border-style': 'double', 'border-width': 5, 'border-color': cssVar('--warn') } },
 				{ selector: 'node.centre', style: { 'background-color': cssVar('--accent'), color: cssVar('--accent-ink'), 'font-weight': 'bold' } },
 				{ selector: 'node:selected', style: { 'border-color': cssVar('--accent'), 'border-width': 5 } },
@@ -133,11 +141,26 @@
 		instance.on('dbltap', 'node', (ev: any) => onopen?.(ev.target.id()));
 		instance.on('mouseover', 'node', () => (container.style.cursor = 'pointer'));
 		instance.on('mouseout', 'node', () => (container.style.cursor = ''));
-		seeded(() => arrange(instance));
-		instance.fit(undefined, 40);
-		if (instance.zoom() > 1.4) {
-			instance.zoom(1.4);
-			instance.center();
+		const show = () => {
+			instance.fit(undefined, 40);
+			if (instance.zoom() > 1.4) {
+				instance.zoom(1.4);
+				instance.center();
+			}
+			placed = true;
+		};
+		placed = false;
+		if (layered) {
+			elkPositions(instance, {
+				'elk.direction': 'DOWN', 'elk.edgeRouting': 'POLYLINE', 'elk.spacing.nodeNode': '22',
+				'elk.layered.spacing.nodeNodeBetweenLayers': '60', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX'
+			})
+				.then((at) => cy === instance && instance.nodes().positions((n: any) => at.get(n.id()) ?? n.position()))
+				.catch(() => cy === instance && instance.layout({ name: 'breadthfirst', directed: true, animate: false } as any).run())
+				.then(() => cy === instance && show());
+		} else {
+			seeded(() => arrange(instance));
+			show();
 		}
 		const stopWheel = wheelZoom(instance, container, () => 1.5);
 		untrack(mark);
@@ -152,17 +175,21 @@
 		untrack(mark);
 	});
 
-	// ---- Imperative controls (use with bind:this) ----
-	export function zoomBy(factor: number) {
+	function zoomBy(factor: number) {
 		if (cy) zoomAt(cy, factor, container.clientWidth / 2, container.clientHeight / 2);
-	}
-	export function fit() {
-		cy?.fit(undefined, 40);
 	}
 </script>
 
-<div class="graph" bind:this={container} role="img" aria-label={t('dict.aria')}></div>
+<div class="graph" class:placing={!placed} bind:this={container} role="img" aria-label={t('dict.aria')}></div>
+<div class="zoom" role="group" aria-label={t('graph.zoom')}>
+	<button aria-label={t('graph.zoomIn')} title={t('graph.zoomIn')} onclick={() => zoomBy(1.4)}>+</button>
+	<button aria-label={t('graph.zoomOut')} title={t('graph.zoomOut')} onclick={() => zoomBy(1 / 1.4)}>−</button>
+	<button aria-label={t('graph.fit')} title={t('graph.fit')} onclick={() => cy?.fit(undefined, 40)}>⛶</button>
+</div>
 
 <style>
 	.graph { width: 100%; height: 100%; background: var(--paper); touch-action: none; }
+	.graph.placing { opacity: 0; }
+	.zoom { position: absolute; right: 12px; bottom: 16px; z-index: 2; display: grid; gap: 4px; }
+	.zoom button { width: 38px; height: 38px; padding: 0; font-size: 1.15rem; }
 </style>

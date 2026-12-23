@@ -87,6 +87,29 @@ func (s *Server) GetVocabularyGraph(ctx context.Context, req api.GetVocabularyGr
 	return api.GetVocabularyGraph200JSONResponse(out), nil
 }
 
+// GetVocabularyOrigin follows a definition down to the basic notions.
+func (s *Server) GetVocabularyOrigin(_ context.Context, req api.GetVocabularyOriginRequestObject) (api.GetVocabularyOriginResponseObject, error) {
+	entries, err := vocabulary.Origin(req.Params.Key)
+	if err != nil {
+		return nil, err
+	}
+	if entries == nil {
+		return nil, errNotFound("notion")
+	}
+	out := api.GetVocabularyOrigin200JSONResponse{}
+	for _, e := range entries {
+		v := api.VocabularyDefinition{Key: e.ID, Name: e.Name, Kind: e.Kind, Definition: e.Definition, Basic: e.Basic,
+			Distance: e.Distance, Steps: e.Steps, Words: []api.VocabularyDefinitionWord{}}
+		for _, w := range e.Words {
+			if w.Target != "" {
+				v.Words = append(v.Words, api.VocabularyDefinitionWord{Start: w.Start, End: w.End, Target: w.Target})
+			}
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
 // AddVocabulary teaches a word to one debate, as a synonym of a known term or as a new
 // concept placed under it.
 func (s *Server) AddVocabulary(ctx context.Context, req api.AddVocabularyRequestObject) (api.AddVocabularyResponseObject, error) {

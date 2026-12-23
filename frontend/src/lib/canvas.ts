@@ -26,6 +26,24 @@ export function seeded<T>(fn: () => T): T {
 	}
 }
 
+// The ELK engine is large (~1.5 MB): loaded the first time a layered layout is used.
+let elkEngine: Promise<{ layout: (g: any) => Promise<any> }> | null = null;
+const loadElk = () => (elkEngine ??= import('elkjs/lib/elk.bundled.js').then((m: any) => new (m.default ?? m)()));
+
+/** Where a layered layout (ELK) puts the centre of each node. */
+export async function elkPositions(cy: Core, options: Record<string, string>): Promise<Map<string, { x: number; y: number }>> {
+	const graph = {
+		id: 'root',
+		layoutOptions: { 'elk.algorithm': 'layered', ...options },
+		children: cy.nodes().map((n) => ({ id: n.id(), width: n.outerWidth(), height: n.outerHeight() })),
+		edges: cy.edges()
+			.map((e) => ({ id: e.id(), sources: [e.source().id()], targets: [e.target().id()] }))
+			.filter((e) => e.sources[0] !== e.targets[0])
+	};
+	const res = await (await loadElk()).layout(graph);
+	return new Map((res.children ?? []).map((c: any) => [c.id, { x: c.x + c.width / 2, y: c.y + c.height / 2 }]));
+}
+
 /** Zooms by a factor around a point of the container. */
 export function zoomAt(cy: Core, factor: number, x: number, y: number) {
 	const level = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cy.zoom() * factor));

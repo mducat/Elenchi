@@ -10,13 +10,17 @@ const KNOWN: Record<string, LinkStyle> = {
 	PART_OF: { color: '--ok', line: 'solid' },
 	OPPOSITE: { color: '--attack', line: 'dashed' },
 	SAME_EFFECT: { color: '--ink-3', line: 'dashed' },
-	ACTS_ON: { color: '--norm', line: 'solid' },
+	ACTS_ON: { color: '--norm', line: 'dashed' },
+	CAUSES: { color: '--norm', line: 'solid' },
+	USED_FOR: { color: '--qual', line: 'solid' },
+	DOES: { color: '--qual', line: 'dashed' },
+	MADE_OF: { color: '--ok', line: 'dashed' },
+	HAS: { color: '--modal', line: 'solid' },
+	LACKS: { color: '--modal', line: 'dashed' },
+	ABOUT: { color: '--accent', line: 'dashed' },
 	SAME_AS: { color: '--ink-3', line: 'dotted' }
 };
-const SPARE: LinkStyle[] = [
-	{ color: '--qual', line: 'solid' }, { color: '--modal', line: 'solid' }, { color: '--norm', line: 'dashed' },
-	{ color: '--qual', line: 'dashed' }, { color: '--modal', line: 'dashed' }, { color: '--ok', line: 'dashed' }
-];
+const SPARE: LinkStyle[] = ['--qual', '--modal', '--norm', '--ok', '--accent', '--attack'].map((color) => ({ color, line: 'dotted' }));
 
 /** A style for each type present, stable from one load to the next. */
 export function linkStyles(types: string[]): Map<string, LinkStyle> {

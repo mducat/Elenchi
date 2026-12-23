@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,25 @@ func TestSharedVocabularyIsTheShippedOne(t *testing.T) {
 		m := map[string]string{}
 		g.Labels(func(l, id string) { m[id] += "|" + l })
 		return m
+	}
+	links := 0
+	for _, c := range shipped.Dictionary().Concepts {
+		got := stored.Concept(c.ID)
+		if got == nil || got.Definition != c.Definition {
+			t.Errorf("%s: definition not stored", c.ID)
+			continue
+		}
+		for k, targets := range c.Links {
+			links += len(targets)
+			for _, target := range targets {
+				if !slices.Contains(got.Links[k], target) {
+					t.Errorf("%s: link %s to %s not stored", c.ID, k, target)
+				}
+			}
+		}
+	}
+	if links == 0 {
+		t.Error("no link from the definitions")
 	}
 	a, b := labels(stored), labels(shipped)
 	if len(a) != len(b) {

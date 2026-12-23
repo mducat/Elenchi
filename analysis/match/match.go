@@ -68,10 +68,40 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 	case opposed:
 		return Result{Opposite, c.reasons}
 	}
+	if s := c.defined(a, b); s != "" {
+		return Result{Related, append(c.reasons, s)}
+	}
 	if slices.ContainsFunc(Keys(g, a), func(k string) bool { return slices.Contains(Keys(g, b), k) }) {
 		return Result{Related, c.reasons}
 	}
 	return Result{None, c.reasons}
+}
+
+// defined says how the dictionary links what two sentences are about: cars and pollution.
+// It never makes them the same claim.
+func (c *comparer) defined(a, b *frame.Frame) string {
+	words := map[concept.Link]string{concept.UsedFor: "sert à", concept.Does: "fait", concept.Causes: "cause", concept.MadeOf: "est composé de",
+		concept.Has: "a", concept.Lacks: "n'a pas"}
+	about := func(f *frame.Frame) []string {
+		var ids []string
+		for _, r := range f.Roles() {
+			if r.Arg != nil && c.g.Concept(r.Arg.Concept) != nil {
+				ids = append(ids, r.Arg.Concept)
+			}
+		}
+		return ids
+	}
+	for _, x := range about(a) {
+		for _, y := range about(b) {
+			if l, ok := c.g.Linked(x, y); ok {
+				return fmt.Sprintf("par définition, « %s » %s « %s »", x, words[l], y)
+			}
+			if l, ok := c.g.Linked(y, x); ok {
+				return fmt.Sprintf("par définition, « %s » %s « %s »", y, words[l], x)
+			}
+		}
+	}
+	return ""
 }
 
 // claims compares two whole sentences: what each asks for, then what each says.

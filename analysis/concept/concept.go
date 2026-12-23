@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sync"
 )
@@ -23,8 +24,26 @@ type Concept struct {
 	PartOf  []string `json:"part_of,omitempty"`
 	// Measures names the process this concept is a scale of: improving someone's
 	// health is acting on the process "etat-de-sante" of that person.
-	Measures string `json:"measures,omitempty"`
+	Measures   string `json:"measures,omitempty"`
+	Definition string `json:"definition,omitempty"` // for people
+	// Links state what the definition says, to concepts or actions.
+	Links map[Link][]string `json:"links,omitempty"`
 }
+
+// Link is a relation taken from a definition, read "source link target".
+type Link string
+
+const (
+	UsedFor Link = "USED_FOR" // a hospital is used for treating
+	Does    Link = "DOES"     // a teacher teaches
+	Causes  Link = "CAUSES"   // a car causes pollution
+	MadeOf  Link = "MADE_OF"  // a forest is made of trees
+	Has     Link = "HAS"      // a car has an engine
+	Lacks   Link = "LACKS"    // an unemployed person has no job
+)
+
+// Links lists the kinds of links of definitions.
+var Links = []Link{UsedFor, Does, Causes, MadeOf, Has, Lacks}
 
 // Action is a verb, a noun or an adjective defined by its effect.
 type Action struct {
@@ -42,6 +61,9 @@ type Action struct {
 	Roles map[string]string `json:"roles,omitempty"`
 	// Needs is a preposition without which the action does not apply.
 	Needs string `json:"needs,omitempty"`
+	// Phrase actions name a verb with its object, "louer un logement", for definitions to
+	// point to. Elsewhere the verb and its object are read separately.
+	Phrase bool `json:"phrase,omitempty"`
 }
 
 // Dictionary is the exchange format of a concept graph.
@@ -119,6 +141,16 @@ func (g *Graph) With(d Dictionary) (*Graph, error) {
 			old.Labels = union(old.Labels, c.Labels)
 			old.Broader = union(old.Broader, c.Broader)
 			old.PartOf = union(old.PartOf, c.PartOf)
+			if len(c.Links) > 0 {
+				links := maps.Clone(old.Links)
+				if links == nil {
+					links = map[Link][]string{}
+				}
+				for k, targets := range c.Links {
+					links[k] = union(links[k], targets)
+				}
+				old.Links = links
+			}
 			n.last(c.ID)
 			continue
 		}
@@ -173,6 +205,16 @@ func (g *Graph) validate() error {
 			}
 			if slices.Contains(g.Ancestors(p), c.ID) {
 				return fmt.Errorf("concept %q: cycle through %q", c.ID, p)
+			}
+		}
+		for k, targets := range c.Links {
+			if !slices.Contains(Links, k) {
+				return fmt.Errorf("concept %q: unknown link %q", c.ID, k)
+			}
+			for _, t := range targets {
+				if g.concepts[t] == nil && g.actions[t] == nil {
+					return fmt.Errorf("concept %q: %s unknown term %q", c.ID, k, t)
+				}
 			}
 		}
 	}

@@ -23,6 +23,7 @@ type label struct {
 	words   []string
 	id      string
 	action  bool
+	phrase  bool
 	acronym string // set when the label must be written in capitals ("CA", "PL")
 }
 
@@ -32,7 +33,7 @@ func NewParser(lex *lexicon.Lexicon, g *concept.Graph) *Parser {
 	g.Labels(func(text, id string) {
 		l := label{id: id}
 		if a := g.Action(id); a != nil {
-			l.action = true
+			l.action, l.phrase = true, a.Phrase
 			p.binary[a.Process] = p.binary[a.Process] || a.Binary
 		}
 		if len([]rune(text)) <= 3 && strings.ToUpper(text) == text && !strings.ContainsFunc(text, unicode.IsDigit) {
@@ -40,6 +41,9 @@ func NewParser(lex *lexicon.Lexicon, g *concept.Graph) *Parser {
 		}
 		for _, t := range p.tokenize(text) {
 			if t.norm == "le" || t.norm == "la" || t.norm == "les" {
+				continue
+			}
+			if l.action && len(l.words) > 0 && determiners[t.norm] { // "louer un logement" is also "louer leur logement"
 				continue
 			}
 			l.words = append(l.words, citation(t))
@@ -83,10 +87,11 @@ type unit struct {
 	nothing bool
 }
 
-func (p *Parser) units(ts []token) []unit {
+// units groups the words of ts. Phrase actions are only looked for on demand.
+func (p *Parser) units(ts []token, phrases bool) []unit {
 	var out []unit
 	for i := 0; i < len(ts); {
-		n, l, viaV := p.match(ts, i)
+		n, l, viaV := p.match(ts, i, phrases)
 		u := unit{token: ts[i], last: ts[i].end}
 		if n > 0 {
 			u.id, u.last, u.viaV = l.id, ts[i+n-1].end, viaV
@@ -97,6 +102,9 @@ func (p *Parser) units(ts []token) []unit {
 					u.readings = ts[i+1].readings
 				}
 			}
+			if !l.action && prepositions[u.norm] { // "sans-abri" is a noun
+				u.norm = l.id
+			}
 			i += n
 		} else {
 			i++
@@ -106,7 +114,7 @@ func (p *Parser) units(ts []token) []unit {
 	return out
 }
 
-func (p *Parser) match(ts []token, i int) (int, label, bool) {
+func (p *Parser) match(ts []token, i int, phrases bool) (int, label, bool) {
 	keys := []string{ts[i].norm}
 	for _, r := range ts[i].readings {
 		if !slices.Contains(keys, r.Lemma) {
@@ -116,7 +124,7 @@ func (p *Parser) match(ts []token, i int) (int, label, bool) {
 	best, bestN, bestV := label{}, 0, false
 	for _, k := range keys {
 		for _, l := range p.labels[k] {
-			if len(l.words) < len(best.words) || (l.acronym != "" && ts[i].text != l.acronym) {
+			if len(l.words) < len(best.words) || l.phrase && !phrases || (l.acronym != "" && ts[i].text != l.acronym) {
 				continue
 			}
 			n, viaV, ok := matchWords(ts[i:], l)
@@ -141,6 +149,9 @@ func matchWords(ts []token, l label) (n int, viaV, ok bool) {
 		}
 		if n >= len(ts) {
 			return 0, false, false
+		}
+		for w > 0 && l.action && n+1 < len(ts) && determiners[ts[n].norm] && ts[n].norm != word && word != "de" {
+			n++ // "louer leur logement", "payer des impôts"
 		}
 		hit := (ts[n].norm == word || word == "de" && w > 0 && ts[n].norm == "des") && (l.action || !onlyVerb(&ts[n]))
 		for _, r := range ts[n].readings {
@@ -188,7 +199,7 @@ type Clause struct {
 
 // Parse splits a text into clauses and analyses each of them.
 func (p *Parser) Parse(text string) []Clause {
-	us := causes(p.scale(dropIdle(asides(p.units(p.tokenize(text))))))
+	us := causes(p.scale(dropIdle(asides(p.described(p.tokenize(text))))))
 	runes := []rune(text)
 	var out []Clause
 	var before []unit
@@ -842,6 +853,10 @@ func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
 	if f := p.swapped(us, i, subject, o); f != nil {
 		return f
 	}
+	if us[i].viaV && us[i].is(lexicon.Adjective) && !us[i].is(lexicon.Participle) { // "sont inquiètes" is not "inquiéter"
+		us = slices.Clone(us)
+		us[i].act, us[i].id, us[i].viaV = nil, "", false
+	}
 	noun := false
 	var ahead []string // "une belle langue"
 	for i < len(us)-1 && us[i].act == nil && (determiners[us[i].norm] || preposed[us[i].lemma(lexicon.Adjective)] || noun && (us[i].norm == "de" || coordinator(&us[i]))) {
@@ -1370,4 +1385,4 @@ func (p *Parser) quantity(us []unit) (*Quantity, int) {
 }
 
 // HasVerb reports whether a text has a finite verb: a clause, not a mere complement.
-func (p *Parser) HasVerb(text string) bool { return findFinite(p.units(p.tokenize(text))) >= 0 }
+func (p *Parser) HasVerb(text string) bool { return findFinite(p.units(p.tokenize(text), false)) >= 0 }

@@ -77,10 +77,42 @@ statement of the debate, or gives another figure, is proposed as an objection to
 Labels are written in their base form ("voiture particulière"); inflected forms are
 recognised. `Graph.With` merges the vocabulary of one debate over the common one.
 
+### Definitions
+
+126 concepts have a definition, a sentence for people, and links that say the same to the
+module, read "concept link target":
+
+| Link | Example |
+|---|---|
+| `USED_FOR` | a hospital is used for treating the sick |
+| `DOES` | a teacher teaches |
+| `CAUSES` | a car causes pollution |
+| `MADE_OF` | a forest is made of trees |
+| `HAS` | a bicycle has pedals |
+| `LACKS` | an unemployed person has no job |
+
+They serve twice:
+
+- **A notion named by its description** (`frame/description.go`): "les personnes sans emploi" is
+  read as "les chômeurs", "un véhicule à pédales" as "un vélo". The description must fit one
+  notion only: "un véhicule à moteur" may be a car or a lorry, and stays a vehicle.
+- **A reason for a distant link** (`defined` in `match/match.go`): claims about cars and about
+  pollution are `related`, "par définition, « voiture » cause « pollution »". A definition never makes two
+  claims the same, nor proposes a link by itself.
+
+Keep to what a dictionary would say: what a debate disputes is not a definition. An action with
+`phrase` names a verb and its object, "louer un logement", for definitions to point to.
+
+Measured on 30 pairs written before the definitions: 13 of 20 descriptions recognised on the
+first run, none of the 10 false ones. 16 after fixing the bugs they showed. The same author wrote both:
+expect less from other people.
+In the 2,956 real comments and proposals, 29 descriptions are replaced, all rightly in a full
+reading. Half are only "langue espéranto": people seldom describe what has a name.
+
 ## In PostgreSQL
 
 `backend/internal/vocabulary` stores the graph in `vocabulary_term`, `vocabulary_label` and
-`vocabulary_link` (migration `0010`).
+`vocabulary_link` (migrations `0010` and `0011`).
 
 - **Shared terms** have no debate. `cmd/migrate` rewrites them from the JSON file on every
   run: edit the file, not the rows.

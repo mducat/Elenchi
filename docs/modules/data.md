@@ -15,6 +15,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0005`–`0007` | Sessions, answer assessments, moderation and notifications |
 | `0008`, `0009` | Groups, live-update triggers and graph projection; integrity signals |
 | `0010` | Vocabulary: the dictionary of meanings, shared and per debate |
+| `0011` | Vocabulary: links taken from definitions |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

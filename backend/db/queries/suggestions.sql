@@ -5,7 +5,7 @@ ON CONFLICT (job_id, kind, ref) DO UPDATE SET payload = suggestion.payload
 RETURNING *;
 
 -- name: ListSuggestionsByContribution :many
-SELECT * FROM suggestion WHERE contribution_id = $1 ORDER BY kind, ref;
+SELECT * FROM suggestion WHERE contribution_id = $1 ORDER BY kind, length(ref), ref; -- s2 before s10
 
 -- name: GetSuggestion :one
 SELECT * FROM suggestion WHERE id = $1;

@@ -47,7 +47,14 @@ func (a *Analyzer) Parse(text string) []frame.Clause { return a.parser.Parse(tex
 
 // Read breaks a post down into claims, with their reasons and objections.
 func (a *Analyzer) Read(text string) argument.Breakdown {
-	return argument.French(a.parser.HasVerb).Read(text)
+	b := argument.French(a.parser.HasVerb).Read(text)
+	frames := make([]*frame.Frame, len(b.Claims))
+	for i, c := range b.Claims {
+		if cs := a.Parse(c.Text); len(cs) == 1 { // several clauses: the same first one is not enough
+			frames[i] = cs[0].Frame
+		}
+	}
+	return b.Merge(func(i, j int) bool { return match.Compare(a.graph, frames[i], frames[j]).Verdict == match.Same })
 }
 
 // Compare links two sentences. With several clauses, the strongest link wins.
@@ -89,17 +96,34 @@ type Link struct {
 
 // Find returns the statements a text restates, refines or contradicts, passage by passage.
 func (a *Analyzer) Find(text string, statements []Statement) []Link {
-	parsed := make([][]frame.Clause, len(statements))
+	return a.Index(statements).Find(text)
+}
+
+// Index holds statements already analysed, to search them for several texts.
+type Index struct {
+	a          *Analyzer
+	statements []Statement
+	parsed     [][]frame.Clause
+}
+
+// Index analyses statements once.
+func (a *Analyzer) Index(statements []Statement) *Index {
+	ix := &Index{a, statements, make([][]frame.Clause, len(statements))}
 	for i, s := range statements {
-		parsed[i] = a.Parse(s.Text)
+		ix.parsed[i] = a.Parse(s.Text)
 	}
+	return ix
+}
+
+// Find is Analyzer.Find on these statements.
+func (ix *Index) Find(text string) []Link {
 	links := []Link{}
-	for _, passage := range a.Parse(text) {
+	for _, passage := range ix.a.Parse(text) {
 		from := len(links)
-		for i, s := range statements {
+		for i, s := range ix.statements {
 			best := match.Result{Verdict: match.None}
-			for _, c := range parsed[i] {
-				if r := match.Compare(a.graph, passage.Frame, c.Frame); rank(r.Verdict) < rank(best.Verdict) {
+			for _, c := range ix.parsed[i] {
+				if r := match.Compare(ix.a.graph, passage.Frame, c.Frame); rank(r.Verdict) < rank(best.Verdict) {
 					best = r
 				}
 			}

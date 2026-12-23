@@ -52,6 +52,15 @@ listed in `argument/cues.go` for French and English:
 - **Implicit objections**: a claim quoted, or reported with doubt ("tu dis que", "prétend
   que"), then another claim with no word to link them. Marked `implicit`, less reliable.
 
+In a long text, up to 20,000 characters:
+
+- titles claim nothing, a block quotation (`> …`) is somebody else's claim, and the items
+  of a list, or "premièrement … enfin …", support the claim that announced them ("pour trois
+  raisons");
+- a conclusion gathers up to five claims of its paragraph; when it opens the paragraph, it
+  follows from the earlier conclusions;
+- a claim repeated in other words is kept once, with the links of each occurrence.
+
 The worker adds the objections nobody announces: a claim that is the opposite of a
 statement of the debate, or gives another figure, is proposed as an objection to it.
 
@@ -95,6 +104,8 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
   the figure to expect**: people reject a claim in many more ways than the rules list.
 - `testdata/replies_holdout.tsv`: 30 replies written before the rules, 18 of 18 objections and
   none wrong. Too good: the author had the same turns of phrase in mind.
+- `testdata/long_holdout*.txt`: two texts of about 210 and 170 words, written before the rules
+  for long texts. 13 of the 14 expected links found at first, then a fix for the last one.
 - `testdata/replies_dev.tsv`: the replies the rules were corrected with, all right but two.
 - The demo debate (`scripts/seed_natural_debate.py`), through the API and the worker: 8 of 9
   replies reach the claim they answer in French, 7 of 9 in English. The rules were corrected

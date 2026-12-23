@@ -1,6 +1,7 @@
 package argument
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -13,6 +14,9 @@ type sentence struct {
 	span
 	paragraph int
 	question  bool
+	heading   bool // a title: it names a subject and claims nothing
+	item      bool // opens an item of a list
+	quoted    bool // in a block quotation ("> …"): somebody else's words
 }
 
 func runeLen(s string) int { return utf8.RuneCountInString(s) }
@@ -79,20 +83,38 @@ func sentences(t []rune) []sentence {
 	var out []sentence
 	quoted := inQuotes(t)
 	start, paragraph := 0, 0
+	var line sentence // what the start of the line says
 	flush := func(end int, question bool) {
 		if s := strings.TrimSpace(string(t[start:end])); s != "" {
-			out = append(out, sentence{span{start, end}, paragraph, question})
+			out = append(out, sentence{span{start, end}, paragraph, question, line.heading, line.item, line.quoted})
+			line.item = false
 		}
 		start = end
 	}
 	for i := 0; i < len(t); i++ {
 		c := t[i]
+		if i == 0 || t[i-1] == '\n' {
+			var n int
+			line, n = lineStart(t, i)
+			start = i + n
+			if line.heading {
+				paragraph++
+			}
+			i += n
+			if i >= len(t) {
+				break
+			}
+			c = t[i]
+		}
 		if c == '\n' {
 			flush(i, false)
 			start = i + 1
-			if i+1 < len(t) && strings.TrimSpace(string(t[i+1:min(len(t), i+2)])) == "" {
+			if i+1 < len(t) && blankLine(t, i+1) || line.heading {
 				paragraph++
 			}
+			continue
+		}
+		if line.heading {
 			continue
 		}
 		if !strings.ContainsRune(".!?;…", c) {
@@ -123,6 +145,51 @@ func sentences(t []rune) []sentence {
 	}
 	flush(len(t), false)
 	return out
+}
+
+var itemRe = regexp.MustCompile(`^(?:[-•*–—]|\d{1,2}[.)]|[a-z]\))[ ]+`)
+
+// lineStart reads the marks at the start of a line and tells how many code points they take.
+func lineStart(t []rune, i int) (sentence, int) {
+	end := i
+	for end < len(t) && t[end] != '\n' {
+		end++
+	}
+	text := string(t[i:end])
+	body := strings.TrimLeft(text, " ")
+	n := len(text) - len(body) // spaces: one byte each
+	switch {
+	case strings.HasPrefix(body, "#"):
+		return sentence{heading: true}, n
+	case strings.HasPrefix(body, ">"):
+		return sentence{quoted: true}, n + 1
+	}
+	if m := itemRe.FindString(body); m != "" {
+		return sentence{item: true}, n + runeLen(m)
+	}
+	// A short line without a final mark, alone between blank lines, with text after it.
+	words := len(strings.Fields(body))
+	alone := (i == 0 || i >= 2 && blankLine(t, prevLine(t, i))) && end+1 < len(t) && blankLine(t, end+1) && strings.TrimSpace(string(t[end:])) != ""
+	if words > 0 && words <= 12 && alone && !strings.ContainsAny(body[len(body)-1:], ".!?:;,\"") && !strings.HasSuffix(body, "»") && !strings.HasSuffix(body, "…") {
+		return sentence{heading: true}, n
+	}
+	return sentence{}, n
+}
+
+// prevLine is where the line before the one starting at i starts.
+func prevLine(t []rune, i int) int {
+	for i--; i > 0 && t[i-1] != '\n'; i-- {
+	}
+	return i
+}
+
+func blankLine(t []rune, i int) bool {
+	for ; i < len(t) && t[i] != '\n'; i++ {
+		if !unicode.IsSpace(t[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func startsSentence(t []rune, i int) bool {
@@ -199,7 +266,8 @@ func (r *Reader) clauses(t []rune, s span) []clause {
 			next.joint = because
 		case r.cues.soWord[word]:
 			next.joint = so
-		case word == "" && r.cues.resumes.MatchString(right): // "le vélo, c'est de la triche"
+		case word == "" && (r.cues.resumes.MatchString(right) || r.cues.trailing.MatchString(right)):
+			// "le vélo, c'est de la triche", "dans les immeubles, là où personne ne passe"
 			continue
 		case !strings.Contains(left, ",") && r.cues.subordinate.MatchString(strings.TrimSpace(left)) || !r.cues.subject.MatchString(right):
 			continue // "si le trafic baisse, l'air s'améliore", "des vélos et des bus"

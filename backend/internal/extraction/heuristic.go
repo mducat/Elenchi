@@ -22,9 +22,9 @@ const HeuristicVersion = "heuristic-v1"
 
 // Bounds of the output contract.
 const (
-	maxSpans      = 40
-	maxInferences = 20
-	maxRelations  = 40
+	maxSpans      = 120
+	maxInferences = 60
+	maxRelations  = 60
 	maxCanonical  = 1000
 )
 

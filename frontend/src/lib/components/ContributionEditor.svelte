@@ -27,7 +27,7 @@
 
 <form class="card stack" onsubmit={submit} aria-labelledby="contrib-h">
 	<h2 id="contrib-h" class="visually-hidden">{t('debate.contribute')}</h2>
-	<textarea id="contrib-text" aria-label={t('contrib.aria')} bind:value={text} required maxlength="8000"
+	<textarea id="contrib-text" aria-label={t('contrib.aria')} bind:value={text} required maxlength="20000"
 		placeholder={t('contrib.placeholder')}></textarea>
 	<div class="row">
 		<label for="lang" class="small">{t('common.language')}</label>

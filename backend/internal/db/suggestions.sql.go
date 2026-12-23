@@ -63,9 +63,11 @@ func (q *Queries) CreateSuggestion(ctx context.Context, arg CreateSuggestionPara
 }
 
 const getSuggestion = `-- name: GetSuggestion :one
+
 SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE id = $1
 `
 
+// s2 before s10
 func (q *Queries) GetSuggestion(ctx context.Context, id uuid.UUID) (Suggestion, error) {
 	row := q.db.QueryRow(ctx, getSuggestion, id)
 	var i Suggestion
@@ -121,7 +123,7 @@ func (q *Queries) GetSuggestionByRef(ctx context.Context, arg GetSuggestionByRef
 }
 
 const listSuggestionsByContribution = `-- name: ListSuggestionsByContribution :many
-SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE contribution_id = $1 ORDER BY kind, ref
+SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE contribution_id = $1 ORDER BY kind, length(ref), ref
 `
 
 func (q *Queries) ListSuggestionsByContribution(ctx context.Context, contributionID uuid.UUID) ([]Suggestion, error) {

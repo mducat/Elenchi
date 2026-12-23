@@ -11,7 +11,7 @@
     "language": {"type": "string", "minLength": 2, "maxLength": 16},
     "abstained": {"type": "boolean", "description": "true when the extractor declines to propose units (ambiguity, rare domain)"},
     "spans": {
-      "type": "array", "maxItems": 40,
+      "type": "array", "maxItems": 120,
       "items": {
         "type": "object",
         "required": ["ref", "implicit", "kind", "confidence", "canonical_text"],
@@ -33,7 +33,7 @@
       }
     },
     "inferences": {
-      "type": "array", "maxItems": 20,
+      "type": "array", "maxItems": 60,
       "items": {
         "type": "object",
         "required": ["ref", "scheme", "premise_refs", "conclusion_ref", "reconstructed", "confidence"],
@@ -64,7 +64,7 @@
       }
     },
     "relations": {
-      "type": "array", "maxItems": 40,
+      "type": "array", "maxItems": 60,
       "items": {
         "type": "object",
         "required": ["ref", "from_ref", "to_ref", "kind", "confidence"],

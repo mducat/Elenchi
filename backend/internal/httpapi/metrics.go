@@ -52,7 +52,7 @@ func NewAPIMetrics(s *Server) *APIMetrics {
 }
 
 func (s *Server) platformMetrics(ctx context.Context) (api.PlatformMetrics, error) {
-	out := api.PlatformMetrics{GeneratedAt: time.Now().UTC(), Queue: []api.QueueMetrics{}, 
+	out := api.PlatformMetrics{GeneratedAt: time.Now().UTC(), Queue: []api.QueueMetrics{},
 		Extraction: api.ExtractionMetrics{ByKind: []api.ExtractionKindMetrics{}}}
 	sugg, err := s.Store.Q.SuggestionStatusCounts(ctx)
 	if err != nil {

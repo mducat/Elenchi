@@ -58,7 +58,7 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 		return Result{Verdict: None, Reasons: []string{"phrase non analysée"}}
 	}
 	c := &comparer{g: g}
-	switch c.frames(a, b) {
+	switch c.frames(a, b, false) {
 	case equal:
 		return Result{Same, c.reasons}
 	case scope:
@@ -74,7 +74,8 @@ func Compare(g *concept.Graph, a, b *frame.Frame) Result {
 	return Result{None, c.reasons}
 }
 
-func (c *comparer) frames(a, b *frame.Frame) level {
+// frames compares two frames; nested ones stand for a thing inside another frame.
+func (c *comparer) frames(a, b *frame.Frame, nested bool) level {
 	if a.Process != b.Process {
 		c.note("action : « %s » et « %s » sont différentes", a.Process, b.Process)
 		return different
@@ -119,7 +120,7 @@ func (c *comparer) frames(a, b *frame.Frame) level {
 	bare := func(f *frame.Frame) bool {
 		return len(f.Rest) == 0 && !slices.ContainsFunc(f.Roles(), func(r frame.Role) bool { return r.Arg != nil })
 	}
-	if bare(a) && bare(b) { // "la taxation", an action named alone
+	if nested && bare(a) && bare(b) { // "la taxation est injuste"; but "c'est vrai" says nothing alone
 		shared = true
 	}
 	if worst >= opposed || !shared {
@@ -186,7 +187,7 @@ func (c *comparer) args(role string, a, b *frame.Arg) level {
 		c.note("%s : une seule précise « %s »", role, one)
 		return scope
 	case a.Frame != nil && b.Frame != nil:
-		return c.frames(a.Frame, b.Frame)
+		return c.frames(a.Frame, b.Frame, true)
 	case a.Frame != nil || b.Frame != nil:
 		c.note("%s : « %s » et « %s » sont différents", role, a, b)
 		return different

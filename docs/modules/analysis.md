@@ -121,20 +121,37 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 The same author wrote the pairs, then the dictionary and the rules, knowing the pairs: expect
 less on real posts.
 
+### On real posts
+
+All the pairs above were written for the tests. The module was also read against real posts:
+the French part of the Conference on the Future of Europe comments published for
+[Touché 2023](https://touche.webis.de/clef23/touche23-web/multilingual-stance-classification.html),
+2,369 comments and 587 proposals. One half, by proposal, served to correct the rules and the
+dictionary, the other to measure. **The texts are not in this repository**: no licence is stated
+for the files. Only word counts were used.
+
+| Held-out half | Before | After |
+|---|---|---|
+| Words of the frames known to the dictionary | 9 % | 20 % |
+| Links proposed between claims on the same proposal | 121 | 89 |
+| Wrong links among them, read by one person | about half | about a quarter |
+
+Comments marked "against" by their readers or authors: an objection is found in 6 of 96. Most disagree without
+quoting or naming what they reject.
+
+What went wrong, and is fixed: "membres", "politiques" or "contre" taken for verbs, "une langue
+neutre" read as "une langue", and clauses like "c'est vrai" matched with one another.
+
 ### Would a full syntactic parser help?
 
-Not now. The 33 errors on the ten-subject holdout, sorted by hand once it was measured:
+The written pairs say no: of 33 errors on the ten-subject holdout, 18 miss a word in the
+dictionary, 8 need a rule for a construction, 7 need knowledge of the world, and only 2 are
+sentences cut up wrongly. **Real posts say otherwise.** Their sentences are longer, and on about
+40 claims of the working half, read before the fixes, about one in four had the wrong main verb
+or a mixed-up object. Subordinate clauses, coordination and pronouns are the next work, along
+with the dictionary.
 
-| Cause | Pairs | Example |
-|---|---|---|
-| A word or contrary missing from the dictionary | 18 | "freiner" against "faciliter", "natation" as a sport |
-| A construction without a rule | 8 | "il y a moins de chômeurs" for "le chômage a diminué" |
-| Knowledge of the world | 7 | "l'abstention est forte" for "votent peu" |
-
-Of the 8 constructions, only 2 are sentences cut up wrongly ("aider les propriétaires à
-rénover", "les femmes qui travaillent"); the others are parsed well and need a rule on meaning.
-A full parser would fix about 2 errors in 33, the dictionary 18. Those pairs have now been read:
-write new ones before measuring the next change.
+Both holdouts have now been read: take new texts before measuring the next change.
 
 ## Watch out
 

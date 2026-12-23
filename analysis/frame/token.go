@@ -108,8 +108,14 @@ var (
 	copulas      = set("être rester demeurer devenir")
 	mainly       = set("surtout principalement essentiellement majoritairement")
 	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais")
-	reporting    = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
-	degrees      = set("peu beaucoup trop assez très plus moins")
+	// rare verbs share their forms with everyday nouns, adjectives and prepositions.
+	rare = set("membrer politiquer facer idéer carboner sommer miser clairer avir outrer typer positiver priser poindre médeciner fauter angler " +
+		"chiner chinoiser écheler concréter pager haver arer porteuser permaner articler pierrer ligner feuiller monopoler phraser conter " +
+		"corser volanter airer kilométrer siester machiner annexer artistiquer victimer broncher euthanasier harmonier sempler littératurer " +
+		"monder imager hydrogéner minuter lettrer rimer pommer gardienner multipler suffixer cadetter tomer rôler esclavager régimer " +
+		"ouvrager impréciser choser négativer passiver lourder verrer zoner transir bouillir retraire")
+	reporting = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
+	degrees   = set("peu beaucoup trop assez très plus moins")
 	// synonyms gives one name to adverbs of the same meaning.
 	synonyms = map[string]string{"rapidement": "vite", "énormément": "beaucoup", "souvent": "fréquemment", "extrêmement": "très"}
 	// times are the moments that may follow a verb without a preposition: "le soir".

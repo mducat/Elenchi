@@ -235,13 +235,30 @@ func split(us []unit) [][]unit {
 	return out
 }
 
+// notVerb rejects a finite reading that the form allows but hardly ever has: "contre",
+// "membre", or "politiques" without "tu".
+func notVerb(us []unit, i int) bool {
+	u := &us[i]
+	if i > 0 && clitics[us[i-1].norm] {
+		return false
+	}
+	if prepositions[u.norm] {
+		return true
+	}
+	if u.act != nil && u.viaV || !u.is(lexicon.Noun) && !u.is(lexicon.Adjective) {
+		return false
+	}
+	l := u.lemma(lexicon.Finite)
+	return rare[l] || strings.HasSuffix(u.norm, "es") && strings.HasSuffix(l, "er")
+}
+
 // findFinite returns the index of the main finite verb, or -1. Many French forms are both
 // noun and verb ("baisse", "centre"); the neighbours decide.
 func findFinite(us []unit) int {
 	best, bestScore := -1, 0
 	for i := range us {
 		u := &us[i]
-		if !u.is(lexicon.Finite) || (u.id != "" && u.act == nil) {
+		if !u.is(lexicon.Finite) || (u.id != "" && u.act == nil) || notVerb(us, i) {
 			continue
 		}
 		score := 1
@@ -601,7 +618,10 @@ func (p *Parser) copula(us []unit, i int, subject []unit, o opts) *Frame {
 	o.passive = u.is(lexicon.Participle) && (u.viaV || u.act == nil)
 	if u.act == nil && !o.passive {
 		f := &Frame{Process: u.key(), Direction: 1, Negated: o.negated, Modality: o.modality, Main: o.main, Theme: p.argument(subject)}
-		p.complements(f, nil, us[i+1:], false)
+		// "une langue neutre" is more than "une langue".
+		if more := p.complements(f, nil, us[i+1:], false); more != nil {
+			f.rest("attribut", more)
+		}
 		p.settle(f)
 		return f
 	}

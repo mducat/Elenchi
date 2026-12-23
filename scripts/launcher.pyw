@@ -191,7 +191,7 @@ def newest_backend_source():
             if Path(folder) != BACKEND:
                 latest = max(latest, mtime(folder))  # catches deleted files
             for f in files:
-                if f.endswith((".go", ".sql", ".json", ".tsv", ".gz", ".mod", ".sum", ".yaml")) and not f.endswith("_test.go"):
+                if f.endswith((".go", ".sql", ".json", ".tsv", ".txt", ".gz", ".mod", ".sum", ".yaml")) and not f.endswith("_test.go"):
                     latest = max(latest, mtime(os.path.join(folder, f)))
     return latest
 

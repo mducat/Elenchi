@@ -1,0 +1,928 @@
+"""Elenchi launcher: a small window that starts, stops, restarts and rebuilds everything
+the project needs on a Windows development machine. Standard library only.
+
+Double-click Elenchi.cmd at the repository root. See docs/LAUNCHER.md.
+"""
+import collections
+import ctypes
+import json
+import os
+import queue
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import tkinter as tk
+import urllib.request
+import webbrowser
+from ctypes import wintypes
+from pathlib import Path
+from tkinter import messagebox, ttk
+from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+BACKEND, ANALYSIS, FRONTEND = ROOT / "backend", ROOT / "analysis", ROOT / "frontend"
+BIN = BACKEND / "bin"
+
+NO_WINDOW = 0x08000000
+NEW_GROUP = 0x00000200
+
+STOPPED, BUSY, RUNNING, EXTERNAL, ERROR = "stopped", "busy", "running", "external", "error"
+
+
+class Failure(Exception):
+    """An expected problem, worded for the person using the launcher."""
+
+
+# ---------------------------------------------------------------- Windows processes
+
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+k32.CreateJobObjectW.restype = wintypes.HANDLE
+k32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+k32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+k32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+k32.CreateMutexW.restype = wintypes.HANDLE
+k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+
+
+class _BasicLimits(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_int64), ("b", ctypes.c_int64), ("LimitFlags", wintypes.DWORD),
+                ("c", ctypes.c_size_t), ("d", ctypes.c_size_t), ("e", wintypes.DWORD),
+                ("f", ctypes.c_size_t), ("g", wintypes.DWORD), ("h", wintypes.DWORD)]
+
+
+class _ExtendedLimits(ctypes.Structure):
+    _fields_ = [("Basic", _BasicLimits), ("io", ctypes.c_uint64 * 6), ("mem", ctypes.c_size_t * 4)]
+
+
+def _kill_on_close_job():
+    """Everything put in this job dies with the launcher, even if the launcher crashes:
+    no orphan API keeps port 8080 busy."""
+    job = k32.CreateJobObjectW(None, None)
+    limits = _ExtendedLimits()
+    limits.Basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    k32.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
+    return job
+
+
+JOB = _kill_on_close_job()
+_console_lock = threading.Lock()
+
+
+def spawn(args, cwd, env=None):
+    p = subprocess.Popen([str(a) for a in args], cwd=cwd, env={**os.environ, "NO_COLOR": "1", **(env or {})},
+                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         creationflags=NO_WINDOW | NEW_GROUP)
+    k32.AssignProcessToJobObject(JOB, int(p._handle))
+    return p
+
+
+def ctrl_break(pid):
+    """Ask a child for a clean shutdown (Go sees os.Interrupt). The child has its own
+    hidden console, so we attach to it for the time of the call."""
+    with _console_lock:
+        k32.FreeConsole()
+        if not k32.AttachConsole(pid):
+            return False
+        try:
+            return bool(k32.GenerateConsoleCtrlEvent(1, pid))
+        finally:
+            k32.FreeConsole()
+
+
+def terminate(p, grace=12):
+    if p.poll() is None and ctrl_break(p.pid):
+        try:
+            p.wait(grace)
+        except subprocess.TimeoutExpired:
+            pass
+    if p.poll() is None:
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True, creationflags=NO_WINDOW)
+        p.wait(10)
+
+
+# ---------------------------------------------------------------- probes and settings
+
+def port_open(port):
+    for host in ("127.0.0.1", "::1"):
+        try:
+            socket.create_connection((host, port), 0.4).close()
+            return True
+        except OSError:
+            pass
+    return False
+
+
+def postgres_ready(port):
+    """True when a PostgreSQL answers (Docker accepts connections before it is ready)."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), 0.4) as s:
+            s.settimeout(1)
+            s.sendall(b"\x00\x00\x00\x08\x04\xd2\x16\x2f")  # SSLRequest
+            return s.recv(1) in (b"S", b"N")
+    except OSError:
+        return False
+
+
+def http_get(url, timeout=1.5):
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url, timeout=timeout) as r:
+            return r.read()
+    except (OSError, ValueError):
+        return None
+
+
+def port_owner(port):
+    """Name of the program listening on a port, for error messages."""
+    try:
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, creationflags=NO_WINDOW).stdout
+        m = re.search(rb"TCP\s+\S+:%d\s+\S+:0\s+\S+\s+(\d+)" % port, out)
+        if not m:
+            return "un autre programme"
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {int(m[1])}", "/FO", "CSV", "/NH"],
+                             capture_output=True, creationflags=NO_WINDOW).stdout.decode("mbcs", "replace")
+        return out.split('"')[1] if '"' in out else "un autre programme"
+    except OSError:
+        return "un autre programme"
+
+
+def settings():
+    """Values the binaries will use: real environment first, then .env (as in config/dotenv.go)."""
+    env = {}
+    try:
+        for line in (ROOT / ".env").read_text("utf-8-sig").splitlines():
+            line = line.strip().removeprefix("export ")
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = (x.strip() for x in line.split("=", 1))
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            else:
+                v = v.split(" #")[0].strip()
+            env.setdefault(k, v)
+    except OSError:
+        pass
+    env.update(os.environ)
+    return env
+
+
+def get(key, default=""):
+    return settings().get(key) or default
+
+
+def mtime(path):
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return 0
+
+
+def newest_backend_source():
+    """Latest change under backend/ or analysis/ that ends up in the binaries."""
+    latest = 0
+    for root in (BACKEND, ANALYSIS):
+        for folder, dirs, files in os.walk(root):
+            if "bin" in dirs:
+                dirs.remove("bin")
+            if Path(folder) != BACKEND:
+                latest = max(latest, mtime(folder))  # catches deleted files
+            for f in files:
+                if f.endswith((".go", ".sql", ".json", ".gz", ".mod", ".sum", ".yaml")) and not f.endswith("_test.go"):
+                    latest = max(latest, mtime(os.path.join(folder, f)))
+    return latest
+
+
+# ---------------------------------------------------------------- tools
+
+def find_go():
+    home = Path.home()
+    candidates = [shutil.which("go"), Path(os.environ.get("GOROOT", "")) / "bin/go.exe" if os.environ.get("GOROOT") else None]
+    for base in (home / "gosdk", home / "sdk"):  # where GoLand and `go install golang.org/dl` put SDKs
+        if base.is_dir():
+            version = lambda p: [int(n) for n in re.findall(r"\d+", p.name)]
+            candidates += [d / "bin/go.exe" for d in sorted(base.glob("go*"), key=version, reverse=True)]
+    candidates.append(Path(r"C:\Program Files\Go\bin\go.exe"))
+    for c in candidates:
+        if c and Path(c).is_file():
+            return str(c)
+    raise Failure("Go est introuvable. Installe-le depuis go.dev, ou par GoLand (Settings → Go → GOROOT).")
+
+
+def find(name, hint, *fallbacks):
+    for c in (shutil.which(name), *fallbacks):
+        if c and Path(c).is_file():
+            return str(c)
+    raise Failure(hint)
+
+
+def find_docker():
+    return find("docker.exe", "Docker Desktop est introuvable : installe-le depuis docker.com.",
+                Path(os.environ["LOCALAPPDATA"]) / r"Programs\DockerDesktop\resources\bin\docker.exe",
+                r"C:\Program Files\Docker\Docker\resources\bin\docker.exe")
+
+
+def docker_alive():
+    try:
+        return subprocess.run([find_docker(), "version", "--format", "{{.Server.Version}}"], capture_output=True,
+                              creationflags=NO_WINDOW, timeout=20).returncode == 0
+    except (Failure, subprocess.TimeoutExpired):
+        return False
+
+
+# ---------------------------------------------------------------- services
+
+ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def pretty(line):
+    """Turn the Go services' JSON logs into readable lines."""
+    line = ANSI.sub("", line).rstrip()
+    if line.startswith("{"):
+        try:
+            d = json.loads(line)
+            t, level, msg = d.pop("time", "")[11:19], d.pop("level", ""), d.pop("msg", "")
+            return " ".join([t, level, msg] + [f"{k}={v}" for k, v in d.items() if v != ""])
+        except (ValueError, TypeError):
+            pass
+    return line
+
+
+class Service:
+    key = name = role = ""
+    rebuild_label = None
+
+    def __init__(self, stack):
+        self.stack = stack
+        self.state, self.detail = STOPPED, ""
+        self.log = collections.deque(maxlen=3000)
+        self.lock = threading.RLock()  # one operation at a time per service
+
+    # -- reporting
+    def say(self, text):
+        self.log.append(text)
+        self.stack.events.put((self.key, text))
+
+    def set(self, state, detail=""):
+        self.state, self.detail = state, detail
+
+    def run(self, args, cwd=ROOT, env=None, fail="La commande a échoué"):
+        """Run a command to completion, streaming its output to the log."""
+        self.say("› " + " ".join(Path(str(a)).name if i == 0 else str(a) for i, a in enumerate(args)))
+        p = spawn(args, cwd, env)
+        for raw in p.stdout:
+            text = pretty(raw.decode("utf-8", "replace"))
+            if text:
+                self.say(text)
+        if p.wait() != 0:
+            raise Failure(f"{fail} (voir le journal)")
+
+    # -- what the window calls, always from a background thread
+    def do(self, action):
+        with self.lock:
+            try:
+                getattr(self, action)()
+                return True
+            except Failure as e:
+                self.fail(str(e))
+            except Exception as e:  # keep the window alive whatever happens
+                self.fail(f"{type(e).__name__}: {e}")
+            return False
+
+    def fail(self, message):
+        self.say("✗ " + message)
+        # A failed build must not hide that the previous version is still running.
+        if self.alive():
+            self.set(RUNNING, "⚠ " + message)
+        else:
+            self.set(ERROR, message)
+
+    def needed(self):
+        return True
+
+    def hint(self):
+        return ""
+
+    def alive(self):
+        return False
+
+
+class Container(Service):
+    """A docker compose service."""
+    compose, profile = "", None
+
+    def docker(self, *args, **kw):
+        profile = ["--profile", self.profile] if self.profile else []
+        self.run([find_docker(), "compose", "--progress", "plain", *profile, *args], **kw)
+
+    def ensure_docker(self):
+        if docker_alive():
+            return
+        desktop = Path(find_docker()).parents[2] / "Docker Desktop.exe"
+        if not desktop.is_file():
+            raise Failure("Le moteur Docker ne répond pas : démarre Docker Desktop.")
+        self.set(BUSY, "Démarrage de Docker Desktop…")
+        self.say("Docker Desktop est éteint, je le démarre.")
+        os.startfile(desktop)
+        deadline = time.time() + 180
+        while not docker_alive():
+            if time.time() > deadline:
+                raise Failure("Docker Desktop n'a pas démarré en 3 minutes. Regarde sa fenêtre, puis réessaie.")
+            time.sleep(2)
+
+    def up(self, *flags):
+        self.ensure_docker()
+        self.set(BUSY, "Démarrage…")
+        self.docker("up", "-d", "--wait", *flags, self.compose, fail=f"{self.name} n'a pas démarré")
+        deadline = time.time() + 90
+        while not self.alive():
+            if time.time() > deadline:
+                raise Failure(f"{self.name} a démarré mais ne répond pas sur le port {self.port()}")
+            time.sleep(1)
+        self.set(RUNNING)
+
+    def start(self):
+        if self.alive():
+            self.set(RUNNING)
+        else:
+            self.up()
+
+    def stop(self):
+        if not self.alive() and not docker_alive():
+            self.set(STOPPED)
+            return
+        self.set(BUSY, "Arrêt…")
+        self.docker("stop", self.compose)
+        self.set(STOPPED)
+
+    def restart(self):
+        self.ensure_docker()
+        self.set(BUSY, "Redémarrage…")
+        self.docker("stop", self.compose)
+        self.up()
+
+    def poll(self):
+        if self.alive():
+            if self.state != RUNNING:
+                self.set(RUNNING)
+        elif self.state == RUNNING:
+            self.set(STOPPED)
+
+
+class Postgres(Container):
+    key, name, role, compose = "db", "Postgres", "Base de données, dans Docker", "db"
+    rebuild_label = "Reconstruire"
+
+    def port(self):
+        return int(get("ELENCHI_DB_PORT", "5433"))
+
+    def alive(self):
+        return postgres_ready(self.port())
+
+    def rebuild(self):
+        self.ensure_docker()
+        self.set(BUSY, "Reconstruction de l'image (les données sont gardées)…")
+        self.up("--build")
+
+
+class Keycloak(Container):
+    key, name, role, compose, profile = "keycloak", "Keycloak", "Connexion des utilisateurs, dans Docker", "keycloak", "auth"
+
+    def port(self):
+        return 8081
+
+    def needed(self):
+        issuer = urlparse(get("ELENCHI_OIDC_ISSUER"))
+        return get("ELENCHI_AUTH_MODE", "dev") == "oidc" and issuer.port == 8081
+
+    def alive(self):
+        return http_get("http://127.0.0.1:8081/realms/elenchi") is not None
+
+
+class Program(Service):
+    """A process owned by the launcher."""
+
+    def __init__(self, stack):
+        super().__init__(stack)
+        self.proc, self.started, self.stopping = None, 0, False
+
+    def owned(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def alive(self):
+        return self.owned()
+
+    def answering(self):
+        """Does something serve this role, whether or not we started it?"""
+        return self.owned()
+
+    def launch(self, args, cwd, env=None):
+        self.set(BUSY, "Démarrage…")
+        self.stopping = False
+        self.say("› démarrage")
+        self.started = time.time()
+        self.proc = p = spawn(args, cwd, env)
+        threading.Thread(target=self._read, args=(p,), daemon=True).start()
+
+    def _read(self, p):
+        for raw in p.stdout:
+            text = pretty(raw.decode("utf-8", "replace"))
+            if text:
+                self.say(text)
+        code = p.wait()
+        if p is self.proc and not self.stopping:
+            self.say(f"✗ arrêt inattendu (code {code})")
+            self.set(ERROR, f"S'est arrêté tout seul (code {code}), voir le journal")
+
+    def wait_ready(self, seconds):
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if not self.owned():
+                time.sleep(0.3)  # let the reader collect the last lines
+                raise Failure("Le programme s'est arrêté au démarrage (voir le journal)")
+            if self.answering():
+                self.set(RUNNING)
+                return
+            time.sleep(0.3)
+        raise Failure(f"Pas de réponse après {seconds} s (voir le journal)")
+
+    def refuse_foreign(self, port):
+        if not self.owned() and port_open(port):
+            raise Failure(f"Le port {port} est déjà pris par {port_owner(port)}. Arrête-le, puis réessaie.")
+
+    def prepare(self):
+        """Build or install whatever start needs."""
+
+    def start(self):
+        if self.owned():
+            self.set(RUNNING)
+            return
+        if self.answering():
+            self.set(EXTERNAL)
+            return
+        self.prepare()
+        self.go()
+
+    def stop(self):
+        if self.owned():
+            self.set(BUSY, "Arrêt…")
+            self.stopping = True
+            terminate(self.proc)
+            self.say("› arrêté")
+        self.proc = None
+        self.set(STOPPED)
+
+    def restart(self):
+        self.stop()
+        self.go()
+
+    def poll(self):
+        if self.owned():
+            return
+        if self.answering():
+            self.set(EXTERNAL, "Lancé hors du lanceur (GoLand, terminal…) : arrête-le là-bas pour le piloter ici")
+        elif self.state in (EXTERNAL, RUNNING):
+            self.set(STOPPED)
+
+    def hint(self):
+        if self.owned() and mtime(ROOT / ".env") > self.started:
+            return ".env modifié : relance pour l'appliquer"
+        return ""
+
+
+class GoProgram(Program):
+    rebuild_label = "Recompiler"
+    # Packages under backend/cmd to build; the last one is the service. Each service brings
+    # its own migrate, so the schema always matches the code about to run.
+    commands = ()
+    migrated = False
+
+    def exe(self, name=None):
+        return BIN / f"{name or self.commands[-1]}.exe"
+
+    def stale(self):
+        return self.stack.backend_changed > min(mtime(self.exe(c)) for c in self.commands)
+
+    def hint(self):
+        if self.owned() and self.stale():
+            return "Code modifié : à recompiler"
+        return super().hint()
+
+    def compile(self):
+        """Build next to the running binaries (Windows locks those), so a failed build
+        leaves the current version running."""
+        go = find_go()
+        self.set(BUSY, "Compilation…")
+        fresh = BIN / f"new-{self.key}"
+        fresh.mkdir(parents=True, exist_ok=True)
+        begun = time.time()
+        self.run([go, "build", "-o", str(fresh) + os.sep, *(f"./cmd/{c}" for c in self.commands)], BACKEND,
+                 fail="La compilation a échoué")
+        for c in self.commands:
+            os.utime(fresh / f"{c}.exe", (begun, begun))  # an edit made during the build counts as newer
+        self.say(f"✓ compilé en {time.time() - begun:.0f} s")
+        return fresh
+
+    def install(self, fresh):
+        with self.stack.migrating:  # Windows cannot replace migrate.exe while it runs
+            for c in self.commands:
+                os.replace(fresh / f"{c}.exe", self.exe(c))
+        fresh.rmdir()
+
+    def need_db(self):
+        db = self.stack.db
+        if not db.alive():
+            self.set(BUSY, "Attend Postgres…")
+            if not db.do("start"):
+                raise Failure("Postgres n'a pas démarré")
+
+    def migrate(self, folder=BIN):
+        """Bring the database up to date; quick when nothing is pending."""
+        self.need_db()
+        self.set(BUSY, "Migrations de la base…")
+        with self.stack.migrating:  # the API and the worker may start at the same time
+            self.run([folder / "migrate.exe"], BACKEND, fail="Les migrations ont échoué")
+
+    def migrate_once(self):
+        if not self.migrated:  # a rebuild has just done it
+            self.migrate()
+        self.migrated = False
+
+    def prepare(self):
+        if self.stale():
+            self.install(self.compile())
+
+    def rebuild(self):
+        if not self.owned() and self.answering():
+            raise Failure("Lancé hors du lanceur : arrête-le là-bas d'abord")
+        fresh = self.compile()
+        self.migrate(fresh)  # before stopping: if it fails, the running version stays up
+        self.migrated = True
+        self.stop()
+        self.install(fresh)
+        self.go()
+
+
+class API(GoProgram):
+    key, name, role, commands = "api", "API", "Backend Go", ("migrate", "api")
+
+    def port(self):
+        return int(get("ELENCHI_HTTP_ADDR", ":8080").rsplit(":", 1)[1])
+
+    def answering(self):
+        return http_get(f"http://127.0.0.1:{self.port()}/healthz") == b"ok"
+
+    def go(self):
+        self.refuse_foreign(self.port())
+        self.migrate_once()
+        self.launch([self.exe()], BACKEND)
+        self.wait_ready(30)
+
+
+class Worker(GoProgram):
+    key, name, role, commands = "worker", "Worker", "Extraction et évaluations, en arrière-plan", ("migrate", "worker")
+
+    def go(self):
+        self.migrate_once()
+        self.launch([self.exe()], BACKEND)
+        deadline = time.time() + 2
+        while time.time() < deadline and self.owned():
+            time.sleep(0.2)
+        self.wait_ready(1)
+
+
+class Frontend(Program):
+    key, name, role = "web", "Frontend", "Site SvelteKit, se met à jour seul quand tu modifies le code"
+    rebuild_label = "Réinstaller"
+    PORT = 5173
+    LOCKS = FRONTEND / "package-lock.json", FRONTEND / "node_modules/.package-lock.json"
+
+    def answering(self):
+        return port_open(self.PORT)
+
+    def outdated(self):
+        return mtime(self.LOCKS[0]) > mtime(self.LOCKS[1]) + 2
+
+    def hint(self):
+        if self.owned() and self.outdated():
+            return "Dépendances modifiées : à réinstaller"
+        return ""
+
+    def npm_install(self):
+        self.set(BUSY, "Installation des dépendances npm…")
+        npm = find("npm.cmd", "Node.js est introuvable : installe-le depuis nodejs.org.")
+        self.run([npm, "install"], FRONTEND, fail="npm install a échoué")
+        if self.LOCKS[1].exists():
+            os.utime(self.LOCKS[1])
+
+    def prepare(self):
+        if self.outdated():
+            self.npm_install()
+
+    def go(self):
+        self.refuse_foreign(self.PORT)
+        node = find("node.exe", "Node.js est introuvable : installe-le depuis nodejs.org.")
+        env = {} if os.environ.get("ELENCHI_API") else {"ELENCHI_API": f"http://localhost:{self.stack.api.port()}"}
+        self.launch([node, "node_modules/vite/bin/vite.js", "dev", "--port", self.PORT, "--strictPort"], FRONTEND, env)
+        self.wait_ready(60)
+
+    def rebuild(self):
+        if not self.owned() and self.answering():
+            raise Failure("Lancé hors du lanceur : arrête-le là-bas d'abord")
+        self.stop()  # npm cannot replace files Vite holds open
+        self.npm_install()
+        self.go()
+
+
+class Stack:
+    def __init__(self):
+        self.events = queue.Queue()
+        self.migrating = threading.Lock()
+        self.backend_changed = newest_backend_source()
+        self.db, self.keycloak = Postgres(self), Keycloak(self)
+        self.api, self.worker, self.web = API(self), Worker(self), Frontend(self)
+        self.services = [self.db, self.keycloak, self.api, self.worker, self.web]
+        self.closing = False
+
+    def active(self):
+        return [s for s in self.services if s.needed()]
+
+    def start_all(self):
+        """Independent parts in parallel; the API after the database, the worker after the API."""
+        def backend():
+            if self.db.do("start"):
+                if not self.keycloak.needed() or self.keycloak.do("start"):
+                    if self.api.do("start"):
+                        self.worker.do("start")
+        self._parallel([backend, lambda: self.web.do("start")])
+
+    def stop_all(self, containers=True):
+        self._parallel([lambda s=s: s.do("stop") for s in self.services if isinstance(s, Program) and s.owned()])
+        if containers:
+            for s in (self.db, self.keycloak):
+                if s.alive():
+                    s.do("stop")
+
+    @staticmethod
+    def _parallel(jobs):
+        threads = [threading.Thread(target=j, daemon=True) for j in jobs]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+    def watch(self):
+        while not self.closing:
+            self.backend_changed = newest_backend_source()
+            for s in self.active():
+                if s.lock.acquire(blocking=False):  # skip services in the middle of an operation
+                    try:
+                        s.poll()
+                    except Exception as e:
+                        s.say(f"✗ surveillance : {e}")
+                    finally:
+                        s.lock.release()
+            time.sleep(2)
+
+
+# ---------------------------------------------------------------- window
+
+BG, CARD, TEXT, MUTED, LINE = "#f4f5f7", "#ffffff", "#1c2330", "#667085", "#e2e5ea"
+DOTS = {STOPPED: "#b4bac5", BUSY: "#e5a50a", RUNNING: "#2e9e5b", EXTERNAL: "#3b7dd8", ERROR: "#d13438"}
+LABELS = {STOPPED: "Arrêté", BUSY: "En cours…", RUNNING: "En marche", EXTERNAL: "En marche, hors du lanceur", ERROR: "Erreur"}
+
+
+class Row:
+    def __init__(self, app, parent, service):
+        self.app, self.s = app, service
+        self.frame = tk.Frame(parent, bg=CARD, highlightbackground=LINE, highlightthickness=1)
+        self.frame.columnconfigure(1, weight=1)
+        self.dot = tk.Label(self.frame, text="●", bg=CARD, font=("Segoe UI", 15))
+        self.dot.grid(row=0, column=0, rowspan=2, padx=(12, 8))
+        title = tk.Frame(self.frame, bg=CARD)
+        title.grid(row=0, column=1, sticky="w", pady=(8, 0))
+        tk.Label(title, text=service.name, bg=CARD, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(side="left")
+        tk.Label(title, text=service.role, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left", padx=8)
+        self.status = tk.Label(self.frame, bg=CARD, fg=MUTED, font=("Segoe UI", 9), anchor="w", justify="left")
+        self.status.grid(row=1, column=1, sticky="we", pady=(0, 8))
+        self.status.bind("<Configure>", lambda e: self.status.config(wraplength=e.width))
+        self.toggle = ttk.Button(self.frame, width=11, command=self.on_toggle)
+        self.toggle.grid(row=0, column=2, rowspan=2, padx=3)
+        self.restart = ttk.Button(self.frame, text="Relancer", width=11, command=lambda: app.act(service, "restart"))
+        self.restart.grid(row=0, column=3, rowspan=2, padx=3)
+        self.rebuild = ttk.Button(self.frame, text=service.rebuild_label or "", width=13,
+                                  command=lambda: app.act(service, "rebuild"))
+        # Keep the column when there is nothing to rebuild, so buttons stay aligned.
+        self.spacer = tk.Frame(self.frame, bg=CARD)
+        self.spacer.grid(row=0, column=4, rowspan=2, padx=(3, 12))
+        if service.rebuild_label:
+            self.rebuild.grid(row=0, column=4, rowspan=2, padx=(3, 12))
+        else:
+            self.frame.update_idletasks()
+            self.spacer.config(width=self.rebuild.winfo_reqwidth(), height=1)
+        for w in (self.frame, self.dot, self.status, title, *title.winfo_children()):
+            w.bind("<Button-1>", lambda _: app.show_log(service.key))
+
+    def on_toggle(self):
+        self.app.act(self.s, "stop" if self.s.state == RUNNING else "start")
+
+    def refresh(self):
+        s, state = self.s, self.s.state
+        self.dot.config(fg=DOTS[state])
+        hint = "" if state == BUSY else s.hint()
+        parts = [s.detail if state in (BUSY, ERROR, EXTERNAL) and s.detail else LABELS[state]]
+        if state == RUNNING and s.detail:
+            parts.append(s.detail)
+        if hint:
+            parts.append(hint)
+        warn = hint or state == ERROR or s.detail.startswith("⚠")
+        self.status.config(text=" · ".join(parts), fg="#b42318" if state == ERROR else "#9a6700" if warn else MUTED)
+        self.toggle.config(text="Arrêter" if state == RUNNING else "Démarrer")
+        enable = lambda b, on: b.state(["!disabled" if on else "disabled"])
+        enable(self.toggle, state in (STOPPED, ERROR, RUNNING))
+        enable(self.restart, state == RUNNING)
+        enable(self.rebuild, state in (STOPPED, ERROR, RUNNING))
+
+
+class App:
+    def __init__(self, root):
+        self.root, self.stack, self.global_busy = root, Stack(), False
+        root.title("Elenchi : lanceur")
+        root.configure(bg=BG)
+        root.geometry(f"{self.px(880)}x{self.px(760)}")
+        root.minsize(self.px(720), self.px(520))
+        root.protocol("WM_DELETE_WINDOW", self.quit)
+
+        top = tk.Frame(root, bg=BG)
+        top.pack(fill="x", padx=16, pady=(14, 8))
+        tk.Label(top, text="Elenchi", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 17)).pack(side="left")
+        self.open_btn = ttk.Button(top, text="Ouvrir le site", command=lambda: webbrowser.open(f"http://localhost:{Frontend.PORT}"))
+        self.stop_btn = ttk.Button(top, text="Tout arrêter", command=lambda: self.everything(self.stack.stop_all))
+        self.start_btn = ttk.Button(top, text="Tout démarrer", command=lambda: self.everything(self.stack.start_all))
+        for b in (self.open_btn, self.stop_btn, self.start_btn):
+            b.pack(side="right", padx=(6, 0))
+
+        self.cards = tk.Frame(root, bg=BG)
+        self.cards.pack(fill="x", padx=16)
+        self.rows = {s.key: Row(self, self.cards, s) for s in self.stack.services}
+        self.note = tk.Label(root, bg=BG, fg=MUTED, font=("Segoe UI", 9), anchor="w")
+        self.note.pack(fill="x", padx=16, pady=(4, 0))
+
+        bar = tk.Frame(root, bg=BG)
+        bar.pack(fill="x", padx=16, pady=(8, 4))
+        tk.Label(bar, text="Journal", bg=BG, fg=TEXT, font=("Segoe UI Semibold", 11)).pack(side="left", padx=(0, 8))
+        self.shown = tk.StringVar(value="all")
+        self.filters = {}
+        for key, label in [("all", "Tout")] + [(s.key, s.name) for s in self.stack.services]:
+            b = ttk.Radiobutton(bar, text=label, value=key, variable=self.shown, style="Toolbutton",
+                                command=lambda k=key: self.show_log(k))
+            b.pack(side="left")
+            self.filters[key] = b
+        ttk.Button(bar, text="Copier", command=self.copy_log).pack(side="right")
+
+        box = tk.Frame(root, bg=BG)
+        box.pack(fill="both", expand=True, padx=16, pady=(0, 14))
+        self.text = tk.Text(box, bg="#1c2330", fg="#d7dce5", font=("Consolas", 9), relief="flat", wrap="word",
+                            padx=10, pady=8, state="disabled", height=6)
+        scroll = ttk.Scrollbar(box, command=self.text.yview)
+        self.text.config(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.text.pack(side="left", fill="both", expand=True)
+        self.text.tag_config("bad", foreground="#ff9a8f")
+        self.text.tag_config("cmd", foreground="#8fc7ff")
+
+        self.history = collections.deque(maxlen=5000)  # (key, line), for the "Tout" view
+        self.layout = None
+        threading.Thread(target=self.stack.watch, daemon=True).start()
+        self.tick()
+
+    def px(self, n):
+        return int(n * self.root.winfo_fpixels("1i") / 96)
+
+    # -- actions
+    def act(self, service, action):
+        service.set(BUSY, "En cours…")  # immediate feedback; the operation overwrites it
+        threading.Thread(target=service.do, args=(action,), daemon=True).start()
+        self.refresh()
+
+    def everything(self, job):
+        self.global_busy = True
+
+        def work():
+            try:
+                job()
+            finally:
+                self.global_busy = False
+        threading.Thread(target=work, daemon=True).start()
+        self.refresh()
+
+    def quit(self):
+        busy = [s for s in self.stack.services if s.state == BUSY]
+        if busy and not messagebox.askyesno("Elenchi", "Une opération est en cours. Quitter quand même ?", parent=self.root):
+            return
+        containers = any(s.state == RUNNING for s in (self.stack.db, self.stack.keycloak))
+        if containers:
+            answer = messagebox.askyesnocancel(
+                "Elenchi", "Le frontend, l'API et le worker vont s'arrêter.\n\nArrêter aussi la base de données ?", parent=self.root)
+            if answer is None:
+                return
+            containers = answer
+        self.root.title("Elenchi : arrêt…")
+        self.stack.closing = True
+
+        def work():
+            if not busy:  # otherwise the job object ends what is left
+                self.stack.stop_all(containers)
+            self.root.after(0, self.root.destroy)
+        threading.Thread(target=work, daemon=True).start()
+
+    # -- log
+    def write(self, items):
+        at_end = self.text.yview()[1] > 0.999
+        self.text.config(state="normal")
+        for key, line in items:
+            prefix = f"[{self.rows[key].s.name}] " if self.shown.get() == "all" else ""
+            bad = line.startswith("✗") or " ERROR " in line[:20]
+            self.text.insert("end", prefix + line + "\n", "bad" if bad else "cmd" if line.startswith("›") else "")
+        extra = int(self.text.index("end-1c").split(".")[0]) - 5000
+        if extra > 0:
+            self.text.delete("1.0", f"{extra}.0")
+        self.text.config(state="disabled")
+        if at_end:
+            self.text.see("end")
+
+    def show_log(self, key):
+        self.shown.set(key)
+        self.text.config(state="normal")
+        self.text.delete("1.0", "end")
+        self.write(self.history if key == "all" else [(key, l) for k, l in self.history if k == key])
+        self.text.see("end")
+
+    def copy_log(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.text.get("1.0", "end-1c"))
+
+    # -- refresh
+    def refresh(self):
+        needed = {s.key for s in self.stack.active()}
+        if needed != self.layout:  # .env decides which optional services are shown
+            self.layout = needed
+            for key, row in self.rows.items():
+                row.frame.pack_forget()
+                self.filters[key].pack_forget()
+            for key, row in self.rows.items():
+                if key in needed:
+                    row.frame.pack(fill="x", pady=3)
+                    self.filters[key].pack(side="left")
+            self.note.config(text="" if "keycloak" in needed else
+                             "Keycloak n'est pas nécessaire : .env utilise la connexion de développement (ELENCHI_AUTH_MODE=dev).")
+        for key in needed:
+            self.rows[key].refresh()
+        states = [self.rows[k].s.state for k in needed]
+        idle = not self.global_busy and BUSY not in states
+        self.start_btn.state(["!disabled" if idle and any(x in (STOPPED, ERROR) for x in states) else "disabled"])
+        self.stop_btn.state(["!disabled" if idle and RUNNING in states else "disabled"])
+        self.open_btn.state(["!disabled" if self.stack.web.state in (RUNNING, EXTERNAL) else "disabled"])
+
+    def tick(self):
+        items = []
+        while len(items) < 500:
+            try:
+                items.append(self.stack.events.get_nowait())
+            except queue.Empty:
+                break
+        if items:
+            self.history.extend(items)
+            shown = self.shown.get()
+            visible = [i for i in items if shown in ("all", i[0])]
+            if visible:
+                self.write(visible)
+        self.refresh()
+        self.root.after(250, self.tick)
+
+
+def main():
+    ctypes.set_last_error(0)
+    mutex = k32.CreateMutexW(None, False, "Local\\ElenchiLauncher")
+    already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except (AttributeError, OSError):
+        pass
+    root = tk.Tk()
+    if already:
+        root.withdraw()
+        messagebox.showinfo("Elenchi", "Le lanceur est déjà ouvert.")
+        return
+    App(root)
+    root.mainloop()
+    del mutex
+
+
+if __name__ == "__main__":
+    if sys.platform != "win32":
+        sys.exit("This launcher is for Windows; use the Makefile elsewhere.")
+    main()

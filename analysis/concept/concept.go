@@ -40,10 +40,11 @@ const (
 	MadeOf  Link = "MADE_OF"  // a forest is made of trees
 	Has     Link = "HAS"      // a car has an engine
 	Lacks   Link = "LACKS"    // an unemployed person has no job
+	About   Link = "ABOUT"    // inflation concerns prices; too loose to recognise a description
 )
 
 // Links lists the kinds of links of definitions.
-var Links = []Link{UsedFor, Does, Causes, MadeOf, Has, Lacks}
+var Links = []Link{UsedFor, Does, Causes, MadeOf, Has, Lacks, About}
 
 // Action is a verb, a noun or an adjective defined by its effect.
 type Action struct {

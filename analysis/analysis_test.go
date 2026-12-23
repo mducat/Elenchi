@@ -335,6 +335,7 @@ func TestDescriptions(t *testing.T) {
 		{"same", "L’énergie tirée du vent est utile", "L’éolien est utile"},
 		{"same", "Il faut un lieu pour soigner les malades", "Il faut un hôpital"},
 		{"none", "Il faut un véhicule sans pédales", "Il faut un vélo"},
+		{"none", "Il faut réduire les gens à leur nationalité", "Il faut réduire les citoyens"},
 		{"none", "Il faut aider les gens qui ont un emploi", "Il faut aider les chômeurs"},
 		{"none", "Il faut un véhicule avec un moteur", "Il faut une voiture"}, // or a lorry
 		{"none", "Les personnes qui enseignent le yoga sont inquiètes", "Les professeurs sont inquiets"},

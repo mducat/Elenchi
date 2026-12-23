@@ -898,6 +898,7 @@ export const en = {
 	'voc.MADE_OF': 'is made of',
 	'voc.HAS': 'has',
 	'voc.LACKS': 'lacks',
+	'voc.ABOUT': 'is about',
 	'voc.OPPOSITE': 'has the opposite effect of',
 	'voc.SAME_EFFECT': 'has the same effect as',
 	'voc.ACTS_ON': 'changes',

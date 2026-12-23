@@ -87,6 +87,7 @@ func (p *Parser) feature(us []unit, i int) ([]concept.Feature, int) {
 	switch {
 	case us[i].norm == "sans":
 		return p.things(us, i+1, concept.Lacks)
+	case us[i].norm == "à" && owners[at(i+1)]: // "les gens | à leur nationalité" describes nobody
 	case us[i].norm == "à", us[i].norm == "avec":
 		return p.things(us, i+1, concept.Has)
 	case us[i].norm == "en":

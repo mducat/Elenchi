@@ -896,6 +896,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'voc.MADE_OF': 'est composé de',
 	'voc.HAS': 'possède',
 	'voc.LACKS': 'n’a pas',
+	'voc.ABOUT': 'concerne',
 	'voc.OPPOSITE': 'a l’effet inverse de',
 	'voc.SAME_EFFECT': 'a le même effet que',
 	'voc.ACTS_ON': 'agit sur',

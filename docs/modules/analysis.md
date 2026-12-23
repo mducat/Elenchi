@@ -79,7 +79,7 @@ recognised. `Graph.With` merges the vocabulary of one debate over the common one
 
 ### Definitions
 
-126 concepts have a definition, a sentence for people, and links that say the same to the
+Every concept has a definition, a sentence for people, and links that say the same to the
 module, read "concept link target":
 
 | Link | Example |
@@ -90,6 +90,7 @@ module, read "concept link target":
 | `MADE_OF` | a forest is made of trees |
 | `HAS` | a bicycle has pedals |
 | `LACKS` | an unemployed person has no job |
+| `ABOUT` | inflation is about prices; never used to recognise a description |
 
 They serve twice:
 
@@ -106,13 +107,13 @@ Keep to what a dictionary would say: what a debate disputes is not a definition.
 Measured on 30 pairs written before the definitions: 13 of 20 descriptions recognised on the
 first run, none of the 10 false ones. 16 after fixing the bugs they showed. The same author wrote both:
 expect less from other people.
-In the 2,956 real comments and proposals, 29 descriptions are replaced, all rightly in a full
-reading. Half are only "langue espéranto": people seldom describe what has a name.
+In the 2,956 real comments and proposals, 47 descriptions are replaced, all rightly in a full
+reading, once one mistake was fixed. Most are plain ("énergie électrique"): people seldom describe what has a name.
 
 ## In PostgreSQL
 
 `backend/internal/vocabulary` stores the graph in `vocabulary_term`, `vocabulary_label` and
-`vocabulary_link` (migrations `0010` and `0011`).
+`vocabulary_link` (migrations `0010` to `0012`).
 
 - **Shared terms** have no debate. `cmd/migrate` rewrites them from the JSON file on every
   run: edit the file, not the rows.

@@ -1,0 +1,105 @@
+### Elenchi API — JetBrains HTTP Client (GoLand / WebStorm).
+### Pick the "dev" environment in the editor toolbar, then run requests top to bottom:
+### each one stores the ids the next ones need.
+
+### Scheme catalog (no identity needed)
+GET {{base}}/schemes
+
+### Create a debate
+POST {{base}}/debates
+Content-Type: application/json
+X-Elenchi-User: {{user}}
+Idempotency-Key: {{$random.uuid}}
+
+{
+  "title": "Carbon tax: the Swedish experience",
+  "question": "Is a carbon tax a desirable and effective policy?",
+  "kind": "DELIBERATION",
+  "language": "en"
+}
+
+> {% client.global.set("debate", response.body.id); %}
+
+### Post a contribution with extraction consent (returns 202 + job id)
+POST {{base}}/debates/{{debate}}/contributions
+Content-Type: application/json
+X-Elenchi-User: {{user}}
+Idempotency-Key: {{$random.uuid}}
+
+{
+  "text": "Sweden has taxed carbon since 1991, the rate is now around €120/t, its GDP has grown 90% and emissions have fallen by a third; this shows that a tax works.",
+  "language": "en",
+  "extraction_consent": true
+}
+
+> {%
+  client.global.set("contribution", response.body.contribution_id);
+  client.global.set("job", response.body.job_id);
+%}
+
+### Extraction job status (repeat until SUCCEEDED)
+GET {{base}}/jobs/{{job}}
+X-Elenchi-User: {{user}}
+
+### Proposals with model provenance
+GET {{base}}/contributions/{{contribution}}/suggestions
+X-Elenchi-User: {{user}}
+
+> {%
+  const spans = response.body.filter(s => s.kind === "SPAN");
+  client.global.set("span1", spans[0].id);
+%}
+
+### Accept the first proposed statement
+POST {{base}}/suggestions/{{span1}}/review
+Content-Type: application/json
+X-Elenchi-User: {{user}}
+Idempotency-Key: {{$random.uuid}}
+
+{ "decision": "ACCEPT" }
+
+### Add a statement manually
+POST {{base}}/debates/{{debate}}/statements
+Content-Type: application/json
+X-Elenchi-User: {{reviewer}}
+Idempotency-Key: {{$random.uuid}}
+
+{ "text": "Hydropower and nuclear power were not ruled out as causes", "kind": "FACT", "language": "en" }
+
+> {% client.global.set("statement", response.body.id); %}
+
+### Statement detail: versions, sources, occurrences, similar statements
+GET {{base}}/statements/{{statement}}
+
+### Attach a source
+POST {{base}}/statements/{{statement}}/sources
+Content-Type: application/json
+X-Elenchi-User: {{reviewer}}
+Idempotency-Key: {{$random.uuid}}
+
+{
+  "source": { "source_type": "SCIENTIFIC_PUBLICATION", "title": "Example study (placeholder)", "hierarchy_level": 2 },
+  "role": "SUPPORTS",
+  "locator": { "table": "3" },
+  "independence_group": "example-study"
+}
+
+### Debate graph
+GET {{base}}/debates/{{debate}}/graph
+
+### Open critical questions
+GET {{base}}/debates/{{debate}}/critical-questions
+
+### Grounded evaluation (202 + job id)
+POST {{base}}/evaluations
+Content-Type: application/json
+X-Elenchi-User: {{user}}
+Idempotency-Key: {{$random.uuid}}
+
+{ "debate_id": "{{debate}}", "semantics": "GROUNDED" }
+
+> {% client.global.set("evaluation", response.body.evaluation_id); %}
+
+### Evaluation result and explanation
+GET {{base}}/evaluations/{{evaluation}}
+X-Elenchi-User: {{user}}

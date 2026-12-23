@@ -1,0 +1,2239 @@
+openapi: 3.0.3
+info:
+  title: Elenchi API
+  version: 0.1.0
+  description: |
+    Argumentation social network API (architecture §12). REST under /api/v1, UTF-8 JSON,
+    UUIDs and ISO 8601 dates. Creation commands accept an `Idempotency-Key` header.
+    Long-running work (extraction, evaluation) returns 202 and is tracked via /jobs.
+
+    Computed statuses are model outputs for a named snapshot, semantics and profile —
+    never verdicts on truth (P6).
+servers:
+  - url: /api/v1
+tags:
+  - name: debates
+  - name: contributions
+  - name: suggestions
+  - name: statements
+  - name: inferences
+  - name: conflicts
+  - name: critical-questions
+  - name: tasks
+  - name: evaluations
+  - name: catalog
+  - name: users
+  - name: moderation
+  - name: jobs
+  - name: groups
+
+paths:
+  /debates:
+    get:
+      operationId: listDebates
+      tags: [debates]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Public debates, newest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateList'}
+    post:
+      operationId: createDebate
+      tags: [debates]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DebateCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}:
+    get:
+      operationId: getDebate
+      tags: [debates]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Debate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/feed:
+    get:
+      operationId: getDebateFeed
+      tags: [debates]
+      description: |
+        Feed ordered by the selected mode. Signals are listed per card but never
+        combined into an opaque score (§12.5).
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - name: mode
+          in: query
+          schema: {type: string, enum: [CHRONOLOGICAL, OPEN_QUESTIONS], default: CHRONOLOGICAL}
+      responses:
+        '200':
+          description: Feed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Feed'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/contributions:
+    post:
+      operationId: createContribution
+      tags: [contributions]
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContributionCreate'}
+      responses:
+        '202':
+          description: Stored; extraction started when consented
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContributionAccepted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/statements:
+    get:
+      operationId: listDebateStatements
+      tags: [statements]
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Current statement versions in the debate
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Statement'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createStatement
+      tags: [statements]
+      description: Manually create a typed statement (MVP), optionally linked to a span of a contribution.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StatementCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Statement'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/inferences:
+    post:
+      operationId: createInference
+      tags: [inferences]
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InferenceCreate'}
+      responses:
+        '201':
+          description: Created (PROPOSED until validated by another participant)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inference'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/critical-questions:
+    get:
+      operationId: listDebateCriticalQuestions
+      tags: [critical-questions]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Critical questions of the debate's inferences
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CriticalQuestion'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/tasks:
+    get:
+      operationId: listDebateTasks
+      tags: [tasks]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Research tasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ResearchTask'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/summary:
+    get:
+      operationId: getDebateSummary
+      tags: [debates]
+      description: |
+        Plain-language state of the debate (§11.5): main claims and their current
+        standing, common ground, disputes and their nature, what is missing. Built
+        deterministically from the debate's own content — every quotation carries a
+        reference to its node; nothing is paraphrased or invented.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Summary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateSummary'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/graph:
+    get:
+      operationId: getDebateGraph
+      tags: [debates]
+      description: Authorized, bounded subgraph of the debate (§12.2).
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - name: max_nodes
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 2000, default: 500}
+      responses:
+        '200':
+          description: Graph
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Graph'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /contributions/{contributionId}:
+    get:
+      operationId: getContribution
+      tags: [contributions]
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      responses:
+        '200':
+          description: Contribution with its raw text
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Contribution'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /contributions/{contributionId}/suggestions:
+    get:
+      operationId: listSuggestions
+      tags: [suggestions]
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      responses:
+        '200':
+          description: Atomization proposals with model provenance (F-13)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Suggestion'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /suggestions/{suggestionId}/review:
+    post:
+      operationId: reviewSuggestion
+      tags: [suggestions]
+      parameters:
+        - name: suggestionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SuggestionReview'}
+      responses:
+        '200':
+          description: Decision recorded; accepted proposals are published transactionally
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SuggestionReviewResult'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /statements/{statementId}:
+    get:
+      operationId: getStatement
+      tags: [statements]
+      parameters: [{$ref: '#/components/parameters/StatementId'}]
+      responses:
+        '200':
+          description: Statement with provenance and version history
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StatementDetail'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /statements/{statementId}/revisions:
+    post:
+      operationId: reviseStatement
+      tags: [statements]
+      description: Creates a new version; history is never rewritten (ADR-003).
+      parameters:
+        - $ref: '#/components/parameters/StatementId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StatementRevision'}
+      responses:
+        '201':
+          description: New version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Statement'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /statements/{statementId}/sources:
+    post:
+      operationId: attachSource
+      tags: [statements]
+      parameters:
+        - $ref: '#/components/parameters/StatementId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourceAttach'}
+      responses:
+        '201':
+          description: Attached
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceLink'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /inferences/{inferenceId}/review:
+    post:
+      operationId: reviewInference
+      tags: [inferences]
+      parameters:
+        - name: inferenceId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewDecision'}
+      responses:
+        '200':
+          description: Reviewed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inference'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /conflicts:
+    post:
+      operationId: createConflict
+      tags: [conflicts]
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConflictCreate'}
+      responses:
+        '201':
+          description: Proposed attack (does not affect public computation until validated)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Conflict'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /conflicts/{conflictId}/review:
+    post:
+      operationId: reviewConflict
+      tags: [conflicts]
+      parameters:
+        - name: conflictId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewDecision'}
+      responses:
+        '200':
+          description: Reviewed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Conflict'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /critical-questions/{cqId}/answers:
+    post:
+      operationId: answerCriticalQuestion
+      tags: [critical-questions]
+      parameters:
+        - name: cqId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CriticalQuestionAnswer'}
+      responses:
+        '200':
+          description: ANSWERED (assessment pending) or CONCEDED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CriticalQuestion'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /critical-questions/{cqId}/assessments:
+    post:
+      operationId: assessAnswer
+      tags: [critical-questions]
+      description: |
+        Judge whether the current answer settles the question. One verdict per person
+        per answer (re-posting replaces it); the person who answered cannot assess.
+        Agreement — not the number of verdicts — determines the outcome; a unanimous
+        DOES_NOT_SETTLE reopens the question.
+      parameters:
+        - name: cqId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerAssessment'}
+      responses:
+        '200':
+          description: Updated question with the aggregated assessment
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CriticalQuestion'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /tasks:
+    post:
+      operationId: createTask
+      tags: [tasks]
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResearchTaskCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResearchTask'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /evaluations:
+    post:
+      operationId: createEvaluation
+      tags: [evaluations]
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EvaluationRequest'}
+      responses:
+        '202':
+          description: Computation queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EvaluationAccepted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /evaluations/{evaluationId}:
+    get:
+      operationId: getEvaluation
+      tags: [evaluations]
+      parameters:
+        - name: evaluationId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Result with explanation, semantics, profile, snapshot and engine version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Evaluation'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /jobs/{jobId}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Job state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /schemes:
+    get:
+      operationId: listSchemes
+      tags: [catalog]
+      responses:
+        '200':
+          description: Versioned scheme catalog with critical questions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SchemeCatalog'}
+
+  /values:
+    get:
+      operationId: listValues
+      tags: [catalog]
+      responses:
+        '200':
+          description: Value vocabulary
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Value'}
+
+  /value-profiles:
+    get:
+      operationId: listValueProfiles
+      tags: [catalog]
+      responses:
+        '200':
+          description: Public profiles and the caller's own profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ValueProfile'}
+    post:
+      operationId: createValueProfile
+      tags: [catalog]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ValueProfileCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ValueProfile'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /reports:
+    post:
+      operationId: createReport
+      tags: [moderation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReportCreate'}
+      responses:
+        '201':
+          description: Report recorded for triage
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Report'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/crucial-questions:
+    get:
+      operationId: getCrucialQuestions
+      tags: [analysis]
+      description: |
+        Open critical questions ranked by what depends on them: for each one, the
+        statements whose grounded status would change if it were answered against
+        the argument (simulated undercut). Questions that change nothing come last.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Ranked open questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/CrucialQuestion'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [users]
+      responses:
+        '200':
+          description: The current user's notifications, newest first, and proposals awaiting their review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/NotificationList'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /notifications/read:
+    post:
+      operationId: markNotificationsRead
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  description: Notifications to mark as read; omit to mark all.
+                  items: {type: string, format: uuid}
+      responses:
+        '204': {description: Marked as read}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/reports:
+    get:
+      operationId: listModerationReports
+      tags: [moderation]
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [OPEN, ACTIONED, DISMISSED, ALL], default: OPEN}
+      responses:
+        '200':
+          description: Reports with a preview of their target (moderators only)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModerationReportView'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/reports/{reportId}/actions:
+    post:
+      operationId: actOnReport
+      tags: [moderation]
+      parameters:
+        - {name: reportId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ModerationActionCreate'}
+      responses:
+        '201':
+          description: Action recorded; every open report on the same target is resolved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/actions:
+    get:
+      operationId: listModerationActions
+      tags: [moderation]
+      parameters:
+        - {name: appeals, in: query, schema: {type: boolean, default: false}, description: Only actions with a pending appeal}
+      responses:
+        '200':
+          description: The moderation audit log (moderators only)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/actions/{actionId}:
+    get:
+      operationId: getModerationAction
+      tags: [moderation]
+      description: Visible to moderators and to the person the action concerns.
+      parameters:
+        - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The action
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/actions/{actionId}/appeal:
+    post:
+      operationId: appealModerationAction
+      tags: [moderation]
+      description: The person the action concerns asks for a second look (once per action).
+      parameters:
+        - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 10, maxLength: 2000}
+      responses:
+        '200':
+          description: Appeal recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/actions/{actionId}/decision:
+    post:
+      operationId: decideAppeal
+      tags: [moderation]
+      description: A moderator other than the one who acted upholds or reverses the action.
+      parameters:
+        - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: {type: string, enum: [UPHOLD, REVERSE]}
+                reason: {type: string, minLength: 3, maxLength: 2000}
+      responses:
+        '200':
+          description: Appeal decided
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /admin/roles:
+    post:
+      operationId: setUserRole
+      tags: [moderation]
+      description: Administrators grant or remove the reviewer, moderator and admin roles.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [handle, role]
+              properties:
+                handle: {type: string}
+                role: {type: string, enum: [PARTICIPANT, REVIEWER, MODERATOR, ADMIN]}
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /groups:
+    get:
+      operationId: listMyGroups
+      tags: [groups]
+      responses:
+        '200':
+          description: The groups you belong to
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Group'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createGroup
+      tags: [groups]
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GroupCreate'}
+      responses:
+        '201':
+          description: Created; you are its owner
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Group'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /groups/join:
+    post:
+      operationId: joinGroup
+      tags: [groups]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, minLength: 6, maxLength: 64}
+      responses:
+        '200':
+          description: Joined (or already a member)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Group'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /groups/{groupId}:
+    get:
+      operationId: getGroup
+      tags: [groups]
+      description: Members only.
+      parameters: [{$ref: '#/components/parameters/GroupId'}]
+      responses:
+        '200':
+          description: The group, its members and debates
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GroupDetail'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /groups/{groupId}/invite:
+    post:
+      operationId: rotateGroupInvite
+      tags: [groups]
+      description: Owners and moderators issue a new invite code; the old one stops working.
+      parameters: [{$ref: '#/components/parameters/GroupId'}]
+      responses:
+        '200':
+          description: The group with its new code
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Group'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /groups/{groupId}/members/{userId}:
+    post:
+      operationId: setGroupMemberRole
+      tags: [groups]
+      description: Owners change members' roles.
+      parameters:
+        - {$ref: '#/components/parameters/GroupId'}
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string, enum: [OWNER, MODERATOR, MEMBER]}
+      responses:
+        '204': {description: Role changed}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: removeGroupMember
+      tags: [groups]
+      description: Owners and moderators remove members; anyone may remove themselves (leave).
+      parameters:
+        - {$ref: '#/components/parameters/GroupId'}
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/export:
+    get:
+      operationId: exportDebate
+      tags: [debates]
+      description: |
+        The debate's argument graph in an interchange format: `aif` (Argument Interchange
+        Format, AIFdb JSON: I-nodes, RA/CA-nodes, edges) or `jsonld` (schema.org Claims
+        linked with AIF-RDF terms). Hidden text is masked, as in the interface.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {name: format, in: query, schema: {type: string, enum: [aif, jsonld], default: aif}}
+      responses:
+        '200':
+          description: The export document
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: true}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/import/claimreview:
+    post:
+      operationId: importClaimReview
+      tags: [debates]
+      description: |
+        Imports a fact-check published as schema.org ClaimReview (JSON-LD): the reviewed
+        claim becomes a statement of the debate (or is matched to an existing one) and the
+        review is attached as its source, supporting or contesting it according to the rating.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true}
+      responses:
+        '201':
+          description: Imported
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClaimReviewImportResult'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /search:
+    get:
+      operationId: search
+      tags: [debates]
+      description: Debates and claims matching a query, across every debate the caller can see.
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 2, maxLength: 200}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+      responses:
+        '200':
+          description: Matches, best first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchResults'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/standing:
+    get:
+      operationId: getStanding
+      tags: [analysis]
+      description: |
+        Where the debate stands right now: each claim's grounded status (no value
+        preferences) and the main claims. Cheap; meant to be fetched after every action.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Current standing
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Standing'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/what-if:
+    get:
+      operationId: getWhatIf
+      tags: [analysis]
+      description: |
+        Minimal sets of hypothetical moves (an objection refuted or upheld, an argument
+        accepted or rejected, a critical question conceded, two adjacent values swapped)
+        that would change one statement's status (§7.5). Bounded search: an empty answer
+        within the budget is not proof of robustness.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {name: statement, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: semantics, in: query, schema: {$ref: '#/components/schemas/Semantics'}}
+        - {name: value_profile_id, in: query, schema: {type: string, format: uuid}}
+        - {name: max_changes, in: query, schema: {type: integer, minimum: 1, maximum: 3, default: 2}}
+      responses:
+        '200':
+          description: Change sets, smallest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WhatIf'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /discover:
+    get:
+      operationId: getDiscoveryFeed
+      tags: [debates]
+      description: |
+        Recent activity that adds information (§12.5): new independent sources, answers to
+        critical questions, objections to central links, clarified claims. Not ranked by
+        popularity and never by a combined score; each item says why it is here.
+        `order=value` lets the kinds take turns (sources, answers, objections,
+        clarifications), newest first within each; `order=recent` is chronological.
+      parameters:
+        - {name: order, in: query, schema: {type: string, enum: [value, recent], default: value}}
+        - {name: kind, in: query, schema: {$ref: '#/components/schemas/DiscoveryKind'}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 40}}
+      responses:
+        '200':
+          description: Feed items
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DiscoveryItem'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/{handle}/profile:
+    get:
+      operationId: getUserProfile
+      tags: [users]
+      description: |
+        A participant's public record: recent contributions in debates the caller can see,
+        and how their work was received, per task and domain (§4.1, §10.4). Never one global
+        score, never a measure of truth.
+      parameters:
+        - {name: handle, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The profile
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserProfile'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/signals:
+    get:
+      operationId: listIntegritySignals
+      tags: [moderation]
+      description: |
+        Anomaly signals for platform moderators (§10.5): repeated text across accounts,
+        identical attacks, accounts created together, one source behind several citations,
+        reciprocal validation. Review signals, not proof of wrongdoing; nothing is
+        sanctioned automatically.
+      parameters:
+        - {name: days, in: query, schema: {type: integer, minimum: 1, maximum: 90, default: 14}}
+      responses:
+        '200':
+          description: Open signals, most significant first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IntegritySignal'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/signals/{key}/dismiss:
+    post:
+      operationId: dismissIntegritySignal
+      tags: [moderation]
+      parameters:
+        - {name: key, in: path, required: true, schema: {type: string, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 3, maxLength: 2000}
+      responses:
+        '204': {description: Dismissed; the same pattern is not shown again}
+        default: {$ref: '#/components/responses/Error'}
+
+  /admin/metrics:
+    get:
+      operationId: getPlatformMetrics
+      tags: [moderation]
+      description: Extraction quality, queue health and model usage (administrators). The same figures are exposed to Prometheus at /metrics.
+      responses:
+        '200':
+          description: Current figures
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlatformMetrics'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me:
+    get:
+      operationId: getMe
+      tags: [users]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteMe
+      tags: [users]
+      description: |
+        Anonymizes the account and redacts contribution text. Canonical statements and
+        the audit trail are kept, minimized, to preserve citation integrity (§12.8, ADR-003).
+      responses:
+        '202':
+          description: Deletion processed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeletionResult'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/export:
+    get:
+      operationId: exportMe
+      tags: [users]
+      responses:
+        '200':
+          description: Personal data export (F-12)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserExport'}
+        default: {$ref: '#/components/responses/Error'}
+
+components:
+  parameters:
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DebateId:
+      name: debateId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ContributionId:
+      name: contributionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    StatementId:
+      name: statementId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor returned as next_cursor.
+      schema: {type: string}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Replaying the same key returns the stored response (§10.1).
+      schema: {type: string, maxLength: 128}
+
+  responses:
+    Error:
+      description: Structured error with a stable code and no internal details
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string, example: not_found}
+        message: {type: string}
+
+    StatementKind: {type: string, enum: [FACT, NORM, DEF, QUAL, MODAL]}
+    GranularityLayer: {type: string, enum: [SURFACE, CANONICAL, FORMAL]}
+    ReviewStatus: {type: string, enum: [PROPOSED, VALIDATED, REJECTED, RETRACTED]}
+    EditorialStatus: {type: string, enum: [UNVERIFIED, SUPPORTED, CONTESTED, RETRACTED, OUTDATED, NOT_COMPARABLE]}
+    ConflictKind: {type: string, enum: [REBUT, UNDERCUT, UNDERMINE]}
+    QuestionKind: {type: string, enum: [INQUIRY, DELIBERATION]}
+    Semantics: {type: string, enum: [GROUNDED, PREFERRED, STABLE]}
+
+    Debate:
+      type: object
+      required: [id, title, question, kind, language, visibility, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        kind: {$ref: '#/components/schemas/QuestionKind'}
+        language: {type: string}
+        visibility: {type: string, enum: [PUBLIC, PRIVATE]}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        group_id: {type: string, format: uuid, description: The group that runs (and moderates) the debate}
+        group_name: {type: string}
+        my_group_role: {type: string, description: The viewer's role in that group, when a member}
+    DebateCreate:
+      type: object
+      required: [title, question, kind]
+      properties:
+        title: {type: string, minLength: 3, maxLength: 200}
+        question: {type: string, minLength: 3, maxLength: 1000}
+        kind: {$ref: '#/components/schemas/QuestionKind'}
+        language: {type: string, default: en}
+        group_id: {type: string, format: uuid, description: Create the debate inside one of your groups}
+        visibility:
+          type: string
+          enum: [PUBLIC, PRIVATE]
+          default: PUBLIC
+          description: PRIVATE debates are seen by the group's members only (requires group_id)
+    DebateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Debate'}
+        next_cursor: {type: string}
+
+    Contribution:
+      type: object
+      required: [id, debate_id, author_id, text, language, visibility, extraction_consent, created_at, redacted]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        author_id: {type: string, format: uuid}
+        author_handle: {type: string}
+        text: {type: string}
+        language: {type: string}
+        visibility: {type: string}
+        extraction_consent: {type: boolean}
+        extraction_job_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        redacted: {type: boolean}
+    ContributionCreate:
+      type: object
+      required: [text, language]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 8000}
+        language: {type: string, minLength: 2, maxLength: 16}
+        visibility: {type: string, enum: [PUBLIC], default: PUBLIC}
+        extraction_consent: {type: boolean, default: false}
+    ContributionAccepted:
+      type: object
+      required: [contribution_id, status, accepted_at]
+      properties:
+        contribution_id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        status: {type: string, enum: [PROCESSING, STORED]}
+        accepted_at: {type: string, format: date-time}
+
+    FeedItem:
+      type: object
+      required: [contribution, signals, occurrence_count]
+      properties:
+        contribution: {$ref: '#/components/schemas/Contribution'}
+        occurrence_count: {type: integer}
+        answers:
+          type: array
+          description: Critical questions this post answers, with the claim each one bears on
+          items: {$ref: '#/components/schemas/FeedAnswer'}
+        signals:
+          type: array
+          description: Information-value signals, shown separately and never combined into a score.
+          items: {type: string}
+    FeedAnswer:
+      type: object
+      required: [question_id, prompt, conclusion_id, conclusion]
+      properties:
+        question_id: {type: string, format: uuid}
+        prompt: {type: string}
+        conclusion_id: {type: string, format: uuid}
+        conclusion: {type: string}
+    Feed:
+      type: object
+      required: [mode, items]
+      properties:
+        mode: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/FeedItem'}
+        open_questions:
+          type: array
+          items: {$ref: '#/components/schemas/CriticalQuestion'}
+        next_cursor: {type: string}
+
+    Job:
+      type: object
+      required: [id, kind, status, attempts, max_attempts, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string}
+        status: {type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, DEAD]}
+        attempts: {type: integer}
+        max_attempts: {type: integer}
+        last_error: {type: string}
+        result: {type: object, additionalProperties: true}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+
+    Suggestion:
+      type: object
+      required: [id, contribution_id, job_id, kind, ref, payload, provenance, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        contribution_id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        kind: {type: string, enum: [SPAN, INFERENCE, CRITICAL_QUESTION, RELATION, DUPLICATE]}
+        ref: {type: string}
+        payload: {type: object, additionalProperties: true}
+        confidence: {type: number, format: double}
+        provenance: {type: object, additionalProperties: true}
+        status: {type: string, enum: [PENDING, ACCEPTED, EDITED, REJECTED, DEFERRED]}
+        result_id: {type: string, format: uuid}
+        reviewed_by: {type: string, format: uuid}
+        reviewed_at: {type: string, format: date-time}
+        review_note: {type: string}
+        created_at: {type: string, format: date-time}
+    SuggestionReview:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [ACCEPT, EDIT, REJECT, DEFER]}
+        note: {type: string, maxLength: 1000}
+        edits:
+          type: object
+          description: For EDIT on a SPAN suggestion.
+          properties:
+            canonical_text: {type: string, minLength: 1, maxLength: 1000}
+            kind: {$ref: '#/components/schemas/StatementKind'}
+            scheme: {type: string}
+    SuggestionReviewResult:
+      type: object
+      required: [suggestion]
+      properties:
+        suggestion: {$ref: '#/components/schemas/Suggestion'}
+        created_type: {type: string, enum: [STATEMENT, INFERENCE, CRITICAL_QUESTION, STATEMENT_RELATION]}
+        created_id: {type: string, format: uuid}
+
+    Statement:
+      type: object
+      required: [id, canonical_id, text, kind, language, granularity, scope, structured, status, version, created_at, superseded]
+      properties:
+        id: {type: string, format: uuid}
+        canonical_id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        language: {type: string}
+        granularity: {$ref: '#/components/schemas/GranularityLayer'}
+        scope: {type: object, additionalProperties: true}
+        structured: {type: object, additionalProperties: true}
+        status: {$ref: '#/components/schemas/EditorialStatus'}
+        version: {type: integer}
+        revision_reason: {type: string}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        supersedes: {type: string, format: uuid}
+        superseded: {type: boolean}
+    StatementCreate:
+      type: object
+      required: [text, kind, language]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 1000}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        language: {type: string}
+        granularity: {$ref: '#/components/schemas/GranularityLayer'}
+        scope: {type: object, additionalProperties: true}
+        structured: {type: object, additionalProperties: true}
+        occurrence:
+          type: object
+          required: [contribution_id, start, end]
+          properties:
+            contribution_id: {type: string, format: uuid}
+            start: {type: integer, minimum: 0}
+            end: {type: integer, minimum: 1}
+    StatementRevision:
+      type: object
+      required: [reason]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 1000}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        scope: {type: object, additionalProperties: true}
+        structured: {type: object, additionalProperties: true}
+        status: {$ref: '#/components/schemas/EditorialStatus'}
+        reason: {type: string, minLength: 3, maxLength: 1000}
+    Occurrence:
+      type: object
+      required: [id, contribution_id, statement_id, start, end, quote, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        contribution_id: {type: string, format: uuid}
+        statement_id: {type: string, format: uuid}
+        start: {type: integer}
+        end: {type: integer}
+        quote: {type: string}
+        created_at: {type: string, format: date-time}
+    StatementRelation:
+      type: object
+      required: [id, kind, from_id, to_id, review_status, evidence, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [DUPLICATE_OF, REFINES]}
+        from_id: {type: string, format: uuid}
+        to_id: {type: string, format: uuid}
+        review_status: {$ref: '#/components/schemas/ReviewStatus'}
+        evidence: {type: object, additionalProperties: true}
+        created_at: {type: string, format: date-time}
+    SimilarStatement:
+      type: object
+      required: [id, text, kind, score, method]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        score: {type: number, format: double}
+        method: {type: string, description: 'lexical (pg_trgm) or embedding; a candidate, never an identity decision'}
+    StatementDetail:
+      type: object
+      required: [statement, versions, sources, occurrences, relations, similar, debates]
+      properties:
+        statement: {$ref: '#/components/schemas/Statement'}
+        debates:
+          type: array
+          description: Readable debates the statement (any version of it) is part of; its arguments and objections are in their graphs.
+          items: {$ref: '#/components/schemas/DebateRef'}
+        versions:
+          type: array
+          items: {$ref: '#/components/schemas/Statement'}
+        sources:
+          type: array
+          items: {$ref: '#/components/schemas/SourceLink'}
+        occurrences:
+          type: array
+          items: {$ref: '#/components/schemas/Occurrence'}
+        relations:
+          type: array
+          items: {$ref: '#/components/schemas/StatementRelation'}
+        similar:
+          type: array
+          items: {$ref: '#/components/schemas/SimilarStatement'}
+        trust: {$ref: '#/components/schemas/TrustIndicator'}
+
+    TrustIndicator:
+      type: object
+      description: |
+        What the attached sources say about the statement, as a subjective-logic opinion
+        (§9): belief, disbelief and uncertainty sum to 1. Sources in the same independence
+        group are averaged (they are not independent confirmations); distinct groups are
+        fused. A model of the evidence on file under stated assumptions — not a verdict on truth.
+      required: [label, belief, disbelief, uncertainty, expected, supporting, contesting, context, independent_groups, assumptions]
+      properties:
+        label: {type: string, enum: [UNSOURCED, WEAK, SUPPORTED, CONTESTED, MIXED]}
+        belief: {type: number, format: double}
+        disbelief: {type: number, format: double}
+        uncertainty: {type: number, format: double}
+        expected: {type: number, format: double, description: Projected probability b + a·u (base rate a = 0.5)}
+        supporting: {type: integer, description: Sources counted as supporting}
+        contesting: {type: integer}
+        context: {type: integer, description: Context-only sources (not counted)}
+        retracted: {type: integer, description: Sources flagged as retracted (not counted)}
+        independent_groups: {type: integer, description: Independent lines of evidence after merging dependent sources}
+        dependent_merged: {type: integer, description: Sources merged because they share an independence group}
+        assumptions: {type: array, items: {type: string}}
+
+    SearchResults:
+      type: object
+      required: [query, debates, statements]
+      properties:
+        query: {type: string}
+        debates:
+          type: array
+          items: {$ref: '#/components/schemas/Debate'}
+        statements:
+          type: array
+          items: {$ref: '#/components/schemas/SearchStatement'}
+    SearchStatement:
+      type: object
+      required: [id, text, kind, score, debates]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        score: {type: number, format: double}
+        debates:
+          type: array
+          description: The visible debates the claim appears in
+          items: {$ref: '#/components/schemas/DebateRef'}
+
+    DebateRef:
+      type: object
+      required: [id, title]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+
+    Source:
+      type: object
+      required: [id, source_type, title, citation, correction_status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        source_type: {type: string}
+        hierarchy_level: {type: integer, minimum: 1, maximum: 5, description: 'Triage aid, not a universal score'}
+        title: {type: string}
+        publisher: {type: string}
+        uri: {type: string}
+        published_at: {type: string, format: date-time}
+        retrieved_at: {type: string, format: date-time}
+        citation: {type: object, additionalProperties: true}
+        correction_status: {type: string}
+        created_at: {type: string, format: date-time}
+    SourceCreate:
+      type: object
+      required: [source_type, title]
+      properties:
+        source_type:
+          type: string
+          enum: [PRIMARY_DATA, SCIENTIFIC_PUBLICATION, STATISTICAL_AGENCY, INSTITUTIONAL_DOCUMENT, MEDIA, EXPERT_OPINION, TESTIMONY, PERSONAL_POST, AGGREGATOR, FACT_CHECK]
+        hierarchy_level: {type: integer, minimum: 1, maximum: 5}
+        title: {type: string, minLength: 1, maxLength: 500}
+        publisher: {type: string, maxLength: 300}
+        uri: {type: string, maxLength: 2000}
+        published_at: {type: string, format: date-time}
+        retrieved_at: {type: string, format: date-time}
+        citation: {type: object, additionalProperties: true}
+    SourceAttach:
+      type: object
+      required: [source, role]
+      properties:
+        source: {$ref: '#/components/schemas/SourceCreate'}
+        role: {type: string, enum: [SUPPORTS, CONTESTS, CONTEXT]}
+        locator:
+          type: object
+          description: Locatable citation (page, paragraph, table, dataset id)
+          additionalProperties: true
+        independence_group:
+          type: string
+          description: Sources sharing a group are treated as dependent (§9.3)
+    SourceLink:
+      type: object
+      required: [statement_id, role, locator, source]
+      properties:
+        statement_id: {type: string, format: uuid}
+        role: {type: string}
+        locator: {type: object, additionalProperties: true}
+        independence_group: {type: string}
+        source: {$ref: '#/components/schemas/Source'}
+
+    Inference:
+      type: object
+      required: [id, debate_id, scheme, scheme_version, premise_ids, conclusion_id, qualifier, review_status, created_at, value_ids]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        scheme: {type: string}
+        scheme_version: {type: string}
+        premise_ids:
+          type: array
+          items: {type: string, format: uuid}
+        conclusion_id: {type: string, format: uuid}
+        warrant_id: {type: string, format: uuid}
+        qualifier: {type: object, additionalProperties: true}
+        review_status: {$ref: '#/components/schemas/ReviewStatus'}
+        created_by: {type: string, format: uuid}
+        assistant_trace: {type: object, additionalProperties: true}
+        value_ids:
+          type: array
+          items: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    InferenceCreate:
+      type: object
+      required: [scheme, premise_ids, conclusion_id]
+      properties:
+        scheme: {type: string}
+        premise_ids:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+        conclusion_id: {type: string, format: uuid}
+        warrant_id: {type: string, format: uuid}
+        qualifier: {type: object, additionalProperties: true}
+        value_ids:
+          type: array
+          items: {type: string, format: uuid}
+    ReviewDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [VALIDATE, REJECT]}
+        note: {type: string, maxLength: 1000}
+
+    Conflict:
+      type: object
+      required: [id, debate_id, kind, review_status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/ConflictKind'}
+        source_inference_id: {type: string, format: uuid}
+        source_statement_id: {type: string, format: uuid}
+        target_statement_id: {type: string, format: uuid}
+        target_inference_id: {type: string, format: uuid}
+        review_status: {$ref: '#/components/schemas/ReviewStatus'}
+        rationale: {type: string}
+        critical_question_id: {type: string, format: uuid}
+        created_by: {type: string, format: uuid}
+        reviewed_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    ConflictCreate:
+      type: object
+      required: [debate_id, kind]
+      description: |
+        Burden of proof (§10.2): an attack names an intelligible target and gives a
+        rationale or a critical question. UNDERCUT targets an inference; REBUT and
+        UNDERMINE target a statement.
+      properties:
+        debate_id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/ConflictKind'}
+        source_inference_id: {type: string, format: uuid}
+        source_statement_id: {type: string, format: uuid}
+        target_statement_id: {type: string, format: uuid}
+        target_inference_id: {type: string, format: uuid}
+        rationale: {type: string, maxLength: 2000}
+        critical_question_id: {type: string, format: uuid}
+
+    CriticalQuestion:
+      type: object
+      required: [id, scheme, prompt, status, answer_assessment, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        inference_id: {type: string, format: uuid}
+        scheme: {type: string}
+        catalog_id: {type: string}
+        prompt: {type: string}
+        status: {type: string, enum: [OPEN, ANSWERED, CONCEDED]}
+        answer_statement_id: {type: string, format: uuid}
+        answered_by: {type: string, format: uuid}
+        answer_assessment:
+          type: string
+          enum: [UNASSESSED, SETTLED, PARTLY_SETTLED, NOT_SETTLED, DISPUTED]
+          description: '"Answered" does not mean "correct": this is the peer assessment of the current answer'
+        verdicts: {$ref: '#/components/schemas/VerdictCounts'}
+        my_verdict: {$ref: '#/components/schemas/Verdict'}
+        task_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    Verdict: {type: string, enum: [SETTLES, PARTLY, DOES_NOT_SETTLE]}
+    VerdictCounts:
+      type: object
+      required: [settles, partly, does_not_settle]
+      properties:
+        settles: {type: integer}
+        partly: {type: integer}
+        does_not_settle: {type: integer}
+    AnswerAssessment:
+      type: object
+      required: [verdict]
+      properties:
+        verdict: {$ref: '#/components/schemas/Verdict'}
+        note: {type: string, maxLength: 1000}
+    CriticalQuestionAnswer:
+      type: object
+      required: [mode]
+      properties:
+        mode: {type: string, enum: [ANSWER, CONCEDE]}
+        answer_statement_id: {type: string, format: uuid}
+        answer:
+          $ref: '#/components/schemas/StatementCreate'
+
+    ResearchTask:
+      type: object
+      required: [id, debate_id, title, description, closure_criteria, status, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        closure_criteria: {type: string}
+        status: {type: string, enum: [OPEN, IN_PROGRESS, DONE, ABANDONED]}
+        owner_id: {type: string, format: uuid}
+        due_at: {type: string, format: date-time}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    ResearchTaskCreate:
+      type: object
+      required: [debate_id, title, closure_criteria]
+      properties:
+        debate_id: {type: string, format: uuid}
+        title: {type: string, minLength: 3, maxLength: 300}
+        description: {type: string, maxLength: 4000}
+        closure_criteria: {type: string, minLength: 3, maxLength: 2000}
+        owner_id: {type: string, format: uuid}
+        due_at: {type: string, format: date-time}
+        critical_question_id: {type: string, format: uuid}
+
+    EvaluationRequest:
+      type: object
+      required: [debate_id, semantics]
+      properties:
+        debate_id: {type: string, format: uuid}
+        semantics: {$ref: '#/components/schemas/Semantics'}
+        value_profile_id: {type: string, format: uuid}
+    EvaluationAccepted:
+      type: object
+      required: [evaluation_id, job_id, status]
+      properties:
+        evaluation_id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        status: {type: string}
+    Evaluation:
+      type: object
+      required: [id, debate_id, semantics, status, engine_version, parameters, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        snapshot_id: {type: string, format: uuid}
+        job_id: {type: string, format: uuid}
+        semantics: {type: string}
+        value_profile_id: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, COMPLETE, PARTIAL, FAILED]}
+        engine_version: {type: string}
+        parameters: {type: object, additionalProperties: true}
+        result:
+          type: object
+          additionalProperties: true
+          description: Arguments, statement statuses, attacks, disagreements, dependencies, pivots, dimensions and explanation.
+        created_at: {type: string, format: date-time}
+        completed_at: {type: string, format: date-time}
+
+    SummaryRef:
+      type: object
+      required: [id, type]
+      properties:
+        id: {type: string}
+        type: {type: string, enum: [STATEMENT, INFERENCE, CRITICAL_QUESTION, CONFLICT]}
+    SummarySegment:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string}
+        ref: {$ref: '#/components/schemas/SummaryRef'}
+    SummaryItem:
+      type: object
+      required: [tone, segments]
+      properties:
+        tone: {type: string, enum: [neutral, stands, fails, undecided, agreed, disputed, pending, missing]}
+        segments:
+          type: array
+          items: {$ref: '#/components/schemas/SummarySegment'}
+    SummarySection:
+      type: object
+      required: [key, title, items, more]
+      properties:
+        key: {type: string, enum: [claims, agreed, disputed, missing]}
+        title: {type: string}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SummaryItem'}
+        more: {type: integer, description: Items omitted for brevity}
+    DebateSummary:
+      type: object
+      required: [question, headline, sections, counts, semantics, snapshot_hash, engine_version, generated_at, caveat]
+      properties:
+        question: {type: string}
+        headline:
+          type: array
+          items: {$ref: '#/components/schemas/SummarySegment'}
+        sections:
+          type: array
+          items: {$ref: '#/components/schemas/SummarySection'}
+        counts:
+          type: object
+          required: [claims, arguments, arguments_pending, objections, objections_pending, open_questions, settled_questions, unsourced_facts]
+          properties:
+            claims: {type: integer}
+            arguments: {type: integer}
+            arguments_pending: {type: integer}
+            objections: {type: integer}
+            objections_pending: {type: integer}
+            open_questions: {type: integer}
+            settled_questions: {type: integer}
+            unsourced_facts: {type: integer}
+        semantics: {type: string}
+        snapshot_hash: {type: string}
+        engine_version: {type: string}
+        generated_at: {type: string, format: date-time}
+        caveat: {type: string}
+
+    GraphNode:
+      type: object
+      required: [id, type, label]
+      properties:
+        id: {type: string}
+        type: {type: string, enum: [STATEMENT, INFERENCE, CRITICAL_QUESTION, SOURCE]}
+        label: {type: string}
+        kind: {type: string}
+        status: {type: string}
+    GraphEdge:
+      type: object
+      required: [id, source, target, type]
+      properties:
+        id: {type: string}
+        source: {type: string}
+        target: {type: string}
+        type: {type: string, enum: [HAS_PREMISE, HAS_CONCLUSION, REBUT, UNDERCUT, UNDERMINE, HAS_QC, ANSWERS, CITES, DUPLICATE_OF, REFINES]}
+        status: {type: string}
+    Graph:
+      type: object
+      required: [nodes, edges, truncated]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/GraphNode'}
+        edges:
+          type: array
+          items: {$ref: '#/components/schemas/GraphEdge'}
+        truncated: {type: boolean}
+
+    CriticalQuestionTemplate:
+      type: object
+      required: [id, prompt, target]
+      properties:
+        id: {type: string}
+        prompt: {type: string}
+        target: {type: string}
+    Scheme:
+      type: object
+      required: [id, version, name, description, premise_roles, critical_questions]
+      properties:
+        id: {type: string}
+        version: {type: string}
+        name: {type: string}
+        description: {type: string}
+        premise_roles:
+          type: array
+          items: {type: string}
+        critical_questions:
+          type: array
+          items: {$ref: '#/components/schemas/CriticalQuestionTemplate'}
+    SchemeCatalog:
+      type: object
+      required: [version, schemes]
+      properties:
+        version: {type: string}
+        schemes:
+          type: array
+          items: {$ref: '#/components/schemas/Scheme'}
+
+    Value:
+      type: object
+      required: [id, name, domain, definition, version]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        domain: {type: string}
+        definition: {type: string}
+        version: {type: integer}
+    ValueProfile:
+      type: object
+      required: [id, name, priorities, is_public, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        priorities:
+          type: array
+          description: Value ids, most preferred first
+          items: {type: string, format: uuid}
+        context: {type: object, additionalProperties: true}
+        owner_id: {type: string, format: uuid}
+        is_public: {type: boolean}
+        created_at: {type: string, format: date-time}
+    ValueProfileCreate:
+      type: object
+      required: [name, priorities]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        priorities:
+          type: array
+          minItems: 1
+          items: {type: string, format: uuid}
+        context: {type: object, additionalProperties: true}
+        is_public: {type: boolean, default: false}
+
+    ReportCreate:
+      type: object
+      required: [target_type, target_id, reason]
+      properties:
+        target_type: {type: string, enum: [contribution, statement, conflict, user]}
+        target_id: {type: string, format: uuid}
+        reason: {type: string, enum: [HARASSMENT, SPAM, MISINFORMATION_PROCESS, PRIVACY, OTHER]}
+        details: {type: string, maxLength: 2000}
+    Report:
+      type: object
+      required: [id, target_type, target_id, reason, status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        target_type: {type: string}
+        target_id: {type: string, format: uuid}
+        reason: {type: string}
+        status: {type: string}
+        created_at: {type: string, format: date-time}
+
+    Standing:
+      type: object
+      required: [statuses, main_claims]
+      properties:
+        statuses: {type: object, additionalProperties: {type: string}, description: 'Statement id → ACCEPTED, REJECTED, UNDECIDED or NOT_EVALUATED'}
+        main_claims: {type: array, items: {type: string, format: uuid}}
+    WhatIfChange:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [REFUTE_OBJECTION, UPHOLD_OBJECTION, REJECT_ARGUMENT, ACCEPT_ARGUMENT, CONCEDE_QUESTION, SWAP_VALUES]}
+        target_id: {type: string, description: 'The conflict, inference or critical question concerned'}
+        subject_statement_id: {type: string, format: uuid, description: The objecting claim, or a premise of the argument}
+        object_statement_id: {type: string, format: uuid, description: The claim targeted, or the argument's conclusion}
+        values: {type: array, items: {type: string, format: uuid}, description: 'SWAP_VALUES: the pair, preferred first as it would become'}
+        prompt: {type: string, description: 'CONCEDE_QUESTION: the question'}
+    WhatIfSet:
+      type: object
+      required: [changes, new_status, also_changes]
+      properties:
+        changes: {type: array, items: {$ref: '#/components/schemas/WhatIfChange'}}
+        new_status: {type: string}
+        also_changes: {type: array, items: {type: string, format: uuid}}
+    WhatIf:
+      type: object
+      required: [statement_id, current_status, max_changes, candidates, checked, complete, sets]
+      properties:
+        statement_id: {type: string, format: uuid}
+        current_status: {type: string}
+        max_changes: {type: integer}
+        candidates: {type: integer, description: Moves considered (those that can reach the statement)}
+        checked: {type: integer, description: Combinations evaluated}
+        complete: {type: boolean, description: 'false: the budget ran out before every combination was checked'}
+        sets: {type: array, items: {$ref: '#/components/schemas/WhatIfSet'}}
+    DiscoveryKind: {type: string, enum: [INDEPENDENT_SOURCE, QUESTION_ANSWERED, CENTRAL_OBJECTION, CLARIFICATION]}
+    DiscoveryItem:
+      type: object
+      required: [id, kind, debate, statement_id, text, at, reasons]
+      properties:
+        id: {type: string}
+        kind: {$ref: '#/components/schemas/DiscoveryKind'}
+        debate: {$ref: '#/components/schemas/DebateRef'}
+        statement_id: {type: string, format: uuid, description: The claim the item is about}
+        text: {type: string, description: The claim's text}
+        detail: {type: string, description: 'Source title, the answer, or the objecting claim'}
+        role: {type: string, description: 'INDEPENDENT_SOURCE: SUPPORTS or CONTESTS'}
+        level: {type: integer, description: 'INDEPENDENT_SOURCE: evidence hierarchy level'}
+        at: {type: string, format: date-time}
+        actor_handle: {type: string}
+        reasons: {type: array, items: {type: string}, description: 'Why it is here: FIRST_SOURCE, NEW_LINE_OF_EVIDENCE, MAIN_CLAIM, ON_A_LINK, PREMISE_OF_OTHERS, REVISED, DEFINITION'}
+    ReputationMeasure:
+      type: object
+      required: [task, domain, proposed, accepted, rejected, pending]
+      properties:
+        task: {type: string, enum: [ARGUMENTS, OBJECTIONS, ANSWERS, SOURCES, REVIEWS]}
+        domain: {type: string, enum: [EMPIRICAL, NORMATIVE, CONCEPTUAL, OTHER]}
+        proposed: {type: integer}
+        accepted: {type: integer, description: 'Validated or judged settled by someone else (SOURCES: still standing; REVIEWS: decisions made)'}
+        rejected: {type: integer, description: 'Rejected by someone else (SOURCES: retracted)'}
+        pending: {type: integer}
+    ProfileActivity:
+      type: object
+      required: [id, debate, text, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        debate: {$ref: '#/components/schemas/DebateRef'}
+        text: {type: string}
+        created_at: {type: string, format: date-time}
+    UserProfile:
+      type: object
+      required: [handle, joined_at, contributions, debates, reputation, recent]
+      properties:
+        handle: {type: string}
+        joined_at: {type: string, format: date-time}
+        contributions: {type: integer, description: In debates the caller can see}
+        debates: {type: integer}
+        reputation: {type: array, items: {$ref: '#/components/schemas/ReputationMeasure'}}
+        recent: {type: array, items: {$ref: '#/components/schemas/ProfileActivity'}}
+    IntegritySignalItem:
+      type: object
+      required: [type, id]
+      properties:
+        type: {type: string, description: 'contribution, statement, conflict, inference, source or user'}
+        id: {type: string, format: uuid}
+        text: {type: string}
+        debate_id: {type: string, format: uuid}
+    IntegritySignal:
+      type: object
+      required: [key, kind, accounts, items, first_at, last_at, count]
+      properties:
+        key: {type: string, description: Stable identifier of the pattern (used to dismiss it)}
+        kind: {type: string, enum: [REPEATED_TEXT, IDENTICAL_ATTACKS, ACCOUNTS_CREATED_TOGETHER, ONE_SOURCE_MANY_CITATIONS, RECIPROCAL_VALIDATION]}
+        accounts: {type: array, items: {type: string}, description: Handles involved}
+        items: {type: array, items: {$ref: '#/components/schemas/IntegritySignalItem'}}
+        count: {type: integer}
+        first_at: {type: string, format: date-time}
+        last_at: {type: string, format: date-time}
+    CrucialQuestion:
+      type: object
+      required: [question_id, prompt, inference_id, conclusion_id, would_change, affects_main_claim, dependents]
+      properties:
+        question_id: {type: string, format: uuid}
+        prompt: {type: string}
+        inference_id: {type: string, format: uuid}
+        conclusion_id: {type: string, format: uuid}
+        would_change:
+          type: array
+          description: Statements whose grounded status changes if the answer goes against the argument
+          items: {type: string, format: uuid}
+        affects_main_claim: {type: boolean}
+        dependents: {type: integer, description: Statements that rest on the argument, directly or through other arguments}
+
+    Notification:
+      type: object
+      required: [id, type, subject_type, subject_id, created_at, read]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, MODERATION]}
+        debate_id: {type: string, format: uuid}
+        subject_type: {type: string}
+        subject_id: {type: string, format: uuid}
+        statement_id: {type: string, format: uuid, description: Statement to open, when there is one}
+        text: {type: string, description: Short excerpt of what the notification is about}
+        actor_handle: {type: string}
+        created_at: {type: string, format: date-time}
+        read: {type: boolean}
+    NotificationList:
+      type: object
+      required: [items, unread, awaiting_review]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/Notification'}
+        unread: {type: integer}
+        awaiting_review:
+          type: array
+          description: Debates you take part in where others' proposals await review (empty if you may not review)
+          items:
+            type: object
+            required: [debate_id, title, count]
+            properties:
+              debate_id: {type: string, format: uuid}
+              title: {type: string}
+              count: {type: integer}
+
+    ModerationReportView:
+      type: object
+      required: [id, target_type, target_id, reason, status, created_at, reporter_handle, reports_on_target, target_text]
+      properties:
+        id: {type: string, format: uuid}
+        target_type: {type: string}
+        target_id: {type: string, format: uuid}
+        reason: {type: string}
+        details: {type: string}
+        status: {type: string}
+        created_at: {type: string, format: date-time}
+        reporter_handle: {type: string}
+        reports_on_target: {type: integer}
+        target_text: {type: string, description: The reported content, unmasked (moderators only)}
+        target_author: {type: string}
+        target_hidden: {type: boolean}
+        debate_id: {type: string, format: uuid}
+    ModerationActionCreate:
+      type: object
+      required: [action, reason]
+      properties:
+        action: {type: string, enum: [HIDE, RESTORE, RETRACT, WARN, SUSPEND, REINSTATE, DISMISS]}
+        reason: {type: string, minLength: 3, maxLength: 2000}
+    ModerationAction:
+      type: object
+      required: [id, moderator_handle, action, target_type, target_id, reason, appeal_status, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        report_id: {type: string, format: uuid}
+        moderator_handle: {type: string}
+        action: {type: string}
+        target_type: {type: string}
+        target_id: {type: string, format: uuid}
+        affected_handle: {type: string}
+        reason: {type: string}
+        appeal_status: {type: string, enum: [NONE, PENDING, UPHELD, REVERSED]}
+        appeal_text: {type: string}
+        appeal_reason: {type: string}
+        created_at: {type: string, format: date-time}
+
+    Group:
+      type: object
+      required: [id, name, description, created_at, member_count, debate_count]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: string}
+        created_at: {type: string, format: date-time}
+        member_count: {type: integer}
+        debate_count: {type: integer}
+        my_role: {type: string, enum: [OWNER, MODERATOR, MEMBER], description: Absent when not a member}
+        invite_code: {type: string, description: Shown to owners and moderators only}
+    GroupCreate:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 120}
+        description: {type: string, maxLength: 2000}
+    GroupDetail:
+      type: object
+      required: [group, members, debates]
+      properties:
+        group: {$ref: '#/components/schemas/Group'}
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/GroupMember'}
+        debates:
+          type: array
+          items: {$ref: '#/components/schemas/Debate'}
+    GroupMember:
+      type: object
+      required: [user_id, handle, role, joined_at]
+      properties:
+        user_id: {type: string, format: uuid}
+        handle: {type: string}
+        role: {type: string, enum: [OWNER, MODERATOR, MEMBER]}
+        joined_at: {type: string, format: date-time}
+    ClaimReviewImportResult:
+      type: object
+      required: [statement_id, source_id, role, rating, created]
+      properties:
+        statement_id: {type: string, format: uuid}
+        source_id: {type: string, format: uuid}
+        role: {type: string, description: How the review bears on the claim (SUPPORTS / CONTESTS / CONTEXT)}
+        rating: {type: string, description: The review's verdict as published}
+        created: {type: boolean, description: False when the claim already existed in the debate}
+    PlatformMetrics:
+      type: object
+      required: [generated_at, extraction, queue, models, live]
+      properties:
+        generated_at: {type: string, format: date-time}
+        extraction: {$ref: '#/components/schemas/ExtractionMetrics'}
+        queue:
+          type: array
+          items: {$ref: '#/components/schemas/QueueMetrics'}
+        models:
+          type: array
+          items: {$ref: '#/components/schemas/ModelMetrics'}
+        live:
+          type: object
+          required: [subscribers, debates_followed]
+          properties:
+            subscribers: {type: integer}
+            debates_followed: {type: integer}
+    ExtractionMetrics:
+      type: object
+      required: [reviewed, accepted, edited, rejected, pending, acceptance_rate, correction_rate, by_kind]
+      properties:
+        reviewed: {type: integer}
+        accepted: {type: integer}
+        edited: {type: integer}
+        rejected: {type: integer}
+        pending: {type: integer}
+        acceptance_rate: {type: number, description: (accepted + edited) / reviewed}
+        correction_rate: {type: number, description: edited / (accepted + edited)}
+        by_kind:
+          type: array
+          items: {$ref: '#/components/schemas/ExtractionKindMetrics'}
+    ExtractionKindMetrics:
+      type: object
+      required: [kind, accepted, edited, rejected, pending]
+      properties:
+        kind: {type: string}
+        accepted: {type: integer}
+        edited: {type: integer}
+        rejected: {type: integer}
+        pending: {type: integer}
+    QueueMetrics:
+      type: object
+      required: [kind, queued, running, failed, dead, succeeded_24h, oldest_queued_seconds, p50_seconds, p95_seconds]
+      properties:
+        kind: {type: string}
+        queued: {type: integer}
+        running: {type: integer}
+        failed: {type: integer}
+        dead: {type: integer}
+        succeeded_24h: {type: integer}
+        oldest_queued_seconds: {type: number}
+        p50_seconds: {type: number, description: Median run time of jobs finished in the last 24 h}
+        p95_seconds: {type: number}
+    ModelMetrics:
+      type: object
+      required: [model_id, jobs, input_tokens, output_tokens, estimated_cost]
+      properties:
+        model_id: {type: string}
+        jobs: {type: integer}
+        input_tokens: {type: integer}
+        output_tokens: {type: integer}
+        estimated_cost: {type: number, description: From ELENCHI_LLM_PRICES; 0 when unknown}
+    User:
+      type: object
+      required: [id, handle, role, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        handle: {type: string}
+        role: {type: string}
+        created_at: {type: string, format: date-time}
+        capabilities: {$ref: '#/components/schemas/Capabilities'}
+    Capabilities:
+      type: object
+      description: What this user may do under the current policies (for the interface; the API enforces them).
+      required: [review, moderate, admin]
+      properties:
+        review: {type: boolean, description: May validate others' arguments and objections, and judge answers}
+        review_reason: {type: string, description: Why not, when review is false}
+        moderate: {type: boolean, description: Platform moderator, or moderator of at least one group}
+        moderate_scope: {type: string, enum: [platform, groups, none]}
+        admin: {type: boolean}
+    UserExport:
+      type: object
+      required: [user, contributions, events, exported_at]
+      properties:
+        user: {$ref: '#/components/schemas/User'}
+        contributions:
+          type: array
+          items: {$ref: '#/components/schemas/Contribution'}
+        events:
+          type: array
+          items: {type: object, additionalProperties: true}
+        exported_at: {type: string, format: date-time}
+    DeletionResult:
+      type: object
+      required: [status, redacted_contributions]
+      properties:
+        status: {type: string}
+        redacted_contributions: {type: integer}
+        retained:
+          type: array
+          items: {type: string}

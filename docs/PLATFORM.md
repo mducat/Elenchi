@@ -1,0 +1,91 @@
+# Platform features
+
+Live updates, observability, interchange formats and groups. Configuration lives in `.env`
+(see `.env.example`).
+
+## Live updates
+
+Every committed change that affects a debate is announced by the database itself:
+triggers (migration 0008) call `pg_notify('debate_changed', {"debate", "what"})` for
+contributions, statements, arguments, objections, critical questions, sources, tasks,
+evaluations and moderation masks. NOTIFY is transactional — nothing is announced for a
+rolled-back write — and it covers changes made by the worker as well as by the API.
+
+* The API holds one `LISTEN` connection (`internal/live`) and coalesces bursts (300 ms).
+* Browsers follow `GET /api/v1/debates/{id}/events` (Server-Sent Events, not part of the
+  JSON contract): `event: change` with `{"debate": …, "what": ["inference", …]}`, and a
+  keep-alive comment every 25 s. Access follows the debate's visibility.
+* The debate page refreshes itself; the full-screen graph *offers* the update
+  ("The graph has changed — Update") so the layout never moves under the reader.
+* Behind a reverse proxy, disable response buffering for `/api/v1/debates/*/events`
+  (the API already sends `X-Accel-Buffering: no` for nginx).
+
+## Metrics and tracing (§12.9)
+
+**Prometheus.** The API serves `/metrics` (text format 0.0.4, no client library):
+
+| Metric | What |
+|---|---|
+| `elenchi_http_requests_total{route,method,code}` | Requests by route *template* (never raw paths, which carry ids) |
+| `elenchi_http_request_duration_seconds` | Latency histogram by route |
+| `elenchi_extraction_suggestions{kind,status}` | Extraction proposals by review outcome |
+| `elenchi_extraction_acceptance_ratio`, `…_correction_ratio` | Kept / reviewed; edited / kept |
+| `elenchi_jobs{kind,status}`, `elenchi_jobs_oldest_queued_seconds` | Queue depth and lag |
+| `elenchi_job_run_seconds_p50`, `…_p95` | Job run time over 24 h |
+| `elenchi_model_tokens{model,direction}`, `elenchi_model_estimated_cost` | Model usage and cost |
+| `elenchi_live_subscribers` | Open event streams |
+
+The worker exposes its own process metrics when `ELENCHI_WORKER_METRICS_ADDR` is set:
+`elenchi_worker_jobs_total{kind,outcome}`, job and model-call latency histograms,
+`elenchi_model_calls_total{model,outcome}`, tokens, and graph projections.
+
+Keep `/metrics` private (network policy), or set `ELENCHI_METRICS_TOKEN` and configure the
+scraper with `authorization: { credentials: … }`. Costs come from `ELENCHI_LLM_PRICES`
+(`model=input:output` per million tokens). Token counts are reported by the provider
+(Anthropic `usage`, OpenAI-compatible `usage` — Ollama and LM Studio fill it).
+
+Administrators see the same figures on the **Moderation → Metrics** tab
+(`GET /api/v1/admin/metrics`).
+
+**Tracing.** Each request gets a W3C `traceparent` (the caller's is continued when valid)
+and returns it. The trace id appears in the API's request log, becomes the
+`correlation_id` of the domain events the request writes, is stored on the jobs it queues
+(`job.trace_id`), and the worker logs and events of those jobs carry the same id — one
+search finds a user action across processes. Ids only; put an OpenTelemetry collector in
+front if you need span timings.
+
+## Export and import (F-12, §9.6)
+
+* `GET /api/v1/debates/{id}/export?format=aif` — the Argument Interchange Format in the AIFdb
+  JSON layout (`nodes` of type I / RA / CA, `edges`), readable by OVA and argument-mining
+  tools. Node ids are Elenchi's UUIDs.
+* `GET …/export?format=jsonld` — linked data: `schema:Claim` + `aif:I-node` per statement,
+  `aif:RA-node` / `aif:CA-node`, critical questions, sources as `schema:citation`.
+* Both leave out rejected arguments and objections and mask hidden text; statuses are
+  editorial states, never verdicts on truth.
+* `POST /api/v1/debates/{id}/import/claimreview` — a fact-check published as schema.org
+  ClaimReview (an object, an array or a JSON-LD `@graph`). The checked claim is matched to
+  the same claim in the debate or created; the review is attached as a `FACT_CHECK` source
+  that **supports**, **contests** or **adds context** depending on the rating (textual
+  rating first — "False", "Half true", "Faux", "En partie vrai"… — then the numeric scale).
+  The review URL is stored, never fetched.
+
+In the interface: the **⋯** menu next to "Graph view" on a debate.
+
+## Groups and private debates (open question 8)
+
+A group — a class, a team, an association — has owners, moderators and members, and joins
+by invitation code or link (`/groups/join/<code>`); owners and moderators can issue a new
+code, which disables the old one.
+
+* A group's debates are **public** (anyone reads and takes part; the group moderates them)
+  or **private** (only members learn they exist). A private debate always has a group.
+* Everything addressed by id — statements, arguments, objections, questions, contributions,
+  evaluations — inherits the visibility of its debate(s): outsiders get `404`, never `403`,
+  and cannot report or export what they cannot see. A statement shared with a public debate
+  stays visible there.
+* **Moderation**: group owners and moderators see the reports about their group's debates
+  and can hide, restore, retract, warn and dismiss. Suspending an account affects the whole
+  platform, so it stays with platform moderators, who see every report. Appeals are decided
+  by a moderator other than the one who acted, as before.
+* Administrators can open private debates to investigate.

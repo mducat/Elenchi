@@ -1,0 +1,149 @@
+import { session } from './session.svelte';
+import { i18n, tOr } from './i18n.svelte';
+import { track } from './pending';
+import type {
+	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
+	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
+	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing
+} from './types';
+
+const BASE = '/api/v1';
+
+export class HttpError extends Error {
+	constructor(public status: number, public body: ApiError) {
+		super(body?.message ?? `HTTP ${status}`);
+	}
+}
+
+// Every request is reported to the button-feedback tracker (see pending.ts).
+function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+	return track(send<T>(method, path, body));
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+	// Accept-Language localizes server-written text (overview, catalog, critical questions).
+	const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': i18n.locale };
+	// Dev mode identifies by header; in OIDC mode the session cookie is sent automatically.
+	if (session.handle && session.mode !== 'oidc') headers['X-Elenchi-User'] = session.handle;
+	if (body !== undefined) headers['Content-Type'] = 'application/json';
+	// Every command is replay-safe (§10.1): a network retry reuses the same key.
+	if (method === 'POST') headers['Idempotency-Key'] = crypto.randomUUID();
+	const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+	const text = await res.text();
+	const data = text ? JSON.parse(text) : null;
+	if (!res.ok) throw new HttpError(res.status, data);
+	return data as T;
+}
+
+export const api = {
+	listDebates: () => request<{ items: Debate[] }>('GET', '/debates'),
+	createDebate: (b: { title: string; question: string; kind: string; language?: string; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
+		request<Debate>('POST', '/debates', b),
+	exportDebate: (id: string, format: 'aif' | 'jsonld') => request<Record<string, unknown>>('GET', `/debates/${id}/export?format=${format}`),
+	importClaimReview: (id: string, doc: unknown) => request<ClaimReviewImportResult>('POST', `/debates/${id}/import/claimreview`, doc),
+
+	standing: (debateId: string) => request<Standing>('GET', `/debates/${debateId}/standing`),
+	whatIf: (debateId: string, statement: string, o: { semantics?: Semantics; profile?: string; max?: number } = {}) => {
+		const p = new URLSearchParams({ statement });
+		if (o.semantics) p.set('semantics', o.semantics);
+		if (o.profile) p.set('value_profile_id', o.profile);
+		if (o.max) p.set('max_changes', String(o.max));
+		return request<WhatIf>('GET', `/debates/${debateId}/what-if?${p}`);
+	},
+	discover: (order: 'value' | 'recent' = 'value', kind?: DiscoveryKind, limit = 40) =>
+		request<DiscoveryItem[]>('GET', `/discover?order=${order}&limit=${limit}${kind ? `&kind=${kind}` : ''}`),
+	userProfile: (handle: string) => request<UserProfile>('GET', `/users/${encodeURIComponent(handle)}/profile`),
+	integritySignals: (days = 14) => request<IntegritySignal[]>('GET', `/moderation/signals?days=${days}`),
+	dismissSignal: (key: string, reason: string) => request<void>('POST', `/moderation/signals/${encodeURIComponent(key)}/dismiss`, { reason }),
+	search: (q: string, limit = 20) => request<SearchResults>('GET', `/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+	myGroups: () => request<Group[]>('GET', '/groups'),
+	createGroup: (b: { name: string; description?: string }) => request<Group>('POST', '/groups', b),
+	joinGroup: (code: string) => request<Group>('POST', '/groups/join', { code }),
+	group: (id: string) => request<GroupDetail>('GET', `/groups/${id}`),
+	rotateInvite: (id: string) => request<Group>('POST', `/groups/${id}/invite`),
+	setMemberRole: (id: string, userId: string, role: GroupRole) => request<void>('POST', `/groups/${id}/members/${userId}`, { role }),
+	removeMember: (id: string, userId: string) => request<void>('DELETE', `/groups/${id}/members/${userId}`),
+	platformMetrics: () => request<PlatformMetrics>('GET', '/admin/metrics'),
+	getDebate: (id: string) => request<Debate>('GET', `/debates/${id}`),
+	feed: (id: string, mode = 'CHRONOLOGICAL') => request<Feed>('GET', `/debates/${id}/feed?mode=${mode}`),
+	graph: (id: string) => request<Graph>('GET', `/debates/${id}/graph`),
+	summary: (id: string) => request<DebateSummary>('GET', `/debates/${id}/summary`),
+	statements: (id: string) => request<Statement[]>('GET', `/debates/${id}/statements`),
+	criticalQuestions: (id: string) => request<CriticalQuestion[]>('GET', `/debates/${id}/critical-questions`),
+	tasks: (id: string) => request<ResearchTask[]>('GET', `/debates/${id}/tasks`),
+
+	contribute: (id: string, text: string, language: string, consent: boolean) =>
+		request<ContributionAccepted>('POST', `/debates/${id}/contributions`, { text, language, extraction_consent: consent }),
+	job: (id: string) => request<Job>('GET', `/jobs/${id}`),
+	suggestions: (contributionId: string) => request<Suggestion[]>('GET', `/contributions/${contributionId}/suggestions`),
+	reviewSuggestion: (id: string, decision: 'ACCEPT' | 'EDIT' | 'REJECT' | 'DEFER', edits?: { canonical_text?: string; kind?: StatementKind }) =>
+		request<{ suggestion: Suggestion; created_id?: string }>('POST', `/suggestions/${id}/review`, { decision, edits }),
+
+	createStatement: (debateId: string, b: { text: string; kind: StatementKind; language: string }) =>
+		request<Statement>('POST', `/debates/${debateId}/statements`, b),
+	statement: (id: string) => request<StatementDetail>('GET', `/statements/${id}`),
+	reviseStatement: (id: string, b: { text?: string; kind?: StatementKind; status?: string; reason: string }) =>
+		request<Statement>('POST', `/statements/${id}/revisions`, b),
+	attachSource: (id: string, b: { source: { source_type: string; title: string; uri?: string; publisher?: string; hierarchy_level?: number }; role: string; locator?: Record<string, unknown>; independence_group?: string }) =>
+		request<SourceLink>('POST', `/statements/${id}/sources`, b),
+
+	createInference: (debateId: string, b: { scheme: string; premise_ids: string[]; conclusion_id: string; value_ids?: string[] }) =>
+		request<Inference>('POST', `/debates/${debateId}/inferences`, b),
+	reviewInference: (id: string, decision: 'VALIDATE' | 'REJECT', note?: string) => request<Inference>('POST', `/inferences/${id}/review`, { decision, note }),
+	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string }) =>
+		request<Conflict>('POST', '/conflicts', b),
+	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', note?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, note }),
+	answerQuestion: (id: string, b: { mode: 'ANSWER' | 'CONCEDE'; answer?: { text: string; kind: StatementKind; language: string; occurrence?: { contribution_id: string; start: number; end: number } } }) =>
+		request<CriticalQuestion>('POST', `/critical-questions/${id}/answers`, b),
+	assessAnswer: (id: string, verdict: Verdict, note?: string) =>
+		request<CriticalQuestion>('POST', `/critical-questions/${id}/assessments`, { verdict, note }),
+	createTask: (b: { debate_id: string; title: string; closure_criteria: string; critical_question_id?: string }) =>
+		request<ResearchTask>('POST', '/tasks', b),
+
+	evaluate: (debateId: string, semantics: Semantics, value_profile_id?: string) =>
+		request<{ evaluation_id: string; job_id: string }>('POST', '/evaluations', { debate_id: debateId, semantics, value_profile_id }),
+	evaluation: (id: string) => request<Evaluation>('GET', `/evaluations/${id}`),
+	schemes: () => request<{ version: string; schemes: Scheme[] }>('GET', '/schemes'),
+	values: () => request<Value[]>('GET', '/values'),
+	valueProfiles: () => request<ValueProfile[]>('GET', '/value-profiles'),
+	crucialQuestions: (debateId: string) => request<CrucialQuestion[]>('GET', `/debates/${debateId}/crucial-questions`),
+
+	notifications: () => request<NotificationList>('GET', '/notifications'),
+	markNotificationsRead: (ids?: string[]) => request<null>('POST', '/notifications/read', ids ? { ids } : {}),
+
+	report: (b: { target_type: 'contribution' | 'statement' | 'conflict' | 'user'; target_id: string; reason: ReportReason; details?: string }) =>
+		request<{ id: string }>('POST', '/reports', b),
+	moderationReports: (status: 'OPEN' | 'ACTIONED' | 'DISMISSED' | 'ALL' = 'OPEN') =>
+		request<ModerationReportView[]>('GET', `/moderation/reports?status=${status}`),
+	actOnReport: (reportId: string, action: ModerationActionKind, reason: string) =>
+		request<ModerationAction>('POST', `/moderation/reports/${reportId}/actions`, { action, reason }),
+	moderationActions: (appeals = false) => request<ModerationAction[]>('GET', `/moderation/actions?appeals=${appeals}`),
+	moderationAction: (id: string) => request<ModerationAction>('GET', `/moderation/actions/${id}`),
+	appeal: (id: string, text: string) => request<ModerationAction>('POST', `/moderation/actions/${id}/appeal`, { text }),
+	decideAppeal: (id: string, decision: 'UPHOLD' | 'REVERSE', reason: string) =>
+		request<ModerationAction>('POST', `/moderation/actions/${id}/decision`, { decision, reason }),
+	setRole: (handle: string, role: 'PARTICIPANT' | 'REVIEWER' | 'MODERATOR' | 'ADMIN') => request<User>('POST', '/admin/roles', { handle, role }),
+	createValueProfile: (b: { name: string; priorities: string[]; is_public?: boolean }) => request<ValueProfile>('POST', '/value-profiles', b)
+};
+
+/** Polls a job until it reaches a terminal state. */
+export async function waitForJob(id: string, onUpdate?: (j: Job) => void, timeoutMs = 60_000): Promise<Job> {
+	const start = Date.now();
+	for (;;) {
+		const j = await api.job(id);
+		onUpdate?.(j);
+		if (j.status === 'SUCCEEDED' || j.status === 'DEAD') return j;
+		if (Date.now() - start > timeoutMs) return j;
+		await new Promise((r) => setTimeout(r, 700));
+	}
+}
+
+export function errorMessage(e: unknown): string {
+	if (e instanceof HttpError) {
+		const code = e.body?.code ?? String(e.status);
+		return tOr(`err.${code}`, `${code}: ${e.body?.message ?? ''}`, { message: e.body?.message ?? '' });
+	}
+	return e instanceof Error ? e.message : String(e);
+}

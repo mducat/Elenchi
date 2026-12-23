@@ -1,0 +1,26 @@
+.env
+*.log
+/backend/bin/
+/frontend/node_modules/
+/frontend/.svelte-kit/
+/frontend/build/
+/frontend/test-results/
+/frontend/playwright-report/
+.DS_Store
+
+# JetBrains: per-user files stay local; shared run configurations live in /.run
+.idea/
+*.iml
+http-client.private.env.json
+go.work.sum
+
+# Local environment files (only the example is shared)
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+
+# Local working copies
+/Claude outputs/

@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Backend (API + Worker)" type="CompoundRunConfigurationType">
+    <toRun name="API" type="GoApplicationRunConfiguration" />
+    <toRun name="Worker" type="GoApplicationRunConfiguration" />
+    <method v="2" />
+  </configuration>
+</component>

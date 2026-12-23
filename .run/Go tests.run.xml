@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Go tests" type="GoTestRunConfiguration" factoryName="Go Test" folderName="Backend">
+    <module name="Elenchi" />
+    <working_directory value="$PROJECT_DIR$/backend" />
+    <kind value="DIRECTORY" />
+    <package value="elenchi" />
+    <directory value="$PROJECT_DIR$/backend" />
+    <filePath value="$PROJECT_DIR$/backend" />
+    <framework value="gotest" />
+    <method v="2" />
+  </configuration>
+</component>

@@ -1,0 +1,513 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	api "elenchi/internal/apigen"
+	"elenchi/internal/argumentation"
+	"elenchi/internal/db"
+	"elenchi/internal/domain"
+	"elenchi/internal/events"
+	"elenchi/internal/i18n"
+	"elenchi/internal/pg"
+	"elenchi/internal/pipeline"
+	"elenchi/internal/queue"
+	"elenchi/internal/store"
+	"elenchi/internal/summary"
+)
+
+func (s *Server) ListDebates(ctx context.Context, req api.ListDebatesRequestObject) (api.ListDebatesResponseObject, error) {
+	before, err := decodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := limitOr(req.Params.Limit, 50)
+	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx)})
+	if err != nil {
+		return nil, err
+	}
+	out := api.DebateList{Items: s.debateViews(ctx, rows)}
+	if len(rows) == int(limit) {
+		c := encodeCursor(rows[len(rows)-1].CreatedAt.Time)
+		out.NextCursor = &c
+	}
+	return api.ListDebates200JSONResponse(out), nil
+}
+
+func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestObject) (api.CreateDebateResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lang := "en"
+	if req.Body.Language != nil && *req.Body.Language != "" {
+		lang = *req.Body.Language
+	}
+	visibility := "PUBLIC"
+	if req.Body.Visibility != nil {
+		visibility = string(*req.Body.Visibility)
+	}
+	group := pg.UUIDPtr(req.Body.GroupId)
+	if group.Valid {
+		// Any member may open a debate in their group.
+		if _, err := s.Store.Q.GetGroupMembership(ctx, db.GetGroupMembershipParams{GroupID: group.UUID, UserID: u.ID}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, errNotFound("group")
+			}
+			return nil, err
+		}
+	} else if visibility == "PRIVATE" {
+		return nil, errBadRequest("group_required", "a private debate belongs to a group: choose one")
+	}
+	var d db.Debate
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		d, err = q.CreateDebate(ctx, db.CreateDebateParams{
+			ID: uuid.New(), Title: strings.TrimSpace(req.Body.Title), Question: strings.TrimSpace(req.Body.Question),
+			Kind: db.QuestionKind(req.Body.Kind), Language: lang, Visibility: visibility, CreatedBy: u.ID, GroupID: group,
+		})
+		if err != nil {
+			return err
+		}
+		return events.Append(ctx, q, service, events.Event{Type: events.DebateCreated, AggregateType: "debate",
+			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateDebate201JSONResponse(s.debateView(ctx, d)), nil
+}
+
+func (s *Server) GetDebate(ctx context.Context, req api.GetDebateRequestObject) (api.GetDebateResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetDebate200JSONResponse(s.debateView(ctx, d)), nil
+}
+
+func (s *Server) CreateContribution(ctx context.Context, req api.CreateContributionRequestObject) (api.CreateContributionResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+		return nil, err
+	}
+	text := req.Body.Text
+	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) {
+		return nil, errBadRequest("invalid_text", "text must be non-empty UTF-8")
+	}
+	consent := req.Body.ExtractionConsent != nil && *req.Body.ExtractionConsent
+	var c db.Contribution
+	var jobID *uuid.UUID
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		c, err = q.CreateContribution(ctx, db.CreateContributionParams{
+			ID: uuid.New(), DebateID: req.DebateId, AuthorID: u.ID, Text: text, Language: req.Body.Language,
+			Visibility: "PUBLIC", ExtractionConsent: consent,
+		})
+		if err != nil {
+			return err
+		}
+		if err := events.Append(ctx, q, service, events.Event{Type: events.ContributionCreated, AggregateType: "contribution",
+			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": consent}}); err != nil {
+			return err
+		}
+		if !consent || !s.Cfg.ExtractionEnabled {
+			return nil
+		}
+		// Raw occurrence and job are committed atomically (§3.4).
+		job, err := queue.Enqueue(ctx, q, queue.KindExtraction, pipeline.ExtractionPayload{ContributionID: c.ID}, 3, pg.UUID(u.ID))
+		if err != nil {
+			return err
+		}
+		if err := q.SetContributionJob(ctx, db.SetContributionJobParams{ID: c.ID, ExtractionJobID: pg.UUID(job.ID)}); err != nil {
+			return err
+		}
+		jobID = &job.ID
+		return events.Append(ctx, q, service, events.Event{Type: events.ExtractionJobQueued, AggregateType: "contribution",
+			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"job_id": job.ID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	status := api.STORED
+	if jobID != nil {
+		status = api.PROCESSING
+	}
+	return api.CreateContribution202JSONResponse(api.ContributionAccepted{
+		ContributionId: c.ID, JobId: jobID, Status: status, AcceptedAt: ts(c.CreatedAt),
+	}), nil
+}
+
+func (s *Server) GetContribution(ctx context.Context, req api.GetContributionRequestObject) (api.GetContributionResponseObject, error) {
+	c, err := s.Store.Q.GetContribution(ctx, req.ContributionId)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.readableDebate(ctx, c.DebateID); err != nil {
+		return nil, err
+	}
+	author, err := s.Store.Q.GetUser(ctx, c.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	c.Text = s.maskContribution(ctx, c.ID, c.Text)
+	return api.GetContribution200JSONResponse(toContribution(c, author.Handle)), nil
+}
+
+func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequestObject) (api.GetDebateFeedResponseObject, error) {
+	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+		return nil, err
+	}
+	before, err := decodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := limitOr(req.Params.Limit, 30)
+	rows, err := s.Store.Q.ListContributionsByDebate(ctx, db.ListContributionsByDebateParams{DebateID: req.DebateId, Limit: limit, Before: before})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	counts := map[uuid.UUID]int{}
+	signals := map[uuid.UUID][]string{}
+	if len(ids) > 0 {
+		cs, err := s.Store.Q.CountOccurrencesByContribution(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			counts[c.ContributionID] = int(c.N)
+		}
+		sig, err := s.Store.Q.ContributionSignals(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range sig {
+			var l []string
+			if x.Sourced {
+				l = append(l, "SOURCED")
+			}
+			if x.AnswersCq {
+				l = append(l, "ANSWERS_CRITICAL_QUESTION")
+			}
+			if x.Objection {
+				l = append(l, "STRUCTURED_OBJECTION")
+			}
+			if x.Clarification {
+				l = append(l, "CLARIFICATION")
+			}
+			signals[x.ID] = l
+		}
+	}
+	answers := map[uuid.UUID][]api.FeedAnswer{}
+	if len(ids) > 0 {
+		as, err := s.Store.Q.ContributionAnswers(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		lang := i18n.FromContext(ctx)
+		for _, a := range as {
+			answers[a.ContributionID] = append(answers[a.ContributionID], api.FeedAnswer{QuestionId: a.QuestionID,
+				Prompt: domain.CQPrompt(a.CatalogID.String, lang, a.Prompt), ConclusionId: a.ConclusionID,
+				Conclusion: s.maskStatement(ctx, a.ConclusionID, a.ConclusionText)})
+		}
+	}
+	mode := api.CHRONOLOGICAL
+	if req.Params.Mode != nil {
+		mode = *req.Params.Mode
+	}
+	feed := api.Feed{Mode: string(mode), Items: make([]api.FeedItem, 0, len(rows))}
+	cids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		cids[i] = r.ID
+	}
+	hiddenPosts := s.hiddenSet(ctx, "contribution", cids)
+	for _, r := range rows {
+		if hiddenPosts[r.ID] {
+			r.Text = hiddenText(ctx)
+		}
+		c := db.Contribution{ID: r.ID, DebateID: r.DebateID, AuthorID: r.AuthorID, Text: r.Text, Language: r.Language,
+			Visibility: r.Visibility, ExtractionConsent: r.ExtractionConsent, ExtractionJobID: r.ExtractionJobID,
+			CreatedAt: r.CreatedAt, RedactedAt: r.RedactedAt}
+		sg := signals[r.ID]
+		if sg == nil {
+			sg = []string{}
+		}
+		item := api.FeedItem{Contribution: toContribution(c, r.AuthorHandle), Signals: sg, OccurrenceCount: counts[r.ID]}
+		if a := answers[r.ID]; len(a) > 0 && !hiddenPosts[r.ID] {
+			item.Answers = &a
+		}
+		feed.Items = append(feed.Items, item)
+	}
+	if len(rows) == int(limit) {
+		cur := encodeCursor(rows[len(rows)-1].CreatedAt.Time)
+		feed.NextCursor = &cur
+	}
+	if mode == api.OPENQUESTIONS {
+		cqs, err := s.Store.Q.ListDebateCriticalQuestions(ctx, req.DebateId)
+		if err != nil {
+			return nil, err
+		}
+		open := []api.CriticalQuestion{}
+		for _, q := range cqs {
+			if q.Status == db.QcStatusOPEN {
+				open = append(open, toCQ(i18n.FromContext(ctx), q))
+			}
+		}
+		feed.OpenQuestions = &open
+	}
+	return api.GetDebateFeed200JSONResponse(feed), nil
+}
+
+func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphRequestObject) (api.GetDebateGraphResponseObject, error) {
+	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+		return nil, err
+	}
+	maxNodes := 500
+	if req.Params.MaxNodes != nil {
+		maxNodes = *req.Params.MaxNodes
+	}
+	q := s.Store.Q
+	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: req.DebateId, Limit: int32(maxNodes)})
+	if err != nil {
+		return nil, err
+	}
+	infs, err := q.ListDebateInferences(ctx, db.ListDebateInferencesParams{DebateID: req.DebateId, Limit: int32(maxNodes)})
+	if err != nil {
+		return nil, err
+	}
+	prems, err := q.ListDebatePremises(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	confs, err := q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: req.DebateId, Limit: int32(maxNodes)})
+	if err != nil {
+		return nil, err
+	}
+	cqs, err := q.ListDebateCriticalQuestions(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	rels, err := q.ListDebateStatementRelations(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	srcs, err := q.ListDebateSources(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+
+	// Resolve old version ids so edges attach to the visible (current) statements.
+	var refs []uuid.UUID
+	for _, i := range infs {
+		refs = append(refs, i.ConclusionID)
+	}
+	for _, p := range prems {
+		refs = append(refs, p.StatementID)
+	}
+	for _, c := range confs {
+		if c.SourceStatementID.Valid {
+			refs = append(refs, c.SourceStatementID.UUID)
+		}
+		if c.TargetStatementID.Valid {
+			refs = append(refs, c.TargetStatementID.UUID)
+		}
+	}
+	for _, c := range cqs {
+		if c.AnswerStatementID.Valid {
+			refs = append(refs, c.AnswerStatementID.UUID)
+		}
+	}
+	current := map[uuid.UUID]uuid.UUID{}
+	if len(refs) > 0 {
+		rows, err := q.ResolveCurrentVersions(ctx, refs)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			current[r.VersionID] = r.CurrentID
+		}
+	}
+	cur := func(id uuid.UUID) string {
+		if c, ok := current[id]; ok {
+			return c.String()
+		}
+		return id.String()
+	}
+
+	g := api.Graph{Nodes: []api.GraphNode{}, Edges: []api.GraphEdge{}}
+	have := map[string]bool{}
+	addNode := func(n api.GraphNode) {
+		if len(g.Nodes) >= maxNodes {
+			g.Truncated = true
+			return
+		}
+		have[n.Id] = true
+		g.Nodes = append(g.Nodes, n)
+	}
+	addEdge := func(e api.GraphEdge) {
+		if have[e.Source] && have[e.Target] {
+			g.Edges = append(g.Edges, e)
+		}
+	}
+	str := func(s string) *string { return &s }
+	sids := make([]uuid.UUID, len(stmts))
+	for i, st := range stmts {
+		sids[i] = st.ID
+	}
+	hiddenStmts := s.hiddenSet(ctx, "statement", sids)
+	for _, st := range stmts {
+		if hiddenStmts[st.ID] {
+			st.Text = hiddenText(ctx)
+		}
+		addNode(api.GraphNode{Id: st.ID.String(), Type: api.GraphNodeTypeSTATEMENT, Label: st.Text, Kind: str(string(st.Kind)), Status: str(string(st.Status))})
+	}
+	for _, i := range infs {
+		addNode(api.GraphNode{Id: i.ID.String(), Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus))})
+		addEdge(api.GraphEdge{Id: "c:" + i.ID.String(), Source: i.ID.String(), Target: cur(i.ConclusionID), Type: api.GraphEdgeTypeHASCONCLUSION})
+	}
+	for _, p := range prems {
+		addEdge(api.GraphEdge{Id: "p:" + p.InferenceID.String() + ":" + p.StatementID.String(), Source: cur(p.StatementID), Target: p.InferenceID.String(), Type: api.GraphEdgeTypeHASPREMISE})
+	}
+	for _, c := range cqs {
+		addNode(api.GraphNode{Id: c.ID.String(), Type: api.GraphNodeTypeCRITICALQUESTION, Label: cqPrompt(i18n.FromContext(ctx), c), Status: str(string(c.Status))})
+		if c.InferenceID.Valid {
+			addEdge(api.GraphEdge{Id: "q:" + c.ID.String(), Source: c.InferenceID.UUID.String(), Target: c.ID.String(), Type: api.GraphEdgeTypeHASQC})
+		}
+		if c.AnswerStatementID.Valid {
+			addEdge(api.GraphEdge{Id: "a:" + c.ID.String(), Source: cur(c.AnswerStatementID.UUID), Target: c.ID.String(), Type: api.GraphEdgeTypeANSWERS})
+		}
+	}
+	for _, sr := range srcs {
+		id := "src:" + sr.ID.String()
+		if !have[id] {
+			addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeSOURCE, Label: sr.Title})
+		}
+		addEdge(api.GraphEdge{Id: "cite:" + sr.StatementID.String() + ":" + sr.ID.String() + ":" + sr.Role, Source: cur(sr.StatementID), Target: id, Type: api.GraphEdgeTypeCITES, Status: str(sr.Role)})
+	}
+	for _, c := range confs {
+		from := ""
+		if c.SourceInferenceID.Valid {
+			from = c.SourceInferenceID.UUID.String()
+		} else if c.SourceStatementID.Valid {
+			from = cur(c.SourceStatementID.UUID)
+		}
+		to := ""
+		if c.TargetInferenceID.Valid {
+			to = c.TargetInferenceID.UUID.String()
+		} else if c.TargetStatementID.Valid {
+			to = cur(c.TargetStatementID.UUID)
+		}
+		addEdge(api.GraphEdge{Id: "x:" + c.ID.String(), Source: from, Target: to, Type: api.GraphEdgeType(c.Kind), Status: str(string(c.ReviewStatus))})
+	}
+	for _, r := range rels {
+		addEdge(api.GraphEdge{Id: "r:" + r.ID.String(), Source: cur(r.FromID), Target: cur(r.ToID), Type: api.GraphEdgeType(r.Kind), Status: str(string(r.ReviewStatus))})
+	}
+	return api.GetDebateGraph200JSONResponse(g), nil
+}
+
+// GetDebateSummary builds the plain-language state of the debate (§11.5) from the
+// current snapshot and a grounded evaluation computed on the fly (polynomial).
+func (s *Server) GetDebateSummary(ctx context.Context, req api.GetDebateSummaryRequestObject) (api.GetDebateSummaryResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.maskSnapshot(ctx, snap)
+	g, err := argumentation.Evaluate(ctx, snap, argumentation.SemGrounded, argumentation.Profile{}, argumentation.DefaultBudget())
+	if err != nil {
+		return nil, err
+	}
+	authors := map[string]string{}
+	rows, err := s.Store.Q.ListDebateAuthorship(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		authors[r.ID.String()] = r.Handle
+	}
+	lang := i18n.FromContext(ctx)
+	prompts := map[string]string{}
+	cqs, err := s.Store.Q.ListDebateCriticalQuestions(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range cqs {
+		prompts[q.ID.String()] = cqPrompt(lang, q)
+	}
+	sum := summary.Build(summary.Input{Question: d.Question, Snapshot: snap, Grounded: g, Authors: authors, CQPrompts: prompts, Lang: lang})
+	// The summary package owns the shape; the generated type mirrors it exactly.
+	b, err := json.Marshal(sum)
+	if err != nil {
+		return nil, err
+	}
+	var out api.DebateSummary
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, err
+	}
+	return api.GetDebateSummary200JSONResponse(out), nil
+}
+
+// GetCrucialQuestions ranks open critical questions by what would change if they were
+// answered against their argument (§11.2), on the current snapshot.
+func (s *Server) GetCrucialQuestions(ctx context.Context, req api.GetCrucialQuestionsRequestObject) (api.GetCrucialQuestionsResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	ranked, err := argumentation.CrucialQuestions(ctx, snap)
+	if err != nil {
+		return nil, err
+	}
+	cqs, err := s.Store.Q.ListDebateCriticalQuestions(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	lang := i18n.FromContext(ctx)
+	prompts := map[string]string{}
+	for _, q := range cqs {
+		prompts[q.ID.String()] = cqPrompt(lang, q)
+	}
+	ids := func(ss []string) []uuid.UUID {
+		out := make([]uuid.UUID, 0, len(ss))
+		for _, x := range ss {
+			if id, err := uuid.Parse(x); err == nil {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	out := make([]api.CrucialQuestion, 0, len(ranked))
+	for _, c := range ranked {
+		q, err1 := uuid.Parse(c.QuestionID)
+		inf, err2 := uuid.Parse(c.InferenceID)
+		concl, err3 := uuid.Parse(c.ConclusionID)
+		if err1 != nil || err2 != nil || err3 != nil {
+			continue
+		}
+		out = append(out, api.CrucialQuestion{QuestionId: q, Prompt: prompts[c.QuestionID], InferenceId: inf, ConclusionId: concl,
+			WouldChange: ids(c.WouldChange), AffectsMainClaim: c.AffectsMainClaim, Dependents: c.Dependents})
+	}
+	return api.GetCrucialQuestions200JSONResponse(out), nil
+}

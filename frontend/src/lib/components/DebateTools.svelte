@@ -1,0 +1,134 @@
+<script lang="ts">
+	// "More" menu of a debate: export the argument graph (AIF / JSON-LD) and import a
+	// published fact-check (schema.org ClaimReview) as a source.
+	import { api, errorMessage } from '$lib/api';
+	import { session } from '$lib/session.svelte';
+	import { t } from '$lib/i18n.svelte';
+	import type { ClaimReviewImportResult } from '$lib/types';
+
+	let { debateId, title, onimported }: { debateId: string; title: string; onimported?: () => void } = $props();
+
+	let open = $state(false);
+	let importing = $state(false);
+	let doc = $state('');
+	let error = $state('');
+	let result = $state<ClaimReviewImportResult | null>(null);
+	let root = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		if (!open) return;
+		const outside = (e: PointerEvent) => root && !root.contains(e.target as Node) && (open = false);
+		const esc = (e: KeyboardEvent) => e.key === 'Escape' && (open = false);
+		document.addEventListener('pointerdown', outside, true);
+		document.addEventListener('keydown', esc);
+		return () => {
+			document.removeEventListener('pointerdown', outside, true);
+			document.removeEventListener('keydown', esc);
+		};
+	});
+
+	function slug(s: string) {
+		return s.normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 60) || 'debate';
+	}
+
+	async function download(format: 'aif' | 'jsonld') {
+		error = '';
+		try {
+			const data = await api.exportDebate(debateId, format);
+			const blob = new Blob([JSON.stringify(data, null, 2)], { type: format === 'jsonld' ? 'application/ld+json' : 'application/json' });
+			const a = document.createElement('a');
+			a.href = URL.createObjectURL(blob);
+			a.download = `${slug(title)}.${format === 'jsonld' ? 'jsonld' : 'aif.json'}`;
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+			open = false;
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+
+	async function submit(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		result = null;
+		let parsed: unknown;
+		try {
+			parsed = JSON.parse(doc);
+		} catch {
+			error = t('tools.badJson');
+			return;
+		}
+		try {
+			result = await api.importClaimReview(debateId, parsed);
+			doc = '';
+			onimported?.();
+		} catch (err) {
+			error = errorMessage(err);
+		}
+	}
+</script>
+
+<div class="tools" bind:this={root}>
+	<button class="btn more" aria-haspopup="menu" aria-expanded={open} onclick={() => (open = !open)} title={t('tools.more')}>
+		<span aria-hidden="true">⋯</span><span class="visually-hidden">{t('tools.more')}</span>
+	</button>
+	{#if open}
+		<div class="menu" role="menu">
+			<p class="label">{t('tools.export')}</p>
+			<button role="menuitem" onclick={() => download('aif')}>
+				<strong>AIF</strong><span>{t('tools.aif')}</span>
+			</button>
+			<button role="menuitem" onclick={() => download('jsonld')}>
+				<strong>JSON-LD</strong><span>{t('tools.jsonld')}</span>
+			</button>
+			{#if session.handle}
+				<p class="label">{t('tools.import')}</p>
+				<button role="menuitem" onclick={() => { importing = true; open = false; result = null; error = ''; }}>
+					<strong>ClaimReview</strong><span>{t('tools.claimReview')}</span>
+				</button>
+			{/if}
+		</div>
+	{/if}
+</div>
+
+{#if error && !importing}<p class="error small" role="alert">{error}</p>{/if}
+
+{#if importing}
+	<div class="scrim" role="presentation" onclick={() => (importing = false)}></div>
+	<div class="dialog card" role="dialog" aria-modal="true" aria-labelledby="cr-h">
+	<form class="stack" onsubmit={submit}>
+		<h2 id="cr-h">{t('tools.importTitle')}</h2>
+		<p class="small muted">{t('tools.importIntro')}</p>
+		<textarea bind:value={doc} rows="10" required placeholder={'{ "@type": "ClaimReview", "claimReviewed": "…", "reviewRating": { "alternateName": "False" }, "url": "https://…" }'}></textarea>
+		{#if error}<p class="error small" role="alert">{error}</p>{/if}
+		{#if result}
+			<p class="notice small" role="status">
+				{result.created ? t('tools.importedNew') : t('tools.importedExisting')}
+				— {t(`tools.role.${result.role}`)} (« {result.rating} »).
+				<a href={`/statements/${result.statement_id}`}>{t('tools.openClaim')}</a>
+			</p>
+		{/if}
+		<div class="row end">
+			<button type="button" onclick={() => (importing = false)}>{t('common.close')}</button>
+			<button class="primary" type="submit">{t('tools.importBtn')}</button>
+		</div>
+	</form>
+	</div>
+{/if}
+
+<style>
+	.tools { position: relative; }
+	.more { min-width: 2.6rem; font-size: 1.1rem; line-height: 1; }
+	.menu {
+		position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; width: 18rem; padding: .4rem;
+		background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 4px 24px rgb(0 0 0 / .12);
+	}
+	.label { margin: .4rem .5rem .2rem; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+	.menu button { display: grid; gap: .1rem; width: 100%; text-align: left; border: none; background: none; padding: .45rem .55rem; border-radius: 7px; }
+	.menu button:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+	.menu span { font-size: .8rem; color: var(--ink-3); }
+	.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .3); z-index: 50; }
+	.dialog { position: fixed; z-index: 51; left: 50%; top: 10vh; transform: translateX(-50%); width: min(40rem, calc(100vw - 32px)); }
+	.dialog textarea { font-family: var(--mono); font-size: .8rem; }
+	.end { justify-content: flex-end; }
+</style>

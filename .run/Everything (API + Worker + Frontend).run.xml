@@ -1,0 +1,8 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Everything (API + Worker + Frontend)" type="CompoundRunConfigurationType">
+    <toRun name="API" type="GoApplicationRunConfiguration" />
+    <toRun name="Worker" type="GoApplicationRunConfiguration" />
+    <toRun name="Frontend dev server" type="js.build_tools.npm" />
+    <method v="2" />
+  </configuration>
+</component>

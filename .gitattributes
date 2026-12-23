@@ -1,0 +1,4 @@
+# Keep LF everywhere (Go, SQL, shell, Svelte), even on Windows checkouts.
+* text=auto eol=lf
+*.png binary
+*.ico binary

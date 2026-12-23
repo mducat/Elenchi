@@ -1,0 +1,11 @@
+# Generates request/response types, a chi router and a strict server interface
+# from ../api/openapi.yaml.  Run: make generate
+package: apigen
+output: internal/apigen/api.gen.go
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+  embedded-spec: true
+output-options:
+  skip-prune: true

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://elenchi.invalid/schemas/fact-causal.json",
+  "title": "Causal hypothesis",
+  "type": "object",
+  "required": [
+    "kind",
+    "cause",
+    "effect",
+    "claim_type",
+    "counterfactual",
+    "confounders"
+  ],
+  "properties": {
+    "kind": {
+      "const": "FACT"
+    },
+    "cause": {
+      "type": "string"
+    },
+    "effect": {
+      "type": "string"
+    },
+    "claim_type": {
+      "enum": [
+        "CAUSAL",
+        "CONTRIBUTORY",
+        "ASSOCIATIONAL"
+      ]
+    },
+    "population": {
+      "type": "string"
+    },
+    "period": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "counterfactual": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "confounders": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "identification_strategy": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "uncertainty_note": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

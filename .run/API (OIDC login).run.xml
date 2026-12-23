@@ -1,0 +1,18 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="API (OIDC login)" type="GoApplicationRunConfiguration" factoryName="Go Application" folderName="Backend">
+    <module name="Elenchi" />
+    <working_directory value="$PROJECT_DIR$/backend" />
+    <envs>
+      <env name="ELENCHI_AUTH_MODE" value="oidc" />
+      <env name="ELENCHI_OIDC_ISSUER" value="http://localhost:8081/realms/elenchi" />
+      <env name="ELENCHI_OIDC_CLIENT_ID" value="elenchi-web" />
+      <env name="ELENCHI_OIDC_CLIENT_SECRET" value="elenchi-dev-secret" />
+      <env name="ELENCHI_SESSION_SECRET" value="dev-only-session-secret-change-me-0123456789" />
+    </envs>
+    <kind value="PACKAGE" />
+    <package value="elenchi/cmd/api" />
+    <directory value="$PROJECT_DIR$" />
+    <filePath value="$PROJECT_DIR$/backend/cmd/api/main.go" />
+    <method v="2" />
+  </configuration>
+</component>

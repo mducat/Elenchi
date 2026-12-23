@@ -1,0 +1,417 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/google/uuid"
+
+	api "elenchi/internal/apigen"
+	"elenchi/internal/db"
+	"elenchi/internal/domain"
+	"elenchi/internal/events"
+	"elenchi/internal/extraction"
+	"elenchi/internal/pg"
+	"elenchi/internal/trust"
+)
+
+type occurrenceRef struct {
+	ContributionID uuid.UUID
+	Start, End     int
+}
+
+type newStatement struct {
+	DebateID    uuid.UUID
+	Text        string
+	Kind        string
+	Language    string
+	Granularity db.GranularityLayer
+	Scope       json.RawMessage
+	Structured  json.RawMessage
+	Actor       uuid.UUID
+	Occurrence  *occurrenceRef
+	Trace       map[string]any // e.g. suggestion id, for the event payload
+}
+
+// createStatement inserts a canonical statement (its own version-chain root), adds it
+// to the debate and links the surface occurrence (F-01, F-02). Must run in a tx.
+func createStatement(ctx context.Context, q *db.Queries, ns newStatement) (db.Statement, error) {
+	ns.Text = strings.TrimSpace(ns.Text)
+	if ns.Text == "" {
+		return db.Statement{}, errBadRequest("invalid_text", "statement text is empty")
+	}
+	if !domain.ValidKind(ns.Kind) {
+		return db.Statement{}, errBadRequest("invalid_kind", "unknown statement kind")
+	}
+	if ns.Granularity == "" {
+		ns.Granularity = db.GranularityLayerCANONICAL
+	}
+	if len(ns.Scope) == 0 {
+		ns.Scope = json.RawMessage("{}")
+	}
+	if len(ns.Structured) == 0 {
+		ns.Structured = json.RawMessage("{}")
+	}
+	if err := extraction.ValidateStructured(ns.Kind, ns.Structured); err != nil {
+		return db.Statement{}, errUnprocessable("invalid_structured", firstLine(err.Error()))
+	}
+	id := uuid.New()
+	st, err := q.CreateStatement(ctx, db.CreateStatementParams{
+		ID: id, CanonicalID: pg.UUID(id), Text: ns.Text, Kind: db.StatementKind(ns.Kind), Language: ns.Language,
+		Granularity: ns.Granularity, Scope: ns.Scope, Structured: ns.Structured, Status: db.EditorialStatusUNVERIFIED,
+		Version: 1, CreatedBy: pg.UUID(ns.Actor),
+	})
+	if err != nil {
+		return st, err
+	}
+	if err := q.AddDebateStatement(ctx, db.AddDebateStatementParams{DebateID: ns.DebateID, StatementID: st.ID}); err != nil {
+		return st, err
+	}
+	if ns.Occurrence != nil {
+		if err := linkOccurrence(ctx, q, ns.DebateID, st.ID, *ns.Occurrence, ns.Actor); err != nil {
+			return st, err
+		}
+	}
+	payload := map[string]any{"kind": st.Kind, "debate_id": ns.DebateID}
+	for k, v := range ns.Trace {
+		payload[k] = v
+	}
+	return st, events.Append(ctx, q, service, events.Event{Type: events.StatementCreated, AggregateType: "statement",
+		AggregateID: st.ID, Actor: pg.UUID(ns.Actor), Payload: payload})
+}
+
+// linkOccurrence records OCCURS_AS with the exact surface quote (P2: provenance kept).
+func linkOccurrence(ctx context.Context, q *db.Queries, debateID, statementID uuid.UUID, o occurrenceRef, actor uuid.UUID) error {
+	c, err := q.GetContribution(ctx, o.ContributionID)
+	if err != nil {
+		return err
+	}
+	if c.DebateID != debateID {
+		return errUnprocessable("occurrence_debate_mismatch", "the contribution belongs to another debate")
+	}
+	runes := []rune(c.Text)
+	if o.Start < 0 || o.End > len(runes) || o.Start >= o.End {
+		return errUnprocessable("invalid_span", "span offsets are outside the contribution text")
+	}
+	_, err = q.CreateOccurrence(ctx, db.CreateOccurrenceParams{
+		ID: uuid.New(), ContributionID: c.ID, StatementID: statementID, SpanStart: int32(o.Start), SpanEnd: int32(o.End),
+		Quote: string(runes[o.Start:o.End]), CreatedBy: pg.UUID(actor),
+	})
+	return err
+}
+
+func (s *Server) CreateStatement(ctx context.Context, req api.CreateStatementRequestObject) (api.CreateStatementResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+		return nil, err
+	}
+	ns := statementFromCreate(req.DebateId, u.ID, *req.Body)
+	var st db.Statement
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		st, err = createStatement(ctx, q, ns)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateStatement201JSONResponse(toStatement(st, false)), nil
+}
+
+func statementFromCreate(debateID, actor uuid.UUID, b api.StatementCreate) newStatement {
+	ns := newStatement{DebateID: debateID, Text: b.Text, Kind: string(b.Kind), Language: b.Language,
+		Scope: fromMap(b.Scope), Structured: fromMap(b.Structured), Actor: actor}
+	if b.Granularity != nil {
+		ns.Granularity = db.GranularityLayer(*b.Granularity)
+	}
+	if b.Occurrence != nil {
+		ns.Occurrence = &occurrenceRef{ContributionID: b.Occurrence.ContributionId, Start: b.Occurrence.Start, End: b.Occurrence.End}
+	}
+	return ns
+}
+
+func (s *Server) ListDebateStatements(ctx context.Context, req api.ListDebateStatementsRequestObject) (api.ListDebateStatementsResponseObject, error) {
+	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.Q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: req.DebateId, Limit: limitOr(req.Params.Limit, 200)})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	hidden := s.hiddenSet(ctx, "statement", ids)
+	out := make([]api.Statement, 0, len(rows))
+	for _, r := range rows {
+		if hidden[r.ID] {
+			r.Text = hiddenText(ctx)
+		}
+		out = append(out, toStatement(r, false))
+	}
+	return api.ListDebateStatements200JSONResponse(out), nil
+}
+
+func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestObject) (api.GetStatementResponseObject, error) {
+	q := s.Store.Q
+	st, err := q.GetStatement(ctx, req.StatementId)
+	if err != nil {
+		return nil, err
+	}
+	superseded, err := q.IsSuperseded(ctx, pg.UUID(st.ID))
+	if err != nil {
+		return nil, err
+	}
+	versions, err := q.ListStatementVersions(ctx, st.CanonicalID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(versions))
+	st.Text = s.maskStatement(ctx, st.ID, st.Text)
+	detail := api.StatementDetail{Statement: toStatement(st, superseded), Versions: []api.Statement{},
+		Sources: []api.SourceLink{}, Occurrences: []api.Occurrence{}, Relations: []api.StatementRelation{}, Similar: []api.SimilarStatement{},
+		Debates: []api.DebateRef{}}
+	for i, v := range versions {
+		ids = append(ids, v.ID)
+		v.Text = s.maskStatement(ctx, v.ID, v.Text)
+		detail.Versions = append(detail.Versions, toStatement(v, i < len(versions)-1))
+	}
+	if len(ids) == 0 {
+		ids = []uuid.UUID{st.ID}
+	}
+	srcs, err := q.ListSourcesForStatements(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	evidence := make([]trust.SourceEvidence, 0, len(srcs))
+	for _, l := range srcs {
+		detail.Sources = append(detail.Sources, api.SourceLink{StatementId: l.StatementID, Role: l.Role, Locator: toMap(l.Locator),
+			IndependenceGroup: pg.StrPtr(l.IndependenceGroup), Source: toSource(l.Source)})
+		level := 0
+		if l.Source.HierarchyLevel.Valid {
+			level = int(l.Source.HierarchyLevel.Int16)
+		}
+		evidence = append(evidence, trust.SourceEvidence{SourceID: l.Source.ID.String(), Role: l.Role, HierarchyLevel: level,
+			IndependenceGroup: l.IndependenceGroup.String, Retracted: l.Source.CorrectionStatus == "RETRACTED"})
+	}
+	if ind, err := trust.Assess(evidence); err == nil {
+		detail.Trust = toTrust(ind)
+	}
+	occs, err := q.ListOccurrencesByStatement(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range occs {
+		detail.Occurrences = append(detail.Occurrences, api.Occurrence{Id: o.ID, ContributionId: o.ContributionID, StatementId: o.StatementID,
+			Start: int(o.SpanStart), End: int(o.SpanEnd), Quote: o.Quote, CreatedAt: ts(o.CreatedAt)})
+	}
+	debateIDs, err := q.ListStatementDebates(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range debateIDs {
+		d, err := s.readableDebate(ctx, id)
+		var ae *apiError
+		if errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+			continue // not visible to this reader: not listed
+		} else if err != nil {
+			return nil, err
+		}
+		detail.Debates = append(detail.Debates, api.DebateRef{Id: d.ID, Title: d.Title})
+	}
+	rels, err := q.ListStatementRelations(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rels {
+		detail.Relations = append(detail.Relations, toRelation(r))
+	}
+	sims, err := q.FindSimilarStatements(ctx, db.FindSimilarStatementsParams{Text: st.Text, ExcludeID: st.ID, MaxResults: 5})
+	if err != nil {
+		return nil, err
+	}
+	for _, sm := range sims {
+		// A similar claim from a debate the reader cannot see must not leak through here.
+		if ok, err := s.objectVisible(ctx, "statement", sm.ID); err != nil || !ok {
+			continue
+		}
+		if s.hiddenSet(ctx, "statement", []uuid.UUID{sm.ID})[sm.ID] {
+			continue
+		}
+		inChain := false
+		for _, id := range ids {
+			inChain = inChain || id == sm.ID
+		}
+		if !inChain {
+			detail.Similar = append(detail.Similar, api.SimilarStatement{Id: sm.ID, Text: sm.Text, Kind: api.StatementKind(sm.Kind), Score: sm.Score, Method: "lexical-trgm"})
+		}
+	}
+	return api.GetStatement200JSONResponse(detail), nil
+}
+
+func (s *Server) ReviseStatement(ctx context.Context, req api.ReviseStatementRequestObject) (api.ReviseStatementResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	var st db.Statement
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		old, err := q.GetStatement(ctx, req.StatementId)
+		if err != nil {
+			return err
+		}
+		if !old.CreatedBy.Valid || (old.CreatedBy.UUID != u.ID && !isReviewer(u)) {
+			// Others propose competing formulations instead of overwriting (§5.5).
+			return errForbidden("not_author", "only the author or a reviewer can revise; propose a new statement and a REFINES/DUPLICATE_OF relation instead")
+		}
+		sup, err := q.IsSuperseded(ctx, pg.UUID(old.ID))
+		if err != nil {
+			return err
+		}
+		if sup {
+			return errConflict("stale_version", "this version has already been revised; revise the latest version")
+		}
+		p := db.CreateStatementParams{
+			ID: uuid.New(), CanonicalID: old.CanonicalID, Text: old.Text, Kind: old.Kind, Language: old.Language,
+			Granularity: old.Granularity, Scope: old.Scope, Structured: old.Structured, Status: old.Status,
+			Version: old.Version + 1, RevisionReason: pg.Text(strings.TrimSpace(b.Reason)), CreatedBy: pg.UUID(u.ID), Supersedes: pg.UUID(old.ID),
+		}
+		if b.Text != nil {
+			p.Text = strings.TrimSpace(*b.Text)
+		}
+		if b.Kind != nil {
+			p.Kind = db.StatementKind(*b.Kind)
+		}
+		if b.Scope != nil {
+			p.Scope = fromMap(b.Scope)
+		}
+		if b.Structured != nil {
+			p.Structured = fromMap(b.Structured)
+		}
+		if b.Status != nil {
+			p.Status = db.EditorialStatus(*b.Status)
+		}
+		if err := extraction.ValidateStructured(string(p.Kind), p.Structured); err != nil {
+			return errUnprocessable("invalid_structured", firstLine(err.Error()))
+		}
+		st, err = q.CreateStatement(ctx, p)
+		if err != nil {
+			return err
+		}
+		if err := q.CopyDebateMembership(ctx, db.CopyDebateMembershipParams{NewID: st.ID, OldID: old.ID}); err != nil {
+			return err
+		}
+		return events.Append(ctx, q, service, events.Event{Type: events.StatementRevised, AggregateType: "statement",
+			AggregateID: st.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"supersedes": old.ID, "version": st.Version, "status": st.Status}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.ReviseStatement201JSONResponse(toStatement(st, false)), nil
+}
+
+func (s *Server) AttachSource(ctx context.Context, req api.AttachSourceRequestObject) (api.AttachSourceResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	if b.Source.Uri != nil && *b.Source.Uri != "" {
+		pu, err := url.Parse(*b.Source.Uri)
+		if err != nil || (pu.Scheme != "https" && pu.Scheme != "http" && pu.Scheme != "doi" && pu.Scheme != "urn") {
+			return nil, errBadRequest("invalid_uri", "source URI must be http(s), doi: or urn:")
+		}
+		// URIs are stored as data and never fetched by the API (SSRF, §12.7).
+	}
+	var link api.SourceLink
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		if _, err := q.GetStatement(ctx, req.StatementId); err != nil {
+			return err
+		}
+		src, err := q.CreateSource(ctx, db.CreateSourceParams{
+			ID: uuid.New(), SourceType: string(b.Source.SourceType), HierarchyLevel: pg.Int2(b.Source.HierarchyLevel),
+			Title: strings.TrimSpace(b.Source.Title), Publisher: pg.TextPtr(b.Source.Publisher), Uri: pg.TextPtr(b.Source.Uri),
+			PublishedAt: pg.Time(b.Source.PublishedAt), RetrievedAt: pg.Time(b.Source.RetrievedAt),
+			Citation: fromMap(b.Source.Citation), CreatedBy: pg.UUID(u.ID),
+		})
+		if err != nil {
+			return err
+		}
+		locator := fromMap(b.Locator)
+		if err := q.AttachSource(ctx, db.AttachSourceParams{StatementID: req.StatementId, SourceID: src.ID, Role: string(b.Role),
+			Locator: locator, IndependenceGroup: pg.TextPtr(b.IndependenceGroup), CreatedBy: pg.UUID(u.ID)}); err != nil {
+			return err
+		}
+		link = api.SourceLink{StatementId: req.StatementId, Role: string(b.Role), Locator: toMap(locator),
+			IndependenceGroup: b.IndependenceGroup, Source: toSource(src)}
+		return events.Append(ctx, q, service, events.Event{Type: events.SourceAttached, AggregateType: "statement",
+			AggregateID: req.StatementId, Actor: pg.UUID(u.ID), Payload: map[string]any{"source_id": src.ID, "role": b.Role}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.AttachSource201JSONResponse(link), nil
+}
+
+func toTrust(ind trust.Indicator) *api.TrustIndicator {
+	o := ind.Report.Result
+	merged := ind.Report.DependentMerged
+	retracted := ind.Retracted
+	return &api.TrustIndicator{Label: api.TrustIndicatorLabel(ind.Label), Belief: o.Belief, Disbelief: o.Disbelief,
+		Uncertainty: o.Uncertainty, Expected: ind.Report.Expected, Supporting: ind.Supporting, Contesting: ind.Contesting,
+		Context: ind.Context, Retracted: &retracted, IndependentGroups: ind.IndependentGroups, DependentMerged: &merged,
+		Assumptions: ind.Report.Assumptions}
+}
+
+// Search finds debates and claims across every debate the caller can see.
+func (s *Server) Search(ctx context.Context, req api.SearchRequestObject) (api.SearchResponseObject, error) {
+	q := strings.TrimSpace(req.Params.Q)
+	if len([]rune(q)) < 2 {
+		return nil, errBadRequest("query_too_short", "type at least two characters")
+	}
+	limit := int32(20)
+	if req.Params.Limit != nil {
+		limit = int32(*req.Params.Limit)
+	}
+	// The query is matched as a literal substring: LIKE wildcards are escaped.
+	pattern := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
+	viewer := viewerID(ctx)
+	out := api.SearchResults{Query: q, Debates: []api.Debate{}, Statements: []api.SearchStatement{}}
+	drows, err := s.Store.Q.SearchDebates(ctx, db.SearchDebatesParams{Q: q, Pattern: pattern, Viewer: viewer, MaxResults: limit})
+	if err != nil {
+		return nil, err
+	}
+	ds := make([]db.Debate, 0, len(drows))
+	for _, r := range drows {
+		ds = append(ds, db.Debate{ID: r.ID, Title: r.Title, Question: r.Question, Kind: r.Kind, Language: r.Language,
+			Visibility: r.Visibility, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, GroupID: r.GroupID})
+	}
+	out.Debates = s.debateViews(ctx, ds)
+	srows, err := s.Store.Q.SearchStatements(ctx, db.SearchStatementsParams{Q: q, Pattern: pattern, Viewer: viewer, MaxResults: limit})
+	if err != nil {
+		return nil, err
+	}
+	titles := map[uuid.UUID]string{}
+	for _, r := range srows {
+		item := api.SearchStatement{Id: r.ID, Text: r.Text, Kind: api.StatementKind(r.Kind), Score: r.Score, Debates: []api.DebateRef{}}
+		for _, id := range r.DebateIds {
+			if _, ok := titles[id]; !ok {
+				if d, err := s.Store.Q.GetDebate(ctx, id); err == nil {
+					titles[id] = d.Title
+				}
+			}
+			item.Debates = append(item.Debates, api.DebateRef{Id: id, Title: titles[id]})
+		}
+		out.Statements = append(out.Statements, item)
+	}
+	return api.Search200JSONResponse(out), nil
+}

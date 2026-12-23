@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Migrate" type="GoApplicationRunConfiguration" factoryName="Go Application" folderName="Backend">
+    <module name="Elenchi" />
+    <working_directory value="$PROJECT_DIR$/backend" />
+    <kind value="PACKAGE" />
+    <package value="elenchi/cmd/migrate" />
+    <directory value="$PROJECT_DIR$" />
+    <filePath value="$PROJECT_DIR$/backend/cmd/migrate/main.go" />
+    <method v="2" />
+  </configuration>
+</component>

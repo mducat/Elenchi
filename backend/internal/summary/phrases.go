@@ -1,0 +1,150 @@
+package summary
+
+import "fmt"
+
+// phrases is the wording of one language. Only the connecting words are
+// translated: quoted statements and custom questions stay exactly as written.
+type phrases struct {
+	open, close string // quotation marks
+	colon       string // ": " — French puts a no-break space before the colon
+	someone     string
+	placeholder string // a statement without text
+
+	titleClaims, titleAgreed, titleDisputed, titleMissing string
+
+	argues, because, and, comma            string
+	awaitsReview, stands, fails, undecided string
+	proposes, noArgumentYet                string
+
+	nobodyDisputes, noSourceYet string
+
+	nature                              map[string]string
+	theArgumentFor                      string
+	questionsReasoning, disputesPremise string
+	contradicts                         string
+	objectionAwaitsReview, thisIs       string
+	openQuestionAbout, answerTo         string
+	awaitsAssessment, isDisputed        string
+	unsourced                           func(n int) string
+	headClaims                          func(n int) string
+	facing                              func(n int) string
+	awaiting                            func(n int) string
+	noObjectionYet                      string
+	openQuestions                       func(n int) string
+	nothingYet                          string
+	caveat                              string
+}
+
+func pl(n int, one, other string) string {
+	if n == 1 {
+		return fmt.Sprintf(one, n)
+	}
+	return fmt.Sprintf(other, n)
+}
+
+var english = phrases{
+	open: "“", close: "”", colon: ": ", someone: "Someone", placeholder: "(statement)",
+
+	titleClaims: "Main claims", titleAgreed: "Common ground", titleDisputed: "Where it is disputed", titleMissing: "What is missing",
+
+	argues: " argues that ", because: ", because ", and: " and ", comma: ", ",
+	awaitsReview: ". This argument still awaits review.",
+	stands:       ". It currently stands.",
+	fails:        ". It currently does not hold: a validated objection has not been answered.",
+	undecided:    ". Its standing is undecided: objections and counter-objections balance out.",
+	proposes:     " proposes that ", noArgumentYet: ", without an argument yet.",
+
+	nobodyDisputes: "Nobody disputes that ", noSourceYet: " — though no source has been given yet.",
+
+	nature: map[string]string{
+		"EMPIRICAL":    "a disagreement about the facts",
+		"INFERENTIAL":  "a disagreement about the reasoning, not necessarily the facts",
+		"AXIOLOGICAL":  "a disagreement about values or priorities",
+		"DEFINITIONAL": "a disagreement about what the terms mean",
+	},
+	theArgumentFor:        "the argument for ",
+	questionsReasoning:    " questions the reasoning that leads to ",
+	disputesPremise:       " disputes the premise ",
+	contradicts:           " contradicts ",
+	objectionAwaitsReview: ". This objection awaits review.",
+	thisIs:                ". This is %s.",
+	openQuestionAbout:     "Open question about ",
+	answerTo:              "An answer to ",
+	awaitsAssessment:      " awaits assessment.",
+	isDisputed:            " is disputed.",
+	unsourced: func(n int) string {
+		return pl(n, "%d factual statement used in arguments has no source yet, for example ",
+			"%d factual statements used in arguments have no source yet, for example ")
+	},
+	headClaims:     func(n int) string { return pl(n, "%d main claim is on the table", "%d main claims are on the table") },
+	facing:         func(n int) string { return pl(n, ", facing %d objection", ", facing %d objections") },
+	awaiting:       func(n int) string { return fmt.Sprintf(" (%d awaiting review)", n) },
+	noObjectionYet: ", with no objection yet",
+	openQuestions:  func(n int) string { return pl(n, "; %d question remains open", "; %d questions remain open") },
+	nothingYet:     "Nothing has been argued yet.",
+	caveat: "Generated from the debate's own statements; standings use the cautious (grounded) semantics " +
+		"and describe the current state of the discussion, not the truth of the claims.",
+}
+
+// French counts follow French plural rules: 0 and 1 take the singular.
+func plFR(n int, one, other string) string {
+	if n <= 1 {
+		return fmt.Sprintf(one, n)
+	}
+	return fmt.Sprintf(other, n)
+}
+
+var french = phrases{
+	open: "« ", close: " »", colon: " : ", someone: "Quelqu’un", placeholder: "(énoncé)",
+
+	titleClaims: "Thèses principales", titleAgreed: "Points d’accord", titleDisputed: "Points de désaccord", titleMissing: "Ce qui manque",
+
+	argues: " soutient que ", because: ", car ", and: " et ", comma: ", ",
+	awaitsReview: ". Cet argument attend encore d’être relu.",
+	stands:       ". Il tient pour l’instant.",
+	fails:        ". Il ne tient pas pour l’instant : une objection validée est restée sans réponse.",
+	undecided:    ". Son statut est indécis : objections et contre-objections s’équilibrent.",
+	proposes:     " propose que ", noArgumentYet: ", sans argument pour l’instant.",
+
+	nobodyDisputes: "Personne ne conteste que ", noSourceYet: " — mais aucune source n’a encore été donnée.",
+
+	nature: map[string]string{
+		"EMPIRICAL":    "d’un désaccord sur les faits",
+		"INFERENTIAL":  "d’un désaccord sur le raisonnement, pas nécessairement sur les faits",
+		"AXIOLOGICAL":  "d’un désaccord sur les valeurs ou les priorités",
+		"DEFINITIONAL": "d’un désaccord sur le sens des termes",
+	},
+	theArgumentFor:        "l’argument en faveur de ",
+	questionsReasoning:    " remet en cause le raisonnement qui mène à ",
+	disputesPremise:       " conteste la prémisse ",
+	contradicts:           " contredit ",
+	objectionAwaitsReview: ". Cette objection attend d’être relue.",
+	thisIs:                ". Il s’agit %s.",
+	openQuestionAbout:     "Question ouverte sur ",
+	answerTo:              "Une réponse à ",
+	awaitsAssessment:      " attend d’être évaluée.",
+	isDisputed:            " est contestée.",
+	unsourced: func(n int) string {
+		return plFR(n, "%d énoncé factuel utilisé dans les arguments n’a pas encore de source, par exemple ",
+			"%d énoncés factuels utilisés dans les arguments n’ont pas encore de source, par exemple ")
+	},
+	headClaims: func(n int) string {
+		return plFR(n, "%d thèse principale est sur la table", "%d thèses principales sont sur la table")
+	},
+	facing:         func(n int) string { return plFR(n, ", face à %d objection", ", face à %d objections") },
+	awaiting:       func(n int) string { return plFR(n, " (%d en attente de relecture)", " (%d en attente de relecture)") },
+	noObjectionYet: ", sans objection pour l’instant",
+	openQuestions: func(n int) string {
+		return plFR(n, " ; %d question reste ouverte", " ; %d questions restent ouvertes")
+	},
+	nothingYet: "Rien n’a encore été argumenté.",
+	caveat: "Généré à partir des énoncés du débat lui-même ; les statuts utilisent la sémantique prudente (fondée) " +
+		"et décrivent l’état actuel de la discussion, pas la vérité des thèses.",
+}
+
+func phrasesFor(lang string) phrases {
+	if lang == "fr" {
+		return french
+	}
+	return english
+}

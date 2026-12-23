@@ -1,0 +1,83 @@
+{
+  "realm": "elenchi",
+  "enabled": true,
+  "displayName": "Elenchi (development)",
+  "registrationAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": true,
+  "sslRequired": "none",
+  "clients": [
+    {
+      "clientId": "elenchi-web",
+      "name": "Elenchi web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "elenchi-dev-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/api/v1/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "martin",
+      "enabled": true,
+      "email": "martin@example.test",
+      "emailVerified": true,
+      "firstName": "Martin",
+      "lastName": "Durand",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "martin",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "dubois",
+      "enabled": true,
+      "email": "dubois@example.test",
+      "emailVerified": true,
+      "firstName": "Camille",
+      "lastName": "Dubois",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dubois",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "leroy",
+      "enabled": true,
+      "email": "leroy@example.test",
+      "emailVerified": true,
+      "firstName": "Sam",
+      "lastName": "Leroy",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "leroy",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

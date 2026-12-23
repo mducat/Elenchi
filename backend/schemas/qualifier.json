@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://elenchi.invalid/schemas/qualifier.json",
+  "title": "Proposition qualifier",
+  "type": "object",
+  "required": [
+    "kind",
+    "target_statement_id",
+    "operator",
+    "text"
+  ],
+  "properties": {
+    "kind": {
+      "const": "QUAL"
+    },
+    "target_statement_id": {
+      "type": "string"
+    },
+    "operator": {
+      "enum": [
+        "EXCEPT",
+        "ONLY_IF",
+        "UNLESS",
+        "AT_LEAST",
+        "APPROXIMATELY",
+        "PARTLY"
+      ]
+    },
+    "text": {
+      "type": "string"
+    },
+    "scope_delta": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "author_id": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false
+}

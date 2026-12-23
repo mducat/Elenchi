@@ -1,0 +1,41 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: elenchi, POSTGRES_PASSWORD: elenchi, POSTGRES_DB: elenchi}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U elenchi" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgres://elenchi:elenchi@localhost:5432/elenchi?sslmode=disable
+    defaults: {run: {working-directory: backend}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24'}
+      - run: go mod tidy && git diff --exit-code go.mod || echo "::warning::go.mod changed by tidy; commit it"
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Migrations apply on plain PostgreSQL (extensions optional)
+        run: go run ./cmd/migrate
+      - name: End-to-end journey
+        run: |
+          go build -o /tmp/bin/ ./cmd/...
+          /tmp/bin/api & /tmp/bin/worker &
+          sleep 2
+          python3 ../scripts/demo_swedish.py http://localhost:8080
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: frontend}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install
+      - run: npm run check
+      - run: npm run build

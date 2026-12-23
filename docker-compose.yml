@@ -1,0 +1,85 @@
+# Local development stack: PostgreSQL (+AGE, +pgvector), migrations, API, worker.
+# Frontend: run `npm run dev` in ./frontend (proxies /api to the API on :8080).
+name: elenchi
+
+services:
+  db:
+    build: ./deploy/postgres
+    environment:
+      POSTGRES_USER: elenchi
+      POSTGRES_PASSWORD: elenchi
+      POSTGRES_DB: elenchi
+    # Host port 5433 avoids clashing with a PostgreSQL installed natively on 5432.
+    ports: ["127.0.0.1:${ELENCHI_DB_PORT:-5433}:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U elenchi -d elenchi"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: ./backend
+    entrypoint: ["/usr/local/bin/migrate"]
+    environment:
+      DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    build: ./backend
+    entrypoint: ["/usr/local/bin/api"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
+      ELENCHI_HTTP_ADDR: ":8080"
+    ports: ["8080:8080"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  worker:
+    build: ./backend
+    entrypoint: ["/usr/local/bin/worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
+      # From inside a container, "localhost" is the container itself: reach a local
+      # LLM running on your machine (or the optional `ollama` service below).
+      ELENCHI_LOCAL_LLM_URL: ${ELENCHI_LOCAL_LLM_URL_DOCKER:-http://host.docker.internal:11434/v1}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  # Optional identity provider for trying real login locally:
+  #   docker compose --profile auth up -d keycloak     → http://localhost:8081 (admin/admin)
+  # Realm "elenchi" with test users martin/martin, dubois/dubois, leroy/leroy.
+  # Run the API from your machine (not in Docker) with ELENCHI_AUTH_MODE=oidc, so the
+  # issuer URL (http://localhost:8081/realms/elenchi) is the same for API and browser.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    profiles: [auth]
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports: ["127.0.0.1:8081:8080"]
+    volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
+
+  # Optional local LLM server: `docker compose --profile local-llm up -d ollama`,
+  # then `docker compose exec ollama ollama pull qwen2.5:7b-instruct`.
+  # On Windows/macOS a native Ollama install is usually faster (GPU access).
+  ollama:
+    image: ollama/ollama:0.6.8
+    profiles: [local-llm]
+    ports: ["127.0.0.1:11434:11434"]
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    volumes: [ollama:/root/.ollama]
+
+volumes:
+  dbdata:
+  ollama:

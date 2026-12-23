@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://elenchi.invalid/schemas/fact-quantitative.json",
+  "title": "Quantitative fact",
+  "type": "object",
+  "required": [
+    "kind",
+    "metric",
+    "value",
+    "unit",
+    "population",
+    "period",
+    "status"
+  ],
+  "properties": {
+    "kind": {
+      "const": "FACT"
+    },
+    "metric": {
+      "type": "string",
+      "minLength": 1
+    },
+    "value": {
+      "type": "number"
+    },
+    "unit": {
+      "type": "string"
+    },
+    "denominator": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "population": {
+      "type": "string"
+    },
+    "geography": {
+      "type": "string"
+    },
+    "period": {
+      "type": "object",
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "methodology": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "status": {
+      "enum": [
+        "UNVERIFIED",
+        "SUPPORTED",
+        "CONTESTED",
+        "RETRACTED"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

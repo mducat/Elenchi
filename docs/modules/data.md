@@ -1,0 +1,38 @@
+# Data and jobs
+
+PostgreSQL is the source of truth, and also carries the job queue and live notifications.
+
+## Schema
+
+Migrations are in `backend/db/migrations`, embedded in the binaries and applied in file-name
+order by `cmd/migrate`. The API refuses to start while any are pending.
+
+| Migration | Adds |
+|---|---|
+| `0001` | Core tables: debates, statements, inferences, conflicts, questions, sources, jobs, events |
+| `0002`, `0003` | pgvector and Apache AGE, both optional |
+| `0004` | Seed data |
+| `0005`–`0007` | Sessions, answer assessments, moderation and notifications |
+| `0008`, `0009` | Groups, live-update triggers and graph projection; integrity signals |
+
+SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
+edit). `internal/store` adds transactions and snapshot loading.
+
+## Jobs and updates
+
+- `queue`: jobs are leased with `SKIP LOCKED`, retried with backoff, then marked `DEAD`.
+  Enqueue inside the transaction that creates the work. Kinds: `extraction`, `evaluation`.
+- `events`: append-only log, protected by a trigger. Identifiers and enums only, no text.
+- `live`: triggers announce debate changes, and the API relays them to browsers.
+- `store/graphproj.go`: optional AGE copy of the graph, off by default and rebuildable.
+  See [GRAPH_BENCHMARK.md](../GRAPH_BENCHMARK.md).
+
+## Watch for
+
+- Revising a statement inserts a new row (`supersedes`); snapshots resolve to the latest one.
+- `0001` needs the `pg_trgm` extension.
+
+## Changing the schema
+
+Add a new numbered migration, list it under `schema` in `backend/sqlc.yaml`, update the
+queries, then run `make generate`. Do not edit an applied migration: it will not run again.

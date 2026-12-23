@@ -1,0 +1,213 @@
+// Hand-written mirror of api/openapi.yaml (subset used by the UI).
+// Regenerate full types with `npm run gen:api` (openapi-typescript) when the contract changes.
+
+export type UUID = string;
+export type StatementKind = 'FACT' | 'NORM' | 'DEF' | 'QUAL' | 'MODAL';
+export type ReviewStatus = 'PROPOSED' | 'VALIDATED' | 'REJECTED' | 'RETRACTED';
+export type ConflictKind = 'REBUT' | 'UNDERCUT' | 'UNDERMINE';
+export type Semantics = 'GROUNDED' | 'PREFERRED' | 'STABLE';
+
+export interface ApiError { code: string; message: string }
+
+export interface Debate {
+	id: UUID; title: string; question: string; kind: 'INQUIRY' | 'DELIBERATION';
+	language: string; visibility: 'PUBLIC' | 'PRIVATE'; created_by: UUID; created_at: string;
+	group_id?: UUID; group_name?: string; my_group_role?: GroupRole;
+}
+
+export type GroupRole = 'OWNER' | 'MODERATOR' | 'MEMBER';
+export interface Group {
+	id: UUID; name: string; description: string; created_at: string; member_count: number; debate_count: number;
+	my_role?: GroupRole; invite_code?: string;
+}
+export interface GroupMember { user_id: UUID; handle: string; role: GroupRole; joined_at: string }
+export interface GroupDetail { group: Group; members: GroupMember[]; debates: Debate[] }
+
+export interface ClaimReviewImportResult { statement_id: UUID; source_id: UUID; role: 'SUPPORTS' | 'CONTESTS' | 'CONTEXT'; rating: string; created: boolean }
+
+export interface ExtractionKindMetrics { kind: string; accepted: number; edited: number; rejected: number; pending: number }
+export interface QueueMetrics {
+	kind: string; queued: number; running: number; failed: number; dead: number; succeeded_24h: number;
+	oldest_queued_seconds: number; p50_seconds: number; p95_seconds: number;
+}
+export interface ModelMetrics { model_id: string; jobs: number; input_tokens: number; output_tokens: number; estimated_cost: number }
+export interface PlatformMetrics {
+	generated_at: string;
+	extraction: { reviewed: number; accepted: number; edited: number; rejected: number; pending: number; acceptance_rate: number; correction_rate: number; by_kind: ExtractionKindMetrics[] };
+	queue: QueueMetrics[]; models: ModelMetrics[]; live: { subscribers: number; debates_followed: number };
+}
+
+export interface Contribution {
+	id: UUID; debate_id: UUID; author_id: UUID; author_handle?: string; text: string; language: string;
+	extraction_consent: boolean; extraction_job_id?: UUID; created_at: string; redacted: boolean;
+}
+
+export interface FeedAnswer { question_id: UUID; prompt: string; conclusion_id: UUID; conclusion: string }
+export interface FeedItem { contribution: Contribution; signals: string[]; occurrence_count: number; answers?: FeedAnswer[] }
+export interface Feed { mode: string; items: FeedItem[]; open_questions?: CriticalQuestion[]; next_cursor?: string }
+
+export interface ContributionAccepted { contribution_id: UUID; job_id?: UUID; status: 'PROCESSING' | 'STORED'; accepted_at: string }
+
+export interface Job {
+	id: UUID; kind: string; status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'DEAD';
+	attempts: number; max_attempts: number; last_error?: string; result?: Record<string, unknown>;
+}
+
+export interface Suggestion {
+	id: UUID; contribution_id: UUID; job_id: UUID;
+	kind: 'SPAN' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'RELATION' | 'DUPLICATE';
+	ref: string; payload: Record<string, any>; confidence?: number; provenance: Record<string, any>;
+	status: 'PENDING' | 'ACCEPTED' | 'EDITED' | 'REJECTED' | 'DEFERRED'; result_id?: UUID; review_note?: string;
+}
+
+export interface Statement {
+	id: UUID; canonical_id: UUID; text: string; kind: StatementKind; language: string;
+	granularity: string; scope: Record<string, unknown>; structured: Record<string, unknown>;
+	status: string; version: number; revision_reason?: string; created_by?: UUID; created_at: string;
+	supersedes?: UUID; superseded: boolean;
+}
+
+export interface Source {
+	id: UUID; source_type: string; hierarchy_level?: number; title: string; publisher?: string; uri?: string;
+	published_at?: string; retrieved_at?: string; citation: Record<string, unknown>; correction_status: string;
+}
+export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; source: Source }
+export interface Occurrence { id: UUID; contribution_id: UUID; statement_id: UUID; start: number; end: number; quote: string }
+export interface StatementRelation { id: UUID; kind: 'DUPLICATE_OF' | 'REFINES'; from_id: UUID; to_id: UUID; review_status: ReviewStatus }
+export interface SimilarStatement { id: UUID; text: string; kind: StatementKind; score: number; method: string }
+export interface DebateRef { id: UUID; title: string }
+export interface StatementDetail {
+	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
+	relations: StatementRelation[]; similar: SimilarStatement[];
+	/** Debates this statement is part of (readable ones only). */
+	debates: DebateRef[];
+	trust?: TrustIndicator;
+}
+
+/** What the sources on file say (subjective logic, §9) — never a verdict on truth. */
+export interface TrustIndicator {
+	label: 'UNSOURCED' | 'WEAK' | 'SUPPORTED' | 'CONTESTED' | 'MIXED';
+	belief: number; disbelief: number; uncertainty: number; expected: number;
+	supporting: number; contesting: number; context: number; retracted?: number;
+	independent_groups: number; dependent_merged?: number; assumptions: string[];
+}
+
+export interface SearchStatement { id: UUID; text: string; kind: StatementKind; score: number; debates: DebateRef[] }
+export interface SearchResults { query: string; debates: Debate[]; statements: SearchStatement[] }
+
+export interface Inference {
+	id: UUID; debate_id: UUID; scheme: string; scheme_version: string; premise_ids: UUID[]; conclusion_id: UUID;
+	review_status: ReviewStatus; created_by?: UUID; assistant_trace?: Record<string, unknown>; value_ids: UUID[];
+}
+
+export interface Conflict {
+	id: UUID; debate_id: UUID; kind: ConflictKind; source_inference_id?: UUID; source_statement_id?: UUID;
+	target_statement_id?: UUID; target_inference_id?: UUID; review_status: ReviewStatus; rationale?: string; created_by?: UUID;
+}
+
+export interface CriticalQuestion {
+	id: UUID; inference_id?: UUID; scheme: string; catalog_id?: string; prompt: string;
+	status: 'OPEN' | 'ANSWERED' | 'CONCEDED'; answer_statement_id?: UUID; answered_by?: UUID;
+	answer_assessment: 'UNASSESSED' | 'SETTLED' | 'PARTLY_SETTLED' | 'NOT_SETTLED' | 'DISPUTED';
+	verdicts?: { settles: number; partly: number; does_not_settle: number }; my_verdict?: Verdict; task_id?: UUID;
+}
+export type Verdict = 'SETTLES' | 'PARTLY' | 'DOES_NOT_SETTLE';
+
+export interface ResearchTask { id: UUID; title: string; description: string; closure_criteria: string; status: string; due_at?: string }
+
+export interface GraphNode { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'SOURCE'; label: string; kind?: string; status?: string }
+export interface GraphEdge { id: string; source: string; target: string; type: string; status?: string }
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean }
+
+export interface Value { id: UUID; name: string; domain: string; definition: string }
+export interface ValueProfile { id: UUID; name: string; priorities: UUID[]; is_public: boolean; owner_id?: UUID }
+
+export interface EvaluationResult {
+	engine_version: string; snapshot_hash: string; semantics: Semantics; value_profile_id?: string; complete: boolean;
+	statements: { statement_id: UUID; kind: string; editorial_status: string; dialectical_status: string; arguments: string[] }[];
+	attacks: { conflict_id: UUID; kind: string; from: string; to: string; defeat: boolean; reason: string }[];
+	disagreements: { conflict_id: UUID; type: string; rationale: string }[];
+	dependencies: { kind: string; members: string[]; note: string }[];
+	pivots: { change: string; affected_statements: UUID[]; description: string }[];
+	dimensions: Record<string, number>;
+	explanation: string[];
+	extensions?: string[][];
+}
+export interface Evaluation {
+	id: UUID; debate_id: UUID; snapshot_id?: UUID; job_id?: UUID; semantics: string; value_profile_id?: UUID;
+	status: 'PENDING' | 'COMPLETE' | 'PARTIAL' | 'FAILED'; engine_version: string; result?: EvaluationResult;
+	created_at: string; completed_at?: string;
+}
+
+export interface Scheme { id: string; version: string; name: string; description: string; critical_questions: { id: string; prompt: string }[] }
+
+export interface Capabilities {
+	review: boolean; review_reason?: string; moderate: boolean; admin: boolean;
+	/** platform: every report; groups: reports about the debates of groups one moderates. */
+	moderate_scope?: 'platform' | 'groups' | 'none';
+}
+export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities }
+
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'MODERATION';
+export interface Notification {
+	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
+	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
+}
+export interface NotificationList { items: Notification[]; unread: number; awaiting_review: { debate_id: UUID; title: string; count: number }[] }
+
+export type ModerationActionKind = 'HIDE' | 'RESTORE' | 'RETRACT' | 'WARN' | 'SUSPEND' | 'REINSTATE' | 'DISMISS';
+export interface ModerationReportView {
+	id: UUID; target_type: 'contribution' | 'statement' | 'conflict' | 'user'; target_id: UUID; reason: string; details?: string;
+	status: string; created_at: string; reporter_handle: string; reports_on_target: number; target_text: string;
+	target_author?: string; target_hidden?: boolean; debate_id?: UUID;
+}
+export interface ModerationAction {
+	id: UUID; report_id?: UUID; moderator_handle: string; action: ModerationActionKind; target_type: string; target_id: UUID;
+	affected_handle?: string; reason: string; appeal_status: 'NONE' | 'PENDING' | 'UPHELD' | 'REVERSED';
+	appeal_text?: string; appeal_reason?: string; created_at: string;
+}
+export type ReportReason = 'HARASSMENT' | 'SPAM' | 'MISINFORMATION_PROCESS' | 'PRIVACY' | 'OTHER';
+
+export interface CrucialQuestion {
+	question_id: UUID; prompt: string; inference_id: UUID; conclusion_id: UUID;
+	would_change: UUID[]; affects_main_claim: boolean; dependents: number;
+}
+
+export interface SummarySegment { text: string; ref?: { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'CONFLICT' } }
+export interface SummaryItem { tone: 'neutral' | 'stands' | 'fails' | 'undecided' | 'agreed' | 'disputed' | 'pending' | 'missing'; segments: SummarySegment[] }
+export interface DebateSummary {
+	question: string; headline: SummarySegment[];
+	sections: { key: 'claims' | 'agreed' | 'disputed' | 'missing'; title: string; items: SummaryItem[]; more: number }[];
+	counts: Record<string, number>; semantics: string; snapshot_hash: string; engine_version: string; generated_at: string; caveat: string;
+}
+
+export type WhatIfChangeType = 'REFUTE_OBJECTION' | 'UPHOLD_OBJECTION' | 'REJECT_ARGUMENT' | 'ACCEPT_ARGUMENT' | 'CONCEDE_QUESTION' | 'SWAP_VALUES';
+export interface WhatIfChange {
+	type: WhatIfChangeType; target_id?: string; subject_statement_id?: UUID; object_statement_id?: UUID; values?: UUID[]; prompt?: string;
+}
+export interface WhatIfSet { changes: WhatIfChange[]; new_status: string; also_changes: UUID[] }
+export interface WhatIf {
+	statement_id: UUID; current_status: string; max_changes: number; candidates: number; checked: number; complete: boolean; sets: WhatIfSet[];
+}
+
+export type DiscoveryKind = 'INDEPENDENT_SOURCE' | 'QUESTION_ANSWERED' | 'CENTRAL_OBJECTION' | 'CLARIFICATION';
+export interface DiscoveryItem {
+	id: string; kind: DiscoveryKind; debate: { id: UUID; title: string }; statement_id: UUID; text: string; detail?: string;
+	role?: string; level?: number; at: string; actor_handle?: string; reasons: string[];
+}
+
+export type ReputationTask = 'ARGUMENTS' | 'OBJECTIONS' | 'ANSWERS' | 'SOURCES' | 'REVIEWS';
+export type ReputationDomain = 'EMPIRICAL' | 'NORMATIVE' | 'CONCEPTUAL' | 'OTHER';
+export interface ReputationMeasure { task: ReputationTask; domain: ReputationDomain; proposed: number; accepted: number; rejected: number; pending: number }
+export interface UserProfile {
+	handle: string; joined_at: string; contributions: number; debates: number; reputation: ReputationMeasure[];
+	recent: { id: UUID; debate: { id: UUID; title: string }; text: string; created_at: string }[];
+}
+
+export type IntegritySignalKind = 'REPEATED_TEXT' | 'IDENTICAL_ATTACKS' | 'ACCOUNTS_CREATED_TOGETHER' | 'ONE_SOURCE_MANY_CITATIONS' | 'RECIPROCAL_VALIDATION';
+export interface IntegritySignal {
+	key: string; kind: IntegritySignalKind; accounts: string[]; count: number; first_at: string; last_at: string;
+	items: { type: string; id: UUID; text?: string; debate_id?: UUID }[];
+}
+
+export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[] }

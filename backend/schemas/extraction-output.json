@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://elenchi.invalid/schemas/extraction-output.json",
+  "title": "LLM extraction output contract (architecture §6.3)",
+  "type": "object",
+  "required": ["schema_version", "model_id", "prompt_version", "language", "abstained", "spans", "inferences", "critical_questions", "relations", "warnings", "unprocessed"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "model_id": {"type": "string", "minLength": 1},
+    "prompt_version": {"type": "string", "minLength": 1},
+    "language": {"type": "string", "minLength": 2, "maxLength": 16},
+    "abstained": {"type": "boolean", "description": "true when the model declines to propose units (ambiguity, rare domain)"},
+    "spans": {
+      "type": "array", "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": ["ref", "implicit", "kind", "confidence", "canonical_text"],
+        "additionalProperties": false,
+        "properties": {
+          "ref": {"type": "string", "pattern": "^s[0-9]{1,3}$"},
+          "implicit": {"type": "boolean", "description": "reconstructed implicit premise/conclusion; never a literal quotation"},
+          "start": {"type": "integer", "minimum": 0, "description": "Unicode code point offset, inclusive"},
+          "end": {"type": "integer", "minimum": 1, "description": "Unicode code point offset, exclusive"},
+          "quote": {"type": "string"},
+          "kind": {"enum": ["FACT", "NORM", "DEF", "QUAL", "MODAL"]},
+          "kind_alternatives": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "canonical_text": {"type": "string", "minLength": 1, "maxLength": 1000},
+          "missing_information": {"type": "array", "items": {"type": "string", "maxLength": 300}, "maxItems": 10},
+          "structured": {"type": "object"}
+        }
+      }
+    },
+    "inferences": {
+      "type": "array", "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["ref", "scheme", "premise_refs", "conclusion_ref", "reconstructed", "confidence"],
+        "additionalProperties": false,
+        "properties": {
+          "ref": {"type": "string", "pattern": "^i[0-9]{1,3}$"},
+          "scheme": {"type": "string"},
+          "premise_refs": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+          "conclusion_ref": {"type": "string"},
+          "warrant": {"type": "string", "maxLength": 500},
+          "reconstructed": {"const": true},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+    "critical_questions": {
+      "type": "array", "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": ["ref", "inference_ref", "text"],
+        "additionalProperties": false,
+        "properties": {
+          "ref": {"type": "string", "pattern": "^q[0-9]{1,3}$"},
+          "inference_ref": {"type": "string"},
+          "catalog_id": {"type": "string"},
+          "text": {"type": "string", "minLength": 1, "maxLength": 500}
+        }
+      }
+    },
+    "relations": {
+      "type": "array", "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": ["ref", "from_ref", "to_ref", "kind", "confidence"],
+        "additionalProperties": false,
+        "properties": {
+          "ref": {"type": "string", "pattern": "^r[0-9]{1,3}$"},
+          "from_ref": {"type": "string"},
+          "to_ref": {"type": "string"},
+          "kind": {"enum": ["SUPPORT", "REBUT", "UNDERCUT", "UNDERMINE", "CAUSAL", "PARAPHRASE"]},
+          "rationale": {"type": "string", "maxLength": 500},
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+    "warnings": {"type": "array", "items": {"type": "string", "maxLength": 500}, "maxItems": 20},
+    "unprocessed": {
+      "type": "array", "maxItems": 20,
+      "items": {
+        "type": "object", "required": ["start", "end", "reason"], "additionalProperties": false,
+        "properties": {"start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 0}, "reason": {"type": "string"}}
+      }
+    }
+  }
+}

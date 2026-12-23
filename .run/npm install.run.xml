@@ -1,0 +1,9 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="npm install" type="js.build_tools.npm" folderName="Frontend">
+    <package-json value="$PROJECT_DIR$/frontend/package.json" />
+    <command value="install" />
+    <node-interpreter value="$APPLICATION_CONFIG_DIR$/node/versions/24.19.0/node" />
+    <envs />
+    <method v="2" />
+  </configuration>
+</component>

@@ -40,7 +40,7 @@ func (p *Parser) descriptions(us []unit) []unit {
 	var out []unit
 	for i := 0; i < len(us); i++ {
 		head := us[i].id
-		if head == "" || us[i].act != nil || !us[i].is(lexicon.Noun) {
+		if head == "" || us[i].act != nil || !us[i].is(lexicon.Noun) || p.isPlace(head) {
 			continue
 		}
 		if people[head] {

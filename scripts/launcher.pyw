@@ -636,62 +636,13 @@ class Frontend(Program):
         self.go()
 
 
-class Ollama(Program):
-    key, name, role = "ollama", "Ollama", "Modèle de langage local, pour l'extraction"
-
-    def __init__(self, stack):
-        super().__init__(stack)
-        self.missing, self.checked = None, 0
-
-    def base(self):
-        return get("ELENCHI_LOCAL_LLM_URL", "http://localhost:11434/v1").removesuffix("/v1")
-
-    def needed(self):
-        return get("ELENCHI_LLM_PROVIDER", "heuristic") == "local" and urlparse(self.base()).port == 11434
-
-    def answering(self):
-        return port_open(11434)
-
-    def check_model(self):
-        """Is the configured model installed? Asked rarely: Ollama logs every request."""
-        self.checked = time.time()
-        body = http_get("http://127.0.0.1:11434/api/tags", timeout=5)
-        if body is None:  # it can refuse while still starting: ask again soon
-            self.checked -= 50
-            return
-        try:
-            names = {m["name"].removesuffix(":latest") for m in json.loads(body)["models"]}
-            want = get("ELENCHI_LOCAL_LLM_MODEL", "qwen2.5:7b-instruct").removesuffix(":latest")
-            self.missing = None if want in names else (want, sorted(names))
-        except (ValueError, KeyError, TypeError):
-            self.missing = None
-
-    def hint(self):
-        if self.state in (RUNNING, EXTERNAL) and self.missing:
-            want, have = self.missing
-            return f"Modèle « {want} » absent" + (f" (installé : {', '.join(have)})" if have else "")
-        return super().hint()
-
-    def poll(self):
-        super().poll()
-        if self.state in (RUNNING, EXTERNAL) and time.time() - self.checked > 60:
-            self.check_model()
-
-    def go(self):
-        exe = find("ollama.exe", "Ollama est introuvable : installe-le depuis ollama.com.",
-                   Path(os.environ["LOCALAPPDATA"]) / r"Programs\Ollama\ollama.exe")
-        env = {"OLLAMA_CONTEXT_LENGTH": os.environ.get("OLLAMA_CONTEXT_LENGTH", "8192")}
-        self.launch([exe, "serve"], ROOT, env)
-        self.wait_ready(30)
-
-
 class Stack:
     def __init__(self):
         self.events = queue.Queue()
         self.backend_changed = newest_backend_source()
-        self.db, self.keycloak, self.ollama = Postgres(self), Keycloak(self), Ollama(self)
+        self.db, self.keycloak = Postgres(self), Keycloak(self)
         self.api, self.worker, self.web = API(self), Worker(self), Frontend(self)
-        self.services = [self.db, self.keycloak, self.ollama, self.api, self.worker, self.web]
+        self.services = [self.db, self.keycloak, self.api, self.worker, self.web]
         self.closing = False
 
     def active(self):
@@ -704,10 +655,7 @@ class Stack:
                 if not self.keycloak.needed() or self.keycloak.do("start"):
                     if self.api.do("start"):
                         self.worker.do("start")
-        jobs = [backend, lambda: self.web.do("start")]
-        if self.ollama.needed():
-            jobs.append(lambda: self.ollama.do("start"))
-        self._parallel(jobs)
+        self._parallel([backend, lambda: self.web.do("start")])
 
     def stop_all(self, containers=True):
         self._parallel([lambda s=s: s.do("stop") for s in self.services if isinstance(s, Program) and s.owned()])

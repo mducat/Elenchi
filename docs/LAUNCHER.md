@@ -12,7 +12,6 @@ by GoLand (`~/gosdk`, `~/sdk`) are found too.
 | API | compiles if the code changed, applies migrations, runs `backend/bin/api.exe` | *Recompiler*: compiles, migrates, then swaps the running version |
 | Worker | compiles if the code changed, runs `backend/bin/worker.exe` | *Recompiler* |
 | Frontend | `npm install` if the lock file changed, then Vite on :5173 | *Réinstaller*: `npm install`; code changes need nothing, Vite reloads them |
-| Ollama | `ollama serve`; shown only with `ELENCHI_LLM_PROVIDER=local` | |
 | Keycloak | `docker compose up keycloak`; shown only with `ELENCHI_AUTH_MODE=oidc` and an issuer on port 8081 | |
 
 Good to know:
@@ -22,5 +21,4 @@ Good to know:
 - When a build or a migration fails, the version already running is left alone.
 - A part started elsewhere (GoLand, a terminal) shows a blue dot; the launcher never stops it.
   The worker has no port, so one started elsewhere cannot be detected.
-- Closing the window stops the frontend, API, worker and the Ollama it started, and asks
-  about the database. Docker Desktop stays open.
+- Closing the window stops the frontend, API and worker, and asks about the database. Docker Desktop stays open.

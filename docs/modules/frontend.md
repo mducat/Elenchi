@@ -12,6 +12,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `/debates/[id]/graph` | Interactive argument graph |
 | `/debates/[id]/focus` | One suggested action at a time (prototype) |
 | `/statements/[id]`, `/users/[handle]` | Statement and profile |
+| `/dictionary` | The dictionary of the text analysis as a graph; `?debate=` adds the words of a debate, `?focus=` centres on a notion |
 | `/search`, `/discover`, `/groups`, `/moderation` | Search, discovery, groups, moderation |
 
 ## Shared code (`src/lib`)
@@ -24,12 +25,16 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `focus.ts` | Builds and ranks the focus-mode cards |
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
-| `components/GraphView.svelte` | Cytoscape graph |
+| `components/GraphView.svelte` | Cytoscape graph of a debate |
+| `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
+| `canvas.ts` | What both graphs share: zoom, repeatable layouts |
 
 ## Watch for
 
 - Add each interface string to both `i18n/en.ts` and `i18n/fr.ts`; a key missing from French
   fails the type-check.
+- A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both
+  language files so that it reads as words.
 - When the API contract changes, update `types.ts` as well.
 
 ## Checks

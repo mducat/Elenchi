@@ -1289,7 +1289,7 @@ components:
       type: object
       required: [text, language]
       properties:
-        text: {type: string, minLength: 1, maxLength: 8000}
+        text: {type: string, minLength: 1, maxLength: 20000}
         language: {type: string, minLength: 2, maxLength: 16}
         visibility: {type: string, enum: [PUBLIC], default: PUBLIC}
         extraction_consent: {type: boolean, default: false}

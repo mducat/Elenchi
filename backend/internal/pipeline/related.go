@@ -19,9 +19,10 @@ const maxAnalysed = 3
 // debateReader compares claims with the statements of one debate, with its vocabulary.
 // The zero value knows nothing and finds nothing.
 type debateReader struct {
-	analyzer   *analysis.Analyzer
-	statements []analysis.Statement
-	kinds      map[string]db.StatementKind
+	analyzer *analysis.Analyzer
+	index    *analysis.Index
+	kinds    map[string]db.StatementKind
+	links    map[string][]analysis.Link // by claim: each is searched once
 }
 
 // reader prepares the comparison for a post. The breakdown does not depend on it: on a
@@ -40,15 +41,17 @@ func (e *Extractor) reader(ctx context.Context, c db.Contribution) debateReader 
 		e.Log.Error("text analysis unavailable", "debate_id", c.DebateID, "err", err)
 		return debateReader{}
 	}
-	r := debateReader{analyzer: a, kinds: map[string]db.StatementKind{}}
+	r := debateReader{analyzer: a, kinds: map[string]db.StatementKind{}, links: map[string][]analysis.Link{}}
+	var statements []analysis.Statement
 	for _, s := range rows {
 		if !vocabulary.Supports(s.Language) {
 			continue
 		}
 		id := s.ID.String()
-		r.statements = append(r.statements, analysis.Statement{ID: id, Text: s.Text})
+		statements = append(statements, analysis.Statement{ID: id, Text: s.Text})
 		r.kinds[id] = s.Kind
 	}
+	r.index = a.Index(statements)
 	return r
 }
 
@@ -77,7 +80,11 @@ func (r debateReader) linked(claim string, verdicts ...match.Verdict) []analysis
 	}
 	var out []analysis.Link
 	seen := map[string]bool{}
-	links := r.analyzer.Find(claim, r.statements)
+	links, ok := r.links[claim]
+	if !ok {
+		links = r.index.Find(claim)
+		r.links[claim] = links
+	}
 	for _, want := range verdicts {
 		for _, l := range links {
 			if l.Verdict == want && !seen[l.Statement.ID] && len(out) < maxAnalysed {

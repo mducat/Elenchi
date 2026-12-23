@@ -5,6 +5,7 @@
 package argument
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -76,11 +77,12 @@ func (r *Reader) Read(text string) Breakdown {
 		}
 		return c
 	}, strings.ToValidUTF8(text, "\uFFFD")))
-	b := &builder{r: r, text: []rune(text), plain: plain, report: -1}
+	b := &builder{r: r, text: []rune(text), plain: plain, report: -1, thesis: -1}
 	for _, s := range sentences(plain) {
 		b.sentence(s)
 	}
 	b.settle()
+	b.closeList()
 	return b.out
 }
 
@@ -100,8 +102,15 @@ type builder struct {
 	afterBut  []bool // the claim follows "mais"
 	used      map[int]bool
 
+	// A claim that announces its reasons ("pour trois raisons"), and those found so far.
+	thesis  int
+	because string
+	reasons []int
+	listed  bool
+
 	report   int    // reported or disputed claim waiting for an answer, or -1
 	rejected bool   // the author said it is wrong
+	block    bool   // it stands in a block quotation
 	doubted  bool   // the way it is reported suggests the author does not share it
 	cue      string // the words that said so
 	back     []int  // what may already have answered it, before it was mentioned
@@ -111,10 +120,24 @@ func (b *builder) str(p span) string { return string(b.plain[p.start:p.end]) }
 
 func (b *builder) sentence(s sentence) {
 	if s.paragraph != b.paragraph {
-		b.settle()
+		if !b.block { // a block quotation is answered in the next paragraph
+			b.settle()
+		}
 		b.paragraph = s.paragraph
 	}
 	b.sent++
+	if s.heading {
+		b.closeList()
+		return
+	}
+	if s.quoted { // "> …": somebody else's claim, answered by what follows
+		b.settle()
+		if i := b.add(s.span, true); i >= 0 {
+			b.report, b.doubted, b.block = i, true, true
+		}
+		return
+	}
+	b.block = false
 	if s.question {
 		// "Tu crois vraiment que X ?" puts X in doubt; any other question states nothing.
 		b.settle()
@@ -136,9 +159,49 @@ func (b *builder) sentence(s sentence) {
 		}
 		return
 	}
+	before := len(b.out.Claims)
 	for _, c := range b.r.clauses(b.plain, s.span) {
 		b.clause(c)
 	}
+	b.enumerate(s, before)
+}
+
+// enumerate gathers the items of a list, or "premièrement … deuxièmement …", behind the
+// claim that announced them.
+func (b *builder) enumerate(s sentence, before int) {
+	text := strings.TrimSpace(b.str(s.span))
+	ordinal := b.r.cues.ordinal.MatchString(text)
+	if b.thesis >= 0 && (s.item || ordinal && !b.listed) {
+		for i := before; i < len(b.out.Claims); i++ {
+			if !b.out.Claims[i].Reported {
+				b.reasons = append(b.reasons, i)
+				b.mark(i)
+				break
+			}
+		}
+		b.listed = s.item
+		return
+	}
+	if b.thesis >= 0 && (b.listed || b.r.cues.concludes.MatchString(text)) {
+		b.closeList()
+	}
+	if last := len(b.out.Claims) - 1; last >= before && !b.out.Claims[last].Reported {
+		if loc := b.r.cues.enumerates.FindStringIndex(b.out.Claims[last].Text); loc != nil {
+			b.closeList()
+			if kept := strings.TrimRight(b.out.Claims[last].Text[:loc[0]], " ,"); len(strings.Fields(kept)) > 1 {
+				b.because = strings.TrimLeft(b.out.Claims[last].Text[loc[0]:loc[1]], ", ")
+				b.out.Claims[last].Text = kept
+				b.thesis = last
+			}
+		}
+	}
+}
+
+func (b *builder) closeList() {
+	if b.thesis >= 0 && len(b.reasons) > 0 {
+		b.link(Support, b.reasons, b.thesis, b.because)
+	}
+	b.thesis, b.reasons, b.listed = -1, nil, false
 }
 
 // add records a claim and returns its index, or -1 when nothing is left of it.
@@ -360,6 +423,56 @@ func (b *builder) premises() []int {
 			break
 		}
 		out = append([]int{i}, out...)
+	}
+	if len(out) > 0 {
+		return out
+	}
+	// The conclusion opens its paragraph: it follows from what the text concluded so far, or
+	// else from the last claim.
+	for _, l := range b.out.Links {
+		if l.Kind == Support && !b.used[l.To] && !slices.Contains(out, l.To) && len(out) < maxPremises {
+			out = append(out, l.To)
+		}
+	}
+	if last := len(b.out.Claims) - 1; len(out) == 0 && last >= 0 && !b.out.Claims[last].Disputed && !b.used[last] {
+		out = []int{last}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Merge joins the claims that same tells apart only by their words: a long text often
+// repeats its main claim. The first wording is kept, with the links of both.
+func (b Breakdown) Merge(same func(i, j int) bool) Breakdown {
+	to := make([]int, len(b.Claims)) // claim → its index in the result
+	var out Breakdown
+	var kept []int
+	for j, c := range b.Claims {
+		to[j] = -1
+		for n, i := range kept {
+			if b.Claims[i].Reported == c.Reported && same(i, j) {
+				to[j] = n
+				out.Claims[n].Disputed = out.Claims[n].Disputed || c.Disputed
+				break
+			}
+		}
+		if to[j] < 0 {
+			to[j] = len(kept)
+			kept = append(kept, j)
+			out.Claims = append(out.Claims, c)
+		}
+	}
+	for _, l := range b.Links {
+		m := l
+		m.To, m.From = to[l.To], nil
+		for _, f := range l.From {
+			if n := to[f]; n != m.To && !slices.Contains(m.From, n) {
+				m.From = append(m.From, n)
+			}
+		}
+		if len(m.From) > 0 {
+			out.Links = append(out.Links, m)
+		}
 	}
 	return out
 }

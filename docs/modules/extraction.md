@@ -23,6 +23,10 @@ An objection is a `RELATION` suggestion of kind `REBUT`. Its target is a claim o
 post (`to_ref`), or a statement already in the debate (`to_statement_id`). It can be accepted
 once the claims it links are.
 
+At most 120 claims are proposed for a post. Beyond eight, the review panel shows the
+arguments and objections first, each one accepted with its claims in one click, and folds the
+rest.
+
 ## Watch for
 
 - Post text is untrusted data. Do not bypass `ParseAndValidate`.

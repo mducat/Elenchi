@@ -12,6 +12,7 @@
 	let edits = $state<Record<string, { text: string; kind: StatementKind }>>({});
 	let error = $state('');
 	let loaded = $state(false);
+	let busy = $state(false);
 
 	const byRef = $derived(Object.fromEntries(items.filter((s) => s.kind === 'SPAN').map((s) => [s.ref, s])));
 
@@ -32,29 +33,56 @@
 		waitForJob(id, (j) => (job = j)).then(load).catch((e) => (error = errorMessage(e)));
 	});
 
-	async function review(s: Suggestion, decision: 'ACCEPT' | 'EDIT' | 'REJECT' | 'DEFER') {
+	type Decision = 'ACCEPT' | 'EDIT' | 'REJECT' | 'DEFER';
+
+	async function send(s: Suggestion, decision: Decision) {
+		let e: { canonical_text?: string; kind?: StatementKind } | undefined;
+		if (decision === 'EDIT' && edits[s.id]) {
+			const changed = edits[s.id].text !== s.payload.canonical_text || edits[s.id].kind !== s.payload.kind;
+			if (changed) e = { canonical_text: edits[s.id].text, kind: edits[s.id].kind };
+			else decision = 'ACCEPT';
+		}
+		await api.reviewSuggestion(s.id, decision, e);
+	}
+
+	async function run(job: () => Promise<void>) {
 		error = '';
+		busy = true;
 		try {
-			let e: { canonical_text?: string; kind?: StatementKind } | undefined;
-			if (decision === 'EDIT' && edits[s.id]) {
-				const changed = edits[s.id].text !== s.payload.canonical_text || edits[s.id].kind !== s.payload.kind;
-				if (changed) e = { canonical_text: edits[s.id].text, kind: edits[s.id].kind };
-				else decision = 'ACCEPT';
-			}
-			await api.reviewSuggestion(s.id, decision, e);
-			await load();
-			onchange?.();
+			await job();
 		} catch (err) {
 			error = errorMessage(err);
+		} finally {
+			await load().catch((err) => (error ||= errorMessage(err)));
+			busy = false;
+			onchange?.();
 		}
 	}
 
-	function ready(s: Suggestion): boolean {
-		let refs: string[] = [];
-		if (s.kind === 'INFERENCE') refs = [...s.payload.premise_refs, s.payload.conclusion_ref];
-		else if (s.kind === 'RELATION') refs = [s.payload.from_ref, s.payload.to_ref].filter((r) => byRef[r]);
-		return refs.every((r) => byRef[r]?.result_id);
+	const review = (s: Suggestion, decision: Decision) => run(() => send(s, decision));
+
+	/** Accepts the claims a link needs, then the link. A claim already in the debate in other words is reused. */
+	const acceptWithClaims = (s: Suggestion) => run(async () => {
+		for (const ref of refsOf(s)) {
+			const claim = byRef[ref];
+			if (!claim || claim.result_id) continue;
+			const known = duplicatesOf(ref).find((d) => pending(d) && d.payload.verdict === 'same');
+			await send(known ?? claim, known ? 'ACCEPT' : 'EDIT');
+		}
+		await send(s, 'ACCEPT');
+	});
+
+	/** The claims of the post a proposal needs. */
+	function refsOf(s: Suggestion): string[] {
+		if (s.kind === 'INFERENCE') return [...s.payload.premise_refs, s.payload.conclusion_ref];
+		if (s.kind === 'RELATION') return [s.payload.from_ref, s.payload.to_ref].filter((r) => byRef[r]);
+		return [];
 	}
+
+	const ready = (s: Suggestion) => refsOf(s).every((r) => byRef[r]?.result_id);
+	/** A rejected claim cannot be accepted along with its link. */
+	const blocked = (s: Suggestion) => refsOf(s).some((r) => !byRef[r]?.result_id && !pending(byRef[r]));
+	const duplicatesOf = (ref: string) => items.filter((d) => d.kind === 'DUPLICATE' && d.payload.span_ref === ref);
 
 	function label(ref: string): string {
 		const s = byRef[ref];
@@ -63,6 +91,15 @@
 
 	const isObjection = (s: Suggestion) => s.kind === 'RELATION' && ['REBUT', 'UNDERMINE'].includes(s.payload.kind);
 	const pending = (s: Suggestion) => s.status === 'PENDING' || s.status === 'DEFERRED';
+
+	// A long post gives dozens of claims: its reasoning comes first, isolated claims last.
+	const MANY = 8;
+	const claims = $derived(items.filter((s) => s.kind === 'SPAN'));
+	const links = $derived(items.filter((s) => s.kind !== 'SPAN' && s.kind !== 'DUPLICATE'));
+	const linkedRefs = $derived(new Set(links.flatMap(refsOf)));
+	const linked = $derived(claims.filter((s) => linkedRefs.has(s.ref)));
+	const isolated = $derived(claims.filter((s) => !linkedRefs.has(s.ref)));
+	const long = $derived(claims.length > MANY && links.length > 0);
 	const notes = $derived(((job?.result?.warnings as string[] | undefined) ?? []).filter((w) => !w.startsWith('heuristic segmentation')));
 </script>
 
@@ -85,7 +122,7 @@
 		</details>
 	{/if}
 
-	{#each items as s (s.id)}
+	{#snippet card(s: Suggestion)}
 		<article class="sugg" aria-label={t('sr.proposal', { k: tOr(`suggestion.${s.kind}`, s.kind), r: s.ref })}>
 			<div class="row">
 				<span class="badge">{isObjection(s) ? t('sr.objection') : tOr(`suggestion.${s.kind}`, s.kind)}</span>
@@ -111,7 +148,7 @@
 				{/if}
 			{:else if s.kind === 'INFERENCE'}
 				<p><strong>{tOr(`scheme.${s.payload.scheme}`, s.payload.scheme)}</strong> {t('sr.reconstructedTag')}: {s.payload.premise_refs.map(label).join(' + ')} ⟹ {label(s.payload.conclusion_ref)}</p>
-				{#if pending(s) && !ready(s)}<p class="small muted">{t('sr.acceptFirst')}</p>{/if}
+				{#if pending(s) && blocked(s)}<p class="small muted">{t('sr.blocked')}</p>{/if}
 			{:else if s.kind === 'DUPLICATE'}
 				<p>{t('sr.duplicate')} “{s.payload.candidate_text}”{#if s.payload.score !== undefined}{' '}<span class="small muted">({s.payload.method}, {Number(s.payload.score).toFixed(2)})</span>{/if}</p>
 				{#if s.payload.verdict}
@@ -127,7 +164,7 @@
 				{:else}
 					<p class="small muted">{s.payload.rationale ? t('sr.cue', { c: s.payload.rationale }) : t('sr.noCue')}</p>
 				{/if}
-				{#if pending(s) && !ready(s)}<p class="small muted">{t('sr.acceptFirst')}</p>{/if}
+				{#if pending(s) && blocked(s)}<p class="small muted">{t('sr.blocked')}</p>{/if}
 			{:else}
 				<pre class="small mono">{JSON.stringify(s.payload, null, 2)}</pre>
 			{/if}
@@ -135,24 +172,50 @@
 			{#if pending(s)}
 				<div class="row">
 					{#if s.kind === 'SPAN'}
-						<button class="primary" onclick={() => review(s, 'EDIT')}>{t('sr.accept')}</button>
+						<button class="primary" disabled={busy} onclick={() => review(s, 'EDIT')}>{t('sr.accept')}</button>
+					{:else if ready(s)}
+						<button class="primary" disabled={busy} onclick={() => review(s, 'ACCEPT')}>{t('sr.accept')}</button>
 					{:else}
-						<button class="primary" disabled={!ready(s)} onclick={() => review(s, 'ACCEPT')}>{t('sr.accept')}</button>
+						<button class="primary" disabled={busy || blocked(s)} onclick={() => acceptWithClaims(s)}>{t('sr.acceptWithClaims')}</button>
 					{/if}
-					<button onclick={() => review(s, 'DEFER')}>{t('sr.later')}</button>
-					<button class="danger" onclick={() => review(s, 'REJECT')}>{t('sr.reject')}</button>
+					<button disabled={busy} onclick={() => review(s, 'DEFER')}>{t('sr.later')}</button>
+					<button class="danger" disabled={busy} onclick={() => review(s, 'REJECT')}>{t('sr.reject')}</button>
 				</div>
 			{/if}
 		</article>
+	{/snippet}
+	{#snippet claim(s: Suggestion)}
+		{@render card(s)}
+		{#each duplicatesOf(s.ref) as d (d.id)}{@render card(d)}{/each}
+	{/snippet}
+
+	{#if long}
+		<h4>{t('sr.reasoning', { n: links.length })}</h4>
+		{#each links as s (s.id)}{@render card(s)}{/each}
+		<details>
+			<summary>{t('sr.linkedClaims', { n: linked.length })}</summary>
+			{#each linked as s (s.id)}{@render claim(s)}{/each}
+		</details>
+		{#if isolated.length}
+			<details>
+				<summary>{t('sr.isolatedClaims', { n: isolated.length })}</summary>
+				{#each isolated as s (s.id)}{@render claim(s)}{/each}
+			</details>
+		{/if}
+	{:else if items.length}
+		{#each claims as s (s.id)}{@render claim(s)}{/each}
+		{#each links as s (s.id)}{@render card(s)}{/each}
 	{:else}
 		{#if !loaded && !error}<Skeleton variant="cards" count={2} />{/if}
 		{#if job?.status === 'SUCCEEDED'}<p class="muted">{t('sr.abstained')}</p>{/if}
-	{/each}
+	{/if}
 </section>
 
 <style>
 	.sugg { border-top: 1px solid var(--rule); padding-top: .6rem; }
 	blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--rule); font-family: var(--serif); }
+	h4 { margin: .6rem 0 0; }
+	summary { cursor: pointer; padding: .5rem 0; }
 	.reasons { margin: .2rem 0; padding-left: 1.2rem; }
 	pre { white-space: pre-wrap; }
 	.notes { color: var(--ink-2); }

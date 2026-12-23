@@ -14,7 +14,7 @@ type Request struct {
 }
 
 // MaxInputRunes is the preprocessing length limit (§6.1 step 1).
-const MaxInputRunes = 8000
+const MaxInputRunes = 20000
 
 var (
 	emailRe = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)

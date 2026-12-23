@@ -68,9 +68,22 @@ const (
 )
 
 // Load reads and validates a dictionary.
-func Load(r io.Reader) (*Graph, error) {
-	g := &Graph{concepts: map[string]*Concept{}, actions: map[string]*Action{}}
-	return g.Extend(r)
+func Load(r io.Reader) (*Graph, error) { return new(Graph).Extend(r) }
+
+// New validates a dictionary already in memory.
+func New(d Dictionary) (*Graph, error) { return new(Graph).With(d) }
+
+// Dictionary returns the entries of the graph, in declaration order.
+func (g *Graph) Dictionary() Dictionary {
+	var d Dictionary
+	for _, id := range g.order {
+		if c := g.concepts[id]; c != nil {
+			d.Concepts = append(d.Concepts, *c)
+		} else {
+			d.Actions = append(d.Actions, *g.actions[id])
+		}
+	}
+	return d
 }
 
 // Extend returns a new graph with the entries of r added, for instance the vocabulary of
@@ -106,6 +119,7 @@ func (g *Graph) With(d Dictionary) (*Graph, error) {
 			old.Labels = union(old.Labels, c.Labels)
 			old.Broader = union(old.Broader, c.Broader)
 			old.PartOf = union(old.PartOf, c.PartOf)
+			n.last(c.ID)
 			continue
 		}
 		cp := c
@@ -126,6 +140,7 @@ func (g *Graph) With(d Dictionary) (*Graph, error) {
 			cp := *old
 			cp.Labels = union(old.Labels, a.Labels)
 			n.actions[a.ID] = &cp
+			n.last(a.ID)
 			continue
 		}
 		if a.Process == "" || (a.Direction != 1 && a.Direction != -1) {
@@ -141,6 +156,13 @@ func (g *Graph) With(d Dictionary) (*Graph, error) {
 		n.order = append(n.order, a.ID)
 	}
 	return n, n.validate()
+}
+
+// last moves an entry to the end of the order: of two entries sharing a label, the last
+// one declared or extended owns it.
+func (g *Graph) last(id string) {
+	i := slices.Index(g.order, id)
+	g.order = append(slices.Delete(g.order, i, i+1), id)
 }
 
 func (g *Graph) validate() error {

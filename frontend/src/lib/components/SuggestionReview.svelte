@@ -110,8 +110,13 @@
 				<p><strong>{tOr(`scheme.${s.payload.scheme}`, s.payload.scheme)}</strong> {t('sr.reconstructedTag')}: {s.payload.premise_refs.map(label).join(' + ')} ⟹ {label(s.payload.conclusion_ref)}</p>
 				{#if pending(s) && !ready(s)}<p class="small muted">{t('sr.acceptFirst')}</p>{/if}
 			{:else if s.kind === 'DUPLICATE'}
-				<p>{t('sr.duplicate')} “{s.payload.candidate_text}” <span class="small muted">({s.payload.method}, {Number(s.payload.score).toFixed(2)})</span></p>
-				<p class="small muted">{s.payload.note}</p>
+				<p>{t('sr.duplicate')} “{s.payload.candidate_text}”{#if s.payload.score !== undefined}{' '}<span class="small muted">({s.payload.method}, {Number(s.payload.score).toFixed(2)})</span>{/if}</p>
+				{#if s.payload.verdict}
+					<p class="small muted">{t(s.payload.verdict === 'same' ? 'sr.verdict.same' : 'sr.verdict.refines')}</p>
+					{#if s.payload.reasons?.length}<ul class="small muted reasons">{#each s.payload.reasons as r}<li>{r}</li>{/each}</ul>{/if}
+				{:else}
+					<p class="small muted">{s.payload.note}</p>
+				{/if}
 			{:else}
 				<pre class="small mono">{JSON.stringify(s.payload, null, 2)}</pre>
 			{/if}
@@ -137,6 +142,7 @@
 <style>
 	.sugg { border-top: 1px solid var(--rule); padding-top: .6rem; }
 	blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--rule); font-family: var(--serif); }
+	.reasons { margin: .2rem 0; padding-left: 1.2rem; }
 	pre { white-space: pre-wrap; }
 	.notes { color: var(--ink-2); }
 	.notes ul { margin: .3rem 0; padding-left: 1.2rem; }

@@ -246,8 +246,10 @@ for k, post in enumerate(POSTS):
     best = {}
     for s in by_kind.get("DUPLICATE", []):
         p = s["payload"]
-        if p.get("candidate_statement_id") in existing and p.get("score", 0) > best.get(p["span_ref"], (0, None))[0]:
-            best[p["span_ref"]] = (p["score"], s)
+        # The analysis module gives a verdict instead of a score, and beats lexical similarity.
+        score = p.get("score", 3 if p.get("verdict") == "same" else 2)
+        if p.get("candidate_statement_id") in existing and score > best.get(p["span_ref"], (0, None))[0]:
+            best[p["span_ref"]] = (score, s)
     for span_ref, (score, s) in best.items():
         r = review(s)
         if r and r.get("created_id"):

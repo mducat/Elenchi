@@ -10,6 +10,8 @@ import (
 
 	migrations "elenchi/db/migrations"
 	"elenchi/internal/config"
+	"elenchi/internal/store"
+	"elenchi/internal/vocabulary"
 )
 
 func main() {
@@ -26,6 +28,20 @@ func main() {
 	if len(applied) == 0 {
 		fmt.Println("up to date")
 	}
+	if err := syncVocabulary(context.Background(), dbURL); err != nil {
+		fmt.Fprintln(os.Stderr, "migrate: vocabulary:", err)
+		os.Exit(1)
+	}
+}
+
+// syncVocabulary brings the shared dictionary up to the version of this binary.
+func syncVocabulary(ctx context.Context, dbURL string) error {
+	st, err := store.Open(ctx, dbURL, false)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return vocabulary.Sync(ctx, st)
 }
 
 // redact hides the password when printing the connection target.

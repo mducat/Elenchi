@@ -19,7 +19,7 @@ services:
       retries: 30
 
   migrate:
-    build: ./backend
+    build: {context: ., dockerfile: backend/Dockerfile}
     entrypoint: ["/usr/local/bin/migrate"]
     environment:
       DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
@@ -27,7 +27,7 @@ services:
       db: {condition: service_healthy}
 
   api:
-    build: ./backend
+    build: {context: ., dockerfile: backend/Dockerfile}
     entrypoint: ["/usr/local/bin/api"]
     env_file:
       - path: .env
@@ -40,7 +40,7 @@ services:
       migrate: {condition: service_completed_successfully}
 
   worker:
-    build: ./backend
+    build: {context: ., dockerfile: backend/Dockerfile}
     entrypoint: ["/usr/local/bin/worker"]
     env_file:
       - path: .env

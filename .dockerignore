@@ -1,0 +1,6 @@
+# Only the backend image is built from here.
+*
+!analysis
+!backend
+**/*.test
+**/coverage.out

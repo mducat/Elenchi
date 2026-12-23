@@ -2,8 +2,8 @@
 
 Reads French sentences with dictionaries and hand-written rules, compares them, and finds
 which statements of a graph a new text talks about. No language model, no machine
-learning, no network, no database. It is a Go module of its own; the backend does not use
-it yet.
+learning, no network. It is a Go module of its own, without database access; the worker
+uses it to find earlier claims that a post restates.
 
 ```
 cd analysis
@@ -51,6 +51,22 @@ figure), `related` (something in common, no link proposed), `none`.
 Labels are written in their base form ("voiture particulière"); inflected forms are
 recognised. `Graph.With` merges the vocabulary of one debate over the common one.
 
+## In PostgreSQL
+
+`backend/internal/vocabulary` stores the graph in `vocabulary_term`, `vocabulary_label` and
+`vocabulary_link` (migration `0010`).
+
+- **Shared terms** have no debate. `cmd/migrate` rewrites them from the JSON file on every
+  run: edit the file, not the rows.
+- **Terms of a debate** are added by its participants, in the Analysis tab of a French debate
+  or with `POST /debates/{id}/vocabulary`. They apply to that debate only and win over a
+  shared word written the same way.
+
+The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
+French post with the statements of the debate. Same or more specific claims are proposed as
+duplicates, with the reasons. A claim that looks alike but says the opposite, or gives
+another figure, is no longer proposed as one. Someone always confirms.
+
 ## Measured
 
 - `testdata/pairs_dev.tsv`: 9 pairs the rules were written with, all right.
@@ -73,7 +89,7 @@ less on real posts.
 - Do not tune on the holdout pairs. Add your own failing sentence to the dev pairs instead.
 - The module extracts structure clause by clause. It does not build inferences between
   statements ("donc", "car") yet.
-- The backend image is built from `./backend` alone; wiring the module in means changing
-  its Docker build context.
+- The backend image is built from the repository root, since it needs `analysis/`.
+- The word lexicon takes about 100 MB of memory in the worker, loaded at the first French post.
 - The lexicon data is under the LGPLLR licence, see `analysis/lexicon/data/README.md`.
   `go run ./cmd/genlexicon` rebuilds it.

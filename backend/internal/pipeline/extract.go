@@ -112,6 +112,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 		sum.Warnings = []string{}
 	}
 
+	reader := e.reader(ctx, c)
 	err = e.Store.InTx(ctx, func(q *db.Queries) error {
 		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64) error {
 			b, err := json.Marshal(payload)
@@ -130,6 +131,22 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				return err
 			}
 			sum.Spans++
+			// Statements of this debate that make the same claim in other words, found by
+			// rules and dictionary, with the reasons.
+			seen := map[uuid.UUID]bool{}
+			for i, l := range reader.same(s.CanonicalText) {
+				id := uuid.MustParse(l.Statement.ID)
+				seen[id] = true
+				payload := map[string]any{
+					"span_ref": s.Ref, "candidate_statement_id": id, "candidate_text": l.Statement.Text,
+					"candidate_kind": reader.kinds[l.Statement.ID], "method": "analysis",
+					"verdict": l.Verdict, "reasons": l.Reasons,
+				}
+				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("a%s_%d", s.Ref, i), payload, nil); err != nil {
+					return err
+				}
+				sum.DuplicateCandidates++
+			}
 			// Hybrid dedup step 1 (recall): lexical candidates. Never an identity decision.
 			// Candidates from this debate come first — a reply usually restates a claim made
 			// here — then the best matches elsewhere (P2: statements are shared across debates).
@@ -142,10 +159,11 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				return err
 			}
 			sims := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global))
-			seen := map[uuid.UUID]bool{}
 			for _, r := range local {
-				seen[r.ID] = true
-				sims = append(sims, db.FindSimilarStatementsRow(r))
+				if !seen[r.ID] {
+					seen[r.ID] = true
+					sims = append(sims, db.FindSimilarStatementsRow(r))
+				}
 			}
 			for _, r := range global {
 				if !seen[r.ID] {
@@ -153,7 +171,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				}
 			}
 			for i, sim := range sims {
-				if sim.Score < DuplicateThreshold {
+				if sim.Score < DuplicateThreshold || reader.contradicts(s.CanonicalText, sim.Text) {
 					continue
 				}
 				score := sim.Score

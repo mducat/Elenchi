@@ -6,7 +6,7 @@ import type {
 	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, VocabularyTerm, VocabularyRelation
 } from './types';
 
 const BASE = '/api/v1';
@@ -72,6 +72,10 @@ export const api = {
 	summary: (id: string) => request<DebateSummary>('GET', `/debates/${id}/summary`),
 	statements: (id: string) => request<Statement[]>('GET', `/debates/${id}/statements`),
 	criticalQuestions: (id: string) => request<CriticalQuestion[]>('GET', `/debates/${id}/critical-questions`),
+	vocabulary: (id: string) => request<VocabularyTerm[]>('GET', `/debates/${id}/vocabulary`),
+	addVocabulary: (id: string, b: { label: string; relation: VocabularyRelation; target?: string; place?: boolean }) =>
+		request<VocabularyTerm>('POST', `/debates/${id}/vocabulary`, b),
+	removeVocabulary: (id: string, labelId: string) => request<void>('DELETE', `/debates/${id}/vocabulary/${labelId}`),
 	tasks: (id: string) => request<ResearchTask[]>('GET', `/debates/${id}/tasks`),
 
 	contribute: (id: string, text: string, language: string, consent: boolean) =>

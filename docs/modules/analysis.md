@@ -88,6 +88,9 @@ recognised. `Graph.With` merges the vocabulary of one debate over the common one
   or with `POST /debates/{id}/vocabulary`. They apply to that debate only and win over a
   shared word written the same way.
 
+`GET /vocabulary/graph` returns the terms and their links for display (`/dictionary` in the
+frontend). It adds links that follow from the effects of actions (`vocabulary/links.go`).
+
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
 French post with the statements of the debate. Same or more specific claims are proposed as
 duplicates, contrary ones as objections, with the reasons. Someone always confirms.

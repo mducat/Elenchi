@@ -52,6 +52,41 @@ func vocabularyView(terms []vocabulary.Term) []api.VocabularyTerm {
 	return out
 }
 
+// GetVocabularyGraph returns the dictionary as a graph, for display.
+func (s *Server) GetVocabularyGraph(ctx context.Context, req api.GetVocabularyGraphRequestObject) (api.GetVocabularyGraphResponseObject, error) {
+	var debate uuid.UUID // none: only the common dictionary
+	if req.Params.DebateId != nil {
+		debate = *req.Params.DebateId
+		if _, err := s.readableDebate(ctx, debate); err != nil {
+			return nil, err
+		}
+	}
+	terms, err := vocabulary.List(ctx, s.Store.Q, debate)
+	if err != nil {
+		return nil, err
+	}
+	links, err := vocabulary.Links(ctx, s.Store.Q, debate, terms)
+	if err != nil {
+		return nil, err
+	}
+	places := map[string]bool{}
+	for _, t := range terms {
+		var a vocabulary.Attributes
+		if err := json.Unmarshal(t.Attributes, &a); err != nil {
+			return nil, err
+		}
+		places[t.Key] = places[t.Key] || a.Place
+	}
+	out := api.VocabularyGraph{Nodes: []api.VocabularyNode{}, Edges: []api.VocabularyEdge{}}
+	for _, v := range vocabularyView(terms) {
+		out.Nodes = append(out.Nodes, api.VocabularyNode{Key: v.Key, Kind: string(v.Kind), Labels: v.Labels, Definition: v.Definition, Place: places[v.Key]})
+	}
+	for _, l := range links {
+		out.Edges = append(out.Edges, api.VocabularyEdge{Source: l.Source, Target: l.Target, Type: l.Kind, Directed: l.Directed})
+	}
+	return api.GetVocabularyGraph200JSONResponse(out), nil
+}
+
 // AddVocabulary teaches a word to one debate, as a synonym of a known term or as a new
 // concept placed under it.
 func (s *Server) AddVocabulary(ctx context.Context, req api.AddVocabularyRequestObject) (api.AddVocabularyResponseObject, error) {

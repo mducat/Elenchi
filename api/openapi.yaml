@@ -186,6 +186,23 @@ paths:
                 items: {$ref: '#/components/schemas/CriticalQuestion'}
         default: {$ref: '#/components/responses/Error'}
 
+  /vocabulary/graph:
+    get:
+      operationId: getVocabularyGraph
+      tags: [vocabulary]
+      description: |
+        The dictionary of meanings as a graph, with the words of one debate over the common
+        ones when `debate_id` is given. Link types are open: a client shows those it does not know.
+      parameters:
+        - {name: debate_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Notions and the links between them
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VocabularyGraph'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/vocabulary:
     get:
       operationId: listVocabulary
@@ -1363,6 +1380,36 @@ components:
           items: {$ref: '#/components/schemas/VocabularyLabel'}
         broader: {type: array, items: {type: string}, description: Keys of the terms this one is a kind of}
         part_of: {type: array, items: {type: string}, description: Keys of the terms this one is a part of}
+    VocabularyGraph:
+      type: object
+      required: [nodes, edges]
+      properties:
+        nodes: {type: array, items: {$ref: '#/components/schemas/VocabularyNode'}}
+        edges: {type: array, items: {$ref: '#/components/schemas/VocabularyEdge'}}
+    VocabularyNode:
+      type: object
+      required: [key, kind, labels, place]
+      properties:
+        key: {type: string}
+        kind: {type: string, description: CONCEPT or ACTION}
+        labels:
+          type: array
+          description: Synonyms, the usual name first
+          items: {$ref: '#/components/schemas/VocabularyLabel'}
+        definition: {type: string}
+        place: {type: boolean}
+    VocabularyEdge:
+      type: object
+      required: [source, target, type, directed]
+      properties:
+        source: {type: string, description: Key of a node}
+        target: {type: string, description: Key of a node}
+        type:
+          type: string
+          description: |
+            A stored link (BROADER, PART_OF, …) or one that follows from the effects of actions:
+            OPPOSITE, SAME_EFFECT, ACTS_ON (an action changes what the concept measures)
+        directed: {type: boolean, description: False when the link reads the same both ways}
     VocabularyLabel:
       type: object
       required: [id, text, shared]

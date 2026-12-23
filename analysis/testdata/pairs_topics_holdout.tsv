@@ -1,0 +1,89 @@
+# The other half of the 170 pairs of pairs_topics_dev.tsv. Do not tune on them.
+# domain	verdict	a	b
+transport	same	Les pistes cyclables protègent les cyclistes	Les voies cyclables rendent les vélos plus sûrs
+transport	same	Le covoiturage diminue les dépenses des ménages	Partager sa voiture coûte moins cher aux familles
+transport	refines	Les trottinettes sont dangereuses	Les trottinettes sont dangereuses pour les piétons
+transport	opposite	Les radars sauvent des vies	Les radars ne sauvent aucune vie
+transport	opposite	Il faut élargir l’autoroute	Il ne faut pas élargir l’autoroute
+transport	quantity	Le trajet dure 20 minutes en train	Le trajet dure 45 minutes en train
+transport	quantity	Le ticket de bus coûte 2 euros	Le ticket de bus coûte 1 euro
+transport	none	Le vélo est bon pour la santé	Le vélo électrique est cher
+energie	same	Le charbon aggrave le réchauffement climatique	Brûler du charbon accélère le changement climatique
+energie	same	Il faut fermer les centrales à charbon	Les centrales à charbon doivent fermer
+energie	same	Le prix de l’électricité a augmenté	L’électricité est devenue plus chère
+energie	refines	Les énergies renouvelables créent des emplois	L’éolien crée des emplois
+energie	refines	Il faut taxer les carburants	Il faut taxer le kérosène
+energie	opposite	Le nucléaire est sûr	Le nucléaire est dangereux
+energie	opposite	Les éoliennes défigurent le paysage	Les éoliennes ne défigurent pas le paysage
+energie	none	Le gaz coûte cher	Le gaz est importé de Norvège
+energie	none	Le pétrole finance la guerre	La guerre augmente le prix du pétrole
+travail	same	La semaine de quatre jours améliore le bien-être des salariés	Les employés se portent mieux avec la semaine de quatre jours
+travail	same	Le chômage a diminué	Il y a moins de chômeurs
+travail	same	La retraite à 64 ans est injuste	Partir à la retraite à 64 ans est injuste
+travail	refines	La réforme pénalise les travailleurs	La réforme pénalise les femmes qui travaillent
+travail	opposite	L’apprentissage facilite l’embauche	L’apprentissage freine l’embauche
+travail	none	Les salariés paient des cotisations	Les cotisations financent les retraites
+ecole	same	Les écrans nuisent à la concentration des élèves	Les écrans réduisent l’attention des élèves
+ecole	same	La lecture enrichit le vocabulaire	Lire développe le vocabulaire
+ecole	refines	Les élèves lisent moins	Les collégiens lisent moins
+ecole	opposite	L’uniforme réduit les inégalités	L’uniforme ne réduit pas les inégalités
+ecole	opposite	Il faut supprimer les devoirs	Il faut maintenir les devoirs
+ecole	none	Les professeurs préparent leurs cours	Les professeurs corrigent des copies
+ecole	none	L’école privée coûte cher	L’école privée accueille des élèves en difficulté
+sante	same	Le tabac provoque des cancers	Fumer cause le cancer
+sante	same	Les médecins manquent à la campagne	Il n’y a pas assez de médecins dans les zones rurales
+sante	same	Il faut rembourser les lunettes	Les lunettes doivent être remboursées
+sante	refines	Le sucre favorise l’obésité	Les sodas favorisent l’obésité
+sante	refines	Les hôpitaux manquent de lits	Les hôpitaux publics manquent de lits
+sante	refines	Le sport réduit le stress	La natation réduit le stress
+sante	opposite	Le cannabis est inoffensif	Le cannabis est dangereux
+sante	opposite	Les vaccins affaiblissent les défenses	Les vaccins renforcent les défenses
+sante	none	Le bruit empêche de dormir	Le café empêche de dormir
+logement	same	Les loyers ont augmenté	Se loger coûte plus cher
+logement	same	Les locations touristiques font grimper les prix	Airbnb fait monter les loyers
+logement	same	Il faut construire plus de logements sociaux	On doit bâtir davantage de HLM
+logement	same	L’encadrement des loyers protège les locataires	Plafonner les loyers protège les locataires
+logement	refines	Les logements sont mal isolés	Les logements anciens sont mal isolés
+logement	refines	Il faut aider les propriétaires	Il faut aider les propriétaires à rénover
+logement	opposite	Il faut autoriser les expulsions en hiver	Il faut interdire les expulsions en hiver
+logement	opposite	Le quartier est calme	Le quartier est bruyant
+logement	none	Les locataires paient un loyer	Les propriétaires paient la taxe foncière
+logement	none	Rénover les façades embellit la ville	Rénover les façades coûte cher
+logement	none	Les étudiants cherchent un logement	Les étudiants cherchent un emploi
+numerique	same	Les réseaux sociaux rendent les jeunes anxieux	Les réseaux sociaux augmentent l’anxiété des adolescents
+numerique	refines	Internet consomme beaucoup d’électricité	Les centres de données consomment beaucoup d’électricité
+numerique	refines	Il faut réguler les plateformes	Il faut réguler les plateformes de vidéo
+numerique	opposite	Le vote électronique est fiable	Le vote électronique n’est pas fiable
+numerique	opposite	La 5G est nocive	La 5G est inoffensive
+numerique	opposite	L’anonymat favorise le harcèlement	L’anonymat empêche le harcèlement
+numerique	quantity	80 % des foyers ont la fibre	60 % des foyers ont la fibre
+numerique	none	Les algorithmes choisissent les vidéos	Les vidéos rapportent de l’argent
+numerique	none	Les hackers attaquent les hôpitaux	Les hôpitaux achètent des logiciels
+numerique	none	Les robots remplacent les ouvriers	Les ouvriers réparent les robots
+agriculture	same	Les pesticides tuent les abeilles	Les produits phytosanitaires déciment les abeilles
+agriculture	same	Manger moins de viande réduit les émissions	Réduire la consommation de viande fait baisser les émissions
+agriculture	same	Les agriculteurs gagnent mal leur vie	Le revenu des paysans est faible
+agriculture	same	Il faut interdire le glyphosate	Le glyphosate doit être interdit
+agriculture	refines	L’élevage pollue les rivières	L’élevage porcin pollue les rivières
+agriculture	opposite	La chasse régule les sangliers	La chasse ne régule pas les sangliers
+agriculture	quantity	Un tiers de la nourriture est gaspillé	Un dixième de la nourriture est gaspillé
+agriculture	none	Les vaches produisent du lait	Les vaches émettent du méthane
+agriculture	none	Les supermarchés fixent les prix	Les supermarchés jettent des invendus
+agriculture	none	Le loup tue des brebis	Les bergers gardent les brebis
+agriculture	none	Les engrais augmentent les rendements	Les engrais polluent les sols
+democratie	same	Les jeunes votent peu	L’abstention est forte chez les jeunes
+democratie	same	Il faut limiter le cumul des mandats	Le cumul des mandats doit être limité
+democratie	refines	Les élus sont trop payés	Les députés sont trop payés
+democratie	opposite	La proportionnelle affaiblit le gouvernement	La proportionnelle renforce le gouvernement
+democratie	opposite	Les manifestations sont utiles	Les manifestations sont inutiles
+democratie	quantity	Le parlement compte 577 députés	Le parlement compte 400 députés
+democratie	none	Le maire préside le conseil	Le conseil vote le budget
+democratie	none	Les partis choisissent leurs candidats	Les électeurs choisissent leur député
+democratie	none	Le Sénat examine la loi	Le Sénat contrôle le gouvernement
+democratie	none	Les associations aident les pauvres	Les associations reçoivent des subventions
+securite	same	Les caméras dissuadent les voleurs	La vidéosurveillance dissuade les cambrioleurs
+securite	same	Il faut recruter des policiers	On doit embaucher des policiers
+securite	same	L’éclairage public rassure les habitants	Éclairer les rues rassure les habitants
+securite	opposite	Il faut légaliser le cannabis	Il faut interdire le cannabis
+securite	quantity	La ville a installé 50 caméras	La ville a installé 200 caméras
+securite	none	Les prisons coûtent cher	Les prisons sont vétustes

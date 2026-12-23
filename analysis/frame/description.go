@@ -182,3 +182,48 @@ func (p *Parser) things(us []unit, i int, links ...concept.Link) ([]concept.Feat
 		i++
 	}
 }
+
+// Word is a word of a text, or an expression of the graph, for those who read definitions.
+type Word struct {
+	Start, End int      // Unicode code points
+	Term       string   // the concept or action it names, or ""
+	Lemmas     []string // its possible base forms, the likeliest first, when Term is ""
+	Name       bool     // a capitalised name or a number: it points to a thing, not to a meaning
+}
+
+// Words lists the words of a text that carry a meaning, leaving out grammar words.
+func (p *Parser) Words(text string) []Word {
+	var out []Word
+	us := p.units(p.tokenize(text), false)
+	for i, u := range us {
+		w := Word{Start: u.start, End: u.last, Term: u.id}
+		if u.id == "" {
+			if u.punct || determiners[u.norm] && u.norm != "tout" || prepositions[u.norm] && u.norm != "avant" && u.norm != "après" || clitics[u.norm] || connectors[u.norm] ||
+				relatives[u.norm] || negations[u.norm] && u.norm != "plus" || conditions[u.norm] || grammar[u.norm] || u.lemma(lexicon.Finite) == "être" {
+				continue
+			}
+			w.Name = u.proper || isNumber(&u) || counts[u.norm] > 2 || numerals[u.norm]
+			tags := []lexicon.Tag{lexicon.Noun, lexicon.Adjective, lexicon.Infinitive, lexicon.Finite, lexicon.Participle, lexicon.Gerund, lexicon.Adverb}
+			if i > 0 && (clitics[us[i-1].norm] || relatives[us[i-1].norm] || us[i-1].lemma(lexicon.Finite) == "avoir" || us[i-1].lemma(lexicon.Finite, lexicon.Infinitive) == "être") {
+				tags = []lexicon.Tag{lexicon.Finite, lexicon.Infinitive, lexicon.Participle, lexicon.Adjective, lexicon.Noun, lexicon.Gerund, lexicon.Adverb} // "ce que l'on fait"
+			}
+			for _, tag := range tags {
+				for _, r := range u.readings {
+					if r.Tag == tag && !slices.Contains(w.Lemmas, r.Lemma) {
+						w.Lemmas = append(w.Lemmas, r.Lemma)
+					}
+				}
+			}
+			if !slices.Contains(w.Lemmas, u.norm) {
+				w.Lemmas = append(w.Lemmas, u.norm)
+			}
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+var numerals = set("onze douze treize quatorze quinze seize trente quarante cinquante soixante")
+
+// grammar words join the others and have no definition of their own.
+var grammar = set("que quoi où dont ou ni si comme lequel laquelle celui celle ceux celles soi lui eux elle elles un une uns unes autrui auquel duquel pourquoi comment quel quelle quelque non oui déjà enfin très rien presque plutôt parmi surtout autant aussi envers auprès delà sien nôtre lesquels lesquelles faut")

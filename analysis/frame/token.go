@@ -77,7 +77,7 @@ func (p *Parser) tokenize(text string) []token {
 // respell finds a word written with missing or wrong accents: "systeme", "dàns", "democratie".
 func (p *Parser) respell(w string) (string, []lexicon.Reading) {
 	bare := unaccented(w)
-	if prepositions[w] || relatives[w] || fillers[w] || clitics[w] || connectors[w] || determiners[w] || negations[w] || conditions[w] {
+	if w == "près" || prepositions[w] || relatives[w] || fillers[w] || clitics[w] || connectors[w] || determiners[w] || negations[w] || conditions[w] {
 		return w, nil
 	}
 	if bare != w {

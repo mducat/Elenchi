@@ -1,0 +1,82 @@
+package pipeline
+
+import (
+	"context"
+
+	"elenchi/analysis"
+	"elenchi/analysis/match"
+	"elenchi/internal/db"
+	"elenchi/internal/vocabulary"
+)
+
+// maxRead bounds how many statements of a debate are compared with a new claim.
+const maxRead = 2000
+
+// maxAnalysed bounds how many statements are proposed for one claim.
+const maxAnalysed = 3
+
+// debateReader compares claims with the statements of one debate, with its vocabulary.
+// The zero value knows nothing and finds nothing.
+type debateReader struct {
+	analyzer   *analysis.Analyzer
+	statements []analysis.Statement
+	kinds      map[string]db.StatementKind
+}
+
+// reader prepares the comparison for a post. The breakdown does not depend on it: on a
+// failure, or in a language the module does not read, only lexical similarity remains.
+func (e *Extractor) reader(ctx context.Context, c db.Contribution) debateReader {
+	if !vocabulary.Supports(c.Language) {
+		return debateReader{}
+	}
+	a, err := vocabulary.Analyzer(ctx, e.Store.Q, c.DebateID)
+	if err != nil {
+		e.Log.Error("text analysis unavailable", "debate_id", c.DebateID, "err", err)
+		return debateReader{}
+	}
+	rows, err := e.Store.Q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: c.DebateID, Limit: maxRead})
+	if err != nil {
+		e.Log.Error("text analysis unavailable", "debate_id", c.DebateID, "err", err)
+		return debateReader{}
+	}
+	r := debateReader{analyzer: a, kinds: map[string]db.StatementKind{}}
+	for _, s := range rows {
+		if !vocabulary.Supports(s.Language) {
+			continue
+		}
+		id := s.ID.String()
+		r.statements = append(r.statements, analysis.Statement{ID: id, Text: s.Text})
+		r.kinds[id] = s.Kind
+	}
+	return r
+}
+
+// same lists the statements that say the same thing as a claim, or that thing more or
+// less precisely. Contraries and other figures are different claims.
+func (r debateReader) same(claim string) []analysis.Link {
+	if r.analyzer == nil {
+		return nil
+	}
+	var out []analysis.Link
+	seen := map[string]bool{}
+	links := r.analyzer.Find(claim, r.statements)
+	for _, want := range []match.Verdict{match.Same, match.Refines} {
+		for _, l := range links {
+			if l.Verdict == want && !seen[l.Statement.ID] && len(out) < maxAnalysed {
+				seen[l.Statement.ID] = true
+				out = append(out, l)
+			}
+		}
+	}
+	return out
+}
+
+// contradicts reports whether two texts that look alike state opposite things or other
+// figures: similar letters, but not a duplicate.
+func (r debateReader) contradicts(a, b string) bool {
+	if r.analyzer == nil {
+		return false
+	}
+	v := r.analyzer.Compare(a, b).Verdict
+	return v == match.Opposite || v == match.Quantity
+}

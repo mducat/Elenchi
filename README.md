@@ -6,25 +6,26 @@ discussion can refocus on the substance of issues instead of volume and rhetoric
 
 The design is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), and a short guide to each
 module is in [`docs/modules`](docs/modules/README.md). This repository is the
-MVP-phase instantiation of it (roadmap §13.1), with parts of V1 (opt-in LLM extraction,
+MVP-phase instantiation of it (roadmap §13.1), with parts of V1 (opt-in extraction,
 grounded semantics) and V2 (value profiles, preferred semantics, subjective-logic trust
 engine) already present as working modules.
 
 ```
 elenchi/
 ├── api/openapi.yaml            REST contract (source of the generated Go server)
+├── analysis/                   Go module: French sentences → comparable structures, by rules and dictionaries
 ├── backend/                    Go 1.24 module `elenchi`
 │   ├── cmd/api                 HTTP API (chi + oapi-codegen strict server)
 │   ├── cmd/worker              job runner: extraction + evaluation
 │   ├── cmd/migrate             embedded SQL migrations
 │   ├── cmd/graphbench          SQL vs Apache AGE traversal benchmark (docs/GRAPH_BENCHMARK.md)
-│   ├── db/migrations           0001 core · 0002 pgvector · 0003 AGE · 0004 seed values
+│   ├── db/migrations           0001 core · 0002 pgvector · 0003 AGE · 0004 seed values · 0010 vocabulary
 │   ├── db/queries              SQL for sqlc  →  internal/db (generated)
-│   ├── schemas/                JSON Schemas (Draft 2020-12): §4.3–4.6 + LLM output contract
+│   ├── schemas/                JSON Schemas (Draft 2020-12): §4.3–4.6 + extraction output contract
 │   └── internal/
 │       ├── argumentation       Dung grounded/preferred/stable, h-categorizer, VAF, pivots
 │       ├── trust               Jøsang opinions, cumulative/averaging fusion, Brier score
-│       ├── extraction          provider interface, Anthropic + offline heuristic, validation
+│       ├── extraction          rule-based breakdown of a post, validation
 │       ├── pipeline            extraction & evaluation job handlers
 │       ├── queue               PostgreSQL job queue (SKIP LOCKED, backoff, dead-letter)
 │       ├── httpapi             handlers, auth, idempotency, errors, SSE
@@ -57,7 +58,7 @@ make worker       # terminal 2
 make web          # terminal 3 — http://localhost:5173
 make demo         # optional: plays the Swedish carbon-tax journey through the API
 python scripts/seed_complex_debate.py --lang fr   # optional: a large, nested test debate (en|fr)
-python scripts/seed_natural_debate.py --lang fr   # optional: the same debate typed as raw posts, extracted by the worker's LLM
+python scripts/seed_natural_debate.py --lang fr   # optional: the same debate typed as raw posts, extracted by the worker
 python scripts/seed_heated_debate.py --lang fr    # optional: a heated debate with incivility and moderation (acts as the first ELENCHI_ADMIN_HANDLES handle)
 ```
 
@@ -73,12 +74,9 @@ This mode must never be exposed publicly. For real sign-in set `ELENCHI_AUTH_MOD
 (Keycloak, Google, Microsoft…): see [`docs/AUTH.md`](docs/AUTH.md), which also explains how
 to try it locally with the bundled Keycloak and test users.
 
-**LLM extraction:** the default provider is an offline, deterministic heuristic (labelled
-`heuristic-v0` in provenance) so the whole flow works without network access. To use
-Claude, set `ELENCHI_LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in `.env`; the
-model is `ELENCHI_LLM_MODEL` (default `claude-sonnet-5-5`). To run a model on your own
-machine (Ollama, LM Studio, llama.cpp…), set `ELENCHI_LLM_PROVIDER=local` — see
-[`docs/LOCAL_LLM.md`](docs/LOCAL_LLM.md).
+**Extraction** is done by rules, offline: no language model and no external service. In
+French, the [analysis module](docs/modules/analysis.md) also recognises claims already made
+in the debate in other words.
 
 ## What the demo shows
 
@@ -133,7 +131,7 @@ machine (Ollama, LM Studio, llama.cpp…), set `ELENCHI_LLM_PROVIDER=local` — 
   derivation (otherwise skipped and noted in the explanation). VAF never lets value
   priorities override a value-neutral (empirical) attack (P4).
 - **Catalog questions** are attached automatically when an inference is published; the
-  LLM can only add *custom* questions, which go through review.
+  extraction can only add *custom* questions, which go through review.
 - **Extensions are optional.** pgvector and AGE migrations are skipped (with a notice)
   when the extensions are missing; lexical `pg_trgm` similarity is the fallback, and the
   AGE projection is a rebuildable copy, off by default (`ELENCHI_AGE_PROJECTION`).
@@ -257,8 +255,6 @@ The full list of possible next features is in [`docs/ROADMAP.md`](docs/ROADMAP.m
 
 - Provider-side logout and roles from identity-provider claims.
 
-- Embedding generation and vector duplicate search (the `statement_embedding` table is
-  ready); NLI scope checks.
 - Source-provenance endpoints; a Wikidata adapter and fetching ClaimReview
   feeds by URL (pasting ClaimReview JSON-LD works) (V2).
 - Cross-profile signals, anti-Sybil beyond the review signals (V3).
@@ -271,8 +267,8 @@ The full list of possible next features is in [`docs/ROADMAP.md`](docs/ROADMAP.m
   API + worker, including idempotent replay, IDOR, validation and append-only checks.
 - `go.sum` is partial: run `go mod tidy` once (done by `make setup`) and commit it.
 - The AGE projection and traversals were exercised against PostgreSQL 16 + Apache AGE 1.5
-  (`docs/GRAPH_BENCHMARK.md`); the AGE docker image and the Anthropic provider were written
-  against their documented interfaces but not exercised here.
+  (`docs/GRAPH_BENCHMARK.md`); the AGE docker image was written
+  against its documented interface but not exercised here.
 - Frontend: `svelte-check` reports 0 errors and 0 warnings; it has not been run through a
   production `vite build` in this environment. The Playwright journeys passed (twice in a
   row) against the app served from source; the CI job that runs them on a production build

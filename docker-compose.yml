@@ -19,7 +19,7 @@ services:
       retries: 30
 
   migrate:
-    build: ./backend
+    build: {context: ., dockerfile: backend/Dockerfile}
     entrypoint: ["/usr/local/bin/migrate"]
     environment:
       DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
@@ -27,7 +27,7 @@ services:
       db: {condition: service_healthy}
 
   api:
-    build: ./backend
+    build: {context: ., dockerfile: backend/Dockerfile}
     entrypoint: ["/usr/local/bin/api"]
     env_file:
       - path: .env
@@ -40,17 +40,13 @@ services:
       migrate: {condition: service_completed_successfully}
 
   worker:
-    build: ./backend
+    build: {context: ., dockerfile: backend/Dockerfile}
     entrypoint: ["/usr/local/bin/worker"]
     env_file:
       - path: .env
         required: false
     environment:
       DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
-      # From inside a container, "localhost" is the container itself: reach a local
-      # LLM running on your machine (or the optional `ollama` service below).
-      ELENCHI_LOCAL_LLM_URL: ${ELENCHI_LOCAL_LLM_URL_DOCKER:-http://host.docker.internal:11434/v1}
-    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on:
       migrate: {condition: service_completed_successfully}
 
@@ -69,17 +65,5 @@ services:
     ports: ["127.0.0.1:8081:8080"]
     volumes: ["./deploy/keycloak:/opt/keycloak/data/import:ro"]
 
-  # Optional local LLM server: `docker compose --profile local-llm up -d ollama`,
-  # then `docker compose exec ollama ollama pull qwen2.5:7b-instruct`.
-  # On Windows/macOS a native Ollama install is usually faster (GPU access).
-  ollama:
-    image: ollama/ollama:0.6.8
-    profiles: [local-llm]
-    ports: ["127.0.0.1:11434:11434"]
-    environment:
-      OLLAMA_CONTEXT_LENGTH: "8192"
-    volumes: [ollama:/root/.ollama]
-
 volumes:
   dbdata:
-  ollama:

@@ -77,14 +77,14 @@ print("debate", D)
 _, acc = call("POST", f"/debates/{D}/contributions", "martin",
               {"text": MARTIN, "language": "en", "extraction_consent": True}, expect=202)
 job = wait_job(acc["job_id"], "martin")
-print("extraction job:", job["status"], json.dumps(job.get("result", {}).get("model_id")))
+print("extraction job:", job["status"], json.dumps(job.get("result", {}).get("extractor")))
 
 # 3. Martin reviews: accept spans first, then the inference.
 _, sugg = call("GET", f"/contributions/{acc['contribution_id']}/suggestions", "martin", expect=200)
 spans = [s for s in sugg if s["kind"] == "SPAN"]
 infs = [s for s in sugg if s["kind"] == "INFERENCE"]
 print(f"{len(spans)} span proposals, {len(infs)} inference proposals "
-      f"(model {spans[0]['provenance']['model_id']}, prompt {spans[0]['provenance']['prompt_version']})")
+      f"(by {spans[0]['provenance']['extractor']})")
 for s in spans:
     _, r = call("POST", f"/suggestions/{s['id']}/review", "martin", {"decision": "ACCEPT"}, expect=200)
     texts[r["created_id"]] = s["payload"]["canonical_text"]

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Administrators' view of the figures Prometheus scrapes at /metrics: extraction
-	// quality, queue health, model usage and cost, live connections (§12.9).
+	// quality, queue health, live connections (§12.9).
 	import { api, errorMessage } from '$lib/api';
 	import { t, tOr, i18n } from '$lib/i18n.svelte';
 	import type { PlatformMetrics } from '$lib/types';
@@ -26,7 +26,6 @@
 	const pct = (x: number) => `${Math.round(x * 100)} %`;
 	const num = (x: number) => new Intl.NumberFormat(i18n.locale).format(x);
 	const secs = (s: number) => (s < 1 ? `${Math.round(s * 1000)} ms` : s < 120 ? `${s.toFixed(1)} s` : `${Math.round(s / 60)} min`);
-	const cost = (x: number) => new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 4 }).format(x);
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -68,19 +67,6 @@
 			{/each}
 		</tbody>
 	</table>
-
-	<h3>{t('metrics.models')}</h3>
-	<table>
-		<thead><tr><th scope="col">{t('metrics.model')}</th><th scope="col">{t('metrics.extractions')}</th><th scope="col">{t('metrics.tokensIn')}</th><th scope="col">{t('metrics.tokensOut')}</th><th scope="col">{t('metrics.cost')}</th></tr></thead>
-		<tbody>
-			{#each m.models as md (md.model_id)}
-				<tr><td class="mono">{md.model_id}</td><td>{num(md.jobs)}</td><td>{num(md.input_tokens)}</td><td>{num(md.output_tokens)}</td><td>{md.estimated_cost ? cost(md.estimated_cost) : '—'}</td></tr>
-			{:else}
-				<tr><td colspan="5" class="muted">{t('metrics.noModels')}</td></tr>
-			{/each}
-		</tbody>
-	</table>
-	<p class="small muted foot">{t('metrics.prometheus')}</p>
 {/if}
 
 <style>
@@ -92,6 +78,4 @@
 	table { max-width: 64rem; }
 	td { font-variant-numeric: tabular-nums; }
 	tr.warn td { color: var(--attack); }
-	.foot { margin-top: .8rem; }
-	.mono { font-family: var(--mono); font-size: .85rem; }
 </style>

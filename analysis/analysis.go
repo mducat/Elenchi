@@ -1,0 +1,111 @@
+// Package analysis reads French sentences with dictionaries and rules, compares them, and
+// finds which statements of a graph a new text talks about. No language model, no machine
+// learning, no network, no database.
+package analysis
+
+import (
+	"slices"
+
+	"elenchi/analysis/concept"
+	"elenchi/analysis/frame"
+	"elenchi/analysis/lexicon"
+	"elenchi/analysis/match"
+)
+
+// Analyzer is safe for concurrent use.
+type Analyzer struct {
+	graph  *concept.Graph
+	parser *frame.Parser
+}
+
+// New builds an analyzer from a word lexicon and a concept graph.
+func New(lex *lexicon.Lexicon, g *concept.Graph) *Analyzer {
+	return &Analyzer{graph: g, parser: frame.NewParser(lex, g)}
+}
+
+// French uses the embedded dictionaries, plus optional extra vocabulary such as that of a debate.
+func French(extra ...concept.Dictionary) (*Analyzer, error) {
+	lex, err := lexicon.French()
+	if err != nil {
+		return nil, err
+	}
+	g, err := concept.French()
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range extra {
+		if g, err = g.With(d); err != nil {
+			return nil, err
+		}
+	}
+	return New(lex, g), nil
+}
+
+// Parse splits a text into clauses and gives the structure of each.
+func (a *Analyzer) Parse(text string) []frame.Clause { return a.parser.Parse(text) }
+
+// Compare links two sentences. With several clauses, the strongest link wins.
+func (a *Analyzer) Compare(s, t string) match.Result {
+	best := match.Result{Verdict: match.None}
+	ct := a.Parse(t)
+	for _, x := range a.Parse(s) {
+		for _, y := range ct {
+			if r := match.Compare(a.graph, x.Frame, y.Frame); rank(r.Verdict) < rank(best.Verdict) || len(best.Reasons) == 0 && r.Verdict == best.Verdict {
+				best = r
+			}
+		}
+	}
+	return best
+}
+
+// Keys returns the index keys of a text, for a candidate search in a database.
+func (a *Analyzer) Keys(text string) []string {
+	var ks []string
+	for _, c := range a.Parse(text) {
+		ks = append(ks, match.Keys(a.graph, c.Frame)...)
+	}
+	slices.Sort(ks)
+	return slices.Compact(ks)
+}
+
+// Statement is a node of the graph to search.
+type Statement struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// Link ties a passage of a text to a statement.
+type Link struct {
+	Passage   frame.Clause `json:"passage"`
+	Statement Statement    `json:"statement"`
+	match.Result
+}
+
+// Find returns the statements a text restates, refines or contradicts, passage by passage.
+func (a *Analyzer) Find(text string, statements []Statement) []Link {
+	parsed := make([][]frame.Clause, len(statements))
+	for i, s := range statements {
+		parsed[i] = a.Parse(s.Text)
+	}
+	links := []Link{}
+	for _, passage := range a.Parse(text) {
+		from := len(links)
+		for i, s := range statements {
+			best := match.Result{Verdict: match.None}
+			for _, c := range parsed[i] {
+				if r := match.Compare(a.graph, passage.Frame, c.Frame); rank(r.Verdict) < rank(best.Verdict) {
+					best = r
+				}
+			}
+			if best.Verdict.Linked() {
+				links = append(links, Link{passage, s, best})
+			}
+		}
+		slices.SortStableFunc(links[from:], func(x, y Link) int { return rank(x.Verdict) - rank(y.Verdict) })
+	}
+	return links
+}
+
+func rank(v match.Verdict) int {
+	return slices.Index([]match.Verdict{match.Same, match.Opposite, match.Quantity, match.Refines, match.Related, match.None}, v)
+}

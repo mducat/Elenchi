@@ -1571,3 +1571,28 @@ type ValueProfile struct {
 	IsPublic   bool               `json:"is_public"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
+
+type VocabularyLabel struct {
+	ID        uuid.UUID          `json:"id"`
+	TermID    uuid.UUID          `json:"term_id"`
+	Label     string             `json:"label"`
+	Position  int32              `json:"position"`
+	CreatedBy uuid.NullUUID      `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type VocabularyLink struct {
+	TermID    uuid.UUID `json:"term_id"`
+	Kind      string    `json:"kind"`
+	TargetKey string    `json:"target_key"`
+}
+
+type VocabularyTerm struct {
+	ID         uuid.UUID          `json:"id"`
+	DebateID   uuid.NullUUID      `json:"debate_id"`
+	Key        string             `json:"key"`
+	Kind       string             `json:"kind"`
+	Definition string             `json:"definition"`
+	Attributes json.RawMessage    `json:"attributes"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}

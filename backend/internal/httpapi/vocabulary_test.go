@@ -1,0 +1,192 @@
+package httpapi
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"elenchi/analysis/concept"
+	"elenchi/analysis/match"
+	"elenchi/internal/config"
+	"elenchi/internal/db"
+	"elenchi/internal/pg"
+	"elenchi/internal/pipeline"
+	"elenchi/internal/queue"
+	"elenchi/internal/vocabulary"
+)
+
+type termView struct {
+	Key    string
+	Kind   string
+	Labels []struct {
+		ID     string
+		Text   string
+		Shared bool
+	}
+}
+
+func TestSharedVocabularyIsTheShippedOne(t *testing.T) {
+	s, _ := platformServer(t, nil)
+	ctx := context.Background()
+	for range 2 { // idempotent
+		if err := vocabulary.Sync(ctx, s.Store); err != nil {
+			t.Fatal(err)
+		}
+	}
+	terms, err := vocabulary.List(ctx, s.Store.Q, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := vocabulary.Graph(terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipped, _ := concept.French()
+	labels := func(g *concept.Graph) map[string]string {
+		m := map[string]string{}
+		g.Labels(func(l, id string) { m[id] += "|" + l })
+		return m
+	}
+	a, b := labels(stored), labels(shipped)
+	if len(a) != len(b) {
+		t.Fatalf("%d terms stored, %d shipped", len(a), len(b))
+	}
+	for id, l := range b {
+		if a[id] != l {
+			t.Errorf("%s: stored %q, shipped %q", id, a[id], l)
+		}
+	}
+	if stored.Relate("centre-ville", "ville") != concept.Narrower {
+		t.Error("links are not stored")
+	}
+}
+
+func TestDebateVocabulary(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	s, h := platformServer(t, nil)
+	ctx := context.Background()
+	if err := vocabulary.Sync(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	var d, other idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Voc","question":"Faut-il fermer le centre ?","kind":"DELIBERATION","language":"fr"}`, 201, &d)
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Voc 2","question":"Et ailleurs ?","kind":"DELIBERATION","language":"fr"}`, 201, &other)
+	path := "/api/v1/debates/" + d.ID + "/vocabulary"
+	compare := func(debate, a, b string) match.Verdict {
+		t.Helper()
+		an, err := vocabulary.Analyzer(ctx, s.Store.Q, uuid.MustParse(debate))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return an.Compare(a, b).Verdict
+	}
+
+	var syn, part termView
+	call(t, h, ana, "POST", path, `{"label":"tuture","relation":"SAME_AS","target":"voiture"}`, 201, &syn)
+	call(t, h, ana, "POST", path, `{"label":"freiner","relation":"SAME_AS","target":"diminuer"}`, 201, nil)
+	call(t, h, ana, "POST", path, `{"label":"Vieux-Port","relation":"PART_OF","target":"ville","place":true}`, 201, &part)
+	if syn.Key != "voiture" || part.Kind != "CONCEPT" {
+		t.Fatalf("unexpected terms: %+v %+v", syn, part)
+	}
+	const cars, tut = "Interdire les voitures réduit le trafic", "Interdire les tutures freine le trafic"
+	if v := compare(d.ID, cars, tut); v != match.Same {
+		t.Errorf("with the debate's words: %s, want same", v)
+	}
+	if v := compare(other.ID, cars, tut); v.Linked() {
+		t.Errorf("another debate knows the words: %s", v)
+	}
+	if v := compare(d.ID, "Interdire les voitures au Vieux-Port", "Interdire les autos en ville"); v != match.Refines {
+		t.Errorf("part of the city: %s, want refines", v)
+	}
+
+	for body, want := range map[string]string{
+		`{"label":"Tuture","relation":"SAME_AS","target":"camion"}`:    "already_exists",
+		`{"label":"auto","relation":"SAME_AS","target":"voiture"}`:     "already_exists",
+		`{"label":"machin","relation":"SAME_AS","target":"inconnu"}`:   "unknown_term",
+		`{"label":"machin","relation":"PART_OF"}`:                      "unknown_term",
+		`{"label":"machin","relation":"BROADER","target":"interdire"}`: "not_a_concept",
+		`{"label":"  ","relation":"NEW"}`:                              "invalid_label",
+	} {
+		if _, code := status(t, h, ana, "POST", path, body); code != want {
+			t.Errorf("%s: %q, want %q", body, code, want)
+		}
+	}
+
+	var id string
+	for _, l := range syn.Labels {
+		if l.Text == "tuture" {
+			id = l.ID
+		}
+	}
+	if code, _ := status(t, h, ben, "DELETE", path+"/"+id, ""); code != 403 {
+		t.Errorf("someone else removes the word: %d", code)
+	}
+	if code, _ := status(t, h, ana, "DELETE", path+"/"+syn.Labels[0].ID, ""); code != 404 {
+		t.Errorf("a shared word is removed: %d", code)
+	}
+	call(t, h, ana, "DELETE", path+"/"+id, "", 204, nil)
+	if v := compare(d.ID, cars, "Interdire les tutures réduit le trafic"); v.Linked() {
+		t.Errorf("the word is still known: %s", v)
+	}
+	// A new version of the common dictionary leaves the debate's words alone.
+	if err := vocabulary.Sync(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	if v := compare(d.ID, "Interdire les voitures freine le trafic", cars); v != match.Same {
+		t.Errorf("after a sync: %s, want same", v)
+	}
+}
+
+// A post restating a claim in other words is proposed as a duplicate, its contrary is not.
+func TestExtractionFindsRestatedClaims(t *testing.T) {
+	user := handles("lea")[0]
+	s, h := platformServer(t, func(c *config.Config) { c.ExtractionEnabled = true })
+	ctx := context.Background()
+	if err := vocabulary.Sync(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	var d idOnly
+	call(t, h, user, "POST", "/api/v1/debates", `{"title":"Centre","question":"Faut-il fermer le centre ?","kind":"DELIBERATION","language":"fr"}`, 201, &d)
+	id := map[string]string{}
+	for _, text := range []string{"Interdire les autos en ville fait disparaître la majorité de la circulation", "Le péage urbain augmente le trafic"} {
+		var st idOnly
+		call(t, h, user, "POST", "/api/v1/debates/"+d.ID+"/statements", `{"text":"`+text+`","kind":"FACT","language":"fr"}`, 201, &st)
+		id[text] = st.ID
+	}
+	var posted struct {
+		ID    string `json:"contribution_id"`
+		JobID string `json:"job_id"`
+	}
+	call(t, h, user, "POST", "/api/v1/debates/"+d.ID+"/contributions",
+		`{"text":"Fermer le centre aux voitures supprime l’essentiel de ce trafic. Le péage urbain réduit le trafic.","language":"fr","extraction_consent":true}`, 202, &posted)
+	job, err := s.Store.Q.GetJob(ctx, uuid.MustParse(posted.JobID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &pipeline.Extractor{Store: s.Store, Enabled: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if _, err := e.Handle(ctx, db.Job{ID: job.ID, Payload: job.Payload, CreatedBy: pg.UUID(job.CreatedBy.UUID), Kind: queue.KindExtraction}); err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	rows, err := s.Store.Q.ListSuggestionsByContribution(ctx, uuid.MustParse(posted.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Kind == db.SuggestionKindDUPLICATE {
+			found = append(found, string(r.Payload))
+		}
+	}
+	all := strings.Join(found, "\n")
+	if !strings.Contains(all, id["Interdire les autos en ville fait disparaître la majorité de la circulation"]) || !strings.Contains(all, "fait partie de") {
+		t.Errorf("the restated claim is not proposed: %s", all)
+	}
+	if strings.Contains(all, id["Le péage urbain augmente le trafic"]) {
+		t.Errorf("the contrary is proposed as a duplicate: %s", all)
+	}
+}

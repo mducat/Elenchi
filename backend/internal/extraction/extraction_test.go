@@ -1,7 +1,6 @@
 package extraction
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -11,7 +10,7 @@ import (
 const martin = "Sweden has taxed carbon since 1991, the rate is now around €120/t, its GDP has grown 90% and emissions have fallen by a third; this shows that a tax works."
 
 func TestHeuristicSwedishExample(t *testing.T) {
-	raw, err := Heuristic{}.Extract(context.Background(), Request{Text: martin, Language: "en"})
+	raw, err := Heuristic{}.Extract(Request{Text: martin, Language: "en"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +34,7 @@ func TestHeuristicSwedishExample(t *testing.T) {
 }
 
 func TestQuoteMismatchIsRejected(t *testing.T) {
-	raw, _ := Heuristic{}.Extract(context.Background(), Request{Text: martin, Language: "en"})
+	raw, _ := Heuristic{}.Extract(Request{Text: martin, Language: "en"})
 	var m map[string]any
 	_ = json.Unmarshal(raw, &m)
 	m["spans"].([]any)[0].(map[string]any)["quote"] = "Norway has taxed carbon"
@@ -46,7 +45,7 @@ func TestQuoteMismatchIsRejected(t *testing.T) {
 }
 
 func TestUnknownReferenceIsRejected(t *testing.T) {
-	raw := `{"schema_version":"1.0","model_id":"m","prompt_version":"p","language":"en","abstained":false,
+	raw := `{"schema_version":"2.0","extractor":"e","language":"en","abstained":false,
 	"spans":[{"ref":"s1","implicit":true,"kind":"FACT","confidence":0.5,"canonical_text":"X"}],
 	"inferences":[{"ref":"i1","scheme":"causal_reasoning","premise_refs":["s1"],"conclusion_ref":"s9","reconstructed":true,"confidence":0.5}],
 	"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[]}`
@@ -57,7 +56,7 @@ func TestUnknownReferenceIsRejected(t *testing.T) {
 }
 
 func TestUnknownFieldsAreRejected(t *testing.T) {
-	raw := `{"schema_version":"1.0","model_id":"m","prompt_version":"p","language":"en","abstained":true,
+	raw := `{"schema_version":"2.0","extractor":"e","language":"en","abstained":true,
 	"spans":[],"inferences":[],"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[],"exec":"rm -rf /"}`
 	if _, err := ParseAndValidate([]byte(raw), "x"); !errors.Is(err, ErrInvalidOutput) {
 		t.Fatalf("err = %v", err)
@@ -87,15 +86,5 @@ func TestPreprocessKeepsOffsets(t *testing.T) {
 	}
 	if len([]rune(out)) != len([]rune(in)) || len(warn) != 1 || strings.Contains(out, "example.org") {
 		t.Fatalf("out=%q warn=%v", out, warn)
-	}
-}
-
-func TestLimitedRespectsContext(t *testing.T) {
-	l := NewLimited(Heuristic{}, 1)
-	l.sem <- struct{}{} // saturate
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := l.Extract(ctx, Request{Text: "x"}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v", err)
 	}
 }

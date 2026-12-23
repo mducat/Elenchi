@@ -30,11 +30,10 @@ export interface QueueMetrics {
 	kind: string; queued: number; running: number; failed: number; dead: number; succeeded_24h: number;
 	oldest_queued_seconds: number; p50_seconds: number; p95_seconds: number;
 }
-export interface ModelMetrics { model_id: string; jobs: number; input_tokens: number; output_tokens: number; estimated_cost: number }
 export interface PlatformMetrics {
 	generated_at: string;
 	extraction: { reviewed: number; accepted: number; edited: number; rejected: number; pending: number; acceptance_rate: number; correction_rate: number; by_kind: ExtractionKindMetrics[] };
-	queue: QueueMetrics[]; models: ModelMetrics[]; live: { subscribers: number; debates_followed: number };
+	queue: QueueMetrics[]; live: { subscribers: number; debates_followed: number };
 }
 
 export interface Contribution {
@@ -74,6 +73,11 @@ export interface Source {
 export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; source: Source }
 export interface Occurrence { id: UUID; contribution_id: UUID; statement_id: UUID; start: number; end: number; quote: string }
 export interface StatementRelation { id: UUID; kind: 'DUPLICATE_OF' | 'REFINES'; from_id: UUID; to_id: UUID; review_status: ReviewStatus }
+export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }
+export interface VocabularyTerm {
+	key: string; kind: 'CONCEPT' | 'ACTION'; definition?: string; labels: VocabularyLabel[]; broader: string[]; part_of: string[];
+}
+export type VocabularyRelation = 'SAME_AS' | 'BROADER' | 'PART_OF' | 'NEW';
 export interface SimilarStatement { id: UUID; text: string; kind: StatementKind; score: number; method: string }
 export interface DebateRef { id: UUID; title: string }
 export interface StatementDetail {

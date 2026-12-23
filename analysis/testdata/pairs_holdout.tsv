@@ -1,0 +1,33 @@
+# Held-out pairs, written and committed BEFORE the rules and the concept graph.
+# Do not tune on them: they measure what the module does on sentences it was not built for.
+# domain	verdict	a	b
+city	same	Les voitures sont interdites dans le centre-ville	Le centre-ville est fermé aux automobiles
+city	same	La circulation a diminué	Le trafic a baissé
+city	same	Le péage urbain réduit la circulation	Un péage urbain fait baisser le trafic
+city	same	L’interdiction des voitures améliore la qualité de l’air	Bannir les autos améliore la qualité de l’air
+city	refines	Il faut interdire les véhicules en ville	Il faut interdire les voitures en ville
+city	refines	Le trafic a baissé dans le centre	Le trafic a baissé
+city	opposite	Le péage urbain réduit la circulation	Le péage urbain augmente le trafic
+city	opposite	Le centre doit rester ouvert aux voitures	Le centre doit être fermé aux voitures
+city	opposite	La fermeture du centre nuit aux commerces	La fermeture du centre profite aux commerces
+city	quantity	Le péage a réduit le trafic de 30 %	Le péage a réduit le trafic de 10 %
+city	quantity	La moitié des habitants prennent le bus	Un quart des habitants prennent le bus
+city	none	Le trafic nuit à la santé	Le péage finance les bus
+city	none	Les voitures polluent	Les voitures coûtent cher
+city	none	La pollution augmente l’asthme	Le bruit augmente le stress
+city	none	Fermer le centre réduit le trafic	Fermer le centre réduit le bruit
+other	same	La hausse des impôts freine la croissance	Augmenter les impôts ralentit la croissance
+other	same	Les éoliennes produisent peu d’électricité	La production électrique des éoliennes est faible
+other	same	Le télétravail rend les salariés plus productifs	Le télétravail améliore la productivité des employés
+other	same	Les devoirs à la maison creusent les inégalités	Le travail scolaire à domicile accroît les inégalités
+other	same	Le nucléaire émet peu de CO2	Les centrales nucléaires rejettent peu de dioxyde de carbone
+other	refines	Il faut interdire les écrans à l’école	Il faut interdire les téléphones à l’école
+other	refines	Le chômage a reculé en France	Le chômage des jeunes a reculé en France
+other	opposite	Le vaccin protège les enfants	Le vaccin ne protège pas les enfants
+other	opposite	La taxe carbone fait baisser les émissions	La taxe carbone n’a aucun effet sur les émissions
+other	opposite	Les uniformes réduisent le harcèlement	Les uniformes aggravent le harcèlement
+other	quantity	Le chômage touche 7 % des actifs	Le chômage touche 9 % des actifs
+other	quantity	Les loyers ont augmenté de 5 %	Les loyers ont augmenté de 12 %
+other	none	Les impôts financent les écoles	Les écoles forment les citoyens
+other	none	Le vaccin protège les enfants	Les enfants aiment le sport
+other	none	Le nucléaire coûte cher	Le nucléaire émet peu de CO2

@@ -4,7 +4,10 @@ go 1.24.0
 
 toolchain go1.24.7
 
+replace elenchi/analysis => ../analysis
+
 require (
+	elenchi/analysis v0.0.0
 	github.com/coreos/go-oidc/v3 v3.11.0
 	github.com/getkin/kin-openapi v0.128.0
 	github.com/go-chi/chi/v5 v5.2.1

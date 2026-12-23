@@ -1,0 +1,277 @@
+// Package match compares the frames of two sentences and says how they are linked, with
+// the reasons. Every verdict follows from a rule; there is no score to calibrate.
+package match
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"elenchi/analysis/concept"
+	"elenchi/analysis/frame"
+)
+
+// Verdict is the link between two sentences.
+type Verdict string
+
+const (
+	Same     Verdict = "same"     // the same idea
+	Refines  Verdict = "refines"  // the same idea, one being more specific
+	Opposite Verdict = "opposite" // they contradict each other
+	Quantity Verdict = "quantity" // the same idea with another figure
+	Related  Verdict = "related"  // something in common, not the same claim
+	None     Verdict = "none"
+)
+
+// Linked reports whether a verdict is worth proposing as a link between two claims.
+func (v Verdict) Linked() bool { return v != Related && v != None }
+
+// Result is a verdict with its reasons, in French, for the person who reviews it.
+type Result struct {
+	Verdict Verdict  `json:"verdict"`
+	Reasons []string `json:"reasons,omitempty"`
+}
+
+type level int
+
+const (
+	equal  level = iota
+	scope        // one is more specific, or says more
+	figure       // another figure
+	opposed
+	different
+)
+
+type comparer struct {
+	g       *concept.Graph
+	reasons []string
+}
+
+func (c *comparer) note(format string, a ...any) {
+	c.reasons = append(c.reasons, fmt.Sprintf(format, a...))
+}
+
+// Compare links two frames; either may be nil when a sentence was not understood.
+func Compare(g *concept.Graph, a, b *frame.Frame) Result {
+	if a == nil || b == nil {
+		return Result{Verdict: None, Reasons: []string{"phrase non analysée"}}
+	}
+	c := &comparer{g: g}
+	switch c.frames(a, b) {
+	case equal:
+		return Result{Same, c.reasons}
+	case scope:
+		return Result{Refines, c.reasons}
+	case figure:
+		return Result{Quantity, c.reasons}
+	case opposed:
+		return Result{Opposite, c.reasons}
+	}
+	if slices.ContainsFunc(Keys(g, a), func(k string) bool { return slices.Contains(Keys(g, b), k) }) {
+		return Result{Related, c.reasons}
+	}
+	return Result{None, c.reasons}
+}
+
+func (c *comparer) frames(a, b *frame.Frame) level {
+	if a.Process != b.Process {
+		c.note("action : « %s » et « %s » sont différentes", a.Process, b.Process)
+		return different
+	}
+	if a.Modality != b.Modality {
+		c.note("l'une dit ce qui est, l'autre ce qui doit ou peut être")
+		return different
+	}
+	worst := equal
+	ra, rb := a.Roles(), b.Roles()
+	shared := false
+	if (a.Cause == nil) != (b.Cause == nil) && !c.g.Binary(a.Process) {
+		c.note("l'une énonce une cause, l'autre un simple constat")
+		return different
+	}
+	for i := range ra {
+		l := c.args(ra[i].Name, ra[i].Arg, rb[i].Arg)
+		if l == opposed && ra[i].Name == "cause" { // opposite causes make another claim, not a contradiction
+			c.note("les causes sont contraires")
+			return different
+		}
+		if ra[i].Arg != nil && rb[i].Arg != nil && l != different {
+			shared = true
+		}
+		worst = max(worst, l)
+	}
+	if len(a.Rest) > 0 && len(b.Rest) > 0 && !slices.ContainsFunc(restKeys(a, a), func(k string) bool { return b.Rest[k] != nil }) {
+		c.note("chacune ajoute une précision que l'autre n'a pas")
+		return different
+	}
+	for _, k := range restKeys(a, b) {
+		if (k == "sans" || k == "contre" || strings.HasSuffix(k, " que")) && (a.Rest[k] == nil || b.Rest[k] == nil) {
+			c.note("une seule dit « %s »", k)
+			return different
+		}
+		worst = max(worst, c.args(k, a.Rest[k], b.Rest[k]))
+	}
+	if worst >= opposed || !shared {
+		return different
+	}
+	switch {
+	case a.Extent == nil && b.Extent == nil:
+	case a.Extent == nil || b.Extent == nil:
+		c.note("une seule précise l'ampleur")
+		worst = max(worst, scope)
+	default:
+		worst = max(worst, c.quantities("ampleur", a.Extent, b.Extent))
+	}
+	if a.Main != b.Main {
+		c.note("une seule dit « principalement »")
+		worst = max(worst, scope)
+	}
+	switch flipped := a.Direction != b.Direction; {
+	case a.Negated && b.Negated && flipped:
+		c.note("deux négations de sens contraires")
+		return different
+	case !a.Negated && !b.Negated && flipped:
+		c.note("sens contraires : %s et %s", arrow(a), arrow(b))
+		return opposed
+	case a.Negated != b.Negated && flipped:
+		c.note("nier un sens n'affirme pas l'autre")
+		return different
+	case a.Negated != b.Negated:
+		c.note("l'une nie ce que l'autre affirme")
+		return opposed
+	}
+	return worst
+}
+
+func arrow(f *frame.Frame) string {
+	if f.Direction < 0 {
+		return f.Process + "−"
+	}
+	return f.Process + "+"
+}
+
+func restKeys(a, b *frame.Frame) []string {
+	var ks []string
+	for _, m := range []map[string]*frame.Arg{a.Rest, b.Rest} {
+		for k := range m {
+			if !slices.Contains(ks, k) {
+				ks = append(ks, k)
+			}
+		}
+	}
+	slices.Sort(ks)
+	return ks
+}
+
+func (c *comparer) args(role string, a, b *frame.Arg) level {
+	switch {
+	case a == nil && b == nil:
+		return equal
+	case a == nil || b == nil:
+		one := a
+		if one == nil {
+			one = b
+		}
+		c.note("%s : une seule précise « %s »", role, one)
+		return scope
+	case a.Frame != nil && b.Frame != nil:
+		return c.frames(a.Frame, b.Frame)
+	case a.Frame != nil || b.Frame != nil:
+		c.note("%s : « %s » et « %s » sont différents", role, a, b)
+		return different
+	}
+	l := equal
+	switch c.g.Relate(a.Concept, b.Concept) {
+	case concept.Narrower:
+		c.note("%s : « %s » fait partie de « %s »", role, a.Concept, b.Concept)
+		l = scope
+	case concept.Broader:
+		c.note("%s : « %s » fait partie de « %s »", role, b.Concept, a.Concept)
+		l = scope
+	case concept.Unrelated:
+		c.note("%s : « %s » et « %s » sont différents", role, a, b)
+		return different
+	}
+	switch {
+	case slices.Equal(a.Mods, b.Mods):
+	case contains(a.Mods, b.Mods) || contains(b.Mods, a.Mods):
+		c.note("%s : une seule précise « %s »", role, strings.Join(append(slices.Clone(a.Mods), b.Mods...), ", "))
+		l = max(l, scope)
+	default:
+		c.note("%s : « %s » et « %s » sont différents", role, a, b)
+		return different
+	}
+	if a.Of != nil || b.Of != nil {
+		l = max(l, c.args(role, a.Of, b.Of))
+	}
+	switch {
+	case a.Quantity == nil && b.Quantity == nil:
+	case a.Quantity == nil || b.Quantity == nil:
+		c.note("%s : une seule précise la quantité", role)
+		l = max(l, scope)
+	default:
+		l = max(l, c.quantities(role, a.Quantity, b.Quantity))
+	}
+	return l
+}
+
+func contains(all, some []string) bool {
+	return !slices.ContainsFunc(some, func(s string) bool { return !slices.Contains(all, s) })
+}
+
+func (c *comparer) quantities(role string, a, b *frame.Quantity) level {
+	near := func(x, y float64) bool { return math.Abs(x-y) < .005 }
+	switch {
+	case a.Share != b.Share:
+		c.note("%s : « %s » et « %s » ne se comparent pas", role, a, b)
+		return different
+	case near(a.Low, b.Low) && near(a.High, b.High):
+		return equal
+	case a.Low >= b.Low && a.High <= b.High, b.Low >= a.Low && b.High <= a.High:
+		c.note("%s : « %s » et « %s » sont compatibles", role, a, b)
+		return scope
+	}
+	c.note("%s : « %s » et « %s » sont des quantités différentes", role, a, b)
+	return figure
+}
+
+// Keys lists the concepts and processes of a frame with their broader concepts. Two
+// sentences without a common key cannot be linked, so a database can index these keys to
+// find candidates.
+func Keys(g *concept.Graph, f *frame.Frame) []string {
+	var ks []string
+	add := func(k string) {
+		if k != "" && !slices.Contains(ks, k) {
+			ks = append(ks, k)
+		}
+	}
+	var arg func(a *frame.Arg)
+	var walk func(f *frame.Frame)
+	arg = func(a *frame.Arg) {
+		if a == nil {
+			return
+		}
+		if a.Concept != "" {
+			for _, k := range g.Ancestors(a.Concept) {
+				add(k)
+			}
+		}
+		arg(a.Of)
+		walk(a.Frame)
+	}
+	walk = func(f *frame.Frame) {
+		if f == nil {
+			return
+		}
+		add("action:" + f.Process)
+		for _, r := range f.Roles() {
+			arg(r.Arg)
+		}
+		for _, k := range restKeys(f, f) {
+			arg(f.Rest[k])
+		}
+	}
+	walk(f)
+	return ks
+}

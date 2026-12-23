@@ -10,12 +10,15 @@ by GoLand (`~/gosdk`, `~/sdk`) are found too.
 |---|---|---|
 | Postgres | opens Docker Desktop if needed, then `docker compose up db` | *Reconstruire*: rebuilds the image, keeps the data |
 | API | compiles if the code changed, applies migrations, runs `backend/bin/api.exe` | *Recompiler*: compiles, migrates, then swaps the running version |
-| Worker | compiles if the code changed, runs `backend/bin/worker.exe` | *Recompiler* |
+| Worker | compiles if the code changed, applies migrations, runs `backend/bin/worker.exe` | *Recompiler* |
 | Frontend | `npm install` if the lock file changed, then Vite on :5173 | *Réinstaller*: `npm install`; code changes need nothing, Vite reloads them |
 | Keycloak | `docker compose up keycloak`; shown only with `ELENCHI_AUTH_MODE=oidc` and an issuer on port 8081 | |
 
 Good to know:
 
+- Migrations need no separate step: each start, restart or rebuild of the API or the worker
+  first applies the ones the database does not have yet. *Relancer* does not compile, so
+  migrations added since the last build come with *Recompiler*.
 - *Relancer* restarts without compiling: use it after editing `.env`. An orange note says
   when the code or `.env` is newer than what is running.
 - When a build or a migration fails, the version already running is left alone.

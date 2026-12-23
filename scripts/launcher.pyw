@@ -494,7 +494,10 @@ class Program(Service):
 
 class GoProgram(Program):
     rebuild_label = "Recompiler"
-    commands = ()  # packages under backend/cmd to build; the last one is the service
+    # Packages under backend/cmd to build; the last one is the service. Each service brings
+    # its own migrate, so the schema always matches the code about to run.
+    commands = ()
+    migrated = False
 
     def exe(self, name=None):
         return BIN / f"{name or self.commands[-1]}.exe"
@@ -523,8 +526,9 @@ class GoProgram(Program):
         return fresh
 
     def install(self, fresh):
-        for c in self.commands:
-            os.replace(fresh / f"{c}.exe", self.exe(c))
+        with self.stack.migrating:  # Windows cannot replace migrate.exe while it runs
+            for c in self.commands:
+                os.replace(fresh / f"{c}.exe", self.exe(c))
         fresh.rmdir()
 
     def need_db(self):
@@ -534,6 +538,18 @@ class GoProgram(Program):
             if not db.do("start"):
                 raise Failure("Postgres n'a pas démarré")
 
+    def migrate(self, folder=BIN):
+        """Bring the database up to date; quick when nothing is pending."""
+        self.need_db()
+        self.set(BUSY, "Migrations de la base…")
+        with self.stack.migrating:  # the API and the worker may start at the same time
+            self.run([folder / "migrate.exe"], BACKEND, fail="Les migrations ont échoué")
+
+    def migrate_once(self):
+        if not self.migrated:  # a rebuild has just done it
+            self.migrate()
+        self.migrated = False
+
     def prepare(self):
         if self.stale():
             self.install(self.compile())
@@ -542,18 +558,15 @@ class GoProgram(Program):
         if not self.owned() and self.answering():
             raise Failure("Lancé hors du lanceur : arrête-le là-bas d'abord")
         fresh = self.compile()
-        self.before_swap(fresh)
+        self.migrate(fresh)  # before stopping: if it fails, the running version stays up
+        self.migrated = True
         self.stop()
         self.install(fresh)
         self.go()
 
-    def before_swap(self, fresh):
-        pass
-
 
 class API(GoProgram):
     key, name, role, commands = "api", "API", "Backend Go", ("migrate", "api")
-    migrated = False
 
     def port(self):
         return int(get("ELENCHI_HTTP_ADDR", ":8080").rsplit(":", 1)[1])
@@ -561,31 +574,18 @@ class API(GoProgram):
     def answering(self):
         return http_get(f"http://127.0.0.1:{self.port()}/healthz") == b"ok"
 
-    def migrate(self, folder):
-        self.need_db()
-        self.set(BUSY, "Migrations de la base…")
-        self.run([folder / "migrate.exe"], BACKEND, fail="Les migrations ont échoué")
-
-    def before_swap(self, fresh):
-        self.migrate(fresh)
-        self.migrated = True
-
     def go(self):
         self.refuse_foreign(self.port())
-        if not self.migrated:  # a rebuild has just done it
-            self.migrate(BIN)
-        self.migrated = False
+        self.migrate_once()
         self.launch([self.exe()], BACKEND)
         self.wait_ready(30)
 
 
 class Worker(GoProgram):
-    key, name, role, commands = "worker", "Worker", "Extraction et évaluations, en arrière-plan", ("worker",)
+    key, name, role, commands = "worker", "Worker", "Extraction et évaluations, en arrière-plan", ("migrate", "worker")
 
     def go(self):
-        # Migrations belong to the API; starting the worker on an old schema only makes
-        # its jobs fail, so "Tout démarrer" waits for the API first.
-        self.need_db()
+        self.migrate_once()
         self.launch([self.exe()], BACKEND)
         deadline = time.time() + 2
         while time.time() < deadline and self.owned():
@@ -639,6 +639,7 @@ class Frontend(Program):
 class Stack:
     def __init__(self):
         self.events = queue.Queue()
+        self.migrating = threading.Lock()
         self.backend_changed = newest_backend_source()
         self.db, self.keycloak = Postgres(self), Keycloak(self)
         self.api, self.worker, self.web = API(self), Worker(self), Frontend(self)

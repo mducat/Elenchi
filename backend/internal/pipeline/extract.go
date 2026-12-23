@@ -1,11 +1,10 @@
 // Package pipeline contains the job handlers run by the worker process:
-// LLM-assisted extraction (§6) and argumentation evaluation (§7).
+// rule-based extraction (§6) and argumentation evaluation (§7).
 package pipeline
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"elenchi/internal/domain"
 	"elenchi/internal/events"
 	"elenchi/internal/extraction"
-	"elenchi/internal/metrics"
 	"elenchi/internal/notify"
 	"elenchi/internal/pg"
 	"elenchi/internal/queue"
@@ -35,17 +33,14 @@ type ExtractionPayload struct {
 const DuplicateThreshold = 0.45
 
 type Extractor struct {
-	Store    *store.Store
-	Provider extraction.Provider
-	Redact   bool
-	Enabled  bool
-	Log      *slog.Logger
-	Metrics  *metrics.Worker // optional
+	Store   *store.Store
+	Redact  bool
+	Enabled bool
+	Log     *slog.Logger
 }
 
 type ExtractionSummary struct {
-	ModelID             string   `json:"model_id"`
-	PromptVersion       string   `json:"prompt_version"`
+	Extractor           string   `json:"extractor"`
 	Abstained           bool     `json:"abstained"`
 	Spans               int      `json:"spans"`
 	Inferences          int      `json:"inferences"`
@@ -53,11 +48,6 @@ type ExtractionSummary struct {
 	Relations           int      `json:"relations"`
 	DuplicateCandidates int      `json:"duplicate_candidates"`
 	Warnings            []string `json:"warnings"`
-	// Model usage, for cost and latency metrics (§12.9).
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
-	ModelCalls   int64 `json:"model_calls"`
-	ModelMillis  int64 `json:"model_ms"`
 }
 
 func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
@@ -79,39 +69,26 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: preprocess: %v", queue.ErrPermanent, err)
 	}
-	var usage extraction.Usage
-	started := time.Now()
-	raw, err := e.Provider.Extract(extraction.WithUsage(ctx, &usage), extraction.Request{Text: text, Language: c.Language})
-	modelTime := time.Since(started)
-	if e.Metrics != nil {
-		e.Metrics.ObserveModelCall(e.Provider.ModelID(), modelTime, err, usage.InputTokens.Load(), usage.OutputTokens.Load())
-	}
+	raw, err := extraction.Heuristic{}.Extract(extraction.Request{Text: text, Language: c.Language})
 	if err != nil {
-		if errors.Is(err, extraction.ErrPermanent) {
-			return nil, fmt.Errorf("%w: %v", queue.ErrPermanent, err)
-		}
 		return nil, err
 	}
 	out, err := extraction.ParseAndValidate(raw, text)
 	if err != nil {
-		// Contains user text: only logged when ELENCHI_LOG_LEVEL=debug.
-		e.Log.Debug("rejected model output", "job_id", job.ID, "attempt", job.Attempts, "err", err.Error(), "raw", truncate(string(raw), 6000))
-		// Invalid output is retried, then quarantined in the dead-letter state (§3.3).
-		return nil, err
+		// The rules are deterministic: trying again would fail the same way.
+		return nil, fmt.Errorf("%w: %v", queue.ErrPermanent, err)
 	}
 	out.Warnings = append(out.Warnings, warnings...)
 
 	prov, _ := json.Marshal(extraction.Provenance{
-		ModelID: out.ModelID, Provider: e.Provider.Name(), PromptVersion: out.PromptVersion,
-		SchemaVersion: out.SchemaVersion, GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		Extractor: out.Extractor, SchemaVersion: out.SchemaVersion, GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 	})
-	sum := ExtractionSummary{ModelID: out.ModelID, PromptVersion: out.PromptVersion, Abstained: out.Abstained, Warnings: out.Warnings,
-		InputTokens: usage.InputTokens.Load(), OutputTokens: usage.OutputTokens.Load(), ModelCalls: usage.Calls.Load(),
-		ModelMillis: modelTime.Milliseconds()}
+	sum := ExtractionSummary{Extractor: out.Extractor, Abstained: out.Abstained, Warnings: out.Warnings}
 	if sum.Warnings == nil {
 		sum.Warnings = []string{}
 	}
 
+	reader := e.reader(ctx, c)
 	err = e.Store.InTx(ctx, func(q *db.Queries) error {
 		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64) error {
 			b, err := json.Marshal(payload)
@@ -130,6 +107,22 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				return err
 			}
 			sum.Spans++
+			// Statements of this debate that make the same claim in other words, found by
+			// rules and dictionary, with the reasons.
+			seen := map[uuid.UUID]bool{}
+			for i, l := range reader.same(s.CanonicalText) {
+				id := uuid.MustParse(l.Statement.ID)
+				seen[id] = true
+				payload := map[string]any{
+					"span_ref": s.Ref, "candidate_statement_id": id, "candidate_text": l.Statement.Text,
+					"candidate_kind": reader.kinds[l.Statement.ID], "method": "analysis",
+					"verdict": l.Verdict, "reasons": l.Reasons,
+				}
+				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("a%s_%d", s.Ref, i), payload, nil); err != nil {
+					return err
+				}
+				sum.DuplicateCandidates++
+			}
 			// Hybrid dedup step 1 (recall): lexical candidates. Never an identity decision.
 			// Candidates from this debate come first — a reply usually restates a claim made
 			// here — then the best matches elsewhere (P2: statements are shared across debates).
@@ -142,10 +135,11 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				return err
 			}
 			sims := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global))
-			seen := map[uuid.UUID]bool{}
 			for _, r := range local {
-				seen[r.ID] = true
-				sims = append(sims, db.FindSimilarStatementsRow(r))
+				if !seen[r.ID] {
+					seen[r.ID] = true
+					sims = append(sims, db.FindSimilarStatementsRow(r))
+				}
 			}
 			for _, r := range global {
 				if !seen[r.ID] {
@@ -153,7 +147,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				}
 			}
 			for i, sim := range sims {
-				if sim.Score < DuplicateThreshold {
+				if sim.Score < DuplicateThreshold || reader.contradicts(s.CanonicalText, sim.Text) {
 					continue
 				}
 				score := sim.Score
@@ -193,15 +187,15 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			}
 			sum.Relations++
 		}
-		// Local models can take minutes: tell the author when the breakdown awaits them.
+		// The queue can take a while: tell the author when the breakdown awaits them.
 		if err := notify.Send(ctx, q, notify.Notification{To: pg.UUID(c.AuthorID), Type: notify.BreakdownReady,
 			DebateID: c.DebateID, SubjectType: "contribution", SubjectID: c.ID}); err != nil {
 			return err
 		}
 		return events.Append(ctx, q, service, events.Event{
 			Type: events.ExtractionProposalGenerated, AggregateType: "contribution", AggregateID: c.ID,
-			Actor: job.CreatedBy, Payload: map[string]any{"job_id": job.ID, "model_id": out.ModelID,
-				"prompt_version": out.PromptVersion, "spans": sum.Spans, "inferences": sum.Inferences, "abstained": out.Abstained},
+			Actor: job.CreatedBy, Payload: map[string]any{"job_id": job.ID, "extractor": out.Extractor,
+				"spans": sum.Spans, "inferences": sum.Inferences, "abstained": out.Abstained},
 		})
 	})
 	if err != nil {
@@ -225,11 +219,4 @@ func isCatalogQuestion(out *extraction.Output, cq extraction.CQ) bool {
 		}
 	}
 	return false
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }

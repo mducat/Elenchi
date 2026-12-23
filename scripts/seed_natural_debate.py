@@ -2,8 +2,8 @@
 """Replays the car-free city centre debate the way real users would: as raw text.
 
 Six participants post fourteen natural-language messages. Each post goes through the
-real pipeline — extraction by the worker's configured provider (e.g. a local model on
-Ollama), then review of the proposed breakdown by its author — and peers validate the
+real pipeline — extraction by the worker, then review of the proposed breakdown by its
+author — and peers validate the
 arguments and objections that result, as they would in the "To review" tab.
 
 Replies quote or restate the claim they answer, as people do ("Martin says that …").
@@ -11,16 +11,14 @@ Extraction sees one post at a time, so a reply reaches an earlier claim through 
 duplicate match the API proposes for a restated claim; accepting that match reuses the
 existing statement, and the objection inside the reply lands on it. The final report
 shows, post by post, what was extracted and whether each reply got connected — which is
-also a measure of how well the extraction model does the job.
+also a measure of how well the extraction does the job.
 
 Its content mirrors scripts/seed_complex_debate.py (built directly through the API),
 so the two graphs can be compared. Figures are made-up test inputs, not facts.
 
 Stdlib only.  Usage:
     python scripts/seed_natural_debate.py [--base http://localhost:8080] [--lang fr|en]
-Needs the API and the worker running, ELENCHI_AUTH_MODE=dev, and for a realistic run
-ELENCHI_LLM_PROVIDER=local (see docs/LOCAL_LLM.md). A local model takes ~10 s to a few
-minutes per post.
+Needs the API and the worker running, and ELENCHI_AUTH_MODE=dev.
 """
 import argparse
 import json
@@ -222,10 +220,8 @@ for k, post in enumerate(POSTS):
         continue
     result = job.get("result") or {}
     if model is None:
-        model = result.get("model_id", "?")
-        print(f"     extraction model: {model}")
-        if str(model).startswith("heuristic"):
-            print("     ⚠ the worker uses the offline heuristic, not an LLM: set ELENCHI_LLM_PROVIDER=local and restart it")
+        model = result.get("extractor", "?")
+        print(f"     extractor: {model}")
 
     # --- the author reviews the proposed breakdown --------------------------------------------
     existing = debate_statements()
@@ -246,8 +242,10 @@ for k, post in enumerate(POSTS):
     best = {}
     for s in by_kind.get("DUPLICATE", []):
         p = s["payload"]
-        if p.get("candidate_statement_id") in existing and p.get("score", 0) > best.get(p["span_ref"], (0, None))[0]:
-            best[p["span_ref"]] = (p["score"], s)
+        # The analysis module gives a verdict instead of a score, and beats lexical similarity.
+        score = p.get("score", 3 if p.get("verdict") == "same" else 2)
+        if p.get("candidate_statement_id") in existing and score > best.get(p["span_ref"], (0, None))[0]:
+            best[p["span_ref"]] = (score, s)
     for span_ref, (score, s) in best.items():
         r = review(s)
         if r and r.get("created_id"):
@@ -340,7 +338,7 @@ print(f"\npeer review: {validated} validated, {left} left awaiting review" + (f"
 
 # ---- report -------------------------------------------------------------------------------------
 replies = [r for r in report if r["link"] is not None]
-print(f"\nextraction model: {model}")
+print(f"\nextractor: {model}")
 print(f"posts extracted: {sum(1 for r in report if r['spans'] or r['reused'])}/{len(report)}"
       f" · claims: {sum(r['spans'] for r in report)} new + {sum(r['reused'] for r in report)} reused"
       f" · arguments: {sum(r['inferences'] for r in report)} · relations: {sum(r['relations'] for r in report)}"

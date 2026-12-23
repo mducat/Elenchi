@@ -1,0 +1,119 @@
+package frame
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"elenchi/analysis/lexicon"
+)
+
+// token is one word or punctuation mark; offsets count Unicode code points.
+type token struct {
+	text       string // as written
+	norm       string // lower case, elision and contraction undone ("aux" → "à")
+	start, end int
+	readings   []lexicon.Reading
+	punct      bool
+	proper     bool // capitalised inside a sentence: a name
+}
+
+var wordRe = regexp.MustCompile(`\d+(?:[.,]\d+)?|[\p{L}\d]+|%|[.;:!?,«»"()…\n]`)
+
+var expand = map[string]string{
+	"l": "le", "d": "de", "qu": "que", "n": "ne", "s": "se", "c": "ce", "j": "je", "m": "me", "t": "te",
+	"au": "à", "aux": "à", "du": "de", "lorsqu": "lorsque", "puisqu": "puisque", "jusqu": "jusque", "quelqu": "quelque",
+}
+
+func (p *Parser) tokenize(text string) []token {
+	var out []token
+	pos, runes := 0, 0
+	for _, m := range wordRe.FindAllStringIndex(text, -1) {
+		runes += utf8.RuneCountInString(text[pos:m[0]])
+		w := text[m[0]:m[1]]
+		n := utf8.RuneCountInString(w)
+		t := token{text: w, norm: strings.ToLower(w), start: runes, end: runes + n}
+		runes += n
+		pos = m[1]
+		r, _ := utf8.DecodeRuneInString(w)
+		t.punct = !unicode.IsLetter(r) && !unicode.IsDigit(r) && w != "%"
+		if x, ok := expand[t.norm]; ok {
+			t.norm = x
+		} else if !t.punct {
+			t.readings = p.lex.Lookup(t.norm)
+			if t.readings == nil && strings.Contains(t.norm, "œ") {
+				t.readings = p.lex.Lookup(strings.ReplaceAll(t.norm, "œ", "oe"))
+			}
+		}
+		if n > 3 && t.readings == nil && !t.punct && strings.HasSuffix(t.norm, "s") && expand[t.norm] == "" {
+			// A word the dictionary lacks, probably plural ("smartphones").
+			t.readings = []lexicon.Reading{{Lemma: strings.TrimSuffix(t.norm, "s"), Tag: lexicon.Noun}}
+		}
+		t.proper = unicode.IsUpper(r) && len(out) > 0 && (!out[len(out)-1].punct || out[len(out)-1].text == ",")
+		out = append(out, t)
+	}
+	return out
+}
+
+func (t *token) has(f func(lexicon.Tag) bool) bool {
+	for _, r := range t.readings {
+		if f(r.Tag) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *token) is(tag lexicon.Tag) bool { return t.has(func(x lexicon.Tag) bool { return x == tag }) }
+
+// frequent verbs win over rare ones that share a form ("verraient": voir, not verrer).
+var frequent = set("être avoir faire aller voir venir devoir pouvoir vouloir falloir savoir")
+
+func (t *token) lemma(tags ...lexicon.Tag) string {
+	for _, want := range tags {
+		for _, r := range t.readings {
+			if r.Tag == want && want.IsVerb() && frequent[r.Lemma] {
+				return r.Lemma
+			}
+		}
+		for _, r := range t.readings {
+			if r.Tag == want {
+				return r.Lemma
+			}
+		}
+	}
+	return ""
+}
+
+func set(words string) map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		m[w] = true
+	}
+	return m
+}
+
+// Closed classes of French words.
+var (
+	determiners  = set("le la les un une des ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs chaque plusieurs quelques aucun aucune tout toute tous toutes")
+	prepositions = set("à de en dans sur sous par pour avec sans chez vers depuis pendant entre contre selon après avant")
+	clitics      = set("je tu il elle on nous vous ils elles ça cela ceci y se me te lui ne")
+	negations    = set("pas plus jamais aucun aucune")
+	conditions   = set("si quand lorsque")
+	connectors   = set("et mais or donc car parce puisque pourtant alors ainsi cependant toutefois")
+	relatives    = set("qui dont où")
+	modals       = map[string]string{"devoir": "norme", "falloir": "norme", "pouvoir": "possible", "risquer": "possible", "vouloir": "souhait"}
+	lights       = set("faire permettre contribuer aider laisser")
+	copulas      = set("être rester demeurer devenir")
+	mainly       = set("surtout principalement essentiellement majoritairement")
+	preposed     = set("petit grand gros nouveau vrai même autre premier dernier fort faible principal bon mauvais")
+	reporting    = set("dire écrire penser croire affirmer montrer prouver soutenir estimer admettre trouver")
+	degrees      = set("peu beaucoup trop assez très plus moins")
+	comparatives = set("plus moins aussi autant")
+	// fillers change nothing to what is claimed.
+	fillers       = set("bien aussi donc ainsi alors déjà encore vraiment effectivement réellement purement simplement ici là oui non ne pas plutôt même en y")
+	futureEndings = set("ai as a ons ez ont")
+	futureStems   = map[string]string{"être": "ser", "avoir": "aur", "faire": "fer", "aller": "ir", "pouvoir": "pourr", "devoir": "devr",
+		"falloir": "faudr", "vouloir": "voudr", "voir": "verr", "savoir": "saur", "venir": "viendr", "tenir": "tiendr", "devenir": "deviendr", "obtenir": "obtiendr"}
+)

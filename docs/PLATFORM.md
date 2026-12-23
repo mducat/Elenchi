@@ -32,17 +32,13 @@ rolled-back write — and it covers changes made by the worker as well as by the
 | `elenchi_extraction_acceptance_ratio`, `…_correction_ratio` | Kept / reviewed; edited / kept |
 | `elenchi_jobs{kind,status}`, `elenchi_jobs_oldest_queued_seconds` | Queue depth and lag |
 | `elenchi_job_run_seconds_p50`, `…_p95` | Job run time over 24 h |
-| `elenchi_model_tokens{model,direction}`, `elenchi_model_estimated_cost` | Model usage and cost |
 | `elenchi_live_subscribers` | Open event streams |
 
 The worker exposes its own process metrics when `ELENCHI_WORKER_METRICS_ADDR` is set:
-`elenchi_worker_jobs_total{kind,outcome}`, job and model-call latency histograms,
-`elenchi_model_calls_total{model,outcome}`, tokens, and graph projections.
+`elenchi_worker_jobs_total{kind,outcome}`, job latency histograms and graph projections.
 
 Keep `/metrics` private (network policy), or set `ELENCHI_METRICS_TOKEN` and configure the
-scraper with `authorization: { credentials: … }`. Costs come from `ELENCHI_LLM_PRICES`
-(`model=input:output` per million tokens). Token counts are reported by the provider
-(Anthropic `usage`, OpenAI-compatible `usage` — Ollama and LM Studio fill it).
+scraper with `authorization: { credentials: … }`.
 
 Administrators see the same figures on the **Moderation → Metrics** tab
 (`GET /api/v1/admin/metrics`).

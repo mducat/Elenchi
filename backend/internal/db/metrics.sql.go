@@ -51,47 +51,6 @@ func (q *Queries) JobRunTimes24h(ctx context.Context) ([]JobRunTimes24hRow, erro
 	return items, nil
 }
 
-const modelUsage = `-- name: ModelUsage :many
-SELECT COALESCE(result->>'model_id', '?')::text AS model_id, count(*)::bigint AS jobs,
-       COALESCE(sum((result->>'input_tokens')::bigint), 0)::bigint AS input_tokens,
-       COALESCE(sum((result->>'output_tokens')::bigint), 0)::bigint AS output_tokens
-FROM job WHERE kind = 'extraction' AND status = 'SUCCEEDED' AND result IS NOT NULL
-GROUP BY 1 ORDER BY 2 DESC
-`
-
-type ModelUsageRow struct {
-	ModelID      string `json:"model_id"`
-	Jobs         int64  `json:"jobs"`
-	InputTokens  int64  `json:"input_tokens"`
-	OutputTokens int64  `json:"output_tokens"`
-}
-
-// Tokens per model, from the usage the worker records in each extraction result.
-func (q *Queries) ModelUsage(ctx context.Context) ([]ModelUsageRow, error) {
-	rows, err := q.db.Query(ctx, modelUsage)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ModelUsageRow{}
-	for rows.Next() {
-		var i ModelUsageRow
-		if err := rows.Scan(
-			&i.ModelID,
-			&i.Jobs,
-			&i.InputTokens,
-			&i.OutputTokens,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const queueStatusCounts = `-- name: QueueStatusCounts :many
 SELECT kind, status::text AS status, count(*)::bigint AS n,
        COALESCE(EXTRACT(EPOCH FROM now() - min(run_after) FILTER (WHERE status = 'QUEUED')), 0)::float8 AS oldest_queued_seconds

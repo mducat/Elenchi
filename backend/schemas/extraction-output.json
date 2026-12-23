@@ -1,16 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://elenchi.invalid/schemas/extraction-output.json",
-  "title": "LLM extraction output contract (architecture §6.3)",
+  "title": "Extraction output contract (architecture §6.3)",
   "type": "object",
-  "required": ["schema_version", "model_id", "prompt_version", "language", "abstained", "spans", "inferences", "critical_questions", "relations", "warnings", "unprocessed"],
+  "required": ["schema_version", "extractor", "language", "abstained", "spans", "inferences", "critical_questions", "relations", "warnings", "unprocessed"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": "1.0"},
-    "model_id": {"type": "string", "minLength": 1},
-    "prompt_version": {"type": "string", "minLength": 1},
+    "schema_version": {"const": "2.0"},
+    "extractor": {"type": "string", "minLength": 1},
     "language": {"type": "string", "minLength": 2, "maxLength": 16},
-    "abstained": {"type": "boolean", "description": "true when the model declines to propose units (ambiguity, rare domain)"},
+    "abstained": {"type": "boolean", "description": "true when the extractor declines to propose units (ambiguity, rare domain)"},
     "spans": {
       "type": "array", "maxItems": 40,
       "items": {

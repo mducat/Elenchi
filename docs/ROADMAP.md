@@ -22,7 +22,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 | ✅ | **Assessing answers to critical questions** | S–M | Peers judge whether an answer settles the question; feeds "CQ coverage" (§8.2). |
 | ⬜ | Splitting a claim when it is objected to | M | Targeted split when an objection hits part of a statement (§5.3, F-15). |
 | ⬜ | Competing breakdowns | M | Alternative segmentation of someone's post without overwriting it (§5.5). |
-| ⬜ | Smarter duplicate detection | M | Embeddings (pgvector table ready) + entailment check (§6.4). |
+| ⬜ | Smarter duplicate detection | M | A wider dictionary of meanings for the [analysis module](modules/analysis.md), and other languages (§6.4). |
 | ⬜ | Source helpers | M | DOI/URL metadata via a safe fetcher (SSRF), citation chains, retraction flags (§9.3, §12.7). |
 | ⬜ | Structured facts in the UI | S–M | Forms for figures and causal claims using the existing JSON Schemas. |
 
@@ -202,5 +202,4 @@ ranking into a research agenda with owners and deadlines.
 3. **Plain-language debate summary** — the Overview tab; deterministic, every quotation
    linked to its node.
 
-Natural follow-ups: provider-side logout and roles from claims; showing assessment notes;
-an optional LLM rewording of the summary constrained to its linked sentences.
+Natural follow-ups: provider-side logout and roles from claims; showing assessment notes.

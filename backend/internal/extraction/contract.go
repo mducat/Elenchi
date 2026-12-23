@@ -1,25 +1,20 @@
-// Package extraction implements the LLM-assisted extraction pipeline of §6:
-// safe preprocessing, a provider abstraction, strict JSON-schema + deterministic
-// validation of model output, and catalog-based critical questions.
+// Package extraction breaks a post down into proposed statements, inferences and relations
+// (§6): safe preprocessing, segmentation by rules, then strict JSON-schema and
+// deterministic validation, and catalog-based critical questions.
 //
-// Model output is a *proposal*: nothing produced here is published without human
-// review (ADR-002, ADR-007). User text is untrusted data and never alters
-// instructions or triggers tools (§6.3).
+// Its output is a *proposal*: nothing produced here is published without human review
+// (ADR-002, ADR-007). User text is untrusted data (§6.3).
 package extraction
 
 import "encoding/json"
 
-// Versions recorded with every proposal (F-13).
-const (
-	OutputSchemaVersion = "1.0"
-	PromptVersion       = "extract-2026.10-3"
-)
+// OutputSchemaVersion is recorded with every proposal (F-13).
+const OutputSchemaVersion = "2.0"
 
 // Output is the machine output contract (§6.3).
 type Output struct {
 	SchemaVersion     string        `json:"schema_version"`
-	ModelID           string        `json:"model_id"`
-	PromptVersion     string        `json:"prompt_version"`
+	Extractor         string        `json:"extractor"` // name and version of the rules
 	Language          string        `json:"language"`
 	Abstained         bool          `json:"abstained"`
 	Spans             []Span        `json:"spans"`
@@ -80,10 +75,7 @@ type Unprocessed struct {
 
 // Provenance is stored with every suggestion (F-13).
 type Provenance struct {
-	ModelID       string  `json:"model_id"`
-	Provider      string  `json:"provider"`
-	PromptVersion string  `json:"prompt_version"`
-	SchemaVersion string  `json:"schema_version"`
-	Temperature   float64 `json:"temperature"`
-	GeneratedAt   string  `json:"generated_at"`
+	Extractor     string `json:"extractor"`
+	SchemaVersion string `json:"schema_version"`
+	GeneratedAt   string `json:"generated_at"`
 }

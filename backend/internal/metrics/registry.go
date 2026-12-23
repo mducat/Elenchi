@@ -66,7 +66,7 @@ func (r *Registry) NewGauge(name, help string, labels ...string) *Gauge {
 // DefaultBuckets suit request latencies in seconds.
 var DefaultBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 
-// SlowBuckets suit model calls and jobs (seconds to minutes).
+// SlowBuckets suit jobs (seconds to minutes).
 var SlowBuckets = []float64{0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600}
 
 func (r *Registry) NewHistogram(name, help string, buckets []float64, labels ...string) *Histogram {

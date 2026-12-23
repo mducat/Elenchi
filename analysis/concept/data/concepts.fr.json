@@ -1,0 +1,71 @@
+{
+  "concepts": [
+    {"id": "vehicule", "labels": ["véhicule", "véhicule motorisé"]},
+    {"id": "voiture", "labels": ["voiture", "auto", "automobile", "bagnole", "voiture particulière"], "broader": ["vehicule"], "part_of": ["trafic-routier"]},
+    {"id": "camion", "labels": ["camion", "poids lourd", "PL"], "broader": ["vehicule"], "part_of": ["trafic-routier"]},
+    {"id": "deux-roues-motorise", "labels": ["moto", "scooter", "deux-roues motorisé"], "broader": ["vehicule"], "part_of": ["trafic-routier"]},
+    {"id": "velo", "labels": ["vélo", "bicyclette", "bécane"]},
+    {"id": "transport-en-commun", "labels": ["transport en commun", "transport public", "TC"]},
+    {"id": "bus", "labels": ["bus", "autobus"], "broader": ["transport-en-commun"]},
+    {"id": "trafic", "labels": ["trafic", "circulation"]},
+    {"id": "trafic-routier", "labels": ["trafic routier", "circulation routière", "trafic automobile", "circulation automobile"], "broader": ["trafic"]},
+    {"id": "embouteillage", "labels": ["embouteillage", "bouchon", "congestion"]},
+    {"id": "peage-urbain", "labels": ["péage urbain", "péage"]},
+
+    {"id": "ville", "kind": "place", "labels": ["ville", "agglomération", "commune"]},
+    {"id": "centre-ville", "kind": "place", "labels": ["centre-ville", "centre", "cœur de ville", "hypercentre", "centre de la ville"], "part_of": ["ville"]},
+    {"id": "peripherie", "kind": "place", "labels": ["périphérie", "banlieue"], "part_of": ["ville"]},
+    {"id": "boulevard-peripherique", "kind": "place", "labels": ["périphérique", "périph", "boulevard périphérique"], "part_of": ["ville"]},
+
+    {"id": "habitant", "labels": ["habitant", "riverain", "résident"]},
+    {"id": "enfant", "labels": ["enfant", "gamin", "gosse"]},
+    {"id": "client", "labels": ["client", "chaland"]},
+    {"id": "commerce", "labels": ["commerce", "boutique", "magasin", "petit commerce", "commerçant"]},
+    {"id": "commerce-local", "labels": ["commerce local", "commerce de proximité"], "broader": ["commerce"]},
+    {"id": "chiffre-affaires", "labels": ["chiffre d'affaires", "CA"]},
+
+    {"id": "pollution", "labels": ["pollution"]},
+    {"id": "pollution-air", "labels": ["pollution de l'air", "pollution atmosphérique"], "broader": ["pollution"]},
+    {"id": "no2", "labels": ["NO2", "dioxyde d'azote", "pollution au dioxyde d'azote", "pollution au NO2"], "broader": ["pollution-air"]},
+    {"id": "co2", "labels": ["CO2", "dioxyde de carbone", "gaz carbonique"]},
+    {"id": "qualite-air", "labels": ["qualité de l'air"]},
+    {"id": "asthme", "labels": ["asthme"], "broader": ["maladie"]},
+    {"id": "maladie", "labels": ["maladie"]},
+    {"id": "sante", "labels": ["santé"], "measures": "etat-de-sante"},
+    {"id": "nombre", "labels": ["nombre", "quantité", "volume", "niveau", "taux"], "measures": "quantite"}
+  ],
+  "actions": [
+    {"id": "interdire", "process": "acces", "direction": -1, "binary": true,
+     "labels": ["interdire", "bannir", "prohiber", "proscrire", "interdiction", "bannissement"],
+     "definition": "refuser l'accès de l'objet à un lieu"},
+    {"id": "fermer", "process": "acces", "direction": -1, "binary": true, "roles": {"object": "place", "à": "theme"},
+     "labels": ["fermer", "fermeture"], "definition": "refuser l'accès d'un lieu à un objet"},
+    {"id": "autoriser", "process": "acces", "direction": 1, "binary": true,
+     "labels": ["autoriser", "admettre", "autorisation"], "definition": "accorder l'accès de l'objet à un lieu"},
+    {"id": "ouvrir", "process": "acces", "direction": 1, "binary": true, "roles": {"object": "place", "à": "theme"},
+     "labels": ["ouvrir", "ouverture"], "definition": "accorder l'accès d'un lieu à un objet"},
+
+    {"id": "diminuer", "process": "quantite", "direction": -1, "scalar": true,
+     "labels": ["diminuer", "réduire", "baisser", "chuter", "reculer", "disparaître", "supprimer", "décroître",
+                "diminution", "réduction", "baisse", "chute", "recul", "disparition", "suppression"],
+     "definition": "rendre ou devenir moins nombreux"},
+    {"id": "augmenter", "process": "quantite", "direction": 1, "scalar": true,
+     "labels": ["augmenter", "accroître", "croître", "monter", "grimper", "progresser",
+                "augmentation", "hausse", "accroissement", "progression"],
+     "definition": "rendre ou devenir plus nombreux"},
+    {"id": "ameliorer", "process": "qualite", "direction": 1, "scalar": true, "labels": ["améliorer", "s'améliorer", "amélioration"]},
+    {"id": "degrader", "process": "qualite", "direction": -1, "scalar": true, "labels": ["dégrader", "détériorer", "se dégrader", "dégradation"]},
+    {"id": "se-porter-mieux", "process": "etat-de-sante", "direction": 1, "scalar": true, "labels": ["se porter mieux", "aller mieux"]},
+    {"id": "se-porter-mal", "process": "etat-de-sante", "direction": -1, "scalar": true, "labels": ["se porter plus mal", "aller plus mal", "tomber malade"]},
+
+    {"id": "beneficier", "process": "benefice", "direction": 1, "roles": {"pour": "theme", "à": "theme"},
+     "labels": ["bon", "bénéfique", "favorable", "profitable", "profiter", "favoriser", "aider"]},
+    {"id": "nuire", "process": "benefice", "direction": -1, "roles": {"pour": "theme", "à": "theme"},
+     "labels": ["mauvais", "néfaste", "nuisible", "nuire", "défavorable", "pénaliser", "desservir"]},
+
+    {"id": "provenir", "process": "origine", "direction": 1, "needs": "de", "roles": {"subject": "theme", "de": "cause"},
+     "labels": ["venir", "provenir"], "definition": "avoir pour source"},
+    {"id": "source", "process": "origine", "direction": 1, "roles": {"subject": "cause", "de": "theme"},
+     "labels": ["source", "cause", "origine"], "definition": "ce dont une chose provient"}
+  ]
+}

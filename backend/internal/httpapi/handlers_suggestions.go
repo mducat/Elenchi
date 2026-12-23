@@ -271,7 +271,7 @@ func (s *Server) applySuggestion(ctx context.Context, q *db.Queries, u db.AppUse
 			if err != nil {
 				return uuid.Nil, "", err
 			}
-			ev, _ := json.Marshal(map[string]any{"suggestion_id": sg.ID, "source": "model"})
+			ev, _ := json.Marshal(map[string]any{"suggestion_id": sg.ID, "source": "extraction"})
 			rel, err := q.CreateStatementRelation(ctx, db.CreateStatementRelationParams{ID: uuid.New(), Kind: db.StatementRelKindDUPLICATEOF,
 				FromID: from, ToID: to, ReviewStatus: db.ReviewStatusPROPOSED, Evidence: ev, CreatedBy: pg.UUID(u.ID)})
 			return rel.ID, api.SuggestionReviewResultCreatedTypeSTATEMENTRELATION, err

@@ -77,6 +77,10 @@ export interface VocabularyLabel { id: UUID; text: string; shared: boolean; adde
 export interface VocabularyTerm {
 	key: string; kind: 'CONCEPT' | 'ACTION'; definition?: string; labels: VocabularyLabel[]; broader: string[]; part_of: string[];
 }
+/** A link type is an open string: new ones are drawn without a change here (see vocabulary.ts). */
+export interface VocabularyEdge { source: string; target: string; type: string; directed: boolean }
+export interface VocabularyNode { key: string; kind: string; labels: VocabularyLabel[]; definition?: string; place: boolean }
+export interface VocabularyGraph { nodes: VocabularyNode[]; edges: VocabularyEdge[] }
 export type VocabularyRelation = 'SAME_AS' | 'BROADER' | 'PART_OF' | 'NEW';
 export interface SimilarStatement { id: UUID; text: string; kind: StatementKind; score: number; method: string }
 export interface DebateRef { id: UUID; title: string }

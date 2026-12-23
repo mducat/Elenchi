@@ -82,6 +82,7 @@
 <section class="card stack" aria-labelledby="voc-h">
 	<h2 id="voc-h">{t('voc.title')}</h2>
 	<p class="small muted">{t('voc.intro')}</p>
+	<p class="small"><a href={`/dictionary?debate=${debateId}`}>{t('voc.openGraph')}</a></p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#if session.handle}

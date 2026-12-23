@@ -19,6 +19,7 @@
 	import type { Graph, GraphNode } from '$lib/types';
 	import { nodeTypeIcon, statusIcon, iconUri, type IconName } from '$lib/graphIcons';
 	import { t, tOr, statusLabel } from '$lib/i18n.svelte';
+	import { MAX_ZOOM, MIN_ZOOM, cssVar, seeded, wheelZoom, zoomAt } from '$lib/canvas';
 
 	let {
 		graph,
@@ -65,8 +66,6 @@
 	// Extra room for shapes whose usable inner area is smaller than their bounding box.
 	const SHAPE_PAD: Record<string, number> = { STATEMENT: 1, INFERENCE: 1.55, CRITICAL_QUESTION: 1.3, SOURCE: 1.1 };
 	const REVIEW = new Set(['PROPOSED', 'VALIDATED', 'REJECTED']);
-	const MIN_ZOOM = 0.08;
-	const MAX_ZOOM = 5;
 
 	// Kind and status are shown as icons above the text (see graphIcons.ts and the legend);
 	// only a status without an icon is still written out.
@@ -101,10 +100,6 @@
 			lines++;
 		}
 		return { w: Math.min(widest, maxWidth), h: lines * size * 1.25 };
-	}
-
-	function cssVar(name: string) {
-		return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
 	}
 
 	function applySizes() {
@@ -186,23 +181,6 @@
 		for (const c of res.children ?? []) pos.set(c.id, { x: c.x + c.width / 2, y: c.y + c.height / 2 });
 		instance.nodes().positions((n: any) => pos.get(n.id()) ?? n.position());
 		if (fit) instance.fit(undefined, 40);
-	}
-
-	/** Runs fn with a seeded Math.random, so force layouts come out the same each time. */
-	function seeded<T>(fn: () => T): T {
-		const real = Math.random;
-		let s = 0x2f6b9a3d;
-		Math.random = () => {
-			s = (s + 0x6d2b79f5) | 0;
-			let t = Math.imul(s ^ (s >>> 15), 1 | s);
-			t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-			return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-		};
-		try {
-			return fn();
-		} finally {
-			Math.random = real;
-		}
 	}
 
 	function runLayout(fit = true) {
@@ -370,21 +348,12 @@
 			runLayout();
 		});
 
-		const wheel = (e: WheelEvent) => {
-			e.preventDefault();
-			// Normalise line/page deltas to pixels; trackpad pinch arrives as wheel + ctrlKey.
-			const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-			const factor = Math.exp(-dy * 0.0025 * zoomSpeed * (e.ctrlKey ? 2 : 1));
-			const rect = container.getBoundingClientRect();
-			const level = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, instance.zoom() * factor));
-			instance.zoom({ level, renderedPosition: { x: e.clientX - rect.left, y: e.clientY - rect.top } });
-		};
-		container.addEventListener('wheel', wheel, { passive: false });
+		const stopWheel = wheelZoom(instance, container, () => zoomSpeed);
 		const noMenu = (e: Event) => oncontext && e.preventDefault(); // our menu replaces the browser's
 		container.addEventListener('contextmenu', noMenu);
 
 		return () => {
-			container.removeEventListener('wheel', wheel);
+			stopWheel();
 			container.removeEventListener('contextmenu', noMenu);
 			instance.destroy();
 			if (cy === instance) cy = null;
@@ -404,8 +373,7 @@
 	// ---- Imperative controls (use with bind:this) ----
 	export function zoomBy(factor: number) {
 		if (!cy) return;
-		const level = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cy.zoom() * factor));
-		cy.zoom({ level, renderedPosition: { x: container.clientWidth / 2, y: container.clientHeight / 2 } });
+		zoomAt(cy, factor, container.clientWidth / 2, container.clientHeight / 2);
 	}
 	export function fit() {
 		cy?.fit(undefined, 40);

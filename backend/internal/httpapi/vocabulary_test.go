@@ -211,3 +211,88 @@ func TestExtractionFindsRestatedClaims(t *testing.T) {
 		t.Errorf("conflicts = %+v, %v", conflicts, err)
 	}
 }
+
+func TestVocabularyGraph(t *testing.T) {
+	hs := handles("ivo", "joy")
+	ivo, joy := hs[0], hs[1]
+	s, h := platformServer(t, nil)
+	ctx := context.Background()
+	if err := vocabulary.Sync(ctx, s.Store); err != nil {
+		t.Fatal(err)
+	}
+	type graph struct {
+		Nodes []struct {
+			termView
+			Place bool
+		}
+		Edges []vocabularyEdge
+	}
+	read := func(query string) (graph, map[vocabularyEdge]int, map[string]int) {
+		t.Helper()
+		var g graph
+		call(t, h, joy, "GET", "/api/v1/vocabulary/graph"+query, "", 200, &g)
+		edges, nodes := map[vocabularyEdge]int{}, map[string]int{}
+		for i, n := range g.Nodes {
+			nodes[n.Key] = i
+		}
+		for _, e := range g.Edges {
+			edges[e]++
+			_, from := nodes[e.Source]
+			_, to := nodes[e.Target]
+			if !from || !to || edges[e] > 1 {
+				t.Errorf("dangling or repeated link: %+v", e)
+			}
+		}
+		return g, edges, nodes
+	}
+
+	shared, edges, nodes := read("")
+	if !shared.Nodes[nodes["ville"]].Place || shared.Nodes[nodes["voiture"]].Place {
+		t.Error("places are not told apart")
+	}
+	for _, want := range []vocabularyEdge{
+		{"voiture", "vehicule", "BROADER", true},
+		{"centre-ville", "ville", "PART_OF", true},
+	} {
+		if edges[want] != 1 {
+			t.Errorf("missing link %+v", want)
+		}
+	}
+	opposite := 0
+	for e := range edges {
+		if e.Type == vocabulary.LinkOpposite && !e.Directed {
+			opposite++
+		}
+	}
+	if opposite == 0 {
+		t.Error("no action has a contrary")
+	}
+
+	var d idOnly
+	call(t, h, ivo, "POST", "/api/v1/debates", `{"title":"Voc","question":"Faut-il fermer le centre ?","kind":"DELIBERATION","language":"fr"}`, 201, &d)
+	var tram termView
+	call(t, h, ivo, "POST", "/api/v1/debates/"+d.ID+"/vocabulary", `{"label":"tramounet","relation":"BROADER","target":"vehicule"}`, 201, &tram)
+	_, edges, nodes = read("?debate_id=" + d.ID)
+	if edges[vocabularyEdge{tram.Key, "vehicule", "BROADER", true}] != 1 {
+		t.Error("the debate's word is not linked")
+	}
+	if len(nodes) != len(shared.Nodes)+1 {
+		t.Errorf("%d nodes, want %d", len(nodes), len(shared.Nodes)+1)
+	}
+	_, _, nodes = read("")
+	if _, leaked := nodes[tram.Key]; leaked {
+		t.Error("the debate's word shows in the common dictionary")
+	}
+
+	var group, private idOnly
+	call(t, h, ivo, "POST", "/api/v1/groups", `{"name":"Voc"}`, 201, &group)
+	call(t, h, ivo, "POST", "/api/v1/debates", `{"title":"Voc","question":"Secret ?","kind":"DELIBERATION","language":"fr","visibility":"PRIVATE","group_id":"`+group.ID+`"}`, 201, &private)
+	if code, _ := status(t, h, joy, "GET", "/api/v1/vocabulary/graph?debate_id="+private.ID, ""); code != 404 {
+		t.Errorf("words of a private debate: %d, want 404", code)
+	}
+}
+
+type vocabularyEdge struct {
+	Source, Target, Type string
+	Directed             bool
+}

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -69,7 +71,8 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: preprocess: %v", queue.ErrPermanent, err)
 	}
-	raw, err := extraction.Heuristic{}.Extract(extraction.Request{Text: text, Language: c.Language})
+	reader := e.reader(ctx, c)
+	raw, err := extraction.Heuristic{Read: reader.read()}.Extract(extraction.Request{Text: text, Language: c.Language})
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +91,24 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 		sum.Warnings = []string{}
 	}
 
-	reader := e.reader(ctx, c)
+	answers := map[string]string{} // claim → the claim of the post it objects to
+	disputed := map[string]bool{}
+	for _, r := range out.Relations {
+		answers[r.FromRef] = r.ToRef
+		disputed[r.ToRef] = true
+	}
+	// Disputed claims first: what they duplicate cannot be a duplicate of their objection.
+	spans := slices.Clone(out.Spans)
+	slices.SortStableFunc(spans, func(a, b extraction.Span) int {
+		switch {
+		case disputed[a.Ref] == disputed[b.Ref]:
+			return 0
+		case disputed[a.Ref]:
+			return -1
+		}
+		return 1
+	})
+	candidates := map[string]map[uuid.UUID]bool{}
 	err = e.Store.InTx(ctx, func(q *db.Queries) error {
 		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64) error {
 			b, err := json.Marshal(payload)
@@ -101,7 +121,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			})
 			return err
 		}
-		for _, s := range out.Spans {
+		for _, s := range spans {
 			conf := s.Confidence
 			if err := add(db.SuggestionKindSPAN, s.Ref, s, &conf); err != nil {
 				return err
@@ -109,10 +129,17 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			sum.Spans++
 			// Statements of this debate that make the same claim in other words, found by
 			// rules and dictionary, with the reasons.
-			seen := map[uuid.UUID]bool{}
+			seen, proposed := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+			candidates[s.Ref] = proposed
+			for id := range candidates[answers[s.Ref]] {
+				seen[id] = true
+			}
 			for i, l := range reader.same(s.CanonicalText) {
 				id := uuid.MustParse(l.Statement.ID)
-				seen[id] = true
+				if seen[id] {
+					continue
+				}
+				seen[id], proposed[id] = true, true
 				payload := map[string]any{
 					"span_ref": s.Ref, "candidate_statement_id": id, "candidate_text": l.Statement.Text,
 					"candidate_kind": reader.kinds[l.Statement.ID], "method": "analysis",
@@ -150,6 +177,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				if sim.Score < DuplicateThreshold || reader.contradicts(s.CanonicalText, sim.Text) {
 					continue
 				}
+				proposed[sim.ID] = true
 				score := sim.Score
 				payload := map[string]any{
 					"span_ref": s.Ref, "candidate_statement_id": sim.ID, "candidate_text": sim.Text,
@@ -160,6 +188,24 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 					return err
 				}
 				sum.DuplicateCandidates++
+			}
+		}
+		// A claim that contradicts a statement of the debate is a possible objection to it,
+		// even when the post does not mention that statement.
+		for _, s := range out.Spans {
+			if s.Reported || answers[s.Ref] != "" {
+				continue
+			}
+			for i, l := range reader.contrary(s.CanonicalText) {
+				payload := map[string]any{
+					"ref": fmt.Sprintf("o%s_%d", s.Ref, i), "from_ref": s.Ref, "kind": "REBUT", "method": "analysis",
+					"to_statement_id": l.Statement.ID, "to_text": l.Statement.Text,
+					"verdict": l.Verdict, "reasons": l.Reasons, "rationale": strings.Join(l.Reasons, " ; "),
+				}
+				if err := add(db.SuggestionKindRELATION, payload["ref"].(string), payload, nil); err != nil {
+					return err
+				}
+				sum.Relations++
 			}
 		}
 		for _, inf := range out.Inferences {

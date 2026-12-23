@@ -232,7 +232,10 @@ func (s *Server) applySuggestion(ctx context.Context, q *db.Queries, u db.AppUse
 			AggregateType: "statement", AggregateID: span.ResultID.UUID, Actor: pg.UUID(u.ID), Payload: map[string]any{"duplicate_of": d.CandidateID, "relation_id": rel.ID}})
 
 	case db.SuggestionKindRELATION:
-		var r extraction.Relation
+		var r struct {
+			extraction.Relation
+			ToStatementID uuid.UUID `json:"to_statement_id"` // a statement of the debate the post does not mention
+		}
 		if err := json.Unmarshal(sg.Payload, &r); err != nil {
 			return uuid.Nil, "", err
 		}
@@ -251,9 +254,14 @@ func (s *Server) applySuggestion(ctx context.Context, q *db.Queries, u db.AppUse
 				}
 				p.TargetInferenceID = pg.UUID(to)
 			} else {
-				to, err := resolveRef(ctx, q, sg.JobID, db.SuggestionKindSPAN, r.ToRef)
-				if err != nil {
-					return uuid.Nil, "", err
+				to := r.ToStatementID
+				if to == uuid.Nil {
+					if to, err = resolveRef(ctx, q, sg.JobID, db.SuggestionKindSPAN, r.ToRef); err != nil {
+						return uuid.Nil, "", err
+					}
+				}
+				if to == from {
+					return uuid.Nil, "", errUnprocessable("invalid_target", "a statement cannot object to itself")
 				}
 				p.TargetStatementID = pg.UUID(to)
 			}

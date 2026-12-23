@@ -15,9 +15,13 @@ then offsets, quotes, references and scheme names. A failure parks the job as `D
 
 ## What the rules do
 
-`heuristic.go` cuts a post into sentences and clauses, types each one from marker words
-("doit" → `NORM`), and links the claims before "donc" or "cela montre que" to the one after.
-It does not propose objections: people add them by hand.
+The [analysis module](analysis.md) (`argument`) finds the claims, reasons and objections.
+`heuristic.go` turns them into the output contract and types each claim from marker words
+("doit" → `NORM`). A claim quoted from somebody else is marked `reported`.
+
+An objection is a `RELATION` suggestion of kind `REBUT`. Its target is a claim of the same
+post (`to_ref`), or a statement already in the debate (`to_statement_id`). It can be accepted
+once the claims it links are.
 
 ## Watch for
 

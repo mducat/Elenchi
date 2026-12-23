@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"elenchi/analysis"
+	"elenchi/analysis/argument"
 	"elenchi/analysis/match"
 	"elenchi/internal/db"
 	"elenchi/internal/vocabulary"
@@ -54,13 +55,30 @@ func (e *Extractor) reader(ctx context.Context, c db.Contribution) debateReader 
 // same lists the statements that say the same thing as a claim, or that thing more or
 // less precisely. Contraries and other figures are different claims.
 func (r debateReader) same(claim string) []analysis.Link {
+	return r.linked(claim, match.Same, match.Refines)
+}
+
+// contrary lists the statements a claim contradicts, or gives another figure for.
+func (r debateReader) contrary(claim string) []analysis.Link {
+	return r.linked(claim, match.Opposite, match.Quantity)
+}
+
+// read breaks a post down with the dictionary, or is nil without one.
+func (r debateReader) read() func(string) argument.Breakdown {
+	if r.analyzer == nil {
+		return nil
+	}
+	return r.analyzer.Read
+}
+
+func (r debateReader) linked(claim string, verdicts ...match.Verdict) []analysis.Link {
 	if r.analyzer == nil {
 		return nil
 	}
 	var out []analysis.Link
 	seen := map[string]bool{}
 	links := r.analyzer.Find(claim, r.statements)
-	for _, want := range []match.Verdict{match.Same, match.Refines} {
+	for _, want := range verdicts {
 		for _, l := range links {
 			if l.Verdict == want && !seen[l.Statement.ID] && len(out) < maxAnalysed {
 				seen[l.Statement.ID] = true

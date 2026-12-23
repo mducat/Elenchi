@@ -6,6 +6,7 @@ package analysis
 import (
 	"slices"
 
+	"elenchi/analysis/argument"
 	"elenchi/analysis/concept"
 	"elenchi/analysis/frame"
 	"elenchi/analysis/lexicon"
@@ -43,6 +44,11 @@ func French(extra ...concept.Dictionary) (*Analyzer, error) {
 
 // Parse splits a text into clauses and gives the structure of each.
 func (a *Analyzer) Parse(text string) []frame.Clause { return a.parser.Parse(text) }
+
+// Read breaks a post down into claims, with their reasons and objections.
+func (a *Analyzer) Read(text string) argument.Breakdown {
+	return argument.French(a.parser.HasVerb).Read(text)
+}
 
 // Compare links two sentences. With several clauses, the strongest link wins.
 func (a *Analyzer) Compare(s, t string) match.Result {

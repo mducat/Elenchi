@@ -50,8 +50,9 @@
 	}
 
 	function ready(s: Suggestion): boolean {
-		if (s.kind !== 'INFERENCE') return true;
-		const refs: string[] = [...s.payload.premise_refs, s.payload.conclusion_ref];
+		let refs: string[] = [];
+		if (s.kind === 'INFERENCE') refs = [...s.payload.premise_refs, s.payload.conclusion_ref];
+		else if (s.kind === 'RELATION') refs = [s.payload.from_ref, s.payload.to_ref].filter((r) => byRef[r]);
 		return refs.every((r) => byRef[r]?.result_id);
 	}
 
@@ -60,6 +61,7 @@
 		return s ? (edits[s.id]?.text ?? s.payload.canonical_text) : ref;
 	}
 
+	const isObjection = (s: Suggestion) => s.kind === 'RELATION' && ['REBUT', 'UNDERMINE'].includes(s.payload.kind);
 	const pending = (s: Suggestion) => s.status === 'PENDING' || s.status === 'DEFERRED';
 	const notes = $derived(((job?.result?.warnings as string[] | undefined) ?? []).filter((w) => !w.startsWith('heuristic segmentation')));
 </script>
@@ -86,7 +88,7 @@
 	{#each items as s (s.id)}
 		<article class="sugg" aria-label={t('sr.proposal', { k: tOr(`suggestion.${s.kind}`, s.kind), r: s.ref })}>
 			<div class="row">
-				<span class="badge">{tOr(`suggestion.${s.kind}`, s.kind)}</span>
+				<span class="badge">{isObjection(s) ? t('sr.objection') : tOr(`suggestion.${s.kind}`, s.kind)}</span>
 				<span class="badge">{statusLabel(s.status)}</span>
 				{#if s.confidence !== undefined}<span class="small muted">{t('sr.confidence', { c: s.confidence.toFixed(2) })}</span>{/if}
 			</div>
@@ -103,6 +105,7 @@
 				{:else}
 					<p><span class={`badge k-${s.payload.kind}`}>{kindLabel(s.payload.kind)}</span> {s.payload.canonical_text}</p>
 				{/if}
+				{#if s.payload.reported}<p class="small muted">{t('sr.reported')}</p>{/if}
 				{#if s.payload.missing_information?.length}
 					<p class="small muted">{t('sr.missing', { x: s.payload.missing_information.join(', ') })}</p>
 				{/if}
@@ -117,6 +120,14 @@
 				{:else}
 					<p class="small muted">{s.payload.note}</p>
 				{/if}
+			{:else if isObjection(s)}
+				<p>“{label(s.payload.from_ref)}” <strong>{t('sr.objectsTo')}</strong> “{s.payload.to_text ?? label(s.payload.to_ref)}”</p>
+				{#if s.payload.reasons?.length}
+					<ul class="small muted reasons">{#each s.payload.reasons as r}<li>{r}</li>{/each}</ul>
+				{:else}
+					<p class="small muted">{s.payload.rationale ? t('sr.cue', { c: s.payload.rationale }) : t('sr.noCue')}</p>
+				{/if}
+				{#if pending(s) && !ready(s)}<p class="small muted">{t('sr.acceptFirst')}</p>{/if}
 			{:else}
 				<pre class="small mono">{JSON.stringify(s.payload, null, 2)}</pre>
 			{/if}

@@ -9,7 +9,7 @@ package extraction
 import "encoding/json"
 
 // OutputSchemaVersion is recorded with every proposal (F-13).
-const OutputSchemaVersion = "2.0"
+const OutputSchemaVersion = "2.1"
 
 // Output is the machine output contract (§6.3).
 type Output struct {
@@ -33,6 +33,7 @@ type Span struct {
 	Start              *int               `json:"start,omitempty"`
 	End                *int               `json:"end,omitempty"`
 	Quote              string             `json:"quote,omitempty"`
+	Reported           bool               `json:"reported,omitempty"` // somebody else's claim, quoted or attributed
 	Kind               string             `json:"kind"`
 	KindAlternatives   map[string]float64 `json:"kind_alternatives,omitempty"`
 	Confidence         float64            `json:"confidence"`

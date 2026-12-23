@@ -70,7 +70,7 @@
 		<p class="muted small" aria-live="polite">{t('sr.extraction', { s: statusLabel(job.status) })}{job.last_error ? ` — ${job.last_error}` : ''}…</p>
 	{/if}
 	{#if items.length}
-		<p class="small muted" title={t('sr.proposedBy', { m: items[0].provenance.model_id, p: items[0].provenance.prompt_version })}>
+		<p class="small muted" title={t('sr.proposedBy', { m: items[0].provenance.extractor ?? items[0].provenance.model_id })}>
 			{t('sr.intro')}
 		</p>
 	{/if}

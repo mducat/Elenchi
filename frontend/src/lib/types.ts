@@ -30,11 +30,10 @@ export interface QueueMetrics {
 	kind: string; queued: number; running: number; failed: number; dead: number; succeeded_24h: number;
 	oldest_queued_seconds: number; p50_seconds: number; p95_seconds: number;
 }
-export interface ModelMetrics { model_id: string; jobs: number; input_tokens: number; output_tokens: number; estimated_cost: number }
 export interface PlatformMetrics {
 	generated_at: string;
 	extraction: { reviewed: number; accepted: number; edited: number; rejected: number; pending: number; acceptance_rate: number; correction_rate: number; by_kind: ExtractionKindMetrics[] };
-	queue: QueueMetrics[]; models: ModelMetrics[]; live: { subscribers: number; debates_followed: number };
+	queue: QueueMetrics[]; live: { subscribers: number; debates_followed: number };
 }
 
 export interface Contribution {

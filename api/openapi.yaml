@@ -1497,7 +1497,7 @@ components:
         text: {type: string}
         kind: {$ref: '#/components/schemas/StatementKind'}
         score: {type: number, format: double}
-        method: {type: string, description: 'lexical (pg_trgm) or embedding; a candidate, never an identity decision'}
+        method: {type: string, description: 'lexical (pg_trgm); a candidate, never an identity decision'}
     StatementDetail:
       type: object
       required: [statement, versions, sources, occurrences, relations, similar, debates]
@@ -2215,16 +2215,13 @@ components:
         created: {type: boolean, description: False when the claim already existed in the debate}
     PlatformMetrics:
       type: object
-      required: [generated_at, extraction, queue, models, live]
+      required: [generated_at, extraction, queue, live]
       properties:
         generated_at: {type: string, format: date-time}
         extraction: {$ref: '#/components/schemas/ExtractionMetrics'}
         queue:
           type: array
           items: {$ref: '#/components/schemas/QueueMetrics'}
-        models:
-          type: array
-          items: {$ref: '#/components/schemas/ModelMetrics'}
         live:
           type: object
           required: [subscribers, debates_followed]
@@ -2267,15 +2264,6 @@ components:
         oldest_queued_seconds: {type: number}
         p50_seconds: {type: number, description: Median run time of jobs finished in the last 24 h}
         p95_seconds: {type: number}
-    ModelMetrics:
-      type: object
-      required: [model_id, jobs, input_tokens, output_tokens, estimated_cost]
-      properties:
-        model_id: {type: string}
-        jobs: {type: integer}
-        input_tokens: {type: integer}
-        output_tokens: {type: integer}
-        estimated_cost: {type: number, description: From ELENCHI_LLM_PRICES; 0 when unknown}
     User:
       type: object
       required: [id, handle, role, created_at]

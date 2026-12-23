@@ -1,7 +1,6 @@
 package extraction
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -9,14 +8,13 @@ import (
 	"unicode"
 )
 
-// Heuristic is an offline, deterministic provider used for development, tests and
-// as a degraded mode when no LLM is configured. It proposes few units with low
-// confidence, exactly as lazy atomization recommends (§5.3). It is labeled as such
-// in provenance so nobody mistakes it for a model.
+// Heuristic segments a post with rules: sentences, clauses and marker words. It is
+// deterministic and proposes few units with low confidence, exactly as lazy atomization
+// recommends (§5.3).
 type Heuristic struct{}
 
-func (Heuristic) Name() string    { return "heuristic" }
-func (Heuristic) ModelID() string { return "heuristic-v0" }
+// HeuristicVersion identifies the rules in the provenance of a proposal.
+const HeuristicVersion = "heuristic-v0"
 
 var (
 	sentenceSplit = regexp.MustCompile(`[.;!?]+(\s+|$)`)
@@ -33,7 +31,7 @@ type piece struct {
 	start, end int // rune offsets
 }
 
-func (Heuristic) Extract(_ context.Context, req Request) ([]byte, error) {
+func (Heuristic) Extract(req Request) ([]byte, error) {
 	runes := []rune(req.Text)
 	text := string(runes)
 
@@ -47,7 +45,7 @@ func (Heuristic) Extract(_ context.Context, req Request) ([]byte, error) {
 	byteToRune[len(text)] = ri
 
 	out := Output{
-		SchemaVersion: OutputSchemaVersion, ModelID: Heuristic{}.ModelID(), PromptVersion: "heuristic-0",
+		SchemaVersion: OutputSchemaVersion, Extractor: HeuristicVersion,
 		Language: req.Language, Spans: []Span{}, Inferences: []Inference{}, CriticalQuestions: []CQ{},
 		Relations: []Relation{}, Warnings: []string{"heuristic segmentation: low confidence, review carefully"},
 		Unprocessed: []Unprocessed{},

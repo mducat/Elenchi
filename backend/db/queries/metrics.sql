@@ -16,11 +16,3 @@ SELECT kind, count(*)::bigint AS n,
 FROM job
 WHERE status = 'SUCCEEDED' AND updated_at > now() - interval '24 hours' AND locked_at IS NOT NULL
 GROUP BY kind;
-
--- name: ModelUsage :many
--- Tokens per model, from the usage the worker records in each extraction result.
-SELECT COALESCE(result->>'model_id', '?')::text AS model_id, count(*)::bigint AS jobs,
-       COALESCE(sum((result->>'input_tokens')::bigint), 0)::bigint AS input_tokens,
-       COALESCE(sum((result->>'output_tokens')::bigint), 0)::bigint AS output_tokens
-FROM job WHERE kind = 'extraction' AND status = 'SUCCEEDED' AND result IS NOT NULL
-GROUP BY 1 ORDER BY 2 DESC;

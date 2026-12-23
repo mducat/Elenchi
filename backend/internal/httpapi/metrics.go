@@ -45,12 +45,6 @@ func NewAPIMetrics(s *Server) *APIMetrics {
 			emit("elenchi_job_run_seconds_p50", "Median job run time over the last 24 hours.", "gauge", float64(q.P50Seconds), "kind", q.Kind)
 			emit("elenchi_job_run_seconds_p95", "95th percentile job run time over the last 24 hours.", "gauge", float64(q.P95Seconds), "kind", q.Kind)
 		}
-		for _, md := range pm.Models {
-			emit("elenchi_model_extractions", "Successful extractions per model.", "gauge", float64(md.Jobs), "model", md.ModelId)
-			emit("elenchi_model_tokens", "Tokens used per model and direction (all time).", "gauge", float64(md.InputTokens), "model", md.ModelId, "direction", "input")
-			emit("elenchi_model_tokens", "Tokens used per model and direction (all time).", "gauge", float64(md.OutputTokens), "model", md.ModelId, "direction", "output")
-			emit("elenchi_model_estimated_cost", "Estimated model cost from ELENCHI_LLM_PRICES (all time).", "gauge", float64(md.EstimatedCost), "model", md.ModelId)
-		}
 		emit("elenchi_live_subscribers", "Open debate event streams.", "gauge", float64(pm.Live.Subscribers))
 		emit("elenchi_live_debates_followed", "Debates with at least one open event stream.", "gauge", float64(pm.Live.DebatesFollowed))
 	})
@@ -58,7 +52,7 @@ func NewAPIMetrics(s *Server) *APIMetrics {
 }
 
 func (s *Server) platformMetrics(ctx context.Context) (api.PlatformMetrics, error) {
-	out := api.PlatformMetrics{GeneratedAt: time.Now().UTC(), Queue: []api.QueueMetrics{}, Models: []api.ModelMetrics{},
+	out := api.PlatformMetrics{GeneratedAt: time.Now().UTC(), Queue: []api.QueueMetrics{}, 
 		Extraction: api.ExtractionMetrics{ByKind: []api.ExtractionKindMetrics{}}}
 	sugg, err := s.Store.Q.SuggestionStatusCounts(ctx)
 	if err != nil {
@@ -135,16 +129,6 @@ func (s *Server) platformMetrics(ctx context.Context) (api.PlatformMetrics, erro
 		q.Succeeded24h, q.P50Seconds, q.P95Seconds = int(r.N), float32(r.P50), float32(r.P95)
 	}
 
-	usage, err := s.Store.Q.ModelUsage(ctx)
-	if err != nil {
-		return out, err
-	}
-	for _, r := range usage {
-		price := s.Cfg.LLMPrices[r.ModelID]
-		cost := float64(r.InputTokens)/1e6*price[0] + float64(r.OutputTokens)/1e6*price[1]
-		out.Models = append(out.Models, api.ModelMetrics{ModelId: r.ModelID, Jobs: int(r.Jobs), InputTokens: int(r.InputTokens),
-			OutputTokens: int(r.OutputTokens), EstimatedCost: float32(cost)})
-	}
 	if s.Live != nil {
 		subs, debates := s.Live.Stats()
 		out.Live.Subscribers, out.Live.DebatesFollowed = subs, debates

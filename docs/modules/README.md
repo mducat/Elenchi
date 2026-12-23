@@ -16,14 +16,14 @@ The design rationale (the `§`, `P1`–`P8`, `ADR-…` references in the code) i
 ## How the pieces fit
 
 ```
-browser (SvelteKit SPA) ── /api/v1 ──► cmd/api ──► PostgreSQL ◄── cmd/worker ──► LLM provider
-        ▲                                │             │  job queue, events          (optional)
+browser (SvelteKit SPA) ── /api/v1 ──► cmd/api ──► PostgreSQL ◄── cmd/worker
+        ▲                                │             │  job queue, events
         └────── Server-Sent Events ──────┴── LISTEN ◄──┘
 ```
 
 1. A post is stored verbatim as a *contribution*; an extraction job can be queued with it.
-2. The worker asks the extraction provider for statements, inferences and questions, and
-   stores them as *suggestions*. Nothing is published without human review.
+2. The worker extracts statements, inferences and questions with rules, and stores them as
+   *suggestions*. Nothing is published without human review.
 3. Accepted suggestions become *statements* and *inferences*; other participants validate
    inferences and conflicts.
 4. An evaluation freezes the debate into a hashed *snapshot* and computes which

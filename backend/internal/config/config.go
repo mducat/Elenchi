@@ -1,6 +1,6 @@
 // Package config loads process configuration from environment variables.
 // Secrets (API keys, DB passwords) come from the environment / a secret store and
-// are never logged or sent to the LLM (§12.7).
+// are never logged (§12.7).
 package config
 
 import (
@@ -50,30 +50,17 @@ type Config struct {
 	LeaseTimeout      time.Duration
 	PollInterval      time.Duration
 
-	// LLM extraction (§6). Provider "heuristic" (offline rules, default), "anthropic"
-	// (Claude API) or "local" (any OpenAI-compatible server: Ollama, LM Studio…).
-	LLMProvider    string
-	LLMModel       string
-	LLMAPIKey      string
-	LLMBaseURL     string
-	LLMConcurrency int
-	RedactPII      bool
-
-	LocalLLMURL       string // OpenAI-compatible base URL, e.g. http://localhost:11434/v1
-	LocalLLMModel     string
-	LocalLLMAPIKey    string
-	LocalLLMJSONMode  string // schema | object | none
-	LocalLLMMaxTokens int
+	// Extraction (§6).
+	RedactPII bool // mask emails and phone numbers first
 	// Kill switch for automated processing (§12.10).
 	ExtractionEnabled bool
 
 	AGEProjection bool
 
 	// Observability (§12.9).
-	MetricsEnabled    bool               // serve /metrics on the API
-	MetricsToken      string             // when set, scrapers must send it as a bearer token
-	WorkerMetricsAddr string             // worker's /metrics listener, e.g. :9091 ("" = off)
-	LLMPrices         map[string][2]float64 // model → price per million input / output tokens
+	MetricsEnabled    bool   // serve /metrics on the API
+	MetricsToken      string // when set, scrapers must send it as a bearer token
+	WorkerMetricsAddr string // worker's /metrics listener, e.g. :9091 ("" = off)
 
 	EnvFile string // .env file that was loaded, if any (logged at startup)
 }
@@ -116,28 +103,13 @@ func Load() (Config, error) {
 		JobTimeout:          envDur("ELENCHI_JOB_TIMEOUT", 2*time.Minute),
 		LeaseTimeout:        envDur("ELENCHI_LEASE_TIMEOUT", 10*time.Minute),
 		PollInterval:        envDur("ELENCHI_POLL_INTERVAL", time.Second),
-		LLMProvider:         env("ELENCHI_LLM_PROVIDER", "heuristic"),
-		LLMModel:            env("ELENCHI_LLM_MODEL", "claude-sonnet-5-5"),
-		LLMAPIKey:           os.Getenv("ANTHROPIC_API_KEY"),
-		LLMBaseURL:          os.Getenv("ELENCHI_LLM_BASE_URL"),
-		LLMConcurrency:      envInt("ELENCHI_LLM_CONCURRENCY", 2),
 		RedactPII:           envBool("ELENCHI_REDACT_PII", true),
-		LocalLLMURL:         env("ELENCHI_LOCAL_LLM_URL", "http://localhost:11434/v1"),
-		LocalLLMModel:       env("ELENCHI_LOCAL_LLM_MODEL", "qwen2.5:7b-instruct"),
-		LocalLLMAPIKey:      os.Getenv("ELENCHI_LOCAL_LLM_API_KEY"),
-		LocalLLMJSONMode:    env("ELENCHI_LOCAL_LLM_JSON_MODE", "schema"),
-		LocalLLMMaxTokens:   envInt("ELENCHI_LOCAL_LLM_MAX_TOKENS", 4096),
 		ExtractionEnabled:   envBool("ELENCHI_EXTRACTION_ENABLED", true),
 		AGEProjection:       envBool("ELENCHI_AGE_PROJECTION", false),
 		MetricsEnabled:      envBool("ELENCHI_METRICS_ENABLED", true),
 		MetricsToken:        os.Getenv("ELENCHI_METRICS_TOKEN"),
 		WorkerMetricsAddr:   os.Getenv("ELENCHI_WORKER_METRICS_ADDR"),
 	}
-	prices, err := parsePrices(os.Getenv("ELENCHI_LLM_PRICES"))
-	if err != nil {
-		return c, err
-	}
-	c.LLMPrices = prices
 	c.CookieSecure = envBool("ELENCHI_COOKIE_SECURE", strings.HasPrefix(c.PublicURL, "https://"))
 	switch c.AuthMode {
 	case "dev":
@@ -161,23 +133,6 @@ func Load() (Config, error) {
 	case "open", "trusted", "reviewers":
 	default:
 		return c, fmt.Errorf("ELENCHI_REVIEW_POLICY=%q: expected open, trusted or reviewers", c.ReviewPolicy)
-	}
-	switch c.LLMProvider {
-	case "heuristic", "anthropic", "local":
-	default:
-		return c, fmt.Errorf("ELENCHI_LLM_PROVIDER=%q: expected heuristic, anthropic or local", c.LLMProvider)
-	}
-	switch c.LocalLLMJSONMode {
-	case "schema", "object", "none":
-	default:
-		return c, fmt.Errorf("ELENCHI_LOCAL_LLM_JSON_MODE=%q: expected schema, object or none", c.LocalLLMJSONMode)
-	}
-	// Local inference is slower: give jobs more time unless explicitly configured.
-	if _, set := os.LookupEnv("ELENCHI_JOB_TIMEOUT"); !set && c.LLMProvider == "local" {
-		c.JobTimeout = 6 * time.Minute
-	}
-	if c.LLMProvider == "anthropic" && c.LLMAPIKey == "" {
-		return c, fmt.Errorf("ELENCHI_LLM_PROVIDER=anthropic requires ANTHROPIC_API_KEY")
 	}
 	return c, nil
 }
@@ -218,27 +173,4 @@ func split(s string) []string {
 		}
 	}
 	return out
-}
-
-// parsePrices reads "model=in:out,model2=in:out" (prices per million tokens, any currency).
-func parsePrices(v string) (map[string][2]float64, error) {
-	out := map[string][2]float64{}
-	for _, item := range strings.Split(v, ",") {
-		item = strings.TrimSpace(item)
-		if item == "" {
-			continue
-		}
-		model, pair, ok := strings.Cut(item, "=")
-		in, outp, ok2 := strings.Cut(pair, ":")
-		if !ok || !ok2 {
-			return nil, fmt.Errorf("ELENCHI_LLM_PRICES: %q is not model=input:output", item)
-		}
-		a, err1 := strconv.ParseFloat(strings.TrimSpace(in), 64)
-		b, err2 := strconv.ParseFloat(strings.TrimSpace(outp), 64)
-		if err1 != nil || err2 != nil {
-			return nil, fmt.Errorf("ELENCHI_LLM_PRICES: %q: prices must be numbers", item)
-		}
-		out[strings.TrimSpace(model)] = [2]float64{a, b}
-	}
-	return out, nil
 }

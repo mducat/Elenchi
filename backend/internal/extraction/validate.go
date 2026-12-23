@@ -122,7 +122,7 @@ func ValidateStructured(kind string, raw []byte) error {
 }
 
 // ErrInvalidOutput wraps every reason to quarantine/retry model output.
-var ErrInvalidOutput = errors.New("extraction: invalid model output")
+var ErrInvalidOutput = errors.New("extraction: invalid output")
 
 // ParseAndValidate applies §6.1 step 10: JSON Schema, then deterministic checks
 // (offsets, quotes, unique and resolvable references, catalog schemes).

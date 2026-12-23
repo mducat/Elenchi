@@ -29,7 +29,6 @@ shows the frontend, database and demo ones.
 | **Backend (API + Worker)** | GoLand | both at once |
 | **API (OIDC login)** | GoLand | the API with real sign-in against the local Keycloak (see `docs/AUTH.md`) |
 | **Keycloak (docker compose)** | both | local identity provider on :8081 with test users martin / dubois / leroy |
-| **Worker (local LLM)** | GoLand | the worker with `ELENCHI_LLM_PROVIDER=local` (Ollama by default, see `docs/LOCAL_LLM.md`) |
 | **Go tests** | GoLand | `go test ./...` in `backend/` |
 | **npm install** | both | installs frontend dependencies |
 | **Frontend dev server** | both | Vite on http://localhost:5173, proxying `/api` to :8080 |

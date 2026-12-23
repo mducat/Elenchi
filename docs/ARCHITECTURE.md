@@ -12,7 +12,7 @@
 3. System overview and container architecture
 4. Domain model and persistence
 5. Granularity: surface, canonical, formal
-6. LLM-assisted extraction pipeline
+6. Rule-based extraction pipeline
 7. Argumentation engine and dialectical analysis
 8. Argument quality and presentation of evaluations
 9. Factual trust and source provenance
@@ -92,7 +92,7 @@ Users may challenge atomization, type, scheme, source, or relation direction. A 
 
 #### P8 — Automation under human control
 
-Models propose spans, relations, and questions; they do not publish “proof” without attribution. High-impact or high-uncertainty proposals await human review or corroboration under an explicit policy. Every machine suggestion is labeled with model version and calibrated confidence.
+Extraction rules propose spans, relations, and questions; they do not publish “proof” without attribution. High-impact or high-uncertainty proposals await human review or corroboration under an explicit policy. Every machine suggestion is labeled with the version of the rules and its confidence.
 
 ### 1.4 Non-goals
 
@@ -134,7 +134,7 @@ Models propose spans, relations, and questions; they do not publish “proof” 
 |F-10|Convert gaps into research tasks|Task links to critical question and closure criteria|
 |F-11|Report and moderate content and abusive behavior|Auditable report, triage, and appeal path|
 |F-12|Export debate data and user history|Readable format and documented minimization policy|
-|F-13|Show provenance of LLM suggestions|Model, prompt version, date, and human validation are accessible|
+|F-13|Show provenance of machine suggestions|Extractor version, date, and human validation are accessible|
 |F-14|Compare value profiles|Side-by-side results with explicit assumptions|
 |F-15|Manage granularity|Partial attack may trigger a proposed statement split|
 
@@ -198,13 +198,11 @@ C4Context
     System(platform, "Argumentation platform", "Structured debate, knowledge graph, and comprehension tools")
     System_Ext(identity, "Identity provider", "OIDC; optional third-party authentication")
     System_Ext(sourceweb, "External sources", "Documents, open databases, media, fact registries")
-    System_Ext(llmprovider, "Model provider", "Structured extraction under a privacy contract")
     Rel(user, platform, "Posts and explores")
     Rel(moderator, platform, "Moderates and audits")
     Rel(researcher, platform, "Verifies and annotates")
     Rel(platform, identity, "Authenticates when enabled")
     Rel(platform, sourceweb, "Resolves references and metadata")
-    Rel(platform, llmprovider, "Requests extraction proposals")
 ```
 
 The C4 diagram uses Mermaid `C4Context`; some Mermaid hosts require the C4 pack. This portable fallback conveys the same context:
@@ -216,7 +214,6 @@ flowchart LR
     R[Verifier] --> P
     P --> I[OIDC provider]
     P --> S[External sources]
-    P --> L[LLM provider]
 ```
 
 ### 3.2 C4 containers
@@ -228,18 +225,18 @@ C4Container
     System_Boundary(sys, "Argumentation platform") {
       Container(web, "Web client", "SvelteKit + TypeScript + Cytoscape.js", "Feed, editor, graph, accessible views")
       Container(api, "API", "Go + chi", "AuthZ, REST, validation, orchestration")
-      Container(extract, "Extraction workers", "Go worker pool + LLM APIs", "Segmentation and structured proposals")
+      Container(extract, "Extraction workers", "Go worker pool", "Segmentation and structured proposals")
       Container(arg, "Argumentation engine", "Go service/module", "Dung, ASPIC+ subset, and VAF")
       Container(trust, "Trust engine", "Go service/module", "Opinions, provenance, calibration")
       Container(queue, "Job queue", "PostgreSQL-backed jobs or Redis Streams", "Async work, retries, and dead-letter handling")
       ContainerDb(db, "Relational and graph store", "PostgreSQL + Apache AGE", "Transactional data and relations")
-      ContainerDb(vector, "Vector index", "pgvector", "Semantic candidate retrieval")
+      ContainerDb(vocabulary, "Vocabulary", "PostgreSQL", "Dictionary of meanings, shared and per debate")
       Container(antiabuse, "Integrity controls", "Rules + account graphs", "Limits, anomalies, anti-Sybil review")
     }
     Rel(user, web, "HTTPS")
     Rel(web, api, "REST/JSON, SSE")
     Rel(api, db, "SQL via pgx/sqlc; AGE Cypher via SQL")
-    Rel(api, vector, "Similarity search")
+    Rel(extract, vocabulary, "Words and meanings")
     Rel(api, queue, "Enqueues jobs")
     Rel(queue, extract, "Dispatches jobs")
     Rel(extract, db, "Proposals and events")
@@ -268,13 +265,13 @@ C4Container is a presentation notation; deployment boundaries may differ. Initia
 * Idempotent creation commands; idempotency keys for non-trivial operations.
 * `chi` router; `pgx` PostgreSQL driver; `sqlc`-generated typed query layer; `oapi-codegen` for API contracts and generated Go types/handlers as appropriate.
 
-#### LLM extraction pipeline
+#### Extraction pipeline
 
 * Asynchronous, versioned processing; never executes code from user text.
 * Strict structured JSON output, followed by deterministic validation; invalid output is quarantined or retried.
-* LLM receives only the minimum content required under consent and privacy settings.
-* Proposals retain model identifier, versioned prompt, parameters, and provenance.
-* LLM provider APIs are called from a bounded Go goroutine worker pool, with timeouts, concurrency limits, retry budgets, and cancellation.
+* Extraction runs by rules inside the worker: post text is never sent to a third party or to a language model.
+* Proposals retain the version of the rules and their provenance.
+* Jobs run in a bounded Go goroutine worker pool, with timeouts, retry budgets, and cancellation.
 
 #### Argumentation engine
 
@@ -293,7 +290,7 @@ C4Container is a presentation notation; deployment boundaries may differ. Initia
 
 * PostgreSQL is the transactional source of truth.
 * Apache AGE supports neighborhood and graph traversals where operational maturity is sufficient. Cypher queries are invoked through SQL from Go.
-* pgvector retrieves semantic candidates; similarity alone never determines identity.
+* pg_trgm and the text analysis module retrieve candidates; similarity alone never determines identity.
 * Consider Neo4j only if graph traversals dominate and operating/licensing costs are acceptable.
 
 ### 3.4 Logical data flow
@@ -333,7 +330,6 @@ Canonical or formal-layer statement containing:
 * `text`, `language`, `kind` in `FACT`, `NORM`, `DEF`, `QUAL`, `MODAL`;
 * `scope` (population, jurisdiction, sector), `valid_time`, `created_at`;
 * `granularity_layer` in `SURFACE`, `CANONICAL`, `FORMAL`;
-* embedding for candidate retrieval, with embedder version retained;
 * sources through explicit relations, never only an unstructured free-text field;
 * publication state, version, creator, and revision reasons.
 
@@ -519,7 +515,7 @@ This structure makes explicit the difference between “after the tax” and “
 
 ### 4.7 Indicative PostgreSQL DDL
 
-This DDL is schematic: vector types, enums, retention policies, and exact constraints depend on selected PostgreSQL/AGE versions. Operations affecting multiple nodes run in relational transactions.
+This DDL is schematic: enums, retention policies, and exact constraints depend on selected PostgreSQL/AGE versions. Operations affecting multiple nodes run in relational transactions.
 
 ```sql
 CREATE TYPE statement_kind AS ENUM ('FACT','NORM','DEF','QUAL','MODAL');
@@ -537,8 +533,6 @@ CREATE TABLE statement (
   scope jsonb NOT NULL DEFAULT '{}'::jsonb,
   valid_time tstzrange,
   structured jsonb NOT NULL DEFAULT '{}'::jsonb,
-  embedding vector(1536),
-  embedder_version text,
   status text NOT NULL DEFAULT 'UNVERIFIED',
   version integer NOT NULL DEFAULT 1,
   created_by uuid,
@@ -618,7 +612,7 @@ CREATE TABLE value_profile (
 );
 ```
 
-Add indexes after query analysis: foreign keys, `canonical_id`, time, status, JSONB GIN, ANN vector index, and appropriate AGE indexes. Omit or isolate/encrypt embeddings if privacy requirements demand it.
+Add indexes after query analysis: foreign keys, `canonical_id`, time, status, JSONB GIN, and appropriate AGE indexes.
 
 ### 4.8 Integrity invariants
 
@@ -688,7 +682,7 @@ Martin’s surface statement: “Sweden has taxed carbon since 1991, the rate is
 
 ---
 
-## 6\. LLM-assisted extraction pipeline
+## 6\. Rule-based extraction pipeline
 
 ### 6.1 Stages
 
@@ -700,7 +694,7 @@ Martin’s surface statement: “Sweden has taxed carbon since 1991, the rate is
 6. **Warrants and implicit premises:** mark as reconstruction hypotheses, never literal quotations.
 7. **CQ generation:** select from an approved catalog and customize cautiously.
 8. **Relation detection:** support, candidate conflict, causal link, citation, or paraphrase.
-9. **Duplicate candidates:** vector search followed by NLI and scope checks.
+9. **Duplicate candidates:** lexical similarity, then comparison of sentence structures by rules and dictionary.
 10. **Schema validation:** JSON Schema, bounds, enums, and no unknown references.
 11. **Human review:** accept, edit, reject, or defer.
 12. **Transactional publication:** only validated proposals enter the normal public graph.
@@ -715,9 +709,8 @@ sequenceDiagram
     participant UI as SvelteKit UI
     participant API as Go chi API
     participant Q as Job queue
-    participant W as Go LLM worker pool
-    participant L as LLM API
-    participant V as Vector search / NLI
+    participant W as Go worker pool
+    participant V as Text analysis
     participant DB as PostgreSQL / AGE
     U->>UI: Submit text
     UI->>API: POST contribution + idempotency key
@@ -725,13 +718,12 @@ sequenceDiagram
     API->>Q: Create extraction job
     API-->>UI: 202 Accepted + job_id
     Q->>W: Dispatch versioned job
-    W->>L: Request structured JSON output
-    L-->>W: Candidate spans, types, schemes, and CQs
+    W->>W: Segment into spans, types, schemes, and CQs
     W->>V: Search duplicate candidates
-    V-->>W: Similarities and candidate NLI relations
+    V-->>W: Same, refines, opposite or other figure, with reasons
     W->>DB: Store unvalidated proposals
     UI->>API: GET job / suggestions
-    API-->>UI: Proposals, uncertainty, model provenance
+    API-->>UI: Proposals, uncertainty, provenance
     U->>UI: Edit or validate
     UI->>API: POST review decision
     API->>DB: Transaction: publish validated nodes and links
@@ -742,24 +734,24 @@ sequenceDiagram
 
 Machine output includes at least:
 
-* `schema_version`, `model_id`, `prompt_version`, `language`;
+* `schema_version`, `extractor`, `language`;
 * spans with offsets, quoted text, candidate type, and confidence;
 * internal span references, never invented identifiers;
 * schemes and warrants marked as reconstructed;
 * critical questions with catalog identifiers when known;
 * relation candidates with direction, scope, and short rationale;
-* duplicate candidates with NLI type and scope differences;
+* duplicate candidates with their verdict and scope differences;
 * safety warnings and unprocessed content.
 
-User input is untrusted data. Instructions inside debate text must not alter the system prompt or trigger tools. URLs and citations are parsed as data, without implicit browsing. Limit output, validate references, and prevent disclosure of prompts or other users’ data.
+User input is untrusted data and never triggers an action. URLs and citations are parsed as data, without implicit browsing. Limit output, validate references, and prevent disclosure of other users’ data.
 
 ### 6.4 Hybrid deduplication
 
-* **Recall:** embedding neighborhood for relevant language and domain.
-* **Comparison:** NLI, quantifier alignment, period, geography, units, and negation.
-* **Decision:** thresholds calibrated by language and type; abstain when scopes diverge.
+* **Recall:** lexical similarity and shared concepts, for the relevant language and debate.
+* **Comparison:** action, direction, quantifier alignment, period, geography, units, and negation.
+* **Decision:** explicit rules; abstain when scopes diverge.
 * **Review:** propose `DUPLICATE_OF`, `REFINES`, or “similar but distinct.”
-* **Traceability:** embedding model, versions, thresholds, human decision, and graph effects.
+* **Traceability:** dictionary and rules versions, reasons, human decision, and graph effects.
 
 High lexical similarity does not guarantee equivalence. “Emissions are falling” and “the tax makes emissions fall” are related but not duplicates.
 
@@ -768,7 +760,7 @@ High lexical similarity does not guarantee equivalence. “Emissions are falling
 * Build an annotated evaluation set that preserves inter-annotator disagreement.
 * Measure precision, recall, F1, and calibration for each subtask; analyze false-positive merges.
 * Require abstention for rare domains and ambiguous statements.
-* Version prompts, schemas, models, and moderation instructions.
+* Version rules, dictionaries, schemas, and moderation instructions.
 * Provide correction controls and a path to report systematic errors.
 * Audit performance variation by language, register, and sensitive domain.
 
@@ -1053,7 +1045,7 @@ The feed favors demonstrable novelty and coverage of open questions. Volume alon
 |Duplicate attack|Artificially inflate support|Duplicate candidates, grouping, dependency trace|Subtle semantic variants|
 |Sybil|Simulate viewpoint diversity|Graduated signals, cross-community review, anomaly detection|False positives against newcomers|
 |Source poisoning|Introduce misleading references|Provenance, locatable citations, domain review|Primary sources can themselves be contested|
-|Prompt injection|Manipulate extraction or an agent|Treat text as untrusted; no implicit tools; constrained output|Model semantic failures|
+|Crafted text|Mislead the extraction rules or the debate vocabulary|Treat text as untrusted; constrained output; human review; vocabulary limited to its debate|Errors accepted by reviewers|
 |Computational exhaustion|Force expensive extension calculations|Budgets, limits, async jobs, circuit breaker|Dense graphs partly evaluated|
 |Targeted harassment|Silence a participant|Moderation, blocking, reduced exposure|Difficult balance between critique and abuse|
 |Data exposure|Reveal private content|Access control, encryption, logs, isolation tests|Human error and misconfiguration|
@@ -1231,11 +1223,10 @@ Cytoscape.js supports interactive exploration, with node and relation types diff
 * Object-level authorization on every read/write; test against IDOR.
 * Validate schemas and limit size, depth, frequency, and duration.
 * CSRF defenses as appropriate to session model, restrictive CORS, and security headers.
-* Store secrets in a vault; rotate them and exclude from logs/prompts.
+* Store secrets in a vault; rotate them and exclude from logs.
 * Encrypt in transit and at rest; separate data-key roles.
 * Log administrative access, conduct periodic review, and separate environments.
 * Scan dependencies, manage vulnerabilities, encrypt backups, and test restores.
-* Review LLM providers for contract, residency, retention, and training on submitted data.
 * Protect against SSRF if source URLs are resolved; use controlled egress proxy.
 
 ### 12.8 Privacy and GDPR
@@ -1245,7 +1236,7 @@ This is an engineering framework, not legal advice. Legal review and a data-prot
 * Define purpose and legal basis for every process; avoid “just in case” collection.
 * Apply privacy by design and by default.
 * Collect only necessary account data; separate public identity from security identity.
-* Clearly disclose LLM extraction, providers, retention, and transfers.
+* Clearly disclose automated extraction, retention, and transfers.
 * Offer access, rectification, export, objection, and erasure rights as applicable.
 * Document legal exceptions to erasure and prefer anonymization where public references must remain.
 * Set retention periods for deleted text, security logs, analytics, and backups.
@@ -1260,7 +1251,7 @@ This is an engineering framework, not legal advice. Legal review and a data-prot
 
 * Latency and error rate by endpoint, timeout rate, and saturation.
 * Queue depth, wait time, retries, and dead-letter queue messages.
-* LLM call cost and latency, invalid-output and abstention rates.
+* Extraction latency, invalid-output and abstention rates.
 * Computation time by semantics, graph size, exhausted budgets.
 * Index health, replication, backup, restore, and disk use.
 
@@ -1277,7 +1268,7 @@ Do not log sensitive content in metrics or traces by default. Content logs are r
 
 ### 12.10 SLOs and incident response
 
-Define each SLO from observed data; initial NFR targets remain provisional. Incident procedures cover service degradation, compromise, data exposure, source poisoning, and LLM provider failure. Read-only mode and a kill switch for automated processing limit damage. Incident communications state scope, period, mitigations, and known uncertainties.
+Define each SLO from observed data; initial NFR targets remain provisional. Incident procedures cover service degradation, compromise, data exposure, and source poisoning. Read-only mode and a kill switch for automated processing limit damage. Incident communications state scope, period, mitigations, and known uncertainties.
 
 ---
 
@@ -1288,7 +1279,7 @@ Define each SLO from observed data; initial NFR targets remain provisional. Inci
 |Phase|Capabilities|Exclusions and exit criteria|
 |-|-|-|
 |**MVP**|Debates, occurrences, manually typed statements, citations, support/attack, simple CQs, history, list view, basic graph|No complex reputation or general VAF computation; authorization tests, export, and basic moderation required|
-|**V1**|Opt-in LLM extraction, human-validated proposals, assisted deduplication, research questions, grounded semantics, versioned API|Precision measures and appeal process documented; restore and observability proven|
+|**V1**|Opt-in extraction, human-validated proposals, assisted deduplication, research questions, grounded semantics, versioned API|Precision measures and appeal process documented; restore and observability proven|
 |**V2**|Value profiles, budgeted preferred semantics, subjective opinions, citation provenance, controlled Wikidata/ClaimReview integration|Domain calibration and dependency audit before broad exposure|
 |**V3**|Cross-debate discovery, pivot search, cross-community signals, evaluated anti-Sybil mechanisms|Independent bias, security, privacy, and governance review before large-scale deployment|
 
@@ -1301,7 +1292,7 @@ Versions are not promised dates. A phase advances only when its quality, securit
 * Vector search and NLI may confuse paraphrase, entailment, and causation.
 * Extension computation may become intractable on dense graphs.
 * Schema or semantics migrations may change results and require history.
-* AGE, pgvector, and graph-engine choices add operational and compatibility requirements.
+* AGE and graph-engine choices add operational and compatibility requirements.
 * Extraction quality varies by language, domain, register, irony, and adversarial text.
 
 #### Epistemic risks
@@ -1332,9 +1323,9 @@ Versions are not promised dates. A phase advances only when its quality, securit
 
 #### ADR-001 — PostgreSQL as source of truth
 
-**Decision:** PostgreSQL holds transactional entities; AGE and pgvector are extensions for indexing/traversal, not exclusive data owners. **Rationale:** transactions, mature ecosystem, migrations, and relational export. **Consequence:** graph traversals must respect extension limits and be tested at scale.
+**Decision:** PostgreSQL holds transactional entities; AGE is an extension for traversal, not an exclusive data owner. **Rationale:** transactions, mature ecosystem, migrations, and relational export. **Consequence:** graph traversals must respect extension limits and be tested at scale.
 
-#### ADR-002 — Asynchronous LLM suggestions
+#### ADR-002 — Asynchronous machine suggestions
 
 **Decision:** Any potentially slow extraction runs through a queue and produces unpublished proposals. **Rationale:** resilience, human control, compute budgets, and explicit status. **Consequence:** UX must show waiting, errors, retries, and absence of suggestions.
 
@@ -1382,7 +1373,7 @@ Versions are not promised dates. A phase advances only when its quality, securit
 * UX tested for distinctions among “fact / value / inference / computed status.”
 * Documented reporting, appeal, deletion, and revision process.
 * Published policy for sources, hierarchies, citation chains, and independence.
-* Configured LLM cost and computation limits.
+* Configured computation limits.
 * Accessibility verified for essential journeys, with text fallback.
 * Named owner for each critical risk and ontology decision.
 
@@ -1511,5 +1502,5 @@ Identifiers and content are illustrative. The object is not evidence that the cl
 
 ## Appendix F — Technical document validation
 
-This document proposes an implementation stack, not a benchmark result. Validate the chosen PostgreSQL and Apache AGE versions, pgvector indexing, Cypher-through-SQL behavior, `pgx`/`sqlc` query compatibility, `oapi-codegen` output, Go worker-pool limits, LLM provider structured-output guarantees, SvelteKit deployment, and Cytoscape.js accessibility before production. Mermaid C4 diagrams may require a compatible renderer or C4 plugin; the flowchart fallback is included for portability.
+This document proposes an implementation stack, not a benchmark result. Validate the chosen PostgreSQL and Apache AGE versions, Cypher-through-SQL behavior, `pgx`/`sqlc` query compatibility, `oapi-codegen` output, Go worker-pool limits, SvelteKit deployment, and Cytoscape.js accessibility before production. Mermaid C4 diagrams may require a compatible renderer or C4 plugin; the flowchart fallback is included for portability.
 

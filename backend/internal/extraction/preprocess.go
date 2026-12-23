@@ -1,52 +1,16 @@
 package extraction
 
 import (
-	"context"
 	"errors"
 	"regexp"
 	"strings"
 	"unicode/utf8"
 )
 
-// Request is the minimum content sent to a provider (§3.3: "LLM receives only the
-// minimum content required under consent and privacy settings").
+// Request is a preprocessed post.
 type Request struct {
 	Text     string
 	Language string
-}
-
-// Provider produces raw JSON conforming (hopefully) to extraction-output.json.
-// Output is always re-validated by ParseAndValidate; providers are not trusted.
-type Provider interface {
-	Name() string
-	ModelID() string
-	Extract(ctx context.Context, req Request) ([]byte, error)
-}
-
-// ErrPermanent marks provider errors that must not be retried (e.g. auth failure).
-var ErrPermanent = errors.New("extraction: permanent provider error")
-
-// Limited bounds concurrent calls to a provider (§3.3 bounded worker pool).
-type Limited struct {
-	Provider
-	sem chan struct{}
-}
-
-func NewLimited(p Provider, n int) *Limited {
-	if n < 1 {
-		n = 1
-	}
-	return &Limited{Provider: p, sem: make(chan struct{}, n)}
-}
-
-func (l *Limited) Extract(ctx context.Context, req Request) ([]byte, error) {
-	select {
-	case l.sem <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-l.sem }()
-	return l.Provider.Extract(ctx, req)
 }
 
 // MaxInputRunes is the preprocessing length limit (§6.1 step 1).

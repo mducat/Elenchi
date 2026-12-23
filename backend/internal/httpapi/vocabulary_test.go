@@ -13,7 +13,6 @@ import (
 	"elenchi/analysis/match"
 	"elenchi/internal/config"
 	"elenchi/internal/db"
-	"elenchi/internal/extraction"
 	"elenchi/internal/pg"
 	"elenchi/internal/pipeline"
 	"elenchi/internal/queue"
@@ -169,7 +168,7 @@ func TestExtractionFindsRestatedClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &pipeline.Extractor{Store: s.Store, Provider: extraction.Heuristic{}, Enabled: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	e := &pipeline.Extractor{Store: s.Store, Enabled: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	if _, err := e.Handle(ctx, db.Job{ID: job.ID, Payload: job.Payload, CreatedBy: pg.UUID(job.CreatedBy.UUID), Kind: queue.KindExtraction}); err != nil {
 		t.Fatal(err)
 	}

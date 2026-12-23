@@ -306,7 +306,6 @@ func TestMetricsEndpoints(t *testing.T) {
 	admin, user := hs[0], hs[1]
 	_, h := platformServer(t, func(c *config.Config) {
 		c.AdminHandles, c.MetricsToken = []string{admin}, "s3cret"
-		c.LLMPrices = map[string][2]float64{"heuristic-v1": {1, 2}}
 	})
 	call(t, h, user, "GET", "/api/v1/debates", "", 200, nil)
 	if w := do(h, req{method: "GET", path: "/metrics"}); w.Code != 401 {

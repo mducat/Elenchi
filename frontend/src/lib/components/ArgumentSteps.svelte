@@ -9,6 +9,8 @@
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { Standing } from '$lib/types';
+	import { loadAcceptances } from '$lib/acceptances.svelte';
+	import AcceptButton from './AcceptButton.svelte';
 	import ArgumentTree from './ArgumentTree.svelte';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ClaimArrow from './ClaimArrow.svelte';
@@ -144,6 +146,12 @@
 		}
 	}
 
+	// ---- What the reader accepts, read again with the debate: a claim may have been reworded.
+	$effect(() => {
+		void reading;
+		if (session.handle) loadAcceptances().catch(() => {}); // the buttons then show nothing as accepted
+	});
+
 	// ---- What the reader does about the current point, without leaving it.
 	type Task = { do: 'reply' | 'reword' | 'withdraw' } | { do: 'check'; post: string; job: string };
 	let task = $state<(Task & { on: string }) | null>(null);
@@ -278,6 +286,7 @@
 							</div>
 							{#if failed}<p class="error" role="alert">{failed}</p>{/if}
 							{#if p.objection?.reason}<p class="why">{t('steps.why', { x: p.objection.reason })}</p>{/if}
+							{#if session.handle}<div class="accept"><AcceptButton kind="statements" id={p.id} first={p.first} /></div>{/if}
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
 								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{:else if link(p)?.toCheck}<span class="pending">{t('map.toCheck')}</span>{/if}
@@ -325,6 +334,7 @@
 								{#if g.argument.openQuestions}<button class="linkish" onclick={onquestions}>{t('count.openQuestions', { n: g.argument.openQuestions })}</button>{/if}
 							</p>
 						{/if}
+						{#if g.argument && session.handle}<div class="accept"><AcceptButton kind="inferences" id={g.argument.id} /></div>{/if}
 						{#each g.points as p (p.key)}
 							<button class="next" style={tint(typeOf(p))} onclick={() => go(p, true)}>
 								<PointDot type={typeOf(p)} square={isObjection(p)} read={read.has(p.id)} />
@@ -396,6 +406,8 @@
 	.facts .pending, .pending { color: var(--warn); }
 	.facts .linkish { margin: 0; font-size: 1rem; font-weight: 600; }
 	.why { margin: 12px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+	.now ~ .accept { margin-top: 14px; }
+	.group .accept { margin: 6px 0 8px; }
 	.task { margin-top: 14px; }
 	.task > :global(.card) { margin: 0; background: var(--paper); }
 	.told { margin: 12px 0 0; padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }

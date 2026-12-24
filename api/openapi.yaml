@@ -23,6 +23,7 @@ tags:
   - name: deductions
   - name: answers
   - name: tasks
+  - name: acceptances
   - name: evaluations
   - name: catalog
   - name: users
@@ -657,6 +658,26 @@ paths:
         '204': {description: Back in the debate}
         default: {$ref: '#/components/responses/Error'}
 
+  /statements/{statementId}/acceptance:
+    put:
+      operationId: acceptStatement
+      tags: [acceptances]
+      description: >-
+        The caller accepts a claim, in the version given. Refused with 409 claim_reworded when it says
+        something else since. Nobody else is told, nor can see it.
+      parameters: [{$ref: '#/components/parameters/StatementId'}]
+      responses:
+        '204': {description: Accepted}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unacceptStatement
+      tags: [acceptances]
+      description: The caller does not accept a claim any more, nor the arguments it has a part in.
+      parameters: [{$ref: '#/components/parameters/StatementId'}]
+      responses:
+        '204': {description: Not accepted}
+        default: {$ref: '#/components/responses/Error'}
+
   /statements/{statementId}/sources:
     post:
       operationId: attachSource
@@ -728,6 +749,26 @@ paths:
       parameters: [{$ref: '#/components/parameters/InferenceId'}]
       responses:
         '204': {description: Back in the debate}
+        default: {$ref: '#/components/responses/Error'}
+
+  /inferences/{inferenceId}/acceptance:
+    put:
+      operationId: acceptInference
+      tags: [acceptances]
+      description: >-
+        The caller accepts an argument: its reasons, what they support, and that they support it. This
+        is not a review, which only says that it is well formed. Nobody else is told, nor can see it.
+      parameters: [{$ref: '#/components/parameters/InferenceId'}]
+      responses:
+        '204': {description: Accepted}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unacceptInference
+      tags: [acceptances]
+      description: The caller does not accept an argument any more. Its claims stay accepted where they were on their own.
+      parameters: [{$ref: '#/components/parameters/InferenceId'}]
+      responses:
+        '204': {description: Not accepted}
         default: {$ref: '#/components/responses/Error'}
 
   /inferences/{inferenceId}/premises/{statementId}:
@@ -1558,6 +1599,20 @@ paths:
               schema: {$ref: '#/components/schemas/DeletionResult'}
         default: {$ref: '#/components/responses/Error'}
 
+  /users/me/acceptances:
+    get:
+      operationId: listAcceptances
+      tags: [acceptances]
+      responses:
+        '200':
+          description: What the caller accepts, by debate. Only they can read it.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AcceptedInDebate'}
+        default: {$ref: '#/components/responses/Error'}
+
   /users/me/export:
     get:
       operationId: exportMe
@@ -2015,6 +2070,40 @@ components:
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
+    AcceptedInDebate:
+      type: object
+      required: [debate, arguments, claims]
+      properties:
+        debate: {$ref: '#/components/schemas/DebateRef'}
+        arguments:
+          type: array
+          items: {$ref: '#/components/schemas/AcceptedArgument'}
+        claims:
+          type: array
+          description: Those accepted on their own, whether or not an accepted argument has them too
+          items: {$ref: '#/components/schemas/AcceptedClaim'}
+    AcceptedArgument:
+      type: object
+      required: [id, scheme, review_status, premises, conclusion, accepted_at]
+      properties:
+        id: {type: string, format: uuid}
+        scheme: {type: string}
+        review_status: {$ref: '#/components/schemas/ReviewStatus'}
+        premises:
+          type: array
+          items: {$ref: '#/components/schemas/AcceptedClaim'}
+        conclusion: {$ref: '#/components/schemas/AcceptedClaim'}
+        accepted_at: {type: string, format: date-time}
+    AcceptedClaim:
+      type: object
+      required: [id, canonical_id, text, withdrawn]
+      properties:
+        id: {type: string, format: uuid, description: Its current version}
+        canonical_id: {type: string, format: uuid}
+        text: {type: string}
+        former: {type: string, description: 'What it said when it was accepted, if it says something else now'}
+        withdrawn: {type: boolean}
+        scheme: {type: string, description: 'As a premise, its type when it is not that of the argument'}
     UnlinkedClaim:
       type: object
       required: [statement_id, text, kind, with]
@@ -3074,8 +3163,12 @@ components:
         admin: {type: boolean}
     UserExport:
       type: object
-      required: [user, contributions, texts, events, exported_at]
+      required: [user, contributions, texts, accepted, events, exported_at]
       properties:
+        accepted:
+          type: array
+          description: The claims and the arguments they accept, which nobody else can read
+          items: {$ref: '#/components/schemas/AcceptedInDebate'}
         user: {$ref: '#/components/schemas/User'}
         contributions:
           type: array

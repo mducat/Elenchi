@@ -310,7 +310,11 @@ func (s *Server) ExportMe(ctx context.Context, _ api.ExportMeRequestObject) (api
 	if err != nil {
 		return nil, err
 	}
-	out := api.UserExport{User: toUser(u), Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
+	accepted, err := s.acceptedBy(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	out := api.UserExport{User: toUser(u), Accepted: accepted, Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
 	for _, c := range cs {
 		post := toContribution(c, u.Handle)
 		post.ReplyTo = replies[c.ID]
@@ -348,7 +352,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 		for _, erase := range []func(context.Context, uuid.UUID) error{
 			q.RedactContributionsByAuthor, q.DeleteFormerTextsByAuthor, q.RedactQuotesByAuthor, // what they wrote
 			q.RedactAnsweredClaimsByAuthor, q.DeleteSuggestionsByAuthor, // and what was read in it
-			q.AnonymizeUser, q.DeleteUserSessions,
+			q.DeleteAcceptancesByUser, q.AnonymizeUser, q.DeleteUserSessions,
 		} {
 			if err := erase(ctx, u.ID); err != nil {
 				return err

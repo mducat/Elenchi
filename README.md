@@ -181,6 +181,9 @@ in the debate in other words.
   somebody else. Whoever said something can withdraw it and put it back, or reword it: the former
   words stay in the history, and what was validated is marked to be checked again. The Arguments
   tab ends with what was set aside or withdrawn, and why.
+- **What one accepts** (`/accepted`, `internal/httpapi/handlers_acceptances.go`, migration 0021):
+  "I accept" on a claim, or on an argument with the claims it links. The page gathers them by debate
+  and says what was reworded or withdrawn since. Nobody else can read it, and it is not a review.
 - **Editing one's post** (`internal/httpapi/posts.go`, `internal/pipeline/reread.go`, migration
   0018): its author checks only what the new text changes in the debate, which waits for them. A
   post can be withdrawn too, with what it brought, and put back. Anyone can read what it said.

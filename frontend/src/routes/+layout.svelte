@@ -136,6 +136,7 @@
 							{/if}
 							{#if session.handle}
 								<a role="menuitem" href={`/users/${session.handle}`} onclick={() => (accountOpen = false)}>{t('profile.mine')}</a>
+								<a role="menuitem" href="/accepted" onclick={() => (accountOpen = false)}>{t('accept.title')}</a>
 								<a role="menuitem" href="/groups" onclick={() => (accountOpen = false)}>{t('nav.myGroups')}</a>
 							{/if}
 							{#if session.mode === 'oidc' && session.user}

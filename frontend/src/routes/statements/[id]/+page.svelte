@@ -7,6 +7,8 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import type { Graph, StatementDetail } from '$lib/types';
+	import { loadAcceptances } from '$lib/acceptances.svelte';
+	import AcceptButton from '$lib/components/AcceptButton.svelte';
 	import ReviseClaim from '$lib/components/ReviseClaim.svelte';
 	import StatementConnections from '$lib/components/StatementConnections.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -57,6 +59,10 @@
 		d = null;
 		graphsLoaded = false;
 		load();
+	});
+
+	$effect(() => {
+		if (session.handle) loadAcceptances().catch(() => {}); // the button then shows it as not accepted
 	});
 
 	async function attach(e: SubmitEvent) {
@@ -147,6 +153,7 @@
 			<span class="meta">{t('stmt.versionN', { v: s.version })} · {s.language}</span>
 			<ReportButton targetType="statement" targetId={s.id} />
 		</div>
+		{#if session.handle && !withdrawn && !s.superseded}<div class="accept"><AcceptButton kind="statements" id={s.id} first={s.canonical_id} /></div>{/if}
 		{#if session.handle}
 			<div class="actions">
 				{#if !withdrawn}
@@ -283,6 +290,7 @@
 	.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 	.chip.attack { color: var(--attack); border-color: color-mix(in srgb, var(--attack) 45%, transparent); }
 	.meta { font-size: .8rem; color: var(--ink-3); margin-left: .2rem; }
+	.accept { margin-top: 1.1rem; }
 	.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.1rem; }
 	.actions button.on { border-color: var(--accent); color: var(--accent); }
 

@@ -23,6 +23,7 @@
 		const asked = { text, language: i18n.locale };
 		let current = true;
 		error = '';
+		read = null;
 		api.previewAnalysis(asked.text, asked.language)
 			.then((data) => {
 				if (!current) return;
@@ -175,6 +176,15 @@
 				{/each}
 			</ul>
 		{/key}
+	{:else}
+		<div role="status" aria-busy="true">
+			<span class="visually-hidden">{t('common.loading')}</span>
+			<ul class="rows" aria-hidden="true">
+				{#each Array(3) as _}
+					<li><span class="box sk"></span><span class="wire sk"></span><span class="box sk"></span><span class="wire sk"></span><span class="box sk"></span></li>
+				{/each}
+			</ul>
+		</div>
 	{/if}
 
 	{#if read && rows.length && !error}
@@ -224,6 +234,7 @@
 	.known:hover { border-style: solid; }
 	.where { font-size: .875rem; color: var(--ink-3); margin-bottom: 3px; }
 	.off { visibility: hidden; }
+	.wire { height: 3px; }
 
 	/* Arrows are drawn from the claim that supports or objects. */
 	.link { --wait: .1s; display: flex; flex-direction: column; gap: 6px; text-align: center; }
@@ -251,6 +262,8 @@
 	@media (max-width: 900px) {
 		.rows li { display: flex; flex-direction: column; align-items: stretch; }
 		.box { min-height: 0; }
+		.box.sk { min-height: 4rem; }
+		.wire { width: 3px; height: 32px; margin-left: 26px; }
 		.link { flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 0; height: 56px; text-align: left; }
 		.line { width: 56px; flex: none; transform: rotate(90deg); }
 		.off { display: none; }

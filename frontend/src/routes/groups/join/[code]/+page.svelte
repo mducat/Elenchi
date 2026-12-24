@@ -16,7 +16,7 @@
 </script>
 
 <h1>{t('groups.joining')}</h1>
-{#if !session.handle}
+{#if !session.handle && session.mode !== 'unknown'}
 	<p class="muted">{t('groups.signIn')}</p>
 {:else if error}
 	<p class="error" role="alert">{error}</p>

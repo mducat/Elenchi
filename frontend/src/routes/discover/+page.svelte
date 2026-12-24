@@ -53,7 +53,7 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if items === null && !error}
-	<Skeleton variant="lines" count={6} />
+	<Skeleton variant="cards" count={4} />
 {:else if items && !items.length}
 	<p class="muted empty">{t('discover.empty')}</p>
 {:else if items}

@@ -27,6 +27,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
+| `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
 | `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |
 | `theme.svelte.ts`, `app.html`, `app.css` | Light and dark: the system's choice until the header button is used, kept in the browser |
@@ -34,6 +35,9 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 
 ## Watch for
 
+- While an answer is awaited, show `Skeleton.svelte`: never a blank area, nor a message saying
+  that there is nothing. The graphs keep theirs until their nodes are placed, which can take
+  longer than the request.
 - Add each interface string to both `i18n/en.ts` and `i18n/fr.ts`; a key missing from French
   fails the type-check.
 - A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both

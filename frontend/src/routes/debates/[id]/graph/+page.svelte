@@ -292,7 +292,7 @@
 			<a href={`/debates/${id}`}>{t('graph.addFirst')}</a>
 		</div>
 	{:else if !error}
-		<div class="graph-sk"><Skeleton variant="block" height="100%" /></div>
+		<Skeleton variant="nodes" />
 	{/if}
 	{#if error}<p class="error float-error" role="alert">{error}</p>{/if}
 
@@ -452,8 +452,6 @@
 <style>
 	.switch .n { margin-left: .3em; }
 	.switch .sub { display: block; margin-top: .15rem; font-size: .78rem; color: var(--ink-3); font-weight: 400; }
-	.graph-sk { position: absolute; inset: 4.5rem 1.5rem 1.5rem; }
-	.graph-sk :global(.skeleton), .graph-sk :global(.skeleton > div) { height: 100%; }
 	.screen {
 		position: fixed; inset: 0; z-index: 20; background: var(--paper);
 		--float-bg: color-mix(in srgb, var(--surface) 92%, transparent);

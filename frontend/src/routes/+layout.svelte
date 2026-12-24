@@ -144,6 +144,8 @@
 						</div>
 					{/if}
 				</div>
+			{:else}
+				<span class="who-sk sk" aria-hidden="true"></span>
 			{/if}
 
 			<button class="burger" aria-expanded={menuOpen} aria-controls="main-links" aria-label={t('nav.menu')} onclick={() => (menuOpen = !menuOpen)}>
@@ -216,6 +218,7 @@
 		display: inline-flex; align-items: center; gap: .45rem; height: 38px; padding: 0 .55rem 0 .25rem;
 		border: 1px solid var(--rule); border-radius: 999px; background: var(--surface); font-size: .88rem; font-weight: 600; color: var(--ink);
 	}
+	.who-sk { width: 9rem; height: 38px; border-radius: 999px; }
 	.who:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); }
 	.avatar {
 		width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: .82rem; font-weight: 700;
@@ -262,6 +265,7 @@
 		.tools { margin-left: auto; }
 		.name, .chev { display: none; }
 		.who { padding: 0 .25rem; }
+		.who-sk { width: 38px; }
 		.links {
 			display: none; position: absolute; left: 0; right: 0; top: 60px; flex-direction: column; align-items: stretch; gap: .15rem;
 			padding: .6rem 16px 1rem; background: var(--surface); border-bottom: 1px solid var(--rule); box-shadow: 0 10px 24px rgb(0 0 0 / .08);

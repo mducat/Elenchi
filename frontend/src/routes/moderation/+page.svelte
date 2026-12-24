@@ -96,7 +96,9 @@
 
 <h1>{t('mod.title')}</h1>
 
-{#if !caps?.moderate}
+{#if session.mode === 'unknown'}
+	<div class="sk-wrap"><Skeleton variant="cards" count={3} /></div>
+{:else if !caps?.moderate}
 	<p class="muted">{t('mod.only')}</p>
 {:else}
 	<div class="tabs" role="tablist" aria-label={t('mod.title')}>

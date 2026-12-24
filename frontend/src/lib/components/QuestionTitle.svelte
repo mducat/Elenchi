@@ -1,10 +1,12 @@
 <script lang="ts">
 	// The question of a debate, as the title of a page. A word with a hyphen stays in one piece.
+	import { unbroken } from '$lib/i18n.svelte';
+
 	let { question }: { question: string } = $props();
 </script>
 
 <h1 class:long={question.length > 80}>
-	{#each question.split(' ') as word}{#if word.includes('-') && word.length < 20}<span>{word}</span>{:else}{word}{/if}{' '}{/each}
+	{#each unbroken(question).split(' ') as word}{#if word.includes('-') && word.length < 20}<span>{word}</span>{:else}{word}{/if}{' '}{/each}
 </h1>
 
 <style>

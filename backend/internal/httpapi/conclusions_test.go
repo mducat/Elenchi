@@ -65,6 +65,17 @@ func debateOf(t *testing.T, h http.Handler, user, debate string) (v openView) {
 	return v
 }
 
+// concludedAt: since when nothing changes in the debate of a claim, as the page of the claim says it.
+func concludedAt(t *testing.T, h http.Handler, claim string) string {
+	t.Helper()
+	var v struct{ Debates []openView }
+	call(t, h, "", "GET", "/api/v1/statements/"+claim, "", 200, &v)
+	if len(v.Debates) != 1 {
+		t.Fatalf("the debates of the claim: %+v", v.Debates)
+	}
+	return v.Debates[0].ConcludedAt
+}
+
 // A debate is concluded on its synthesis, which stays as it was on that day.
 func TestConclusion(t *testing.T) {
 	hs := handles("ana", "ben", "cleo", "admin")
@@ -109,8 +120,8 @@ func TestConclusion(t *testing.T) {
 		len(first.Sources) != 1 || first.Sources[0].Title != "The yearly report" || len(first.Questions) == 0 || first.Prompts[first.Questions[0].ID] == "" {
 		t.Errorf("the synthesis: %+v", first)
 	}
-	if debateOf(t, h, "", d).ConcludedAt == "" || awaiting(t, h, ana, d) != 0 {
-		t.Error("nothing awaits a review in a concluded debate")
+	if at := debateOf(t, h, "", d).ConcludedAt; at == "" || concludedAt(t, h, claim) != at || awaiting(t, h, ana, d) != 0 {
+		t.Error("the debate and its claims should say it is concluded, and nothing await a review")
 	}
 	refused(t, h, refusedCase{ana, "POST", conclude, on(read), 409, "debate_concluded"},
 		refusedCase{ben, "POST", reopen, `{"reason":"  new    "}`, 422, "reason_required"},
@@ -132,7 +143,7 @@ func TestConclusion(t *testing.T) {
 	// Reopened, the debate goes on; the synthesis of that day does not.
 	call(t, h, ben, "POST", reopen, `{"reason":" Somebody found the figures "}`, 204, nil)
 	refused(t, h, refusedCase{ben, "POST", reopen, `{"reason":"Somebody found the figures"}`, 409, "not_concluded"})
-	if told(ana, "DEBATE_REOPENED") != 1 || debateOf(t, h, "", d).ConcludedAt != "" || awaiting(t, h, ana, d) != 1 {
+	if told(ana, "DEBATE_REOPENED") != 1 || debateOf(t, h, "", d).ConcludedAt != "" || concludedAt(t, h, claim) != "" || awaiting(t, h, ana, d) != 1 {
 		t.Error("the debate should be open again, and its participants told")
 	}
 	call(t, h, ana, "POST", "/api/v1/statements/"+claim+"/revisions", `{"text":"The measure cut emissions","reason":"plainer"}`, 201, nil)

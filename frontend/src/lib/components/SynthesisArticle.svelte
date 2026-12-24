@@ -2,13 +2,13 @@
 	// What a debate comes to, as an article: its answers, what is agreed, what is still disputed, what
 	// is missing. A point first shows only what leaves it unsettled; the whole exchange opens under it.
 	import { tick } from 'svelte';
-	import { t, tOr } from '$lib/i18n.svelte';
+	import { t, tOr, unbroken } from '$lib/i18n.svelte';
 	import type { Synthesis, SynthesisPoint, SynthesisThread } from '$lib/types';
 
 	let { synthesis: s }: { synthesis: Synthesis } = $props();
 
 	const claims = $derived(new Map(s.claims.map((c) => [c.id, c])));
-	const sentence = (text: string) => (/[.!?…]["»”’)]*$/.test(text.trim()) ? text : `${text}.`);
+	const sentence = (text: string) => unbroken(/[.!?…]\s*["»”’)]*$/.test(text.trim()) ? text : `${text}.`);
 	/** Each claim that some threads are made of, in reading order. */
 	function* told(threads: SynthesisThread[] | undefined): Generator<{ thread: SynthesisThread; point: SynthesisPoint }> {
 		for (const thread of threads ?? []) {
@@ -36,8 +36,8 @@
 
 	function standing(a: Synthesis['answers'][number]) {
 		const objections = (a.threads ?? []).filter((th) => th.kind === 'OBJECTION');
-		const holding = objections.filter((th) => th.state === 'HOLDS').length;
-		if (a.standing === 'ACCEPTED') return t(objections.length ? 'synthesis.holds' : 'synthesis.unopposed');
+		const [holding, pending] = ['HOLDS', 'PENDING'].map((state) => objections.filter((th) => th.state === state).length);
+		if (a.standing === 'ACCEPTED') return pending ? t('synthesis.unreviewed', { n: pending }) : t(objections.length ? 'synthesis.holds' : 'synthesis.unopposed');
 		if (a.standing === 'REJECTED') return holding ? t('synthesis.fails', { n: holding }) : t('synthesis.unsupported');
 		return t(a.standing === 'UNDECIDED' ? 'synthesis.undecided' : 'synthesis.unargued');
 	}
@@ -226,7 +226,7 @@
 		<ol>
 			{#each sources as x, i (x.id)}
 				<li id={`s-${i + 1}`}>
-					{#if x.uri}<a href={x.uri} target="_blank" rel="noopener noreferrer">{x.title}</a>{:else}{x.title}{/if}{#if x.publisher}, {x.publisher}{/if}{#if x.published_at}, {x.published_at.slice(0, 4)}{/if}.
+					{#if x.uri}<a href={x.uri} target="_blank" rel="noopener noreferrer nofollow">{x.title}</a>{:else}{x.title}{/if}{#if x.publisher}, {x.publisher}{/if}{#if x.published_at}, {x.published_at.slice(0, 4)}{/if}.
 				</li>
 			{/each}
 		</ol>

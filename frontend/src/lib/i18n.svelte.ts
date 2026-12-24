@@ -45,6 +45,9 @@ export function setLocale(l: Locale) {
 	if (typeof document !== 'undefined') document.documentElement.lang = l;
 }
 
+/** French puts a space by some marks: a line must not break on it. */
+export const unbroken = (s: string) => s.replace(/« /g, '«\u00a0').replace(/ (?=[»:;?!])/g, '\u00a0');
+
 type Params = Record<string, string | number>;
 
 function format(msg: Msg, params?: Params): string {
@@ -54,8 +57,7 @@ function format(msg: Msg, params?: Params): string {
 		const n = Number(params?.n ?? 0);
 		s = new Intl.PluralRules(i18n.locale).select(n) === 'one' ? msg.one : msg.other;
 	}
-	// French puts a space there, on which a line must not break.
-	if (i18n.locale === 'fr') s = s.replace(/« /g, '«\u00a0').replace(/ (?=[»:;?!])/g, '\u00a0');
+	if (i18n.locale === 'fr') s = unbroken(s);
 	if (!params) return s;
 	return s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 }

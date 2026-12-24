@@ -3,7 +3,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t, kindLabel } from '$lib/i18n.svelte';
 	import type { CriticalQuestion, CrucialQuestion, Graph, GraphEdge, ResearchTask, StatementKind, Verdict } from '$lib/types';
-	import { writer } from '$lib/writing.svelte';
+	import { onScreen, writer } from '$lib/writing.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import Research from './Research.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -87,7 +87,7 @@
 </script>
 
 <section class="questions">
-	<p class="intro">{t('cq.intro')}</p>
+	{#if !onScreen.concluded}<p class="intro">{t('cq.intro')}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#if !crucial}

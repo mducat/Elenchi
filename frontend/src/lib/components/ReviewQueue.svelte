@@ -66,8 +66,7 @@
 {/snippet}
 
 <section class="queue">
-	{#if onScreen.concluded}<p class="notice">{t('err.debate_concluded')}</p>
-	{:else}<p class="intro">{t('rq.intro')}</p>{/if}
+	{#if !onScreen.concluded}<p class="intro">{t('rq.intro')}</p>{/if}
 	{#if !canReview && caps}<p class="notice">{t('rq.cannotReview', { reason: caps?.review_reason ?? '' })}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 

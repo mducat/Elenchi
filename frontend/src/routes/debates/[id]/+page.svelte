@@ -130,7 +130,7 @@
 		<QuestionTitle question={debate.question} />
 		<div class="under">
 			<p class="summary">
-				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong> · {/if}{debate.title}
+				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong>{' · '}{/if}{debate.title}
 				{#if debate.group_id}
 					<a class="group-badge" class:private={debate.visibility === 'PRIVATE'} href={`/groups/${debate.group_id}`}
 						title={debate.visibility === 'PRIVATE' ? t('groups.privateHint') : t('groups.publicHint')}>
@@ -165,6 +165,9 @@
 	</div>
 
 	<div role="tabpanel" class="panel">
+		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
+			<p class="notice closed">{t('conclude.closed')}{#if session.handle}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
+		{/if}
 		{#if tab === 'overview'}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
@@ -243,6 +246,8 @@
 	.panel > .synthesis { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; margin: 20px 0 0; }
 	.synthesis p { flex: 1 1 320px; margin: 0; }
 	.synthesis .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
+
+	.closed { margin: 0 0 16px; }
 
 	.more { margin-top: 16px; }
 	.more > button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }

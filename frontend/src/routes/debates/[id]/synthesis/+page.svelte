@@ -1,6 +1,7 @@
 <script lang="ts">
 	// What a debate comes to. As long as it is open, a draft that changes with it; concluded on, an
-	// article that keeps its date. `?n=` shows an earlier one of a debate that was opened again.
+	// article that keeps its date. `?n=` shows an earlier one of a debate that was opened again, and
+	// `?reopen` is for the person who has something to add.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage, HttpError } from '$lib/api';
@@ -30,7 +31,7 @@
 	$effect(() => {
 		void [id, number, i18n.locale]; // the questions follow the language
 		error = '';
-		deciding = false;
+		deciding = page.url.searchParams.has('reopen') ? 'reopen' : null;
 		refresh();
 	});
 	$effect(() => {
@@ -47,6 +48,8 @@
 
 	const own = $derived(synthesis?.conclusion);
 	const last = $derived(synthesis?.conclusions[0]);
+	/** The dated ones that the top of the page does not already tell. */
+	const others = $derived(synthesis?.conclusions.filter((c) => c.number !== (own ?? last)?.number) ?? []);
 	const reviewed = $derived(!!synthesis && synthesis.counts.arguments + synthesis.counts.objections > synthesis.counts.pending);
 	/** Better done before, while the debate is open. */
 	const before = $derived(synthesis ? [
@@ -55,13 +58,14 @@
 		{ n: synthesis.listed ? synthesis.unlinked.length : 0, key: 'conclude.unlinked' as const, href: base, action: t('conclude.link') }
 	].filter((x) => x.n) : []);
 
-	/** What the button of the header opened. */
-	let deciding = $state(false);
+	/** What the reader can do about it, and what they are about to do. */
+	const decision = $derived(own ? (!own.reopened_at && session.handle ? 'reopen' : null) : debate?.can_conclude ? 'conclude' : null);
+	let deciding = $state<'conclude' | 'reopen' | null>(null);
 	async function conclude() {
 		error = '';
 		try {
 			await api.conclude(id, synthesis!.snapshot_hash);
-			deciding = false;
+			deciding = null;
 			await refresh();
 			scrollTo({ top: 0 });
 		} catch (e) {
@@ -90,15 +94,15 @@
 		{#if own?.reopened_at}
 			<p class="notice">{t('synthesis.reopened', { date: day(own.reopened_at), who: own.reopened_by ?? '', why: own.reopened_for ?? '' })} <a href={`${base}/synthesis`}>{t('synthesis.latest')}</a></p>
 		{:else if !own && last}
-			<p class="notice">{t('synthesis.earlier', { date: day(last.concluded_at) })} <a href={`${base}/synthesis?n=${last.number}`}>{t('synthesis.read')}</a></p>
+			<p class="notice">{t('synthesis.earlier', { date: day(last.concluded_at), who: last.reopened_by ?? '', why: last.reopened_for ?? '' })} <a href={`${base}/synthesis?n=${last.number}`}>{t('synthesis.read')}</a></p>
 		{/if}
 
-		{#if own ? !own.reopened_at && session.handle : debate.can_conclude}
-			{#if !deciding}
-				<button class="decide" class:primary={!own} onclick={() => (deciding = true)}>{t(own ? 'conclude.reopen' : 'conclude.do')}</button>
+		{#if decision}
+			{#if deciding !== decision}
+				<button class="decide" class:primary={!own} onclick={() => (deciding = decision)}>{t(own ? 'conclude.reopen' : 'conclude.do')}</button>
 			{:else if own}
 				<div class="decision">
-					<SayWhy label={t('conclude.why')} hint={t('conclude.whyHint')} submit={t('conclude.reopen')} onsay={reopen} onclose={() => (deciding = false)} />
+					<SayWhy label={t('conclude.why')} hint={t('conclude.whyHint')} submit={t('conclude.reopen')} onsay={reopen} onclose={() => (deciding = null)} />
 				</div>
 			{:else}
 				<div class="decision">
@@ -109,7 +113,7 @@
 					{/if}
 					<div class="row">
 						{#if reviewed}<button class="primary" onclick={conclude}>{t('conclude.confirm')}</button>{/if}
-						<button onclick={() => (deciding = false)}>{t('home.cancel')}</button>
+						<button onclick={() => (deciding = null)}>{t('home.cancel')}</button>
 					</div>
 				</div>
 			{/if}
@@ -120,9 +124,9 @@
 
 		<footer>
 			<p>{t('synthesis.tookPart')} {#each synthesis.people as who, i (who)}{i ? ', ' : ''}<a href={`/users/${who}`}>{who}</a>{/each}.</p>
-			{#each synthesis.conclusions.filter((c) => c.number !== own?.number) as c (c.number)}
+			{#each others as c (c.number)}
 				<p>
-					<a href={`${base}/synthesis?n=${c.number}`}>{t('synthesis.dated', { date: day(c.concluded_at) })}</a>{#if c.reopened_at}{' : '}{t('synthesis.reopened', { date: day(c.reopened_at), who: c.reopened_by ?? '', why: c.reopened_for ?? '' })}{/if}
+					<a href={`${base}/synthesis?n=${c.number}`}>{t('synthesis.dated', { date: day(c.concluded_at) })}</a>{#if c.reopened_at}{'. '}{t('synthesis.reopened', { date: day(c.reopened_at), who: c.reopened_by ?? '', why: c.reopened_for ?? '' })}{/if}
 				</p>
 			{/each}
 			<p title={`${t('summary.snapshot')} ${synthesis.snapshot_hash.slice(0, 12)} · ${synthesis.engine}`}>{t('synthesis.method')}</p>

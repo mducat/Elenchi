@@ -398,7 +398,7 @@ The 1–5 hierarchy is a triage aid, not a universal score. A level replaces nei
 |`SUPPORTS`|Premise/argument supports conclusion|Attach to inference or warrant|
 |`ATTACKS`|Argument challenges another unit|Subtype, scope, and status required|
 |`USES_SCHEME`|Inference instantiates a scheme|Scheme version required|
-|`HAS_PREMISE`|Inference uses a premise|Explicit role; order optional|
+|`HAS_PREMISE`|Inference uses a premise|Explicit role; order and own scheme optional|
 |`HAS_CONCLUSION`|Inference yields a conclusion|At least one main conclusion|
 |`HAS_QC`|Scheme or inference has a CQ|Versioned question|
 |`ANSWERS`|Statement responds to a CQ|Assessment distinct from answered status|

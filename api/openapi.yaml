@@ -611,6 +611,29 @@ paths:
               schema: {$ref: '#/components/schemas/Inference'}
         default: {$ref: '#/components/responses/Error'}
 
+  /inferences/{inferenceId}/premises/{statementId}:
+    post:
+      operationId: setPremiseScheme
+      tags: [inferences]
+      description: >-
+        Sets the type of one premise. Given the type of the argument, the premise follows the
+        argument again. For the author of the argument and for reviewers.
+      parameters:
+        - {name: inferenceId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scheme]
+              properties:
+                scheme: {type: string}
+      responses:
+        '204': {description: Type changed}
+        default: {$ref: '#/components/responses/Error'}
+
   /conflicts:
     post:
       operationId: createConflict
@@ -2324,6 +2347,7 @@ components:
         label: {type: string}
         kind: {type: string}
         status: {type: string}
+        created_by: {type: string, format: uuid, description: Who proposed the argument (INFERENCE only)}
     GraphEdge:
       type: object
       required: [id, source, target, type]
@@ -2333,6 +2357,7 @@ components:
         target: {type: string}
         type: {type: string, enum: [HAS_PREMISE, HAS_CONCLUSION, REBUT, UNDERCUT, UNDERMINE, HAS_QC, ANSWERS, CITES, DUPLICATE_OF, REFINES]}
         status: {type: string}
+        scheme: {type: string, description: Type of the premise when it is not that of its argument (HAS_PREMISE only)}
     Graph:
       type: object
       required: [nodes, edges, truncated]

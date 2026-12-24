@@ -27,7 +27,9 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 ## Watch for
 
 - An object in a private debate answers `404`, never `403`, so its existence does not leak.
-- Authors never review their own proposals.
+- Authors never review their own proposals. Giving a premise its own type is not a review: it
+  changes how the premise is read, not what is computed, so the author of the argument may
+  do it like the reviewers.
 - `ELENCHI_AUTH_MODE=dev` trusts a request header: local use only.
 - The rate limiter is in memory, so it only works with a single API process.
 

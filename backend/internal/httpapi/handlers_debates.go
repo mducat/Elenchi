@@ -391,11 +391,13 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		addNode(api.GraphNode{Id: st.ID.String(), Type: api.GraphNodeTypeSTATEMENT, Label: st.Text, Kind: str(string(st.Kind)), Status: str(string(st.Status))})
 	}
 	for _, i := range infs {
-		addNode(api.GraphNode{Id: i.ID.String(), Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus))})
+		addNode(api.GraphNode{Id: i.ID.String(), Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus)),
+			CreatedBy: pg.UUIDOrNil(i.CreatedBy)})
 		addEdge(api.GraphEdge{Id: "c:" + i.ID.String(), Source: i.ID.String(), Target: cur(i.ConclusionID), Type: api.GraphEdgeTypeHASCONCLUSION})
 	}
 	for _, p := range prems {
-		addEdge(api.GraphEdge{Id: "p:" + p.InferenceID.String() + ":" + p.StatementID.String(), Source: cur(p.StatementID), Target: p.InferenceID.String(), Type: api.GraphEdgeTypeHASPREMISE})
+		addEdge(api.GraphEdge{Id: "p:" + p.InferenceID.String() + ":" + p.StatementID.String(), Source: cur(p.StatementID), Target: p.InferenceID.String(), Type: api.GraphEdgeTypeHASPREMISE,
+			Scheme: pg.StrPtr(p.Scheme)})
 	}
 	for _, c := range cqs {
 		addNode(api.GraphNode{Id: c.ID.String(), Type: api.GraphNodeTypeCRITICALQUESTION, Label: cqPrompt(i18n.FromContext(ctx), c), Status: str(string(c.Status))})

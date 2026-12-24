@@ -19,6 +19,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0012` | Vocabulary: the "is about" link |
 | `0013` | Deductions accepted or rejected by participants |
 | `0014` | The possible answers of a debate, in order |
+| `0015` | The type of one premise, when it is not that of its argument |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

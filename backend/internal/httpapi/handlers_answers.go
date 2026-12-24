@@ -396,29 +396,35 @@ func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswe
 		if err != nil {
 			return err
 		}
-		out.StatementId = claim.ID
-		find := argumentation.Finder(snap)
-		if find(claim.ID.String()) == id {
-			return errUnprocessable("same_claim", "an answer cannot be linked to itself")
-		}
-		if linked(snap, claim.ID.String(), id, req.Body.Side) {
-			return errConflict("already_linked", "this claim is already linked to this answer")
-		}
-		answer, to := snap.StatementByID()[id], uuid.MustParse(id)
-		if req.Body.Side == api.AGAINST {
-			c, err := createConflict(ctx, q, db.CreateConflictParams{ID: uuid.New(), DebateID: d.ID, Kind: db.ConflictKindREBUT,
-				SourceStatementID: pg.UUID(claim.ID), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(u.ID)})
-			out.ConflictId = &c.ID
-			return err
-		}
-		inf, _, err := createInference(ctx, q, newInference{DebateID: d.ID, Scheme: extraction.SchemeFor(answer.Kind, answer.Text), Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: u.ID})
-		out.InferenceId = &inf.ID
+		out, err = linkClaim(ctx, q, d, snap, claim, id, req.Body.Side, u.ID)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// linkClaim makes a claim an argument for another, or an objection to it.
+func linkClaim(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, claim db.Statement, id string, side api.Side, actor uuid.UUID) (api.LinkClaimToAnswer201JSONResponse, error) {
+	out := api.LinkClaimToAnswer201JSONResponse{StatementId: claim.ID}
+	if argumentation.Finder(snap)(claim.ID.String()) == id {
+		return out, errUnprocessable("same_claim", "a claim cannot be linked to itself")
+	}
+	if linked(snap, claim.ID.String(), id, side) {
+		return out, errConflict("already_linked", "this claim is already linked to that one")
+	}
+	target, to := snap.StatementByID()[id], uuid.MustParse(id)
+	if side == api.AGAINST {
+		c, err := createConflict(ctx, q, db.CreateConflictParams{ID: uuid.New(), DebateID: d.ID, Kind: db.ConflictKindREBUT,
+			SourceStatementID: pg.UUID(claim.ID), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(actor)})
+		out.ConflictId = &c.ID
+		return out, err
+	}
+	inf, _, err := createInference(ctx, q, newInference{DebateID: d.ID, Scheme: extraction.SchemeFor(target.Kind, target.Text),
+		Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: actor})
+	out.InferenceId = &inf.ID
+	return out, err
 }
 
 // linked reports whether a claim is already a reason for an answer on its own, or an

@@ -48,6 +48,12 @@
 		({ text: n?.label ?? '—', type: own ?? type, own: !!own, href: n && `/statements/${n.id}` });
 </script>
 
+{#snippet origin(claims: (GraphNode | undefined)[])}
+	{#each claims as c (c?.id)}
+		{#if c?.llm !== undefined}<p class="step">{t('llm.origin', { model: c.llm || t('llm.someModel'), x: c.label })}</p>{/if}
+	{/each}
+{/snippet}
+
 {#snippet verdict(x: GraphNode | GraphEdge, yes: string, no: string, review: (d: 'VALIDATE' | 'REJECT', reason?: string) => Promise<unknown>)}
 	{@const why = barred(x, writer.user?.id)}
 	{#if x.reviews?.length}<div class="past"><ReviewHistory reviews={x.reviews} /></div>{/if}
@@ -77,6 +83,7 @@
 			<div class="card">
 				<p class="scheme">{tOr(`scheme.${n.label}`, n.label)}</p>
 				<ArgumentFigure claim={box(conclusionOf(n.id))} from={premisesOf(n.id).map((e) => box(nodes.get(e.source), n.label, e.scheme))} word={t('steps.supports')} />
+				{@render origin(premisesOf(n.id).map((e) => nodes.get(e.source)))}
 				{@render verdict(n, t('rq.wellFormed'), t('rq.malformed'), (d, reason) => api.reviewInference(n.id, d, reason))}
 			</div>
 		{/each}
@@ -88,6 +95,7 @@
 					<!-- What is contested is the step from these reasons to the claim. -->
 					<p class="step">{t('rq.reasoning')} {premisesOf(e.target).map((p) => nodes.get(p.source)?.label).join(' + ')}</p>
 				{/if}
+				{@render origin([claim(e.source)])}
 				{#if e.rationale}<p class="step">{t('steps.why', { x: e.rationale })}</p>{/if}
 				{@render verdict(e, t('rq.onTarget'), t('rq.offTarget'), (d, reason) => api.reviewConflict(e.id.slice(2), d, reason))}
 			</div>

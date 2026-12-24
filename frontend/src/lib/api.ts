@@ -7,7 +7,7 @@ import type {
 	ContributionVersion, Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
@@ -89,6 +89,13 @@ export const api = {
 	reopen: (id: string, reason: string) => request<void>('POST', `/debates/${id}/reopening`, { reason }),
 	statements: (id: string) => request<Statement[]>('GET', `/debates/${id}/statements`),
 	criticalQuestions: (id: string) => request<CriticalQuestion[]>('GET', `/debates/${id}/critical-questions`),
+	llmProposals: (id: string) => request<LlmProposal[]>('GET', `/debates/${id}/llm-proposals`),
+	reviewLlmProposal: (id: string, proposal: string, b: { accept: boolean; text?: string }) =>
+		request<{ statement_id?: string }>('POST', `/debates/${id}/llm-proposals/${proposal}/review`, b),
+	llmKeys: () => request<LlmKey[]>('GET', '/users/me/llm-keys'),
+	/** The secret is given this once. */
+	createLlmKey: (model: string) => request<{ key: LlmKey; secret: string }>('POST', '/users/me/llm-keys', { model }, false),
+	revokeLlmKey: (id: string) => request<void>('DELETE', `/users/me/llm-keys/${id}`),
 	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),
 	reviewDeduction: (id: string, b: { key: string; accept: boolean; text?: string }) =>
 		request<{ statement_id?: string; inference_id?: string }>('POST', `/debates/${id}/deductions/review`, b),

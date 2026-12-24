@@ -501,9 +501,13 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 	}
 	str := func(s string) *string { return &s }
-	sids := make([]uuid.UUID, len(stmts))
+	sids, roots := make([]uuid.UUID, len(stmts)), make([]uuid.UUID, len(stmts))
 	for i, st := range stmts {
-		sids[i] = st.ID
+		sids[i], roots[i] = st.ID, st.CanonicalID.UUID
+	}
+	written, err := llmClaims(ctx, q, roots)
+	if err != nil {
+		return nil, err
 	}
 	hiddenStmts := s.hiddenSet(ctx, "statement", sids)
 	// What was withdrawn is told apart: a claim takes with it the links it has a part in.
@@ -522,7 +526,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 			continue
 		}
 		addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeSTATEMENT, Label: st.Text, Kind: str(string(st.Kind)), Status: str(string(st.Status)),
-			CreatedBy: pg.UUIDOrNil(authors[st.CanonicalID.UUID]), CanonicalId: pg.UUIDOrNil(st.CanonicalID)})
+			CreatedBy: pg.UUIDOrNil(authors[st.CanonicalID.UUID]), CanonicalId: pg.UUIDOrNil(st.CanonicalID), Llm: written[st.CanonicalID.UUID]})
 	}
 	premisesOf := map[uuid.UUID][]string{}
 	for _, p := range prems {

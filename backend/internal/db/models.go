@@ -1441,6 +1441,35 @@ type Job struct {
 	TraceID     pgtype.Text        `json:"trace_id"`
 }
 
+type LlmKey struct {
+	ID         uuid.UUID          `json:"id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Model      string             `json:"model"`
+	KeyHash    string             `json:"key_hash"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
+type LlmProposal struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	KeyID       uuid.UUID          `json:"key_id"`
+	Gap         string             `json:"gap"`
+	TargetID    uuid.NullUUID      `json:"target_id"`
+	Text        string             `json:"text"`
+	Note        pgtype.Text        `json:"note"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	AcceptedBy  uuid.NullUUID      `json:"accepted_by"`
+	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
+	StatementID uuid.NullUUID      `json:"statement_id"`
+}
+
+type LlmProposalRefusal struct {
+	ProposalID uuid.UUID `json:"proposal_id"`
+	UserID     uuid.UUID `json:"user_id"`
+}
+
 type ModerationAction struct {
 	ID              uuid.UUID            `json:"id"`
 	ReportID        uuid.NullUUID        `json:"report_id"`

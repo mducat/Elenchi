@@ -83,6 +83,9 @@ func (s *Server) Router() (http.Handler, error) {
 			if u, ok := currentUser(r.Context()); ok {
 				return "u:" + u.ID.String()
 			}
+			if k, ok := currentLLM(r.Context()); ok {
+				return "llm:" + k.UserID.String() // one allowance for all the models of a person
+			}
 			return "ip:" + r.RemoteAddr
 		}))
 		v1.Use(s.objectAccess) // private debates: objects addressed by id inherit their debate's visibility

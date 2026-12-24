@@ -1,0 +1,502 @@
+package httpapi
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	api "elenchi/internal/apigen"
+	"elenchi/internal/argumentation"
+	"elenchi/internal/auth"
+	"elenchi/internal/db"
+	"elenchi/internal/i18n"
+	"elenchi/internal/pg"
+	"elenchi/internal/snapshot"
+	"elenchi/internal/store"
+)
+
+// Language models outside the application read public debates and propose what is missing in them,
+// through routes of their own. The application calls no model. A key opens these routes and nothing
+// else, and these routes take nothing but a key: the person who made it is not signed in there, so
+// a model sees what anybody can see. A proposal enters the debate when a person adds it, as theirs.
+
+const (
+	llmRoutes          = "/api/v1/llm/"
+	llmGuideRoute      = llmRoutes + "guide"
+	llmKeysRoute       = "/api/v1/users/me/llm-keys"
+	llmKeyPrefix       = "elk_"
+	maxLLMKeys         = 10 // per person
+	minProposal        = 3  // runes
+	maxWaitingPerGap   = 3
+	maxWaitingPerModel = 30 // in a debate
+)
+
+//go:embed llm_guide.md
+var llmGuide string
+
+const llmCtx ctxKey = 2
+
+func isLLMRoute(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, llmRoutes) }
+
+func bearer(r *http.Request) string {
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
+// authenticateLLM lets a request to the routes of models through with its key.
+func (s *Server) authenticateLLM(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	if r.URL.Path == llmGuideRoute {
+		next.ServeHTTP(w, r)
+		return
+	}
+	row, err := s.Store.Q.UseLLMKey(r.Context(), auth.HashToken(bearer(r)))
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = &apiError{http.StatusUnauthorized, "llm_key_required", "send a key that works: Authorization: Bearer " + llmKeyPrefix + "…"}
+	} else if err == nil && (row.AppUser.DeletedAt.Valid || row.AppUser.ModerationStatus == "SUSPENDED") {
+		err = errForbidden("account_unavailable", "the account that made this key cannot act")
+	}
+	if err != nil {
+		mapError(s.Log, w, r, err)
+		return
+	}
+	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), llmCtx, row.LlmKey)))
+}
+
+func currentLLM(ctx context.Context) (db.LlmKey, bool) {
+	k, ok := ctx.Value(llmCtx).(db.LlmKey)
+	return k, ok
+}
+
+// ---- gaps ----------------------------------------------------------------------------------
+
+// gap is a place in a debate where a claim can be proposed.
+type gap struct {
+	kind     api.LLMGapKind
+	target   uuid.NullUUID // a possible answer, a critical question or an objection
+	claim    string        // what the proposal is about; none for a new answer
+	question string
+	argument string
+	empty    bool // nothing is there yet: models are asked to fill it
+}
+
+func (g gap) is(kind string, target uuid.NullUUID) bool {
+	return string(g.kind) == kind && g.target == target
+}
+
+// gapsOf lists the places of a debate, from its question to its details. A place that is not empty
+// any more still takes what was proposed before, except a question, which has one reply.
+func gapsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot) ([]gap, error) {
+	answers, _ := argumentation.ReadAnswers(snap)
+	var out []gap
+	if len(answers) < maxAnswers {
+		out = append(out, gap{kind: api.LLMGapKindANSWER, empty: len(answers) == 0})
+	}
+	for _, a := range answers {
+		target := pg.UUID(uuid.MustParse(a.ID))
+		out = append(out, gap{kind: api.LLMGapKindREASON, target: target, claim: a.ID, empty: len(a.Reasons) == 0},
+			gap{kind: api.LLMGapKindOBJECTION, target: target, claim: a.ID, empty: len(a.Objections) == 0})
+	}
+
+	find := argumentation.Finder(snap)
+	arguments := map[string]snapshot.Inference{}
+	for _, i := range snap.Inferences {
+		if kept(i.Status) {
+			arguments[i.ID] = i
+		}
+	}
+	opposed := map[string]bool{} // claims and arguments
+	for _, c := range snap.Conflicts {
+		if kept(c.Status) {
+			opposed[find(c.TargetStatementID)], opposed[c.TargetInferenceID] = true, true
+		}
+	}
+	for _, c := range snap.Conflicts {
+		from := find(c.SourceStatementID)
+		if i, ok := arguments[c.SourceInferenceID]; ok {
+			from = find(i.ConclusionID)
+		}
+		if kept(c.Status) && from != "" {
+			out = append(out, gap{kind: api.LLMGapKindREPLY, target: pg.UUID(uuid.MustParse(c.ID)), claim: from,
+				empty: !opposed[from] && (c.SourceInferenceID == "" || !opposed[c.SourceInferenceID])})
+		}
+	}
+
+	questions, err := q.ListDebateCriticalQuestions(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, cq := range questions {
+		if i, ok := arguments[cq.InferenceID.UUID.String()]; ok && cq.Status == db.QcStatusOPEN {
+			out = append(out, gap{kind: api.LLMGapKindQUESTION, target: pg.UUID(cq.ID), claim: find(i.ConclusionID),
+				question: cqPrompt(i18n.FromContext(ctx), cq), argument: i.ID, empty: true})
+		}
+	}
+	// Nothing is asked about words that moderation hid.
+	statements := snap.StatementByID()
+	return slices.DeleteFunc(out, func(g gap) bool {
+		return g.kind != api.LLMGapKindANSWER && (g.claim == "" || statements[g.claim].Text == hiddenText(ctx))
+	}), nil
+}
+
+// gapsNow reads a debate as it is now, without what is hidden, with its gaps.
+func (s *Server) gapsNow(ctx context.Context, q *db.Queries, d db.Debate) (*snapshot.Snapshot, []gap, error) {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.maskSnapshot(ctx, snap)
+	gaps, err := gapsOf(ctx, q, d, snap)
+	return snap, gaps, err
+}
+
+func claimRef(statements map[string]snapshot.Statement, id string) *api.ClaimRef {
+	if id == "" {
+		return nil
+	}
+	return &api.ClaimRef{Id: uuid.MustParse(id), Text: statements[id].Text}
+}
+
+func attemptOf(p db.LlmProposal, refused bool) api.LLMAttempt {
+	a := api.LLMAttempt{Id: p.ID, Text: p.Text, Status: api.LLMAttemptStatusWAITING}
+	if p.StatementID.Valid {
+		a.Status = api.LLMAttemptStatusADDED
+	} else if refused {
+		a.Status = api.LLMAttemptStatusDISMISSED
+	}
+	return a
+}
+
+// ---- routes of models ----------------------------------------------------------------------
+
+func (s *Server) GetLLMGuide(context.Context, api.GetLLMGuideRequestObject) (api.GetLLMGuideResponseObject, error) {
+	return api.GetLLMGuide200TextResponse(llmGuide), nil
+}
+
+func (s *Server) ListLLMDebates(ctx context.Context, req api.ListLLMDebatesRequestObject) (api.ListLLMDebatesResponseObject, error) {
+	before, err := decodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	limit := limitOr(req.Params.Limit, 50)
+	rows, err := s.Store.Q.ListLLMDebates(ctx, db.ListLLMDebatesParams{Limit: limit, Before: before})
+	if err != nil {
+		return nil, err
+	}
+	out := api.LLMDebateList{Items: []api.LLMDebateItem{}}
+	for _, d := range rows {
+		out.Items = append(out.Items, api.LLMDebateItem{Id: d.ID, Title: d.Title, Question: d.Question, Language: d.Language, CreatedAt: ts(d.CreatedAt)})
+	}
+	if len(rows) == int(limit) {
+		c := encodeCursor(rows[len(rows)-1].CreatedAt.Time)
+		out.NextCursor = &c
+	}
+	return api.ListLLMDebates200JSONResponse(out), nil
+}
+
+// inItsLanguage makes the words that the server writes about a debate follow its language.
+func inItsLanguage(ctx context.Context, d db.Debate) context.Context {
+	return i18n.WithLang(ctx, i18n.Parse(d.Language))
+}
+
+func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestObject) (api.GetLLMDebateResponseObject, error) {
+	d, err := s.openDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	ctx = inItsLanguage(ctx, d)
+	snap, gaps, err := s.gapsNow(ctx, s.Store.Q, d)
+	if err != nil {
+		return nil, err
+	}
+	proposals, err := s.Store.Q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
+	if err != nil {
+		return nil, err
+	}
+	out := api.LLMDebate{Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
+		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Arguments: []api.LLMArgument{},
+		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}}
+	for _, st := range snap.Statements {
+		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind)})
+	}
+	for _, i := range snap.Inferences {
+		if kept(i.Status) {
+			out.Arguments = append(out.Arguments, api.LLMArgument{Id: uuid.MustParse(i.ID), Scheme: i.Scheme, Premises: parseIDs(i.Premises),
+				Conclusion: uuid.MustParse(i.ConclusionID), Reviewed: i.Status == "VALIDATED"})
+		}
+	}
+	for _, c := range snap.Conflicts {
+		if kept(c.Status) {
+			out.Objections = append(out.Objections, api.LLMObjection{Id: uuid.MustParse(c.ID), Reviewed: c.Status == "VALIDATED",
+				FromClaim: idOrNil(c.SourceStatementID), FromArgument: idOrNil(c.SourceInferenceID),
+				AgainstClaim: idOrNil(c.TargetStatementID), AgainstArgument: idOrNil(c.TargetInferenceID)})
+		}
+	}
+	statements := snap.StatementByID()
+	for _, g := range gaps {
+		if !g.empty {
+			continue
+		}
+		v := api.LLMGap{Kind: g.kind, Target: pg.UUIDOrNil(g.target), Claim: claimRef(statements, g.claim),
+			Question: pg.StrPtr(pg.Text(g.question)), Argument: idOrNil(g.argument), Attempts: []api.LLMAttempt{}}
+		for _, p := range proposals {
+			if g.is(p.LlmProposal.Gap, p.LlmProposal.TargetID) {
+				v.Attempts = append(v.Attempts, attemptOf(p.LlmProposal, p.Refused))
+			}
+		}
+		out.Gaps = append(out.Gaps, v)
+	}
+	return api.GetLLMDebate200JSONResponse(out), nil
+}
+
+func idOrNil(id string) *uuid.UUID {
+	if id == "" {
+		return nil
+	}
+	u := uuid.MustParse(id)
+	return &u
+}
+
+func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateRequestObject) (api.ProposeToDebateResponseObject, error) {
+	key, ok := currentLLM(ctx)
+	if !ok {
+		return nil, errUnauthenticated()
+	}
+	d, err := s.openDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	text, note, target := strings.TrimSpace(req.Body.Text), "", pg.UUIDPtr(req.Body.Target)
+	if req.Body.Note != nil {
+		note = strings.TrimSpace(*req.Body.Note)
+	}
+	if len([]rune(text)) < minProposal {
+		return nil, errBadRequest("invalid_text", "a proposal says something")
+	}
+	var p db.LlmProposal
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		_, gaps, err := s.gapsNow(ctx, q, d)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(gaps, func(g gap) bool { return g.empty && g.is(string(req.Body.Kind), target) }) {
+			return errConflict("gap_closed", "this is not, or no longer, a gap of the debate: read it again")
+		}
+		proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
+		if err != nil {
+			return err
+		}
+		here, mine := 0, 0
+		for _, x := range proposals {
+			same := x.LlmProposal.Gap == string(req.Body.Kind) && x.LlmProposal.TargetID == target
+			if same && strings.EqualFold(x.LlmProposal.Text, text) {
+				return errConflict("already_proposed", "this was already proposed for this gap")
+			}
+			if x.Refused || x.LlmProposal.StatementID.Valid {
+				continue
+			}
+			if same {
+				here++
+			}
+			if x.LlmProposal.KeyID == key.ID {
+				mine++
+			}
+		}
+		if here >= maxWaitingPerGap || mine >= maxWaitingPerModel {
+			return errConflict("too_many_waiting", "enough proposals wait for somebody to read them here")
+		}
+		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
+			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note)})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.ProposeToDebate201JSONResponse(attemptOf(p, false)), nil
+}
+
+// ---- what people do with the proposals -----------------------------------------------------
+
+func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsRequestObject) (api.ListLLMProposalsResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListLLMProposals200JSONResponse{}
+	rows, err := s.Store.Q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID, Viewer: viewerID(ctx)})
+	if err != nil || len(rows) == 0 || d.ConcludedAt.Valid {
+		return out, err
+	}
+	snap, gaps, err := s.gapsNow(ctx, s.Store.Q, d)
+	if err != nil {
+		return nil, err
+	}
+	statements := snap.StatementByID()
+	for _, r := range rows {
+		p := r.LlmProposal
+		at := slices.IndexFunc(gaps, func(g gap) bool { return g.is(p.Gap, p.TargetID) })
+		if at < 0 || p.StatementID.Valid || r.RefusedByViewer {
+			continue
+		}
+		v := api.LLMProposal{Id: p.ID, Kind: gaps[at].kind, Claim: claimRef(statements, gaps[at].claim), Question: pg.StrPtr(pg.Text(gaps[at].question)),
+			Text: p.Text, Note: pg.StrPtr(p.Note), Model: r.Model, CreatedAt: ts(p.CreatedAt)}
+		if !r.OwnerDeletedAt.Valid {
+			v.By = &r.Handle
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func (s *Server) ReviewLLMProposal(ctx context.Context, req api.ReviewLLMProposalRequestObject) (api.ReviewLLMProposalResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.openDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	var res api.ReviewLLMProposal200JSONResponse
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		p, err := q.LockLLMProposal(ctx, db.LockLLMProposalParams{ID: req.ProposalId, DebateID: d.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNotFound("proposal")
+		}
+		if err != nil {
+			return err
+		}
+		if p.StatementID.Valid {
+			return errConflict("already_added", "somebody already added this proposal to the debate")
+		}
+		if !req.Body.Accept {
+			return q.RefuseLLMProposal(ctx, db.RefuseLLMProposalParams{ProposalID: p.ID, UserID: u.ID})
+		}
+		if req.Body.Text != nil {
+			p.Text = *req.Body.Text
+		}
+		st, err := s.addProposal(ctx, q, d, u, p)
+		if err != nil {
+			return err
+		}
+		res.StatementId = &st.ID
+		return q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: pg.UUID(st.CanonicalID.UUID)})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// addProposal publishes a proposal as if its text had been written by who accepts it.
+func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.Statement, error) {
+	snap, gaps, err := s.gapsNow(ctx, q, d)
+	if err != nil {
+		return db.Statement{}, err
+	}
+	at := slices.IndexFunc(gaps, func(g gap) bool { return g.is(p.Gap, p.TargetID) })
+	if at < 0 {
+		return db.Statement{}, errConflict("gap_closed", "the debate changed: this proposal has no place in it any more")
+	}
+	g, kind, text := gaps[at], "", strings.TrimSpace(p.Text)
+	if g.kind == api.LLMGapKindANSWER {
+		kind = answerKind(d)
+	}
+	st, err := claimOf(ctx, q, d, u.ID, nil, &text, kind)
+	if err != nil {
+		return st, err
+	}
+	switch g.kind {
+	case api.LLMGapKindANSWER:
+		added, err := addAnswer(ctx, q, d.ID, st.ID, u.ID)
+		if err == nil && !added {
+			err = errConflict("already_answer", "this claim is already a possible answer")
+		}
+		return st, err
+	case api.LLMGapKindQUESTION:
+		_, err = answerQuestion(ctx, q, u, p.TargetID.UUID, st.ID)
+		return st, err
+	}
+	side := api.AGAINST
+	if g.kind == api.LLMGapKindREASON {
+		side = api.FOR
+	}
+	_, err = linkClaim(ctx, q, d, snap, st, g.claim, side, u.ID)
+	return st, err
+}
+
+// llmClaims tells which claims a model proposed, by the first version of each.
+func llmClaims(ctx context.Context, q *db.Queries, claims []uuid.UUID) (map[uuid.UUID]*string, error) {
+	rows, err := q.ListLLMClaims(ctx, claims)
+	out := map[uuid.UUID]*string{}
+	for _, r := range rows {
+		out[r.CanonicalID] = &r.Model
+	}
+	return out, err
+}
+
+// ---- keys ----------------------------------------------------------------------------------
+
+func toLLMKey(k db.LlmKey) api.LLMKey {
+	return api.LLMKey{Id: k.ID, Model: k.Model, CreatedAt: ts(k.CreatedAt), LastUsedAt: pg.TimePtr(k.LastUsedAt)}
+}
+
+func (s *Server) ListLLMKeys(ctx context.Context, _ api.ListLLMKeysRequestObject) (api.ListLLMKeysResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.Q.ListLLMKeys(ctx, u.ID)
+	out := api.ListLLMKeys200JSONResponse{}
+	for _, k := range rows {
+		out = append(out, toLLMKey(k))
+	}
+	return out, err
+}
+
+func (s *Server) CreateLLMKey(ctx context.Context, req api.CreateLLMKeyRequestObject) (api.CreateLLMKeyResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	model := strings.TrimSpace(req.Body.Model)
+	if model == "" {
+		return nil, errBadRequest("name_required", "name the model")
+	}
+	rows, err := s.Store.Q.ListLLMKeys(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) >= maxLLMKeys {
+		return nil, errConflict("too_many_keys", "revoke a key first")
+	}
+	secret := llmKeyPrefix + auth.RandomToken()
+	k, err := s.Store.Q.CreateLLMKey(ctx, db.CreateLLMKeyParams{ID: uuid.New(), UserID: u.ID, Model: model, KeyHash: auth.HashToken(secret)})
+	if err != nil {
+		return nil, err
+	}
+	return api.CreateLLMKey201JSONResponse{Key: toLLMKey(k), Secret: secret}, nil
+}
+
+func (s *Server) RevokeLLMKey(ctx context.Context, req api.RevokeLLMKeyRequestObject) (api.RevokeLLMKeyResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.Store.Q.RevokeLLMKey(ctx, db.RevokeLLMKeyParams{ID: req.KeyId, UserID: u.ID})
+	if err == nil && n == 0 {
+		err = errNotFound("key")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.RevokeLLMKey204Response{}, nil
+}

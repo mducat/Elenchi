@@ -296,62 +296,83 @@ func (s *Server) AnswerCriticalQuestion(ctx context.Context, req api.AnswerCriti
 	b := req.Body
 	var out db.CriticalQuestion
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		cq, err := q.GetCriticalQuestion(ctx, req.CqId)
+		cq, inf, err := openQuestion(ctx, q, req.CqId)
 		if err != nil {
 			return err
 		}
-		if !cq.InferenceID.Valid {
-			return errUnprocessable("unattached_question", "question is not attached to an inference")
-		}
-		inf, err := q.GetInference(ctx, cq.InferenceID.UUID)
-		if err != nil {
-			return err
-		}
-		if cq.Status != db.QcStatusOPEN {
-			return errConflict("not_open", "this critical question is already "+string(cq.Status))
-		}
-		if b.Mode == api.CONCEDE {
+		if b.Mode == api.CriticalQuestionAnswerModeCONCEDE {
 			if (!inf.CreatedBy.Valid || inf.CreatedBy.UUID != u.ID) && !isReviewer(u) {
 				return errForbidden("not_author", "only the inference author can concede a critical question")
 			}
 			out, err = q.AnswerCriticalQuestion(ctx, db.AnswerCriticalQuestionParams{ID: cq.ID, Status: db.QcStatusCONCEDED, AnsweredBy: pg.UUID(u.ID)})
-		} else {
-			var answerID uuid.UUID
-			switch {
-			case b.AnswerStatementId != nil:
-				answerID = *b.AnswerStatementId
-				if err := inDebate(ctx, q, inf.DebateID, answerID); err != nil {
-					return err
-				}
-			case b.Answer != nil:
-				st, err := createStatement(ctx, q, statementFromCreate(inf.DebateID, u.ID, *b.Answer))
-				if err != nil {
-					return err
-				}
-				answerID = st.ID
-			default:
-				return errUnprocessable("answer_required", "ANSWER needs answer_statement_id or answer")
-			}
-			// ANSWERED means a response exists; its assessment is separate (§4.1).
-			out, err = q.AnswerCriticalQuestion(ctx, db.AnswerCriticalQuestionParams{ID: cq.ID, Status: db.QcStatusANSWERED,
-				AnswerStatementID: pg.UUID(answerID), AnsweredBy: pg.UUID(u.ID)})
-		}
-		if err != nil {
-			return err
-		}
-		if out.Status == db.QcStatusANSWERED {
-			if err := notify.Send(ctx, q, notify.Notification{To: inf.CreatedBy, Type: notify.QuestionAnswered, DebateID: inf.DebateID,
-				SubjectType: "critical_question", SubjectID: cq.ID, Actor: pg.UUID(u.ID)}); err != nil {
+			if err != nil {
 				return err
 			}
+			return recordAnswer(ctx, q, u, out)
 		}
-		return events.Append(ctx, q, service, events.Event{Type: events.CriticalQuestionAnswered, AggregateType: "critical_question",
-			AggregateID: cq.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"status": out.Status}})
+		var answerID uuid.UUID
+		switch {
+		case b.AnswerStatementId != nil:
+			answerID = *b.AnswerStatementId
+			if err := inDebate(ctx, q, inf.DebateID, answerID); err != nil {
+				return err
+			}
+		case b.Answer != nil:
+			st, err := createStatement(ctx, q, statementFromCreate(inf.DebateID, u.ID, *b.Answer))
+			if err != nil {
+				return err
+			}
+			answerID = st.ID
+		default:
+			return errUnprocessable("answer_required", "ANSWER needs answer_statement_id or answer")
+		}
+		out, err = answerQuestion(ctx, q, u, cq.ID, answerID)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return api.AnswerCriticalQuestion200JSONResponse(toCQ(i18n.FromContext(ctx), out)), nil
+}
+
+// openQuestion gives a critical question that nobody answered, with its argument.
+func openQuestion(ctx context.Context, q *db.Queries, id uuid.UUID) (db.CriticalQuestion, db.Inference, error) {
+	cq, err := q.GetCriticalQuestion(ctx, id)
+	if err != nil {
+		return cq, db.Inference{}, err
+	}
+	if !cq.InferenceID.Valid {
+		return cq, db.Inference{}, errUnprocessable("unattached_question", "question is not attached to an inference")
+	}
+	inf, err := q.GetInference(ctx, cq.InferenceID.UUID)
+	if err == nil && cq.Status != db.QcStatusOPEN {
+		err = errConflict("not_open", "this critical question is already "+string(cq.Status))
+	}
+	return cq, inf, err
+}
+
+// answerQuestion makes a claim the answer to an open question. ANSWERED means a response exists;
+// its assessment is separate (§4.1).
+func answerQuestion(ctx context.Context, q *db.Queries, u db.AppUser, question, claim uuid.UUID) (db.CriticalQuestion, error) {
+	cq, inf, err := openQuestion(ctx, q, question)
+	if err != nil {
+		return cq, err
+	}
+	out, err := q.AnswerCriticalQuestion(ctx, db.AnswerCriticalQuestionParams{ID: cq.ID, Status: db.QcStatusANSWERED,
+		AnswerStatementID: pg.UUID(claim), AnsweredBy: pg.UUID(u.ID)})
+	if err != nil {
+		return out, err
+	}
+	if err := notify.Send(ctx, q, notify.Notification{To: inf.CreatedBy, Type: notify.QuestionAnswered, DebateID: inf.DebateID,
+		SubjectType: "critical_question", SubjectID: cq.ID, Actor: pg.UUID(u.ID)}); err != nil {
+		return out, err
+	}
+	return out, recordAnswer(ctx, q, u, out)
+}
+
+func recordAnswer(ctx context.Context, q *db.Queries, u db.AppUser, cq db.CriticalQuestion) error {
+	return events.Append(ctx, q, service, events.Event{Type: events.CriticalQuestionAnswered, AggregateType: "critical_question",
+		AggregateID: cq.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"status": cq.Status}})
 }
 
 // assessment is what the verdicts on an answer to a question amount to, and where they leave it.

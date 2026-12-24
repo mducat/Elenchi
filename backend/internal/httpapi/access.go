@@ -130,6 +130,13 @@ func (s *Server) reportTargetVisible(ctx context.Context, targetType string, id 
 	switch targetType {
 	case "contribution", "statement", "conflict":
 		return s.objectVisible(ctx, targetType, id)
+	case "claim_set": // private until its author shows it
+		if _, err := s.Store.Q.GetShownClaimSet(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		} else if err != nil {
+			return false, err
+		}
+		return s.objectVisible(ctx, targetType, id)
 	}
 	return true, nil
 }

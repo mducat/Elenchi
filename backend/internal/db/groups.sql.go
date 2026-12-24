@@ -107,6 +107,7 @@ SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (
     WHERE $1::text = 'critical_question' AND q.id = $2
   UNION ALL SELECT e.debate_id FROM evaluation e WHERE $1::text = 'evaluation' AND e.id = $2
   UNION ALL SELECT t.debate_id FROM research_task t WHERE $1::text = 'task' AND t.id = $2
+  UNION ALL SELECT x.debate_id FROM claim_set x WHERE $1::text = 'claim_set' AND x.id = $2
   UNION ALL SELECT d FROM statement_debates($2) AS d WHERE $1::text = 'statement'
 ) x
 `

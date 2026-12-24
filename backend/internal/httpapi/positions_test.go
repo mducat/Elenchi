@@ -19,11 +19,13 @@ type positionView struct {
 		Claims []string
 		Named  *struct {
 			ID, Name       string
+			Shown          bool
 			Added, Missing []struct{ Text string }
 		}
 	}
 	FormerSets []struct{ ID, Name string } `json:"former_sets"`
 	Complete   bool
+	Others     int
 }
 
 func positionOf(t *testing.T, h http.Handler, user, debate string) (out positionView) {

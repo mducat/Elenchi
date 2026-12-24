@@ -1192,6 +1192,7 @@ type ClaimSet struct {
 	DebateID  uuid.UUID          `json:"debate_id"`
 	Name      string             `json:"name"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ShownAt   pgtype.Timestamptz `json:"shown_at"`
 }
 
 type ClaimSetMember struct {

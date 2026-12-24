@@ -106,3 +106,42 @@ test('what one accepts is read as a whole: oppositions are settled, coherent gro
 	await expect(groups).toContainText('N’y est plus');
 	await expect(debate.locator('.opposition')).toHaveCount(0);
 });
+
+test('a named group is shown to others only when its author says so, and compared with what they accept', async ({ browser, request }) => {
+	const [ana, ben, eve] = [handle('ana'), handle('ben'), handle('eve')];
+	const { id, title } = await newDebate(request, ana, { language: 'fr' });
+	const [full, slow, cost, green] = await Promise.all([FULL, SLOW, COST, 'Un tramway pollue peu'].map((text) =>
+		api<{ id: string }>(request, ana, 'POST', `/debates/${id}/statements`, { text, kind: 'FACT', language: 'fr' })));
+	await api(request, ana, 'POST', '/conflicts', { debate_id: id, kind: 'REBUT', source_statement_id: cost.id, target_statement_id: slow.id, rationale: 'La ville est endettée' });
+	for (const c of [full, slow, green]) await api(request, ben, 'PUT', `/statements/${c.id}/acceptance`);
+	for (const c of [full, cost]) await api(request, eve, 'PUT', `/statements/${c.id}/acceptance`);
+	await api(request, ben, 'POST', '/users/me/claim-sets', { debate_id: id, name: 'La ville sans voiture', claims: [full.id, slow.id, green.id] });
+
+	const reader = await pageAs(browser, eve, 'fr');
+	await reader.goto(`/debates/${id}/positions`);
+	await expect(reader.getByText('Personne d’autre ne montre de groupe dans ce débat')).toBeVisible();
+
+	const author = await pageAs(browser, ben, 'fr');
+	await author.goto('/accepted');
+	const mine = author.locator('section').filter({ hasText: title });
+	await mine.getByRole('button', { name: 'Montrer aux autres' }).click();
+	await expect(mine.locator('.confirm')).toContainText(ben);
+	await mine.getByRole('button', { name: 'Montrer ce groupe' }).click();
+	await expect(mine.getByText('Visible des autres, avec votre pseudo.')).toBeVisible();
+
+	await reader.goto('/accepted');
+	await reader.getByRole('link', { name: 'Comparer avec le groupe d’une autre personne' }).click();
+	const card = reader.locator('article').filter({ hasText: 'La ville sans voiture' });
+	await expect(card).toContainText(ben);
+	const under = (label: string) => card.locator(`h3:has-text("${label}") + ul > li`);
+	await expect(under('Vous l’acceptez aussi')).toHaveText([FULL]);
+	await expect(under('S’oppose à ce que vous acceptez')).toContainText([SLOW]);
+	await expect(under('S’oppose à ce que vous acceptez')).toContainText([COST]);
+	await expect(under('Vous ne l’avez pas accepté')).toHaveText(['Un tramway pollue peu']);
+	await expect(card.getByRole('button', { name: 'Signaler' })).toBeVisible();
+
+	await mine.getByRole('button', { name: 'Ne plus montrer' }).click();
+	await expect(mine.getByRole('button', { name: 'Montrer aux autres' })).toBeVisible();
+	await reader.reload();
+	await expect(reader.getByText('Personne d’autre ne montre de groupe dans ce débat')).toBeVisible();
+});

@@ -70,6 +70,7 @@ SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (
     WHERE sqlc.arg('kind')::text = 'critical_question' AND q.id = sqlc.arg('id')
   UNION ALL SELECT e.debate_id FROM evaluation e WHERE sqlc.arg('kind')::text = 'evaluation' AND e.id = sqlc.arg('id')
   UNION ALL SELECT t.debate_id FROM research_task t WHERE sqlc.arg('kind')::text = 'task' AND t.id = sqlc.arg('id')
+  UNION ALL SELECT x.debate_id FROM claim_set x WHERE sqlc.arg('kind')::text = 'claim_set' AND x.id = sqlc.arg('id')
   UNION ALL SELECT d FROM statement_debates(sqlc.arg('id')) AS d WHERE sqlc.arg('kind')::text = 'statement'
 ) x;
 

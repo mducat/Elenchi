@@ -11,12 +11,55 @@ import (
 	"elenchi/internal/argumentation"
 	"elenchi/internal/db"
 	"elenchi/internal/store"
+	"elenchi/internal/words"
 )
 
 // The position of somebody in a debate: what they accept there, read as a whole. Like their
-// acceptances, it is theirs alone. Only what still says what they accepted counts.
+// acceptances, it is theirs alone, except for the groups they choose to show. Only what still says what they accepted counts.
 
 func holds(c api.AcceptedClaim) bool { return c.Former == nil && !c.Withdrawn }
+
+// held is what somebody accepts in a debate, by the ids of the claims as they are worded now.
+type held struct {
+	claims     []string
+	refs       map[string]api.ClaimRef
+	steps      []argumentation.Step
+	conclusion map[string]string // of each of these arguments
+}
+
+func heldIn(accepted []api.AcceptedInDebate, debate uuid.UUID) held {
+	in := held{refs: map[string]api.ClaimRef{}, conclusion: map[string]string{}}
+	add := func(c api.AcceptedClaim) {
+		id := c.Id.String()
+		if _, known := in.refs[id]; !known && holds(c) {
+			in.claims = append(in.claims, id)
+			in.refs[id] = api.ClaimRef{Id: c.Id, Text: c.Text}
+		}
+	}
+	for _, a := range accepted {
+		if a.Debate.Id != debate {
+			continue
+		}
+		for _, arg := range a.Arguments {
+			add(arg.Conclusion)
+			step := argumentation.Step{ID: arg.Id.String(), Conclusion: arg.Conclusion.Id.String()}
+			whole := holds(arg.Conclusion) && kept(string(arg.ReviewStatus))
+			for _, p := range arg.Premises {
+				add(p)
+				step.Premises = append(step.Premises, p.Id.String())
+				whole = whole && holds(p)
+			}
+			if whole {
+				in.steps = append(in.steps, step)
+				in.conclusion[step.ID] = step.Conclusion
+			}
+		}
+		for _, c := range a.Claims {
+			add(c)
+		}
+	}
+	return in
+}
 
 func (s *Server) GetPosition(ctx context.Context, req api.GetPositionRequestObject) (api.GetPositionResponseObject, error) {
 	u, err := requireUser(ctx)
@@ -31,43 +74,20 @@ func (s *Server) GetPosition(ctx context.Context, req api.GetPositionRequestObje
 	if err != nil {
 		return nil, err
 	}
-	out := api.Position{StartingPoints: []api.ClaimRef{}, Oppositions: []api.Opposition{}, Groups: []api.CoherentGroup{}, FormerSets: []api.ClaimSet{}}
+	shown, err := s.shownSets(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	others := 0
+	for _, x := range shown {
+		if x.author != u.ID {
+			others++
+		}
+	}
+	out := api.Position{Others: others, StartingPoints: []api.ClaimRef{}, Oppositions: []api.Opposition{}, Groups: []api.CoherentGroup{}, FormerSets: []api.ClaimSet{}}
 
-	// ---- What they accept there.
-	var claims []string
-	root := map[string]uuid.UUID{}
-	refs := map[string]api.ClaimRef{}
-	add := func(c api.AcceptedClaim) {
-		id := c.Id.String()
-		if _, known := refs[id]; !known && holds(c) {
-			claims = append(claims, id)
-			root[id], refs[id] = c.CanonicalId, api.ClaimRef{Id: c.Id, Text: c.Text}
-		}
-	}
-	var steps []argumentation.Step
-	conclusion := map[string]string{}
-	for _, a := range accepted {
-		if a.Debate.Id != d.ID {
-			continue
-		}
-		for _, arg := range a.Arguments {
-			add(arg.Conclusion)
-			step := argumentation.Step{ID: arg.Id.String(), Conclusion: arg.Conclusion.Id.String()}
-			whole := holds(arg.Conclusion) && kept(string(arg.ReviewStatus))
-			for _, p := range arg.Premises {
-				add(p)
-				step.Premises = append(step.Premises, p.Id.String())
-				whole = whole && holds(p)
-			}
-			if whole {
-				steps = append(steps, step)
-				conclusion[step.ID] = step.Conclusion
-			}
-		}
-		for _, c := range a.Claims {
-			add(c)
-		}
-	}
+	in := heldIn(accepted, d.ID)
+	claims, refs, steps, conclusion := in.claims, in.refs, in.steps, in.conclusion
 
 	// ---- The objections of the debate between two of these, whichever words a claim has there.
 	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
@@ -188,7 +208,7 @@ func nameGroups(p *api.Position, sets []api.ClaimSet, refs map[string]api.ClaimR
 		}
 		g, x := &p.Groups[group], sets[set]
 		taken[x.Id] = true
-		g.Named = &api.GroupName{Id: x.Id, Name: x.Name, Added: []api.ClaimRef{}, Missing: []api.ClaimRef{}}
+		g.Named = &api.GroupName{Id: x.Id, Name: x.Name, Shown: x.Shown, Added: []api.ClaimRef{}, Missing: []api.ClaimRef{}}
 		for _, c := range g.Claims {
 			if !slices.ContainsFunc(x.Claims, func(r api.ClaimRef) bool { return r.Id == c }) {
 				g.Named.Added = append(g.Named.Added, refs[c.String()])
@@ -232,7 +252,7 @@ func (s *Server) claimSets(ctx context.Context, u db.AppUser) ([]api.ClaimSet, e
 			continue
 		}
 		if n := len(out); n == 0 || out[n-1].Id != r.ID {
-			out = append(out, api.ClaimSet{Id: r.ID, DebateId: r.DebateID, Name: r.Name, Claims: []api.ClaimRef{}})
+			out = append(out, api.ClaimSet{Id: r.ID, DebateId: r.DebateID, Name: r.Name, Shown: r.ShownAt.Valid, Claims: []api.ClaimRef{}})
 		}
 		if hidden[r.ClaimID] {
 			r.Text = hiddenText(ctx)
@@ -340,6 +360,11 @@ func (s *Server) ChangeClaimSet(ctx context.Context, req api.ChangeClaimSetReque
 				return err
 			}
 		}
+		if req.Body.Shown != nil {
+			if err := q.ShowClaimSet(ctx, db.ShowClaimSetParams{ID: set.ID, Shown: *req.Body.Shown}); err != nil {
+				return err
+			}
+		}
 		if req.Body.Claims != nil {
 			return fill(ctx, q, set.ID, *req.Body.Claims)
 		}
@@ -357,4 +382,122 @@ func (s *Server) DeleteClaimSet(ctx context.Context, req api.DeleteClaimSetReque
 		err = errNotFound("group")
 	}
 	return api.DeleteClaimSet204Response{}, err
+}
+
+// ---- What others show ----------------------------------------------------------------------
+
+const maxShownSets = 100
+
+type shownSet struct {
+	id           uuid.UUID
+	name, handle string
+	author       uuid.UUID
+	claims       []api.ClaimRef
+}
+
+// shownSets lists the groups that people show in a debate, with what each still accepts of theirs:
+// showing a group never tells what somebody accepts besides, nor what they do not accept any more.
+func (s *Server) shownSets(ctx context.Context, debate uuid.UUID) ([]shownSet, error) {
+	rows, err := s.Store.Q.ListShownClaimSets(ctx, db.ListShownClaimSetsParams{DebateID: debate, MaxResults: maxShownSets})
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	for _, r := range rows {
+		ids = append(ids, r.ClaimID)
+	}
+	hidden := s.hiddenSet(ctx, "statement", ids)
+	var out []shownSet
+	for _, r := range rows {
+		if !words.Same(r.Text, r.AcceptedText) {
+			continue
+		}
+		if n := len(out); n == 0 || out[n-1].id != r.ID {
+			out = append(out, shownSet{id: r.ID, name: r.Name, handle: r.Handle, author: r.UserID})
+		}
+		if hidden[r.ClaimID] {
+			r.Text = hiddenText(ctx)
+		}
+		x := &out[len(out)-1]
+		x.claims = append(x.claims, api.ClaimRef{Id: r.ClaimID, Text: r.Text})
+	}
+	return out, nil
+}
+
+func (s *Server) ListShownSets(ctx context.Context, req api.ListShownSetsRequestObject) (api.ListShownSetsResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	sets, err := s.shownSets(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	var in held
+	u, known := currentUser(ctx)
+	if known {
+		accepted, err := s.acceptedBy(ctx, u)
+		if err != nil {
+			return nil, err
+		}
+		in = heldIn(accepted, d.ID)
+	}
+	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	find := argumentation.Finder(snap)
+	mine := map[string]string{} // what the caller accepts, whichever words it has in the debate
+	for _, c := range in.claims {
+		if x := find(c); x != "" {
+			mine[x] = c
+		}
+	}
+	concludes := map[string]string{}
+	for _, i := range snap.Inferences {
+		concludes[i.ID] = i.ConclusionID
+	}
+	against := map[string][]api.ClaimRef{} // what the caller accepts and somebody opposes to a claim
+	oppose := func(claim, accepted string) {
+		if r, ok := in.refs[accepted]; ok && claim != "" && !slices.Contains(against[claim], r) {
+			against[claim] = append(against[claim], r)
+		}
+	}
+	for _, k := range snap.Conflicts {
+		if !kept(k.Status) {
+			continue
+		}
+		from := k.SourceStatementID
+		if from == "" {
+			from = concludes[k.SourceInferenceID]
+		}
+		from = find(from)
+		if k.TargetInferenceID != "" { // the reasoning of an argument that the caller accepts
+			oppose(from, in.conclusion[k.TargetInferenceID])
+			continue
+		}
+		to := find(k.TargetStatementID)
+		oppose(from, mine[to])
+		oppose(to, mine[from])
+	}
+
+	out := make([]api.ShownSet, 0, len(sets))
+	common := map[uuid.UUID]int{}
+	for _, x := range sets {
+		v := api.ShownSet{Id: x.id, Name: x.name, AuthorHandle: x.handle, Own: known && x.author == u.ID, Claims: []api.ShownClaim{}}
+		for _, c := range x.claims {
+			at := find(c.Id.String())
+			_, accepted := mine[at]
+			claim := api.ShownClaim{Id: c.Id, Text: c.Text, Accepted: at != "" && accepted, Against: []api.ClaimRef{}}
+			if claim.Accepted {
+				common[x.id]++
+			} else {
+				claim.Against = append(claim.Against, against[at]...)
+			}
+			v.Claims = append(v.Claims, claim)
+		}
+		out = append(out, v)
+	}
+	slices.SortStableFunc(out, func(a, b api.ShownSet) int { return common[b.Id] - common[a.Id] })
+	return api.ListShownSets200JSONResponse(out), nil
 }

@@ -1,9 +1,11 @@
 <script lang="ts">
 	// What somebody accepts in a debate, read as a whole: where it starts from, what opposes what, and
-	// the starting points that go together, which can be named. Only they see it.
+	// the starting points that go together, which can be named. Only they see it, except
+	// for the named groups they choose to show.
 	import { acceptances, loadAcceptances } from '$lib/acceptances.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
+	import { session } from '$lib/session.svelte';
 	import type { ClaimRef, CoherentGroup, Opposition, Position } from '$lib/types';
 
 	let { debateId }: { debateId: string } = $props();
@@ -41,6 +43,7 @@
 			await work();
 			await (accepted ? loadAcceptances() : load());
 			naming = null;
+			showing = '';
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -56,6 +59,7 @@
 		const name = naming!.name;
 		act(() => (g.named ? api.changeClaimSet(g.named.id, { name, claims: g.claims }) : api.nameClaims(debateId, name, g.claims)));
 	}
+	let showing = $state(''); // the named group about to be shown: what others will see is said first
 	const focus = (el: HTMLElement) => el.focus();
 	const list = (cs: ClaimRef[]) => cs.map((c) => `« ${c.text} »`).join(', ');
 </script>
@@ -111,9 +115,22 @@
 							<button class="link" onclick={() => act(() => api.changeClaimSet(g.named!.id, { claims: g.claims }))}>{t('position.keepName')}</button>
 						</p>
 					{/if}
-					{#if naming?.group !== key(g)}
+					{#if g.named?.shown}
+						<p class="shown">{t('position.shown')}{#if g.named.added.length}{' '}{t('position.shownAdded')}{/if}</p>
+					{/if}
+					{#if g.named && showing === g.named.id}
+						<div class="confirm">
+							<p>{t('position.showWhat', { who: session.handle ?? '' })}</p>
+							<div class="row">
+								<button class="primary" onclick={() => act(() => api.changeClaimSet(g.named!.id, { shown: true }))}>{t('position.showIt')}</button>
+								<button onclick={() => (showing = '')}>{t('quick.cancel')}</button>
+							</div>
+						</div>
+					{:else if naming?.group !== key(g)}
 						<div class="row small">
 							<button class="link" onclick={() => (naming = { group: key(g), name: g.named?.name ?? '' })}>{t(g.named ? 'position.rename' : 'position.nameIt')}</button>
+							{#if g.named?.shown}<button class="link" onclick={() => act(() => api.changeClaimSet(g.named!.id, { shown: false }))}>{t('position.hide')}</button>
+							{:else if g.named}<button class="link" onclick={() => (showing = g.named!.id)}>{t('position.show')}</button>{/if}
 							{#if g.named}<button class="link" onclick={() => act(() => api.deleteClaimSet(g.named!.id))}>{t('position.unname')}</button>{/if}
 						</div>
 					{/if}
@@ -126,8 +143,9 @@
 			<p class="held">{t('position.held', { a: o.claim.text, b: o.against.text })} <button class="link" onclick={() => reconcile(o, false)}>{t('position.reopen')}</button></p>
 		{/each}
 		{#each position.former_sets as s (s.id)}
-			<p class="held">{t('position.former', { name: s.name, x: list(s.claims) })} <button class="link" onclick={() => act(() => api.deleteClaimSet(s.id))}>{t('position.forget')}</button></p>
+			<p class="held">{t('position.former', { name: s.name, x: list(s.claims) })}{#if s.shown}{' '}{t('position.formerShown')}{/if} <button class="link" onclick={() => act(() => api.deleteClaimSet(s.id))}>{t('position.forget')}</button></p>
 		{/each}
+		<p class="others"><a href={`/debates/${debateId}/positions`}>{t(position.others ? 'position.others' : 'position.noOthers', { n: position.others })}</a></p>
 	</div>
 {/if}
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -158,6 +176,10 @@
 	form input { flex: 1 1 12rem; width: auto; min-height: 40px; }
 	.link { padding: 0; border: none; background: none; color: var(--accent); font-size: 1rem; text-decoration: underline; text-underline-offset: 3px; }
 	.since { margin: 10px 0 0; color: var(--warn); overflow-wrap: anywhere; }
+	.shown { margin: 10px 0 0; color: var(--ink-3); }
+	.confirm { margin-top: 14px; padding: 14px 16px; border-radius: 10px; background: var(--paper); }
+	.confirm p { margin: 0 0 12px; }
+	.others { margin: 22px 0 0; font-weight: 600; }
 	.held { margin: 16px 0 0; color: var(--ink-3); overflow-wrap: anywhere; }
 	@media (max-width: 640px) { .sides { grid-template-columns: 1fr; } }
 </style>

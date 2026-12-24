@@ -190,11 +190,16 @@ in the debate in other words.
   tab ends with what was set aside or withdrawn, and why.
 - **What one accepts** (`/accepted`, `internal/httpapi/handlers_acceptances.go`, migration 0021):
   "I accept" on a claim, or on an argument with the claims it links. The page gathers them by debate
-  and says what was reworded or withdrawn since. Nobody else can read it, and it is not a review.
+  and says what was reworded or withdrawn since. Nobody else can read it, except for the groups one shows, and it is not a review.
 - **Starting points and coherent groups** (`GET /debates/{id}/position`, `argumentation/positions.go`,
   migration 0022): among what one accepts in a debate, the claims that no accepted argument supports,
   the objections between two accepted things ("both hold together" settles one), and the largest
   groups that lead to none. A group can be named; its name follows it as one accepts more or less.
+- **Groups shown to others** (`/debates/{id}/positions`, `GET /debates/{id}/shown-sets`, migration
+  0023): private until its author shows it, a named group can then be read by whoever can read the
+  debate, with the handle of its author and only what they still accept of it. The page sets it
+  against what the reader accepts: in common, opposed by an objection, not accepted. Shown groups
+  can be reported and hidden like posts.
 - **Editing one's post** (`internal/httpapi/posts.go`, `internal/pipeline/reread.go`, migration
   0018): its author checks only what the new text changes in the debate, which waits for them. A
   post can be withdrawn too, with what it brought, and put back. Anyone can read what it said.

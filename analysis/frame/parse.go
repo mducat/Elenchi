@@ -197,6 +197,10 @@ type Clause struct {
 	Frame *Frame `json:"frame,omitempty"`
 	// Unread lists the words that the frame leaves out or did not understand.
 	Unread []string `json:"unread,omitempty"`
+	// Subject and Predicate are the words before the verb and from it, when the clause is
+	// simply one after the other.
+	Subject   string `json:"subject,omitempty"`
+	Predicate string `json:"predicate,omitempty"`
 }
 
 // Parse splits a text into clauses and analyses each of them.
@@ -227,9 +231,30 @@ func (p *Parser) Parse(text string) []Clause {
 		}
 		last = f
 		s, e := c[0].start, c[len(c)-1].last
-		out = append(out, Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f, Unread: unread})
+		k := Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f, Unread: unread}
+		if at := halves(c); at > 0 {
+			k.Subject, k.Predicate = strings.TrimSpace(string(runes[s:c[at].start])), string(runes[c[at].start:e])
+		}
+		out = append(out, k)
 	}
 	return out
+}
+
+// halves returns where the predicate of a plain clause starts, or 0.
+func halves(us []unit) int {
+	v := findFinite(us)
+	if v < 1 || !determiners[us[0].norm] && !startsWithInfinitive(us) || us[0].norm == "ce" && us[1].lemma(lexicon.Finite) == "être" {
+		return 0
+	}
+	for v > 1 && clitics[us[v-1].norm] {
+		v--
+	}
+	if slices.ContainsFunc(us[:v], func(u unit) bool {
+		return u.punct || relatives[u.norm] || u.norm == "que" || u.is(lexicon.Finite) && sure(us, slices.IndexFunc(us, func(x unit) bool { return x.start == u.start }))
+	}) {
+		return 0
+	}
+	return v
 }
 
 // scale reads "à l'échelle européenne" and "au niveau de l'Europe" as "en Europe".
@@ -1248,7 +1273,7 @@ func (p *Parser) argument(us []unit) *Arg {
 		a.Concept = u.key()
 		if p.isPlace(u.id) && inhabitants(us, i) { // "les Européens": those who live there
 			a.Concept, a.place = "habitant", &Arg{Concept: u.id}
-		} else if p.isPlace(u.id) && u.id != "union-europeenne" && u.is(lexicon.Adjective) && !strings.HasSuffix(u.norm, "e") && (i > 0 && (us[i-1].norm == "le" || us[i-1].norm == "en") || len(us) == 1) { // "l'espagnol", "en français": the language
+		} else if p.isPlace(u.id) && u.id != "union-europeenne" && u.last == u.end && u.is(lexicon.Adjective) && !strings.HasSuffix(u.norm, "e") && (i > 0 && (us[i-1].norm == "le" || us[i-1].norm == "en") || len(us) == 1) { // "l'espagnol", "en français": the language
 			a.Concept = "~" + u.norm
 		}
 		p.modifiers(a, us[i+1:])

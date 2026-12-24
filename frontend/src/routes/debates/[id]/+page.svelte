@@ -14,6 +14,7 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import ReportButton from '$lib/components/ReportButton.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
@@ -203,7 +204,10 @@
 			<ReviewQueue {graph} onchange={refresh} />
 		{:else if tab === 'analysis'}
 			<EvaluationPanel debateId={id} {graph} whatif={page.url.searchParams.get('whatif') ?? ''} />
-			{#if debate.language.startsWith('fr')}<VocabularyPanel debateId={id} />{/if}
+			{#if debate.language.startsWith('fr')}
+				<DeductionPanel debateId={id} onchange={refresh} />
+				<VocabularyPanel debateId={id} />
+			{/if}
 		{/if}
 	</div>
 {:else if !error}

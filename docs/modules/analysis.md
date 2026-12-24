@@ -135,7 +135,10 @@ definitions; the senses were checked by reading the list of forms, not every sen
 ## Deducing new statements (trial)
 
 `analyze deduce STATEMENTS.json` lists what follows from statements and none of them says. The
-application does not use it yet. Each conclusion carries the statements it rests on, the steps,
+Analysis tab of a French debate shows them (`GET /debates/{id}/deductions`), worked out on each
+request from at most 500 statements. Accepting one publishes the statement, in words that can be
+edited, and an argument from its premises that others review. Dismissing one hides it from that
+person only. Each conclusion carries the statements it rests on, the steps,
 the proposals that would bring it about (`proposals`), the statements it contradicts
 (`against`) and those that contradict what it rests on (`disputed`).
 

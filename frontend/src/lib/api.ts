@@ -6,7 +6,7 @@ import type {
 	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
@@ -72,6 +72,9 @@ export const api = {
 	summary: (id: string) => request<DebateSummary>('GET', `/debates/${id}/summary`),
 	statements: (id: string) => request<Statement[]>('GET', `/debates/${id}/statements`),
 	criticalQuestions: (id: string) => request<CriticalQuestion[]>('GET', `/debates/${id}/critical-questions`),
+	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),
+	reviewDeduction: (id: string, b: { key: string; accept: boolean; text?: string }) =>
+		request<{ statement_id?: string; inference_id?: string }>('POST', `/debates/${id}/deductions/review`, b),
 	vocabulary: (id: string) => request<VocabularyTerm[]>('GET', `/debates/${id}/vocabulary`),
 	vocabularyGraph: (debateId?: string) =>
 		request<VocabularyGraph>('GET', `/vocabulary/graph${debateId ? `?debate_id=${debateId}` : ''}`),

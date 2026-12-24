@@ -20,6 +20,7 @@ tags:
   - name: conflicts
   - name: critical-questions
   - name: vocabulary
+  - name: deductions
   - name: tasks
   - name: evaluations
   - name: catalog
@@ -267,6 +268,50 @@ paths:
         - {name: labelId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/deductions:
+    get:
+      operationId: listDeductions
+      tags: [deductions]
+      description: |
+        Statements that follow from those of the debate and that nobody wrote, with their
+        reasoning, those that join several statements first. Worked out by rules on each
+        request, in French debates only. Nothing is
+        published until someone accepts one. Leaves out those already accepted, and those the
+        caller rejected.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Deductions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Deduction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/deductions/review:
+    post:
+      operationId: reviewDeduction
+      tags: [deductions]
+      description: |
+        Accepting publishes the statement, in the words given, and an argument from the
+        statements it rests on, which others then review. Rejecting hides it from the caller.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeductionReview'}
+      responses:
+        '200':
+          description: What was published, if anything
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeductionReviewResult'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/tasks:
@@ -1459,6 +1504,49 @@ components:
         text: {type: string}
         shared: {type: boolean, description: From the common dictionary rather than this debate}
         added_by: {type: string}
+    Deduction:
+      type: object
+      required: [key, text, kind, strength, steps, from, proposals, against]
+      properties:
+        key: {type: string, description: Names the deduction whatever its wording}
+        text: {type: string, description: "In the words of the statements it comes from; to be edited"}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        strength:
+          type: string
+          enum: [SURE, LIKELY]
+          description: SURE follows from "is a kind of" or "is part of"; LIKELY chains causes stated in the debate
+        steps: {type: array, items: {type: string}, description: "The reasoning, in French"}
+        from:
+          type: array
+          description: The statements it rests on
+          items: {$ref: '#/components/schemas/DeductionSource'}
+        proposals:
+          type: array
+          description: The demands that would bring it about
+          items: {$ref: '#/components/schemas/DeductionSource'}
+        against:
+          type: array
+          description: The statements it contradicts
+          items: {$ref: '#/components/schemas/DeductionSource'}
+    DeductionSource:
+      type: object
+      required: [id, text, disputed]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        disputed: {type: boolean, description: An objection or another statement goes against it}
+    DeductionReview:
+      type: object
+      required: [key, accept]
+      properties:
+        key: {type: string, minLength: 1, maxLength: 1000}
+        accept: {type: boolean}
+        text: {type: string, minLength: 1, maxLength: 2000, description: The wording to publish; that of the deduction by default}
+    DeductionReviewResult:
+      type: object
+      properties:
+        statement_id: {type: string, format: uuid}
+        inference_id: {type: string, format: uuid}
     VocabularyCreate:
       type: object
       required: [label, relation]

@@ -29,6 +29,8 @@ type Fact struct {
 	Frame *frame.Frame
 	// Unread are the words the frame does not account for. Nothing is drawn from such a fact.
 	Unread []string
+	// Subject and Predicate are the two halves of a plain clause, to word conclusions.
+	Subject, Predicate string
 }
 
 // Strength says how far a conclusion can be trusted when its facts are true.
@@ -41,6 +43,8 @@ const (
 
 // Conclusion is a deduced statement.
 type Conclusion struct {
+	// Key names the conclusion whatever its wording, to remember what people said of it.
+	Key      string       `json:"key"`
 	Text     string       `json:"text"`
 	Strength Strength     `json:"strength"`
 	From     []string     `json:"from"`  // ids of the statements it rests on
@@ -52,11 +56,16 @@ type Conclusion struct {
 	Against []Contradiction `json:"against,omitempty"`
 	// Disputed lists the statements that contradict what it rests on.
 	Disputed []Contradiction `json:"disputed,omitempty"`
+
+	subject, predicate string // the words of the facts it comes from
+	whole              string // the ban it narrows
+	added              []string
 }
 
 // Contradiction is a stated claim that goes against another.
 type Contradiction struct {
 	ID      string        `json:"id"`
+	Of      string        `json:"of,omitempty"` // the statement it disputes
 	Verdict match.Verdict `json:"verdict"`
 	Reasons []string      `json:"reasons"`
 }
@@ -90,7 +99,8 @@ func Deduce(g *concept.Graph, facts []Fact) []*Conclusion {
 	known := []*Conclusion{} // stated facts first, then what they give
 	for _, f := range facts {
 		if len(f.Unread) == 0 && clear(f.Frame) {
-			known = append(known, &Conclusion{Text: f.Text, Strength: Sure, From: []string{f.ID}, Frame: f.Frame})
+			known = append(known, &Conclusion{Text: f.Text, Strength: Sure, From: []string{f.ID}, Frame: f.Frame,
+				subject: f.Subject, predicate: f.Predicate, whole: f.Text})
 		}
 	}
 	for from := 0; from < len(known); {
@@ -136,7 +146,7 @@ func (e *engine) add(c *Conclusion) bool {
 			return false
 		}
 	}
-	c.Text = e.sentence(c.Frame)
+	c.Key, c.Text = key, e.wording(c)
 	slices.Sort(c.From)
 	c.From = slices.Compact(c.From)
 	e.out = append(e.out, c)
@@ -191,9 +201,9 @@ func arg(id string) *frame.Arg { return &frame.Arg{Concept: id} }
 // alone applies the rules that need one fact and the dictionary.
 func (e *engine) alone(c *Conclusion) []*Conclusion {
 	var out []*Conclusion
-	derive := func(f frame.Frame, step string, a ...any) {
-		out = append(out, &Conclusion{Strength: c.Strength, From: slices.Clone(c.From), Frame: &f,
-			Steps: append(slices.Clone(c.Steps), fmt.Sprintf(step, a...))})
+	derive := func(f frame.Frame, added, step string, a ...any) {
+		out = append(out, &Conclusion{Strength: c.Strength, From: slices.Clone(c.From), Frame: &f, subject: c.subject, whole: c.whole,
+			added: append(slices.Clone(c.added), added), Steps: append(slices.Clone(c.Steps), fmt.Sprintf(step, a...))})
 	}
 	f := c.Frame
 	switch {
@@ -203,19 +213,19 @@ func (e *engine) alone(c *Conclusion) []*Conclusion {
 		for _, k := range e.notable(e.kinds[name(f.Theme)]) {
 			d := *f
 			d.Theme = arg(k)
-			derive(d, "« %s » est une sorte de « %s »", e.label(k), e.label(name(f.Theme)))
+			derive(d, k, "« %s » est une sorte de « %s »", e.label(k), e.label(name(f.Theme)))
 		}
 		for _, p := range e.notable(e.parts[name(f.Place)]) {
 			d := *f
 			d.Place = arg(p)
-			derive(d, "« %s » fait partie de « %s »", e.label(p), e.label(name(f.Place)))
+			derive(d, p, "« %s » fait partie de « %s »", e.label(p), e.label(name(f.Place)))
 		}
 	// A source of one kind of thing is a source of that thing, no longer the main one.
 	case f.Process == "origine" && f.Direction > 0 && f.Modality == "" && name(f.Theme) != "" && f.Cause != nil:
 		for _, p := range e.broader(name(f.Theme)) {
 			d := *f
 			d.Theme, d.Main, d.Extent = arg(p), false, nil
-			derive(d, "« %s » est une sorte de « %s »", e.label(f.Theme.Concept), e.label(p))
+			derive(d, p, "« %s » est une sorte de « %s »", e.label(f.Theme.Concept), e.label(p))
 		}
 	}
 	return out
@@ -275,7 +285,11 @@ func (e *engine) chain(first, second *Conclusion) []*Conclusion {
 		return nil
 	}
 	steps := append(slices.Clone(first.Steps), second.Steps...)
-	return []*Conclusion{{Strength: Likely, From: append(slices.Clone(first.From), second.From...), Frame: &d,
+	predicate := ""
+	if b.Cause.Frame != nil && singular(first.subject) && singular(second.subject) {
+		predicate = second.predicate
+	}
+	return []*Conclusion{{Strength: Likely, subject: first.subject, predicate: predicate, From: append(slices.Clone(first.From), second.From...), Frame: &d,
 		Steps: append(steps, fmt.Sprintf("la première cause agit sur la seconde : « %s »%s", e.noun(a.Theme), assumes))}}
 }
 
@@ -333,6 +347,7 @@ func (e *engine) contradictions(c *Conclusion) {
 		}
 		for _, from := range e.facts {
 			if x, ok := e.contrary(from.Frame, f); ok && slices.Contains(c.From, from.ID) {
+				x.Of = from.ID
 				c.Disputed = append(c.Disputed, x)
 			}
 		}
@@ -341,7 +356,7 @@ func (e *engine) contradictions(c *Conclusion) {
 
 func (e *engine) contrary(a *frame.Frame, f Fact) (Contradiction, bool) {
 	r := match.Compare(e.g, a, f.Frame)
-	return Contradiction{f.ID, r.Verdict, r.Reasons}, r.Verdict == match.Opposite || r.Verdict == match.Quantity
+	return Contradiction{ID: f.ID, Verdict: r.Verdict, Reasons: r.Reasons}, r.Verdict == match.Opposite || r.Verdict == match.Quantity
 }
 
 func (e *engine) label(id string) string {
@@ -379,9 +394,75 @@ func (e *engine) noun(a *frame.Arg) string {
 	return s
 }
 
+// singular reports whether a subject takes a verb in the singular.
+func singular(subject string) bool {
+	first, _, _ := strings.Cut(strings.ToLower(subject), " ")
+	if strings.Contains(subject, " et ") {
+		return false
+	}
+	return strings.HasPrefix(first, "l'") || strings.HasPrefix(first, "l’") || strings.HasSuffix(first, "er") || strings.HasSuffix(first, "ir") || strings.HasSuffix(first, "re") ||
+		slices.Contains([]string{"le", "la", "un", "une", "ce", "cet", "cette", "notre"}, first)
+}
+
+// wording puts a conclusion in the words of its facts where it can: "fermer le centre aux
+// voitures" and "améliore la santé des habitants". People edit it before publishing it.
+func (e *engine) wording(c *Conclusion) string {
+	f := c.Frame
+	switch {
+	case f.Process == "acces" && c.whole != "" && len(c.added) > 0:
+		var names []string
+		for _, id := range c.added {
+			names = append(names, e.label(id))
+		}
+		return c.whole + ", y compris : " + strings.Join(names, ", ")
+	case c.subject == "":
+	case c.predicate != "":
+		return c.subject + " " + c.predicate
+	case f.Process == "origine" && f.Theme != nil:
+		is := " est une source "
+		if !singular(c.subject) {
+			is = " sont une source "
+		}
+		return c.subject + is + of(e.noun(f.Theme)) + e.where(f)
+	case (f.Process == "quantite" || f.Process == "etat-de-sante") && f.Theme != nil && f.Theme.Frame == nil:
+		does := " entraîne "
+		if !singular(c.subject) {
+			does = " entraînent "
+		}
+		switch {
+		case f.Process == "etat-de-sante" && f.Direction > 0:
+			does += "une meilleure santé (" + e.noun(f.Theme) + ")"
+		case f.Process == "etat-de-sante":
+			does += "une moins bonne santé (" + e.noun(f.Theme) + ")"
+		case f.Direction > 0:
+			does += "plus " + of(e.noun(f.Theme))
+		default:
+			does += "moins " + of(e.noun(f.Theme))
+		}
+		return c.subject + does + e.where(f)
+	}
+	return e.sentence(f)
+}
+
+// where adds a place that the wording does not give yet.
+func (e *engine) where(f *frame.Frame) string {
+	if f.Place == nil || f.Place.Frame != nil || f.Cause != nil && f.Cause.Frame != nil && e.samePlace(f.Cause.Frame.Place, f.Place) && f.Cause.Frame.Place != nil {
+		return ""
+	}
+	return " (" + e.noun(f.Place) + ")"
+}
+
+// of elides "de" before a vowel: "d'asthme".
+func of(noun string) string {
+	if strings.ContainsRune("aàâeéèêiîoôuûhy", []rune(strings.ToLower(noun))[0]) {
+		return "d'" + noun
+	}
+	return "de " + noun
+}
+
 // sentence writes a frame for people. Without articles, since the dictionary has no gender.
 func (e *engine) sentence(f *frame.Frame) string {
-	of := func(a *frame.Arg) string {
+	part := func(a *frame.Arg) string {
 		if a == nil {
 			return "tout"
 		}
@@ -397,7 +478,7 @@ func (e *engine) sentence(f *frame.Frame) string {
 		return less
 	}
 	var s string
-	switch thing := of(f.Theme); f.Process {
+	switch thing := part(f.Theme); f.Process {
 	case "acces":
 		s = "accès " + pick("ouvert", "interdit") + " : " + thing
 	case "quantite":
@@ -415,19 +496,19 @@ func (e *engine) sentence(f *frame.Frame) string {
 		}
 	}
 	if f.Holder != nil {
-		s += ", pour : " + of(f.Holder)
+		s += ", pour : " + part(f.Holder)
 	}
 	for _, k := range slices.Sorted(maps.Keys(f.Rest)) {
-		s += ", " + k + " : " + of(f.Rest[k])
+		s += ", " + k + " : " + part(f.Rest[k])
 	}
 	if f.Place != nil {
-		s += ", lieu : " + of(f.Place)
+		s += ", lieu : " + part(f.Place)
 	}
 	if f.Modality == "norme" {
 		s = "il faut : " + s
 	}
 	if f.Cause != nil {
-		s = "[" + of(f.Cause) + "] → " + s
+		s = "[" + part(f.Cause) + "] → " + s
 	}
 	return s
 }

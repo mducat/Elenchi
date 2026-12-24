@@ -372,6 +372,14 @@ func TestDebateVocabulary(t *testing.T) {
 	}
 }
 
+// A place added by a debate keeps its name, even when it starts with an adjective.
+func TestDebatePlace(t *testing.T) {
+	a := analyzer(t, concept.Dictionary{Concepts: []concept.Concept{{ID: "vieux-port", Kind: "place", Labels: []string{"Vieux-Port"}, PartOf: []string{"ville"}}}})
+	if got := a.Compare("Interdire les voitures au Vieux-Port", "Interdire les autos en ville"); got.Verdict != match.Refines {
+		t.Errorf("got %s, want refines", got.Verdict)
+	}
+}
+
 func TestOffsets(t *testing.T) {
 	text := "Élodie dort. L’été, le trafic a baissé."
 	for _, c := range analyzer(t).Parse(text) {

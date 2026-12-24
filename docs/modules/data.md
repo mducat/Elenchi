@@ -17,6 +17,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0010` | Vocabulary: the dictionary of meanings, shared and per debate |
 | `0011` | Vocabulary: links taken from definitions |
 | `0012` | Vocabulary: the "is about" link |
+| `0013` | Deductions accepted or rejected by participants |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

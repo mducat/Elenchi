@@ -1262,6 +1262,15 @@ type DebateStatement struct {
 	AddedAt     pgtype.Timestamptz `json:"added_at"`
 }
 
+type DeductionReview struct {
+	DebateID    uuid.UUID          `json:"debate_id"`
+	Key         string             `json:"key"`
+	UserID      uuid.UUID          `json:"user_id"`
+	Accepted    bool               `json:"accepted"`
+	StatementID uuid.NullUUID      `json:"statement_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type DomainEvent struct {
 	Seq           int64              `json:"seq"`
 	ID            uuid.UUID          `json:"id"`

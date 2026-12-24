@@ -291,6 +291,22 @@ npm install && npx playwright install chromium
 npm run build && npm run test:e2e        # or E2E_BASE_URL=http://localhost:5173 against `npm run dev`
 ```
 
+### Pictures of the pages
+
+`npm run shots`, with the same three terminals, takes a picture of every page on a computer and on
+a phone, for somebody to check that they are clear. It writes its own invented debates in the
+database (use one kept for that), then leaves the pictures and their list, `index.md`, in
+`frontend/shots-out`, which git ignores. The list also tells what a machine can see: a page wider than
+the screen, still loading, or in error. A new page is one line to add in `frontend/shots/pages.ts`.
+
+| Variable | Effect |
+|---|---|
+| `SHOTS_ONLY=home,graph` | Only these pages |
+| `SHOTS_LANG=en` | The interface in English |
+| `SHOTS_DARK=1` | Dark colours |
+| `SHOTS_DIR` | Another folder; it also remembers the debates, so keep one per database |
+| `SHOTS_CHROMIUM` | The browser to use, when Playwright's own is not installed |
+
 The full list of possible next features is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Not implemented yet

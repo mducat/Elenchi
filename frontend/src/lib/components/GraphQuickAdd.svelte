@@ -225,7 +225,7 @@
 	.sep a { color: var(--ink-2); font-size: .85rem; }
 	.form { display: grid; gap: .6rem; padding: .3rem .4rem .4rem; }
 	.form .head { margin: 0; }
-	.about { margin: -.3rem 0 0; font-family: var(--serif); font-size: .9rem; }
+	.about { margin: -.3rem 0 0; font-size: .9rem; }
 	label { display: grid; gap: .25rem; margin: 0; font-size: .82rem; color: var(--ink-2); }
 	.row2 { display: grid; grid-template-columns: auto 1fr; gap: .5rem; }
 	.buttons { display: flex; justify-content: flex-end; gap: .5rem; }

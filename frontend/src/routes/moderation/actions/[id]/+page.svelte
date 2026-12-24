@@ -91,7 +91,7 @@
 
 <style>
 	.eyebrow { margin: 0 0 .3rem; font-size: .75rem; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
-	blockquote { margin: .6rem 0 1rem; padding: .5rem .9rem; border-left: 3px solid var(--rule); font-family: var(--serif); font-size: 1.05rem; background: var(--surface); max-width: 46rem; }
+	blockquote { margin: .6rem 0 1rem; padding: .5rem .9rem; border-left: 3px solid var(--rule); font-size: 1.05rem; background: var(--surface); max-width: 46rem; }
 	.appeal { margin-top: 2rem; max-width: 46rem; }
 	.appeal h2 { font-family: var(--sans); font-size: .8rem; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); }
 </style>

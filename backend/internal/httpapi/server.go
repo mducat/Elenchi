@@ -34,6 +34,8 @@ type Server struct {
 	Live  *live.Hub  // debate change notifications; nil disables /debates/{id}/events
 	// Metrics, when set, instruments requests and serves /metrics (Prometheus).
 	Metrics *APIMetrics
+
+	public publicIndex // statements of public debates, analysed for previews
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)

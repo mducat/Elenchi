@@ -474,8 +474,9 @@
 	}
 	.icon-btn:hover, .icon-btn.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
 
-	.top-left { top: 12px; left: 12px; display: flex; align-items: center; gap: .25rem; padding: 3px 12px 3px 3px; max-width: min(34vw, 28rem); }
-	.title { font-family: var(--serif); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.top-left { top: 12px; left: 12px; display: flex; align-items: center; gap: .25rem; padding: 3px 12px 3px 3px;
+		max-width: min(28rem, calc(50vw - min(14rem, 20vw) - 24px)); } /* up to the search box in the middle */
+	.title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 	.top-center { top: 12px; left: 50%; transform: translateX(-50%); }
 	.search { display: flex; align-items: center; gap: .4rem; padding: 0 10px; height: 42px; width: min(28rem, 40vw); color: var(--ink-3); }
@@ -522,7 +523,7 @@
 	.card header { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 	.eyebrow { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-right: auto; }
 	.close { order: 99; border: none; background: none; font-size: 1.4rem; line-height: 1; padding: 0 .2rem; color: var(--ink-3); cursor: pointer; }
-	.full { font-family: var(--serif); font-size: 1.15rem; line-height: 1.45; margin: .6rem 0; }
+	.full { font-size: 1.15rem; line-height: 1.45; margin: .6rem 0; }
 	.primary-link { font-size: .9rem; font-weight: 600; text-decoration: none; }
 	.whatif-link { display: block; margin-top: .35rem; }
 	.card h2 { font-family: var(--sans); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 1.1rem 0 .4rem; }

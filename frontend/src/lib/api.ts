@@ -2,6 +2,7 @@ import { session } from './session.svelte';
 import { i18n, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
+	AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
 	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
@@ -18,18 +19,19 @@ export class HttpError extends Error {
 }
 
 // Every request is reported to the button-feedback tracker (see pending.ts).
-function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-	return track(send<T>(method, path, body));
+function request<T>(method: string, path: string, body?: unknown, keep = true): Promise<T> {
+	return track(send<T>(method, path, body, keep));
 }
 
-async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send<T>(method: string, path: string, body?: unknown, keep = true): Promise<T> {
 	// Accept-Language localizes server-written text (overview, catalog, critical questions).
 	const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': i18n.locale };
 	// Dev mode identifies by header; in OIDC mode the session cookie is sent automatically.
 	if (session.handle && session.mode !== 'oidc') headers['X-Elenchi-User'] = session.handle;
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 	// Every command is replay-safe (§10.1): a network retry reuses the same key.
-	if (method === 'POST') headers['Idempotency-Key'] = crypto.randomUUID();
+	// Not when nothing is created: the server keeps the answer with the key (keep = false).
+	if (method === 'POST' && keep) headers['Idempotency-Key'] = crypto.randomUUID();
 	const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
 	const text = await res.text();
 	const data = text ? JSON.parse(text) : null;
@@ -41,6 +43,7 @@ export const api = {
 	listDebates: () => request<{ items: Debate[] }>('GET', '/debates'),
 	createDebate: (b: { title: string; question: string; kind: string; language?: string; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
 		request<Debate>('POST', '/debates', b),
+	previewAnalysis: (text: string, language: string) => request<AnalysisPreview>('POST', '/analysis/preview', { text, language }, false),
 	exportDebate: (id: string, format: 'aif' | 'jsonld') => request<Record<string, unknown>>('GET', `/debates/${id}/export?format=${format}`),
 	importClaimReview: (id: string, doc: unknown) => request<ClaimReviewImportResult>('POST', `/debates/${id}/import/claimreview`, doc),
 

@@ -59,8 +59,8 @@ function color(name: IconName): string {
 }
 
 /** Inline SVG markup (for the legend). */
-export function iconSvg(name: IconName, size = 18): string {
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color(name)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+export function iconSvg(name: IconName, size = 18, stroke = `var(${COLOR[name]})`): string {
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
 }
 
 const uriCache = new Map<string, string>();
@@ -69,7 +69,7 @@ export function iconUri(name: IconName): string {
 	const key = `${name}:${color(name)}`;
 	let uri = uriCache.get(key);
 	if (!uri) {
-		uri = 'data:image/svg+xml;utf8,' + encodeURIComponent(iconSvg(name, 48));
+		uri = 'data:image/svg+xml;utf8,' + encodeURIComponent(iconSvg(name, 48, color(name)));
 		uriCache.set(key, uri);
 	}
 	return uri;

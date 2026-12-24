@@ -28,6 +28,8 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `pending.ts` | Busy state on buttons, prevents double submission |
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
+| `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |
+| `theme.svelte.ts`, `app.html`, `app.css` | Light and dark: the system's choice until the header button is used, kept in the browser |
 | `canvas.ts` | What both graphs share: zoom, repeatable and layered layouts |
 
 ## Watch for

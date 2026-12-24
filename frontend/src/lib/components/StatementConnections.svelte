@@ -171,7 +171,7 @@
 	li.dim { opacity: .55; }
 	.verb { font-weight: 600; font-size: .8rem; margin-right: .3rem; }
 	li.attack .verb { color: var(--attack); }
-	a { color: var(--ink); font-family: var(--serif); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+	a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
 	a:hover { text-decoration-color: var(--accent); }
 	.more { display: inline-block; margin-top: .45rem; font-size: .85rem; font-family: var(--sans); text-decoration: none; color: var(--accent); }
 	.plus { color: var(--ink-3); margin: 0 .25rem; }

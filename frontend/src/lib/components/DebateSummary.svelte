@@ -70,7 +70,7 @@
 
 <style>
 	.summary { max-width: 52rem; }
-	.headline { font-family: var(--serif); font-size: 1.25rem; line-height: 1.5; margin: .25rem 0 1.25rem; }
+	.headline { font-size: 1.25rem; line-height: 1.5; margin: .25rem 0 1.25rem; }
 	.sec { margin-bottom: 1.4rem; }
 	.sec h3 { font-family: var(--sans); font-size: .8rem; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-3); display: flex; gap: .45rem; align-items: center; margin-bottom: .5rem; }
 	.icon { font-size: .9rem; }
@@ -80,7 +80,7 @@
 	.tone-stands .mark, .tone-agreed .mark { color: var(--ok); }
 	.tone-fails .mark, .tone-disputed .mark { color: var(--attack); }
 	.tone-pending .mark, .tone-missing .mark, .tone-undecided .mark { color: var(--warn); }
-	.quote { color: var(--ink); font-family: var(--serif); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+	.quote { color: var(--ink); text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
 	.quote:hover { text-decoration-color: var(--accent); }
 	button.quote { background: none; border: none; padding: 0; font-size: inherit; cursor: pointer; text-align: left; }
 	.more { margin: .4rem 0 0 1.4rem; font-size: .85rem; border: none; background: none; padding: 0; color: var(--accent); cursor: pointer; }

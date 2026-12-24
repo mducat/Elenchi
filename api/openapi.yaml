@@ -187,6 +187,28 @@ paths:
                 items: {$ref: '#/components/schemas/CriticalQuestion'}
         default: {$ref: '#/components/responses/Error'}
 
+  /analysis/preview:
+    post:
+      operationId: previewAnalysis
+      tags: [vocabulary]
+      description: |
+        Breaks a text down into claims with their reasons and objections, and finds the public
+        debate that already talks about them. Nothing is published or kept. Claims are compared
+        with statements in French only. Open to visitors, and counted as a write by the rate limit.
+        Do not send an idempotency key: the answer would be stored with it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnalysisRequest'}
+      responses:
+        '200':
+          description: What was read in the text
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnalysisPreview'}
+        default: {$ref: '#/components/responses/Error'}
+
   /vocabulary/graph:
     get:
       operationId: getVocabularyGraph
@@ -1328,6 +1350,57 @@ components:
         group_id: {type: string, format: uuid, description: The group that runs (and moderates) the debate}
         group_name: {type: string}
         my_group_role: {type: string, description: The viewer's role in that group, when a member}
+    AnalysisRequest:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 1500}
+        language: {type: string, default: fr}
+    AnalysisPreview:
+      type: object
+      required: [claims, links, matches]
+      properties:
+        claims:
+          type: array
+          items: {$ref: '#/components/schemas/AnalysisClaim'}
+        links:
+          type: array
+          items: {$ref: '#/components/schemas/AnalysisLink'}
+        debate: {$ref: '#/components/schemas/AnalysisDebate'}
+        matches:
+          type: array
+          description: The closest statement of that debate for each claim that has one
+          items: {$ref: '#/components/schemas/AnalysisMatch'}
+    AnalysisClaim:
+      type: object
+      required: [start, end, text]
+      properties:
+        start: {type: integer, description: 'Offset in the text, in Unicode code points'}
+        end: {type: integer}
+        text: {type: string}
+    AnalysisLink:
+      type: object
+      required: [kind, from, to, cue]
+      properties:
+        kind: {type: string, enum: [support, objection]}
+        from: {type: array, items: {type: integer}, description: Claims by position}
+        to: {type: integer}
+        cue: {type: string, description: The words that announce the link}
+    AnalysisDebate:
+      type: object
+      description: The public debate with the most claims in common
+      required: [id, title]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+    AnalysisMatch:
+      type: object
+      required: [claim, statement_id, text, verdict]
+      properties:
+        claim: {type: integer}
+        statement_id: {type: string, format: uuid}
+        text: {type: string}
+        verdict: {type: string, enum: [same, refines, opposite, quantity]}
     DebateCreate:
       type: object
       required: [title, question, kind]

@@ -125,10 +125,10 @@
 	section { max-width: 46rem; }
 	.hit { display: grid; gap: .25rem; margin-bottom: .6rem; text-decoration: none; color: var(--ink); }
 	a.hit:hover { border-color: var(--accent); }
-	.title { font-family: var(--serif); font-size: 1.1rem; font-weight: 600; color: var(--accent); }
+	.title { font-size: 1.1rem; font-weight: 600; color: var(--accent); }
 	.sub { color: var(--ink-2); font-size: .92rem; }
 	.meta { font-size: .8rem; color: var(--ink-3); }
-	.claim .text { color: var(--ink); text-decoration: none; font-family: var(--serif); font-size: 1.02rem; }
+	.claim .text { color: var(--ink); text-decoration: none; font-size: 1.02rem; }
 	.claim .text:hover { color: var(--accent); }
 	mark { background: color-mix(in srgb, var(--warn) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 </style>

@@ -157,7 +157,7 @@
 	.state.ok { color: var(--ok); }
 	.state.warn { color: var(--warn); }
 	.state.bad { color: var(--attack); }
-	blockquote { margin: 0; padding-left: .7rem; border-left: 3px solid var(--rule); font-family: var(--serif); }
+	blockquote { margin: 0; padding-left: .7rem; border-left: 3px solid var(--rule); }
 	blockquote a { color: var(--ink); text-decoration: none; }
 	.previous { border-left: 3px solid var(--attack); padding-left: .6rem; }
 	.counts { margin: 0; }

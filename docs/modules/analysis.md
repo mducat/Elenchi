@@ -88,6 +88,11 @@ their side (`argument/reply.go`):
 `Answered` picks which of several claims a text answers: the one it quotes or reports, one it
 repeats or contradicts, or the one that shares most words with it, or none.
 
+`Alike` tells how much two wordings have in common, from 0 to 1, and 0 when only one of them says
+"not" or "less". Above 0.5, a claim of a post that was edited is one of its former claims in other
+words. It only compares words: a claim that keeps few of them is taken for a new one, and its author
+sees the former one leave.
+
 Measured on texts set aside before the rules: 29 sides found out of 32 in 40 invented replies,
 with one wrong link. In 2,007 real comments with the writer's own label (public proposals of
 the Conference on the Future of Europe, whose texts have no licence and stay out of this

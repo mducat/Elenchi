@@ -47,6 +47,26 @@ func (q *Queries) AppealModerationAction(ctx context.Context, arg AppealModerati
 	return i, err
 }
 
+const contributionTextAt = `-- name: ContributionTextAt :one
+SELECT COALESCE((SELECT v.text FROM contribution_version v
+                 WHERE v.contribution_id = c.id AND v.since <= $1::timestamptz AND c.edited_at > $1::timestamptz
+                 ORDER BY v.since DESC LIMIT 1), c.text)::text AS text
+FROM contribution c WHERE c.id = $2
+`
+
+type ContributionTextAtParams struct {
+	At pgtype.Timestamptz `json:"at"`
+	ID uuid.UUID          `json:"id"`
+}
+
+// What a post said when it was reported: its author can edit it since.
+func (q *Queries) ContributionTextAt(ctx context.Context, arg ContributionTextAtParams) (string, error) {
+	row := q.db.QueryRow(ctx, contributionTextAt, arg.At, arg.ID)
+	var text string
+	err := row.Scan(&text)
+	return text, err
+}
+
 const countUserStatements = `-- name: CountUserStatements :one
 SELECT count(*)::int FROM statement WHERE created_by = $1 AND supersedes IS NULL
 `

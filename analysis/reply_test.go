@@ -155,3 +155,32 @@ func lastWords(s string) string {
 	f := strings.Fields(s)
 	return strings.Join(f[max(0, len(f)-2):], " ")
 }
+
+// A claim that takes the place of another one: more than half of it is the same when it only
+// changes its words.
+func TestAlike(t *testing.T) {
+	fr, en := argument.French(nil), argument.English()
+	for _, c := range []struct {
+		r    *argument.Reader
+		a, b string
+		same bool
+	}{
+		{fr, "La polution tue", "La pollution tue", true},
+		{fr, "Le tram est chere", "Le tram est cher", true},
+		{fr, "La pollution dépasse les seuils", "La pollution dépasse les seuils de l’OMS chaque hiver", true},
+		{fr, "Il faut interdire les voitures dans le centre", "Il faut fermer le centre aux voitures", true},
+		{fr, "Le tram coûte 1,5 million", "Le tram coûte 2 millions", true},
+		{fr, "Les bus sont gratuits", "Les bus sont pleins", false},
+		{fr, "Le tramway est trop cher", "Le péage est trop injuste", false},
+		{fr, "Les bus sont assez nombreux", "Les bus ne sont pas assez nombreux", false},
+		{fr, "Il faut plus de bus", "Il faut moins de bus", false},
+		{en, "Buses are full", "Buses are full every morning", true},
+		{en, "Buses are full", "Buses are not full", false},
+		{en, "We need more buses", "We need fewer buses", false},
+		{en, "", "", false},
+	} {
+		if got := c.r.Alike(c.a, c.b); (got > 0.5) != c.same || got != c.r.Alike(c.b, c.a) {
+			t.Errorf("Alike(%q, %q) = %.2f", c.a, c.b, got)
+		}
+	}
+}

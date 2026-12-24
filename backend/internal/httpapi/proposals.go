@@ -135,7 +135,7 @@ func (p proposal) appeal(ctx context.Context, q *db.Queries, u db.AppUser, text 
 	if err := p.settle(ctx, q); err != nil {
 		return err
 	}
-	return p.record(ctx, q, events.ReviewContested, u)
+	return p.record(ctx, q, events.ReviewContested, u.ID)
 }
 
 func appealWith(text string) func(proposal, context.Context, *db.Queries, db.AppUser) error {
@@ -156,6 +156,11 @@ func (p proposal) withdraw(ctx context.Context, q *db.Queries, u db.AppUser) err
 	case p.status == db.ReviewStatusREJECTED:
 		return errConflict("refused", "this proposal is already out of the debate: it was refused")
 	}
+	return p.leave(ctx, q, u.ID)
+}
+
+// leave takes a proposal out of the debate for its author, or for the author of the post that makes it.
+func (p proposal) leave(ctx context.Context, q *db.Queries, actor uuid.UUID) error {
 	var err error
 	if p.kind == "inference" {
 		err = q.WithdrawInference(ctx, p.id)
@@ -165,7 +170,7 @@ func (p proposal) withdraw(ctx context.Context, q *db.Queries, u db.AppUser) err
 	if err != nil {
 		return err
 	}
-	return p.record(ctx, q, events.ProposalWithdrawn, u)
+	return p.record(ctx, q, events.ProposalWithdrawn, actor)
 }
 
 func (p proposal) putBack(ctx context.Context, q *db.Queries, u db.AppUser) error {
@@ -175,14 +180,18 @@ func (p proposal) putBack(ctx context.Context, q *db.Queries, u db.AppUser) erro
 	if !p.withdrawn {
 		return nil
 	}
+	return p.comeBack(ctx, q, u.ID)
+}
+
+func (p proposal) comeBack(ctx context.Context, q *db.Queries, actor uuid.UUID) error {
 	if err := p.settle(ctx, q); err != nil {
 		return err
 	}
-	return p.record(ctx, q, events.ProposalPutBack, u)
+	return p.record(ctx, q, events.ProposalPutBack, actor)
 }
 
-func (p proposal) record(ctx context.Context, q *db.Queries, event string, u db.AppUser) error {
-	return events.Append(ctx, q, service, events.Event{Type: event, AggregateType: p.kind, AggregateID: p.id, Actor: pg.UUID(u.ID)})
+func (p proposal) record(ctx context.Context, q *db.Queries, event string, actor uuid.UUID) error {
+	return events.Append(ctx, q, service, events.Event{Type: event, AggregateType: p.kind, AggregateID: p.id, Actor: pg.UUID(actor)})
 }
 
 // change applies one of the above to a proposal, which nobody else changes meanwhile.

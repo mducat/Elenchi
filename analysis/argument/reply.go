@@ -286,6 +286,44 @@ func shared(a, b map[string]bool) float64 {
 	return float64(n) / float64(min(len(a), len(b)))
 }
 
+// Alike tells how much of two claims is the same, from 0 to 1, by the words that carry a meaning,
+// give or take a typing error. It is 0 when only one of them says "not" or "less": it may be the
+// contrary.
+func (r *Reader) Alike(a, b string) float64 {
+	x, y := r.words(a), r.words(b)
+	all := len(x) + len(y)
+	differ := func(re *regexp.Regexp) bool { return re.MatchString(a) != re.MatchString(b) }
+	if all == 0 || differ(r.cues.negates) || differ(r.cues.fewer) {
+		return 0
+	}
+	n := 0
+	for _, same := range []func(v, w string) bool{func(v, w string) bool { return stem(v) == stem(w) }, mistyped} {
+		x = slices.DeleteFunc(x, func(v string) bool {
+			i := slices.IndexFunc(y, func(w string) bool { return same(v, w) })
+			if i >= 0 {
+				n, y = n+1, slices.Delete(y, i, i+1)
+			}
+			return i >= 0
+		})
+	}
+	return 2 * float64(n) / float64(all)
+}
+
+// mistyped reports whether two words only differ by one letter.
+func mistyped(v, w string) bool {
+	a, b := []rune(v), []rune(w)
+	if len(a) < 4 || len(b) < 4 {
+		return false
+	}
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	return len(a) < 2 && len(b) < 2
+}
+
 func common(a, b map[string]bool) int {
 	n := 0
 	for w := range a {
@@ -300,10 +338,20 @@ func common(a, b map[string]bool) int {
 // "ferme", "fermer" and "fermeture", enough to tell one claim of a post from another.
 func (r *Reader) stems(s string) map[string]bool {
 	out := map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) }) {
-		if n := []rune(w); (len(n) > 2 || unicode.IsDigit(n[0])) && !r.cues.common[w] {
-			out[string(n[:min(5, len(n))])] = true
-		}
+	for _, w := range r.words(s) {
+		out[stem(w)] = true
 	}
 	return out
+}
+
+func (r *Reader) words(s string) []string {
+	return slices.DeleteFunc(strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) }), func(w string) bool {
+		n := []rune(w)
+		return len(n) < 3 && !unicode.IsDigit(n[0]) || r.cues.common[w]
+	})
+}
+
+func stem(w string) string {
+	n := []rune(w)
+	return string(n[:min(5, len(n))])
 }

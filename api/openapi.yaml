@@ -496,6 +496,66 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Contribution'}
         default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: editContribution
+      tags: [contributions]
+      summary: Edit one's post
+      description: |
+        For its author. What the post said until now stays in its history. The new text is read
+        again when it may be: what did not change in it keeps the decisions made before, and the
+        claims that did stay as they are in the debate until its author has decided on them.
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ContributionEdit'}
+      responses:
+        '202':
+          description: Edited; a job reads the new text if it may be read
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ContributionAccepted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /contributions/{contributionId}/versions:
+    get:
+      operationId: listContributionVersions
+      tags: [contributions]
+      summary: What a post said, oldest first, and says now
+      description: >-
+        Also for a post its author withdrew. Moderation hides every version at once, except from
+        its author, and erasure leaves none.
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ContributionVersion'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /contributions/{contributionId}/withdrawal:
+    put:
+      operationId: withdrawContribution
+      tags: [contributions]
+      description: >-
+        Its author withdraws a post, with the arguments and the objections it makes and with its
+        claims, except those that something else in the debate rests on. Its text stays in its history.
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: putBackContribution
+      tags: [contributions]
+      description: Its author puts a post back, with what left the debate with it.
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      responses:
+        '204': {description: Back in the debate}
+        default: {$ref: '#/components/responses/Error'}
 
   /contributions/{contributionId}/suggestions:
     get:
@@ -504,7 +564,10 @@ paths:
       parameters: [{$ref: '#/components/parameters/ContributionId'}]
       responses:
         '200':
-          description: Atomization proposals with model provenance (F-13)
+          description: >-
+            What is read in the post as it is now, with its provenance (F-13). In a post that was
+            edited, the payload of a claim that was in the debate before has `former`, unless
+            nothing changed in it. Nothing for a post that others cannot read any more.
           content:
             application/json:
               schema:
@@ -521,7 +584,9 @@ paths:
         Decides on every proposal of the post still waiting, in one go: the claims listed are
         published, the others rejected. Claims already published stay as they are. A link goes
         between claims of the post, claims of the debate, or both; one that already exists is
-        kept rather than made twice.
+        kept rather than made twice. In a post that was edited, a claim whose words changed is
+        reworded in the debate, and one that is no longer said is withdrawn unless it is listed or
+        something else rests on it.
       parameters:
         - $ref: '#/components/parameters/ContributionId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1658,7 +1723,9 @@ components:
         extraction_consent: {type: boolean}
         extraction_job_id: {type: string, format: uuid}
         created_at: {type: string, format: date-time}
-        redacted: {type: boolean}
+        edited_at: {type: string, format: date-time, description: Its author changed it since}
+        withdrawn_at: {type: string, format: date-time, description: By its author; its text is then only in its history}
+        redacted: {type: boolean, description: Erased with the account of its author}
         reply_to: {$ref: '#/components/schemas/RepliedTo'}
     RepliedTo:
       type: object
@@ -1682,6 +1749,20 @@ components:
           properties:
             contribution_id: {type: string, format: uuid}
             statement_id: {type: string, format: uuid}
+    ContributionEdit:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 20000}
+        language: {type: string, minLength: 2, maxLength: 16, description: Unchanged if left out}
+        extraction_consent: {type: boolean, description: Unchanged if left out}
+    ContributionVersion:
+      type: object
+      required: [text, language, since]
+      properties:
+        text: {type: string}
+        language: {type: string}
+        since: {type: string, format: date-time}
     ContributionAccepted:
       type: object
       required: [contribution_id, status, accepted_at]
@@ -1701,7 +1782,7 @@ components:
           type: array
           description: The claims published from this post, in its order
           items: {$ref: '#/components/schemas/ClaimRef'}
-        pending: {type: integer, description: 'For its author, the claims read in it that await their decision'}
+        pending: {type: integer, description: 'For its author, what was read in it and awaits their decision: claims, or else links'}
         answers:
           type: array
           description: Critical questions this post answers, with the claim each one bears on
@@ -1991,6 +2072,12 @@ components:
       properties:
         claims: {type: array, maxItems: 120, items: {$ref: '#/components/schemas/BreakdownClaim'}}
         links: {type: array, maxItems: 120, items: {$ref: '#/components/schemas/BreakdownLink'}}
+        unlinks:
+          type: array
+          description: Arguments and objections that the post makes already, to withdraw
+          items: {type: string, format: uuid}
+          maxItems: 120
+        job_id: {type: string, format: uuid, description: 'The job of the proposals decided on. Refused with 409 edited when the post was edited since.'}
     BreakdownClaim:
       type: object
       required: [ref]
@@ -1999,6 +2086,7 @@ components:
         text: {type: string, minLength: 1, maxLength: 1000, description: Another wording than the one proposed}
         kind: {$ref: '#/components/schemas/StatementKind'}
         statement_id: {type: string, format: uuid, description: The claim of the debate that already says it}
+        apart: {type: boolean, description: 'In a post that was edited: a claim of its own, not other words for the one it was read as'}
     BreakdownLink:
       type: object
       required: [side, from, to]
@@ -2798,6 +2886,7 @@ components:
         reporter_handle: {type: string}
         reports_on_target: {type: integer}
         target_text: {type: string, description: The reported content, unmasked (moderators only)}
+        edited_since: {type: boolean, description: The post says something else than when it was reported}
         target_author: {type: string}
         target_hidden: {type: boolean}
         debate_id: {type: string, format: uuid}
@@ -2942,16 +3031,28 @@ components:
         admin: {type: boolean}
     UserExport:
       type: object
-      required: [user, contributions, events, exported_at]
+      required: [user, contributions, texts, events, exported_at]
       properties:
         user: {$ref: '#/components/schemas/User'}
         contributions:
           type: array
           items: {$ref: '#/components/schemas/Contribution'}
+        texts:
+          type: array
+          description: The rest of what they wrote
+          items: {$ref: '#/components/schemas/WrittenText'}
         events:
           type: array
           items: {type: object, additionalProperties: true}
         exported_at: {type: string, format: date-time}
+    WrittenText:
+      type: object
+      required: [kind, about, text, written_at]
+      properties:
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal)'}
+        about: {type: string, format: uuid, description: 'The claim, the post, the objection, or the argument or objection reviewed'}
+        text: {type: string}
+        written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}
     DeletionResult:
       type: object
       required: [status, redacted_contributions]

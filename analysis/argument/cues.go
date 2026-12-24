@@ -39,6 +39,7 @@ type cues struct {
 	demands         *regexp.Regexp   // it says what must be done
 	speaks          *regexp.Regexp   // the author speaks to the others, "je vous signale …"
 	negates         *regexp.Regexp
+	fewer           *regexp.Regexp  // the contrary of "plus", "more"
 	common          map[string]bool // words that tell nothing about the subject
 }
 
@@ -222,6 +223,7 @@ var french = &cues{
 	demands: re(`(?:^|\s|')(?:faut|faudrait|faudra|doi\p{L}+|devr\p{L}+|devons|devez|conviendrait|mieux vau\p{L}+)(?:\s|$|-)|^\p{L}{3,}ons(?:-\p{L}+)?(?:\s|$)|^(?:n'|ne )?\p{L}{3,}ez(?:-\p{L}+)?\s`),
 	speaks:  re(`^(?:je|j'|nous|on) ?(?:vous |te |t'|m'|me |n'ai |ne |n')?(?:signale|propos|invit|suggèr|suggér|recommand|ajoute|voudr|aimer|souhait|viens |vien |remerci|connai|renvoi|lis |ai (?:vu|lu|propos|formul|fait|rédig|déjà|aussi|moi)|avons (?:vu|lu|propos|formul|fait|rédig|déjà|aussi|ici))|^(?:vous pouvez|tu peux|voir|cf|https?:|www)(?:\s|\b|$)`),
 	negates: re(`(?:^|\s)(?:pas|jamais|aucune?|sans|rien)(?:\s|$)`),
+	fewer:   re(`(?:^|\s)moins(?:\s|$)`),
 	common:  words("les|des|une|que|qui|est|pas|par|sur|son|ses|mes|tes|nos|vos|ces|cet|mon|ton|ont|ils|lui|moi|toi|car|non|oui|bon|bien|peu|ici|qu|lors|dès|aux|eux|été|dit|dis|suis|sera|dans|avec|pour|plus|moins|mais|sont|être|avoir|fait|faire|faut|faudrait|faudra|doit|doivent|devrait|cette|cela|tout|tous|toute|toutes|comme|aussi|même|mêmes|très|bien|sans|sous|entre|vers|chez|leur|leurs|nous|vous|elle|elles|notre|votre|autre|autres|encore|déjà|alors|donc|parce|quand|quel|quelle|peut|peuvent|serait|sera|était|avait|aurait|ceux|celle|celui|dont|trop|assez|beaucoup|jamais|toujours|rien|personne|chaque|plusieurs|certains|certaines|ainsi|depuis|pendant|avant|après|contre|selon|c'est|dire|écrit|pense|crois|accord|vrai|faux|idée|proposition|plutôt|surtout|seulement|simplement|vraiment|peut-être|bonne|mauvaise|raison|tort"),
 }
 
@@ -291,5 +293,6 @@ var english = &cues{
 	demands: re(`(?:^|\s)(?:should|must|ought|needs? to|ha(?:ve|s) to|let's|let us)(?:\s|$)|^(?:do not|don't|please|stop|give|take|make|use|put|keep|allow|ban|create|add|replace)\s`),
 	speaks:  re(`^(?:i|we) (?:would|have|also|just|had|may|can|will|should|want|suggest|propose|recommend|invite|add|wonder|hope|wish)(?:\s|'|$)|^(?:see|please|check|https?:|www)(?:\s|\b|$)`),
 	negates: re(`(?:^|\s)(?:not|never|no|without|cannot)(?:\s|$)|n't(?:\s|$)`),
+	fewer:   re(`(?:^|\s)(?:less|fewer)(?:\s|$)`),
 	common:  words("the|and|for|are|was|were|not|but|you|our|its|his|her|has|had|can|may|all|any|yes|who|why|how|too|now|one|out|get|got|say|says|that|this|these|those|with|have|from|they|them|their|there|then|than|what|when|where|which|while|will|would|should|could|must|been|being|were|does|also|more|most|much|many|some|such|very|only|just|like|into|over|about|after|before|because|every|other|same|even|still|here|your|yours|ours|agree|idea|proposal|think|believe|good|right|true|wrong|really|make|need|needs|want|well|good"),
 }

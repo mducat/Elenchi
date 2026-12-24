@@ -294,13 +294,30 @@ func (s *Server) ExportMe(ctx context.Context, _ api.ExportMeRequestObject) (api
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, len(cs))
+	for i, c := range cs {
+		ids[i] = c.ID
+	}
+	replies, err := s.repliedTo(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	texts, err := s.Store.Q.ListTextsByAuthor(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
 	evs, err := s.Store.Q.ListEventsByActor(ctx, pg.UUID(u.ID))
 	if err != nil {
 		return nil, err
 	}
-	out := api.UserExport{User: toUser(u), Contributions: []api.Contribution{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
+	out := api.UserExport{User: toUser(u), Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
 	for _, c := range cs {
-		out.Contributions = append(out.Contributions, toContribution(c, u.Handle))
+		post := toContribution(c, u.Handle)
+		post.ReplyTo = replies[c.ID]
+		out.Contributions = append(out.Contributions, post)
+	}
+	for _, t := range texts {
+		out.Texts = append(out.Texts, api.WrittenText{Kind: t.Kind, About: t.About, Text: t.Text, WrittenAt: ts(t.WrittenAt)})
 	}
 	for _, e := range evs {
 		out.Events = append(out.Events, map[string]any{"type": e.Type, "aggregate_type": e.AggregateType,
@@ -328,14 +345,14 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 				n++
 			}
 		}
-		if err := q.RedactContributionsByAuthor(ctx, u.ID); err != nil {
-			return err
-		}
-		if err := q.AnonymizeUser(ctx, u.ID); err != nil {
-			return err
-		}
-		if err := q.DeleteUserSessions(ctx, u.ID); err != nil {
-			return err
+		for _, erase := range []func(context.Context, uuid.UUID) error{
+			q.RedactContributionsByAuthor, q.DeleteFormerTextsByAuthor, q.RedactQuotesByAuthor, // what they wrote
+			q.RedactAnsweredClaimsByAuthor, q.DeleteSuggestionsByAuthor, // and what was read in it
+			q.AnonymizeUser, q.DeleteUserSessions,
+		} {
+			if err := erase(ctx, u.ID); err != nil {
+				return err
+			}
 		}
 		return events.Append(ctx, q, service, events.Event{Type: events.UserDeletionRequested, AggregateType: "user", AggregateID: u.ID})
 	})

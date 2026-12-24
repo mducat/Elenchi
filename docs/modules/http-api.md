@@ -17,6 +17,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_debates.go`, `handlers_statements.go`, `handlers_arguments.go` | Core graph: debates, statements, inferences, conflicts, questions |
 | `proposals.go` | Reviewing an argument or an objection, asking for another opinion, withdrawing and putting back |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
+| `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |
 | `handlers_discovery.go` | Search, discovery, what-if, profiles, signals |
 | `handlers_groups.go`, `handlers_moderation.go`, `handlers_interop.go` | Groups, moderation, export/import |
@@ -37,7 +38,10 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   anyone who may review can check them again. Case, spaces and punctuation do not count as words.
 - What its author withdraws (`PUT …/withdrawal`) leaves the graph and the evaluations. It stays
   listed in `Graph.withdrawn` and can be put back (`DELETE`). A claim that somebody else makes too,
-  or rests on, cannot be withdrawn; one's own argument or objection always can.
+  or rests on, cannot be withdrawn; one's own argument or objection always can. A post always can
+  too: it takes with it the claims that nothing else holds (`claim_held`, in migration 0018).
+- `postText` is what others read of a post that was withdrawn, erased or hidden. Anything that shows
+  the text of a post, or a quotation of it, goes through it or leaves the post out.
 - `ELENCHI_AUTH_MODE=dev` trusts a request header: local use only.
 - The rate limiter is in memory, so it only works with a single API process.
 

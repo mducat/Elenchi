@@ -6,9 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/google/uuid"
 
@@ -19,12 +17,16 @@ import (
 	"elenchi/internal/extraction"
 	"elenchi/internal/pg"
 	"elenchi/internal/trust"
+	"elenchi/internal/words"
 )
 
 type occurrenceRef struct {
 	ContributionID uuid.UUID
 	Start, End     int
 }
+
+// maxClaim is how long a claim can be, in code points, as the API says.
+const maxClaim = 1000
 
 type newStatement struct {
 	DebateID    uuid.UUID
@@ -214,7 +216,7 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 	if ind, err := trust.Assess(evidence); err == nil {
 		detail.Trust = toTrust(ind)
 	}
-	occs, err := q.ListOccurrencesByStatement(ctx, ids)
+	occs, err := q.ListOccurrencesByStatement(ctx, db.ListOccurrencesByStatementParams{StatementIds: ids, Viewer: viewerID(ctx)})
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +355,7 @@ func revise(ctx context.Context, q *db.Queries, old db.Statement, actor uuid.UUI
 	if err := q.CopyDebateMembership(ctx, db.CopyDebateMembershipParams{NewID: st.ID, OldID: old.ID}); err != nil {
 		return st, err
 	}
-	if st.Kind != old.Kind || !sameWords(st.Text, old.Text) {
+	if st.Kind != old.Kind || !words.Same(st.Text, old.Text) {
 		if err := q.OutdateReviewsOfClaim(ctx, st.CanonicalID); err != nil {
 			return st, err
 		}
@@ -369,31 +371,6 @@ func revise(ctx context.Context, q *db.Queries, old db.Statement, actor uuid.UUI
 	}
 	return st, events.Append(ctx, q, service, events.Event{Type: events.StatementRevised, AggregateType: "statement",
 		AggregateID: st.ID, Actor: pg.UUID(actor), Payload: map[string]any{"supersedes": old.ID, "version": st.Version, "status": st.Status}})
-}
-
-// sameWords reports whether two texts say the same thing whatever a reader makes of it: they only
-// differ by case, spaces and punctuation. A decimal point or a minus sign is not punctuation.
-func sameWords(a, b string) bool {
-	return slices.Equal(wordsOf(a), wordsOf(b))
-}
-
-func wordsOf(text string) []string {
-	runes := []rune(text)
-	digit := func(i int) bool { return i >= 0 && i < len(runes) && unicode.IsDigit(runes[i]) }
-	letter := func(i int) bool { return i >= 0 && i < len(runes) && unicode.IsLetter(runes[i]) }
-	for i, r := range runes {
-		switch {
-		case unicode.IsLetter(r):
-			runes[i] = unicode.ToLower(r)
-		case unicode.IsDigit(r), unicode.IsSymbol(r), r == '%', r == '/':
-		case (r == '.' || r == ',') && digit(i-1) && digit(i+1):
-			runes[i] = '.'
-		case r == '-' && digit(i+1) && !digit(i-1) && !letter(i-1):
-		default:
-			runes[i] = ' '
-		}
-	}
-	return strings.Fields(string(runes))
 }
 
 // WithdrawStatement takes a claim out of the debate for its author, with the links it has a part
@@ -419,14 +396,14 @@ func (s *Server) PutBackStatement(ctx context.Context, req api.PutBackStatementR
 		if st.CreatedBy != pg.UUID(u.ID) {
 			return errConflict("retracted", "a reviewer retracted this claim")
 		}
-		_, err := putClaimBack(ctx, q, st, u.ID)
+		_, err := putClaimBack(ctx, q, st, u.ID, "put back")
 		return err
 	})
 }
 
 // onlyTheirs refuses to withdraw a claim that is not only its author's.
 func onlyTheirs(ctx context.Context, q *db.Queries, st db.Statement, author db.AppUser) error {
-	held, err := q.ClaimHeldByOthers(ctx, db.ClaimHeldByOthersParams{CanonicalID: st.CanonicalID.UUID, Author: author.ID})
+	held, err := q.ClaimHeld(ctx, db.ClaimHeldParams{Claim: st.CanonicalID.UUID, Author: author.ID})
 	if err == nil && held {
 		err = errConflict("claim_in_use", "somebody else makes this claim too, or rests on it")
 	}
@@ -461,8 +438,8 @@ func withdrawClaim(ctx context.Context, q *db.Queries, st db.Statement, actor uu
 	return err
 }
 
-// putClaimBack gives a claim the status it had before it was withdrawn.
-func putClaimBack(ctx context.Context, q *db.Queries, st db.Statement, actor uuid.UUID) (db.Statement, error) {
+// putClaimBack gives a claim the status it had before it was withdrawn, and says why.
+func putClaimBack(ctx context.Context, q *db.Queries, st db.Statement, actor uuid.UUID, why string) (db.Statement, error) {
 	versions, err := q.ListStatementVersions(ctx, st.CanonicalID)
 	if err != nil {
 		return st, err
@@ -473,7 +450,7 @@ func putClaimBack(ctx context.Context, q *db.Queries, st db.Statement, actor uui
 			was = v.Status
 		}
 	}
-	return revise(ctx, q, st, actor, decided(st.Language, "put back"), func(n *db.CreateStatementParams) { n.Status = was })
+	return revise(ctx, q, st, actor, decided(st.Language, why), func(n *db.CreateStatementParams) { n.Status = was })
 }
 
 // answerAgain gives a claim that is back to the questions it answered, with the verdicts on it.

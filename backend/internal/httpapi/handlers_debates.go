@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,8 +18,6 @@ import (
 	"elenchi/internal/i18n"
 	"elenchi/internal/notify"
 	"elenchi/internal/pg"
-	"elenchi/internal/pipeline"
-	"elenchi/internal/queue"
 	"elenchi/internal/store"
 	"elenchi/internal/summary"
 )
@@ -118,16 +115,15 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
 		return nil, err
 	}
-	text := req.Body.Text
-	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) {
-		return nil, errBadRequest("invalid_text", "text must be non-empty UTF-8")
+	if err := validText(req.Body.Text); err != nil {
+		return nil, err
 	}
 	consent := req.Body.ExtractionConsent != nil && *req.Body.ExtractionConsent
 	var c db.Contribution
 	var jobID *uuid.UUID
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		p := db.CreateContributionParams{
-			ID: uuid.New(), DebateID: req.DebateId, AuthorID: u.ID, Text: text, Language: req.Body.Language,
+			ID: uuid.New(), DebateID: req.DebateId, AuthorID: u.ID, Text: req.Body.Text, Language: req.Body.Language,
 			Visibility: "PUBLIC", ExtractionConsent: consent,
 		}
 		var to uuid.NullUUID // whom it answers
@@ -150,31 +146,13 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 				"reply_to": pg.UUIDOrNil(c.ReplyToID), "reply_to_statement": pg.UUIDOrNil(c.ReplyToStatementID)}}); err != nil {
 			return err
 		}
-		if !consent || !s.Cfg.ExtractionEnabled {
-			return nil
-		}
-		// Raw occurrence and job are committed atomically (§3.4).
-		job, err := queue.Enqueue(ctx, q, queue.KindExtraction, pipeline.ExtractionPayload{ContributionID: c.ID}, 3, pg.UUID(u.ID))
-		if err != nil {
-			return err
-		}
-		if err := q.SetContributionJob(ctx, db.SetContributionJobParams{ID: c.ID, ExtractionJobID: pg.UUID(job.ID)}); err != nil {
-			return err
-		}
-		jobID = &job.ID
-		return events.Append(ctx, q, service, events.Event{Type: events.ExtractionJobQueued, AggregateType: "contribution",
-			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"job_id": job.ID}})
+		jobID, err = s.readPost(ctx, q, c, consent)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	status := api.STORED
-	if jobID != nil {
-		status = api.PROCESSING
-	}
-	return api.CreateContribution202JSONResponse(api.ContributionAccepted{
-		ContributionId: c.ID, JobId: jobID, Status: status, AcceptedAt: ts(c.CreatedAt),
-	}), nil
+	return api.CreateContribution202JSONResponse(accepted(c, jobID)), nil
 }
 
 // replyTarget checks what a post answers and gives the post, the claim and whom to tell. A
@@ -213,7 +191,7 @@ func replyTarget(ctx context.Context, q *db.Queries, debate uuid.UUID, post, cla
 
 // answerable refuses a post that is no longer there to be answered.
 func answerable(ctx context.Context, q *db.Queries, c db.Contribution) error {
-	if c.RedactedAt.Valid {
+	if c.RedactedAt.Valid || c.WithdrawnAt.Valid {
 		return errUnprocessable("not_answerable", "this can no longer be answered")
 	}
 	return notHidden(ctx, q, "contribution", c.ID)
@@ -242,20 +220,17 @@ func (s *Server) repliedTo(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]
 		posts, claims = append(posts, r.ReplyToID.UUID), append(claims, r.StatementID.UUID)
 	}
 	hiddenPosts, hiddenClaims := s.hiddenSet(ctx, "contribution", posts), s.hiddenSet(ctx, "statement", claims)
-	mask := func(hidden bool, text string) string {
-		if hidden {
-			return hiddenText(ctx)
-		}
-		return text
-	}
 	for _, r := range rows {
 		to := &api.RepliedTo{ContributionId: pg.UUIDOrNil(r.ReplyToID)}
 		if r.ReplyToID.Valid {
-			text := truncate(mask(hiddenPosts[r.ReplyToID.UUID], r.Text.String), 200)
+			text := truncate(postText(ctx, r.Text.String, hiddenPosts[r.ReplyToID.UUID], r.WithdrawnAt, r.RedactedAt), 200)
 			to.AuthorHandle, to.Text = &r.AuthorHandle.String, &text
 		}
 		if r.StatementID.Valid {
-			to.Claim = &api.ClaimRef{Id: r.StatementID.UUID, Text: mask(hiddenClaims[r.StatementID.UUID], r.StatementText.String)}
+			to.Claim = &api.ClaimRef{Id: r.StatementID.UUID, Text: r.StatementText.String}
+			if hiddenClaims[r.StatementID.UUID] {
+				to.Claim.Text = hiddenText(ctx)
+			}
 		}
 		out[r.ID] = to
 	}
@@ -278,7 +253,7 @@ func (s *Server) GetContribution(ctx context.Context, req api.GetContributionReq
 	if err != nil {
 		return nil, err
 	}
-	c.Text = s.maskContribution(ctx, c.ID, c.Text)
+	c.Text = s.maskContribution(ctx, c)
 	out := toContribution(c, author.Handle)
 	out.ReplyTo = replies[c.ID]
 	return api.GetContribution200JSONResponse(out), nil
@@ -377,18 +352,20 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 	}
 	hiddenPosts := s.hiddenSet(ctx, "contribution", cids)
 	for _, r := range rows {
-		if hiddenPosts[r.ID] {
-			r.Text = hiddenText(ctx)
-		}
-		c := db.Contribution{ID: r.ID, DebateID: r.DebateID, AuthorID: r.AuthorID, Text: r.Text, Language: r.Language,
+		c := db.Contribution{ID: r.ID, DebateID: r.DebateID, AuthorID: r.AuthorID, Language: r.Language,
+			Text:       postText(ctx, r.Text, hiddenPosts[r.ID], r.WithdrawnAt, r.RedactedAt),
 			Visibility: r.Visibility, ExtractionConsent: r.ExtractionConsent, ExtractionJobID: r.ExtractionJobID,
-			CreatedAt: r.CreatedAt, RedactedAt: r.RedactedAt}
-		sg := signals[r.ID]
-		if sg == nil {
-			sg = []string{}
-		}
-		item := api.FeedItem{Contribution: toContribution(c, r.AuthorHandle), Signals: sg, OccurrenceCount: counts[r.ID]}
+			CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, WithdrawnAt: r.WithdrawnAt, RedactedAt: r.RedactedAt}
+		item := api.FeedItem{Contribution: toContribution(c, r.AuthorHandle), Signals: []string{}}
 		item.Contribution.ReplyTo = replies[r.ID]
+		if r.WithdrawnAt.Valid { // with what it brought
+			feed.Items = append(feed.Items, item)
+			continue
+		}
+		item.OccurrenceCount = counts[r.ID]
+		if sg := signals[r.ID]; sg != nil {
+			item.Signals = sg
+		}
 		if a := answers[r.ID]; len(a) > 0 && !hiddenPosts[r.ID] {
 			item.Answers = &a
 		}

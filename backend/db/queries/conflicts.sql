@@ -1,7 +1,7 @@
 -- name: CreateConflict :one
 INSERT INTO conflict (id, debate_id, kind, source_inference_id, source_statement_id,
-                      target_statement_id, target_inference_id, rationale, critical_question_id, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                      target_statement_id, target_inference_id, rationale, critical_question_id, created_by, contribution_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: GetConflict :one

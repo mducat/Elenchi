@@ -8,7 +8,12 @@
 	import { errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 
-	let { choices, onclose }: { choices: Withdrawal[]; onclose: () => void } = $props();
+	let { choices, back = t('withdraw.back'), onclose }: {
+		choices: Withdrawal[];
+		/** How to go back on it. */
+		back?: string;
+		onclose: () => void;
+	} = $props();
 	let error = $state('');
 	let panel = $state<HTMLElement | null>(null);
 	onMount(() => panel?.querySelector('button')?.focus());
@@ -30,7 +35,7 @@
 			<p>{c.effect}</p>
 		</div>
 	{/each}
-	<p>{t('withdraw.back')}</p>
+	<p>{back}</p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<button class="cancel" onclick={onclose}>{t('home.cancel')}</button>
 </div>

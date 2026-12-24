@@ -58,6 +58,24 @@ Idempotency-Key: {{$random.uuid}}
 
 { "claims": [{ "ref": "{{span1}}" }], "links": [] }
 
+### Edit a post: the breakdown to publish then has only what changes
+PUT {{base}}/contributions/{{contribution}}
+Content-Type: application/json
+X-Elenchi-User: {{user}}
+
+{ "text": "Sweden has taxed carbon since 1991, the rate is now around €125/t, its GDP has doubled and emissions have fallen by a third; this shows that a tax works." }
+
+### What a post said, and says now
+GET {{base}}/contributions/{{contribution}}/versions
+
+### Withdraw a post, for its author
+PUT {{base}}/contributions/{{contribution}}/withdrawal
+X-Elenchi-User: {{user}}
+
+### Put it back
+DELETE {{base}}/contributions/{{contribution}}/withdrawal
+X-Elenchi-User: {{user}}
+
 ### Add a statement manually
 POST {{base}}/debates/{{debate}}/statements
 Content-Type: application/json

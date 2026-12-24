@@ -34,6 +34,9 @@ type ExtractionPayload struct {
 // It must be calibrated per language and type before production (§6.4).
 const DuplicateThreshold = 0.45
 
+// edited is why a post is not read: another job reads what it says now.
+const edited = "the post was edited since"
+
 type Extractor struct {
 	Store   *store.Store
 	Redact  bool
@@ -52,6 +55,13 @@ type ExtractionSummary struct {
 	Warnings            []string `json:"warnings"`
 }
 
+// decision is what is known of a proposal when it is made. The author of the post decides on the
+// rest.
+type decision struct {
+	status db.SuggestionStatus // none: PENDING
+	result uuid.NullUUID
+}
+
 func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 	if !e.Enabled {
 		return nil, fmt.Errorf("%w: automated extraction is disabled (kill switch)", queue.ErrPermanent)
@@ -63,6 +73,9 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 	c, err := e.Store.Q.GetContribution(ctx, p.ContributionID)
 	if err != nil {
 		return nil, err
+	}
+	if c.ExtractionJobID != pg.UUID(job.ID) {
+		return ExtractionSummary{Warnings: []string{edited}}, nil
 	}
 	if !c.ExtractionConsent || c.RedactedAt.Valid {
 		return nil, fmt.Errorf("%w: no extraction consent or contribution redacted", queue.ErrPermanent)
@@ -125,43 +138,79 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 	})
 	candidates := map[string]map[uuid.UUID]bool{extraction.AnsweredRef: {answered.Statement.UUID: true}}
 	err = e.Store.InTx(ctx, func(q *db.Queries) error {
-		insert := func(kind db.SuggestionKind, ref string, payload any, conf *float64) (db.Suggestion, error) {
+		c, err := q.LockContribution(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if c.ExtractionJobID != pg.UUID(job.ID) || c.RedactedAt.Valid {
+			sum = ExtractionSummary{Warnings: []string{edited}}
+			return nil
+		}
+		if done, err := q.ListSuggestionsByContribution(ctx, c.ID); err != nil || len(done) > 0 {
+			return err // the job runs again, and its author may have decided on them since
+		}
+		past, err := readHistory(ctx, q, c)
+		if err != nil {
+			return err
+		}
+		fates := past.compare(out.Spans, answered.Statement, reader)
+		links, err := past.links(ctx, q, c, out.Spans, answered.Statement, fates)
+		if err != nil {
+			return err
+		}
+		leaving := past.leaving()
+
+		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64, d decision) error {
 			b, err := json.Marshal(payload)
 			if err != nil {
-				return db.Suggestion{}, err
+				return err
 			}
-			return q.CreateSuggestion(ctx, db.CreateSuggestionParams{
+			sg, err := q.CreateSuggestion(ctx, db.CreateSuggestionParams{
 				ID: uuid.New(), ContributionID: c.ID, JobID: job.ID, Kind: kind, Ref: ref,
 				Payload: b, Confidence: pg.Float(conf), Provenance: prov,
 			})
-		}
-		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64) error {
-			_, err := insert(kind, ref, payload, conf)
+			if err != nil {
+				return err
+			}
+			switch d.status {
+			case "", db.SuggestionStatusPENDING:
+				if d.result.Valid {
+					err = q.SetSuggestionResult(ctx, db.SetSuggestionResultParams{ID: sg.ID, ResultID: d.result})
+				}
+			default:
+				_, err = q.ReviewSuggestion(ctx, db.ReviewSuggestionParams{ID: sg.ID, Status: d.status, ResultID: d.result,
+					ReviewNote: pg.Text("known when the post was read")})
+			}
 			return err
 		}
 		for _, s := range spans {
+			f := fates[s.Ref]
 			if s.Answered {
-				sg, err := insert(db.SuggestionKindSPAN, s.Ref, struct {
+				if f.status == db.SuggestionStatusREJECTED { // its author left it out: the post only quotes it
+					s.Implicit, s.Start, s.End, s.Quote = true, nil, nil, ""
+				}
+				var d decision
+				// Nothing to decide on it, unless the post says it too.
+				if answered.Statement.Valid && (s.Implicit || f.status == db.SuggestionStatusACCEPTED) {
+					d = decision{db.SuggestionStatusACCEPTED, answered.Statement}
+				}
+				if err := add(db.SuggestionKindSPAN, s.Ref, struct {
 					extraction.Span
 					Origin
-				}{s, answered.Origin}, nil)
-				if err != nil {
+				}{s, answered.Origin}, nil, d); err != nil {
 					return err
-				}
-				// Nothing to decide on it, unless the post says it too.
-				if answered.Statement.Valid && s.Implicit && sg.Status == db.SuggestionStatusPENDING {
-					if _, err := q.ReviewSuggestion(ctx, db.ReviewSuggestionParams{ID: sg.ID, Status: db.SuggestionStatusACCEPTED,
-						ResultID: answered.Statement, ReviewNote: pg.Text("the claim the post answers")}); err != nil {
-						return err
-					}
 				}
 				continue
 			}
+			p, d := f.passage(s)
 			conf := s.Confidence
-			if err := add(db.SuggestionKindSPAN, s.Ref, s, &conf); err != nil {
+			if err := add(db.SuggestionKindSPAN, s.Ref, p, &conf, d); err != nil {
 				return err
 			}
 			sum.Spans++
+			if !f.open() {
+				continue
+			}
 			// Statements of this debate that make the same claim in other words, found by
 			// rules and dictionary, with the reasons.
 			seen, proposed := map[uuid.UUID]bool{answered.Statement.UUID: true}, map[uuid.UUID]bool{}
@@ -171,7 +220,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			}
 			for i, l := range reader.same(s.CanonicalText) {
 				id := uuid.MustParse(l.Statement.ID)
-				if seen[id] {
+				if seen[id] || leaving[id] {
 					continue
 				}
 				seen[id], proposed[id] = true, true
@@ -180,7 +229,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 					"candidate_kind": reader.kinds[l.Statement.ID], "method": "analysis",
 					"verdict": l.Verdict, "reasons": l.Reasons,
 				}
-				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("a%s_%d", s.Ref, i), payload, nil); err != nil {
+				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("a%s_%d", s.Ref, i), payload, nil, decision{}); err != nil {
 					return err
 				}
 				sum.DuplicateCandidates++
@@ -201,12 +250,12 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			here, worded := map[uuid.UUID]bool{}, map[string]bool{}
 			for _, r := range local {
 				here[r.ID], worded[strings.ToLower(r.Text)] = true, true
-				if !seen[r.ID] {
+				if !seen[r.ID] && !leaving[r.ID] {
 					sims = append(sims, db.FindSimilarStatementsRow(r))
 				}
 			}
 			for _, r := range global { // a sentence found in several debates is proposed once
-				if words := strings.ToLower(r.Text); !seen[r.ID] && !here[r.ID] && !worded[words] {
+				if words := strings.ToLower(r.Text); !seen[r.ID] && !leaving[r.ID] && !here[r.ID] && !worded[words] {
 					worded[words] = true
 					sims = append(sims, r)
 				}
@@ -222,19 +271,31 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 					"candidate_kind": sim.Kind, "score": sim.Score, "method": "lexical-trgm", "elsewhere": !here[sim.ID],
 					"note": "lexical similarity only; check scope, period, quantifiers and negation",
 				}
-				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("d%s_%d", s.Ref, i), payload, &score); err != nil {
+				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("d%s_%d", s.Ref, i), payload, &score, decision{}); err != nil {
 					return err
 				}
 				sum.DuplicateCandidates++
 			}
 		}
+		for i, x := range past.gone() {
+			p, d := x.farewell(fmt.Sprintf("g%d", i+1))
+			if err := add(db.SuggestionKindSPAN, p.Ref, p, nil, d); err != nil {
+				return err
+			}
+		}
+		if err := past.move(ctx, q, c); err != nil {
+			return err
+		}
 		// A claim that contradicts a statement of the debate is a possible objection to it,
 		// even when the post does not mention that statement.
 		for _, s := range out.Spans {
-			if s.Reported || s.Answered || answers[s.Ref] != "" && answers[s.Ref] != extraction.AnsweredRef {
+			if s.Reported || s.Answered || !fates[s.Ref].open() || answers[s.Ref] != "" && answers[s.Ref] != extraction.AnsweredRef {
 				continue
 			}
 			for i, l := range reader.contrary(s.CanonicalText) {
+				if leaving[uuid.MustParse(l.Statement.ID)] {
+					continue
+				}
 				payload := map[string]any{
 					"ref": fmt.Sprintf("o%s_%d", s.Ref, i), "from_ref": s.Ref, "kind": "REBUT", "method": "analysis",
 					"to_statement_id": l.Statement.ID, "to_text": l.Statement.Text,
@@ -248,15 +309,17 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 					delete(payload, "to_statement_id")
 					delete(payload, "to_text")
 				}
-				if err := add(db.SuggestionKindRELATION, payload["ref"].(string), payload, nil); err != nil {
+				if err := add(db.SuggestionKindRELATION, payload["ref"].(string), payload, nil, decision{}); err != nil {
 					return err
 				}
 				sum.Relations++
 			}
 		}
 		for _, inf := range out.Inferences {
+			b, d := links.decide(db.SuggestionKindINFERENCE, bond{inf.PremiseRefs, inf.ConclusionRef})
+			inf.PremiseRefs = b.From
 			conf := inf.Confidence
-			if err := add(db.SuggestionKindINFERENCE, inf.Ref, inf, &conf); err != nil {
+			if err := add(db.SuggestionKindINFERENCE, inf.Ref, inf, &conf, d); err != nil {
 				return err
 			}
 			sum.Inferences++
@@ -267,22 +330,34 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			if isCatalogQuestion(out, cq) {
 				continue
 			}
-			if err := add(db.SuggestionKindCRITICALQUESTION, cq.Ref, cq, nil); err != nil {
+			if err := add(db.SuggestionKindCRITICALQUESTION, cq.Ref, cq, nil, decision{}); err != nil {
 				return err
 			}
 			sum.CustomQuestions++
 		}
 		for _, r := range out.Relations {
+			_, d := links.decide(db.SuggestionKindRELATION, bond{[]string{r.FromRef}, r.ToRef})
 			conf := r.Confidence
-			if err := add(db.SuggestionKindRELATION, r.Ref, r, &conf); err != nil {
+			if err := add(db.SuggestionKindRELATION, r.Ref, r, &conf, d); err != nil {
 				return err
 			}
 			sum.Relations++
 		}
-		// The queue can take a while: tell the author when the breakdown awaits them.
-		if err := notify.Send(ctx, q, notify.Notification{To: pg.UUID(c.AuthorID), Type: notify.BreakdownReady,
-			DebateID: c.DebateID, SubjectType: "contribution", SubjectID: c.ID}); err != nil {
+		for i, k := range links.kept() {
+			ref := fmt.Sprintf("k%d", i+1)
+			kind, payload := k.proposal(ref)
+			if err := add(kind, ref, payload, nil, decision{db.SuggestionStatusACCEPTED, pg.UUID(uuid.MustParse(k.id))}); err != nil {
+				return err
+			}
+		}
+		// The queue can take a while: tell the author when something awaits them.
+		if waiting, err := q.CountPendingClaims(ctx, []uuid.UUID{c.ID}); err != nil {
 			return err
+		} else if len(waiting) > 0 && !c.WithdrawnAt.Valid {
+			if err := notify.Send(ctx, q, notify.Notification{To: pg.UUID(c.AuthorID), Type: notify.BreakdownReady,
+				DebateID: c.DebateID, SubjectType: "contribution", SubjectID: c.ID}); err != nil {
+				return err
+			}
 		}
 		return events.Append(ctx, q, service, events.Event{
 			Type: events.ExtractionProposalGenerated, AggregateType: "contribution", AggregateID: c.ID,

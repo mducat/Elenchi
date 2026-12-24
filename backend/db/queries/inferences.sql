@@ -1,7 +1,7 @@
 -- name: CreateInference :one
 INSERT INTO inference (id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id,
-                       created_by, assistant_trace, review_status, reviewed_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                       created_by, assistant_trace, review_status, reviewed_by, contribution_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: AddPremise :exec

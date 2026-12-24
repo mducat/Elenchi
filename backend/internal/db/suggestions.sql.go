@@ -14,10 +14,12 @@ import (
 )
 
 const countPendingClaims = `-- name: CountPendingClaims :many
-SELECT contribution_id, count(*)::int AS n FROM suggestion
-WHERE contribution_id = ANY($1::uuid[]) AND kind = 'SPAN' AND (ref <> 's0' OR payload->>'implicit' = 'false')
-  AND status IN ('PENDING','DEFERRED')
-GROUP BY contribution_id
+SELECT g.contribution_id, COALESCE(NULLIF(count(*) FILTER (WHERE g.kind = 'SPAN'), 0), count(*))::int AS n
+FROM suggestion g JOIN contribution c ON c.id = g.contribution_id AND c.extraction_job_id = g.job_id
+WHERE c.id = ANY($1::uuid[]) AND g.status IN ('PENDING','DEFERRED')
+  AND (g.kind = 'SPAN' AND (g.ref <> 's0' OR g.payload->>'implicit' = 'false')
+       OR g.kind = 'INFERENCE' OR g.kind = 'RELATION' AND g.payload->>'to_ref' IS NOT NULL)
+GROUP BY g.contribution_id
 `
 
 type CountPendingClaimsRow struct {
@@ -25,8 +27,8 @@ type CountPendingClaimsRow struct {
 	N              int32     `json:"n"`
 }
 
-// Claims read in posts that their author has not decided on yet. The one a post answers, s0,
-// counts when the post says it too.
+// Claims read in posts, as they are now, that their author has not decided on yet, or else the links
+// between those decided on before. The one a post answers, s0, counts when the post says it too.
 func (q *Queries) CountPendingClaims(ctx context.Context, ids []uuid.UUID) ([]CountPendingClaimsRow, error) {
 	rows, err := q.db.Query(ctx, countPendingClaims, ids)
 	if err != nil {
@@ -96,12 +98,19 @@ func (q *Queries) CreateSuggestion(ctx context.Context, arg CreateSuggestionPara
 	return i, err
 }
 
-const getSuggestion = `-- name: GetSuggestion :one
+const deleteSuggestionsByAuthor = `-- name: DeleteSuggestionsByAuthor :exec
+DELETE FROM suggestion WHERE contribution_id IN (SELECT id FROM contribution WHERE author_id = $1)
+`
 
+func (q *Queries) DeleteSuggestionsByAuthor(ctx context.Context, authorID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSuggestionsByAuthor, authorID)
+	return err
+}
+
+const getSuggestion = `-- name: GetSuggestion :one
 SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE id = $1
 `
 
-// s2 before s10
 func (q *Queries) GetSuggestion(ctx context.Context, id uuid.UUID) (Suggestion, error) {
 	row := q.db.QueryRow(ctx, getSuggestion, id)
 	var i Suggestion
@@ -124,12 +133,20 @@ func (q *Queries) GetSuggestion(ctx context.Context, id uuid.UUID) (Suggestion, 
 	return i, err
 }
 
-const listSuggestionsByContribution = `-- name: ListSuggestionsByContribution :many
-SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE contribution_id = $1 ORDER BY kind, length(ref), ref
+const listFormerSuggestions = `-- name: ListFormerSuggestions :many
+
+SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE contribution_id = $1 AND job_id <> $2 ORDER BY created_at, kind, length(ref), ref
 `
 
-func (q *Queries) ListSuggestionsByContribution(ctx context.Context, contributionID uuid.UUID) ([]Suggestion, error) {
-	rows, err := q.db.Query(ctx, listSuggestionsByContribution, contributionID)
+type ListFormerSuggestionsParams struct {
+	ContributionID uuid.UUID `json:"contribution_id"`
+	JobID          uuid.UUID `json:"job_id"`
+}
+
+// s2 before s10
+// What was read in a post before its author edited it, oldest first.
+func (q *Queries) ListFormerSuggestions(ctx context.Context, arg ListFormerSuggestionsParams) ([]Suggestion, error) {
+	rows, err := q.db.Query(ctx, listFormerSuggestions, arg.ContributionID, arg.JobID)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +178,60 @@ func (q *Queries) ListSuggestionsByContribution(ctx context.Context, contributio
 		return nil, err
 	}
 	return items, nil
+}
+
+const listSuggestionsByContribution = `-- name: ListSuggestionsByContribution :many
+SELECT g.id, g.contribution_id, g.job_id, g.kind, g.ref, g.payload, g.confidence, g.provenance, g.status, g.result_id, g.reviewed_by, g.reviewed_at, g.review_note, g.created_at FROM suggestion g JOIN contribution c ON c.id = g.contribution_id AND c.extraction_job_id = g.job_id
+WHERE c.id = $1
+ORDER BY g.kind, length(g.ref), g.ref
+`
+
+// What is read in a post as it is now.
+func (q *Queries) ListSuggestionsByContribution(ctx context.Context, id uuid.UUID) ([]Suggestion, error) {
+	rows, err := q.db.Query(ctx, listSuggestionsByContribution, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Suggestion{}
+	for rows.Next() {
+		var i Suggestion
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContributionID,
+			&i.JobID,
+			&i.Kind,
+			&i.Ref,
+			&i.Payload,
+			&i.Confidence,
+			&i.Provenance,
+			&i.Status,
+			&i.ResultID,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.ReviewNote,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const redactAnsweredClaimsByAuthor = `-- name: RedactAnsweredClaimsByAuthor :exec
+UPDATE suggestion SET payload = jsonb_set(payload, '{canonical_text}', '"[redacted]"')
+WHERE kind = 'SPAN' AND result_id IS NULL
+  AND payload->'source'->>'contribution_id' IN (SELECT id::text FROM contribution WHERE author_id = $1)
+`
+
+// The posts that answer what somebody's posts say keep a copy of it until it is published.
+func (q *Queries) RedactAnsweredClaimsByAuthor(ctx context.Context, authorID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, redactAnsweredClaimsByAuthor, authorID)
+	return err
 }
 
 const reviewSuggestion = `-- name: ReviewSuggestion :one

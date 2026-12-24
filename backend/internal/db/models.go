@@ -1195,6 +1195,7 @@ type Conflict struct {
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	ReviewedAt         pgtype.Timestamptz `json:"reviewed_at"`
 	WithdrawnAt        pgtype.Timestamptz `json:"withdrawn_at"`
+	ContributionID     uuid.NullUUID      `json:"contribution_id"`
 }
 
 type Contribution struct {
@@ -1210,6 +1211,15 @@ type Contribution struct {
 	RedactedAt         pgtype.Timestamptz `json:"redacted_at"`
 	ReplyToID          uuid.NullUUID      `json:"reply_to_id"`
 	ReplyToStatementID uuid.NullUUID      `json:"reply_to_statement_id"`
+	EditedAt           pgtype.Timestamptz `json:"edited_at"`
+	WithdrawnAt        pgtype.Timestamptz `json:"withdrawn_at"`
+}
+
+type ContributionVersion struct {
+	ContributionID uuid.UUID          `json:"contribution_id"`
+	Since          pgtype.Timestamptz `json:"since"`
+	Text           string             `json:"text"`
+	Language       string             `json:"language"`
 }
 
 type CqAssessment struct {
@@ -1355,6 +1365,7 @@ type Inference struct {
 	Version        int32              `json:"version"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	WithdrawnAt    pgtype.Timestamptz `json:"withdrawn_at"`
+	ContributionID uuid.NullUUID      `json:"contribution_id"`
 }
 
 type InferencePremise struct {

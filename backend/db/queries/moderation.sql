@@ -12,6 +12,13 @@ WHERE (sqlc.arg('status')::text = 'ALL' OR r.status::text = sqlc.arg('status')::
 ORDER BY r.created_at
 LIMIT sqlc.arg('max_results');
 
+-- name: ContributionTextAt :one
+-- What a post said when it was reported: its author can edit it since.
+SELECT COALESCE((SELECT v.text FROM contribution_version v
+                 WHERE v.contribution_id = c.id AND v.since <= sqlc.arg('at')::timestamptz AND c.edited_at > sqlc.arg('at')::timestamptz
+                 ORDER BY v.since DESC LIMIT 1), c.text)::text AS text
+FROM contribution c WHERE c.id = sqlc.arg('id');
+
 -- name: GetReport :one
 SELECT * FROM moderation_report WHERE id = $1;
 

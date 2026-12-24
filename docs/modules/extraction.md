@@ -36,6 +36,27 @@ A post can answer one whose author has not checked its breakdown yet. The claim 
 published in that author's name and words. They still reword it, and the reply follows, or leave
 it out, which withdraws it.
 
+## When a post is edited
+
+Its new text is read by another job, and `pipeline/reread.go` compares what it says with what the
+post said before:
+
+- **the same claim**, case and punctuation aside, keeps what was decided, even left out: nobody is
+  asked again;
+- **other words** for a claim (`Alike`) are proposed as its new wording (`REWORDED`);
+- **a claim that the text does not say any more** is proposed to be withdrawn (`GONE`), unless
+  something else in the debate rests on it: it then stays without a question;
+- **a claim said again** after it was withdrawn is proposed to come back (`BACK`);
+- the rest is new, and links between claims that did not change keep what was decided too.
+
+The payload has the former claim in `former`. The debate does not change before the author decides,
+except that a post is not a source any more for what it does not say. A link that they made between
+two claims stays when the new text says nothing else about these two.
+
+A post that may not be read keeps the claims that its new text still quotes; the others stay in the
+debate without it. One that is a single claim, such as the answer to a critical question, gives it
+its new words.
+
 ## What the rules do
 
 The [analysis module](analysis.md) (`argument`) finds the claims, reasons and objections.

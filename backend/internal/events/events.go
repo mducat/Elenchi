@@ -17,6 +17,9 @@ import (
 // Event type names (App. B).
 const (
 	ContributionCreated         = "ContributionCreated"
+	ContributionEdited          = "ContributionEdited"
+	ContributionWithdrawn       = "ContributionWithdrawn"
+	ContributionPutBack         = "ContributionPutBack"
 	ExtractionJobQueued         = "ExtractionJobQueued"
 	ExtractionProposalGenerated = "ExtractionProposalGenerated"
 	ExtractionProposalReviewed  = "ExtractionProposalReviewed"

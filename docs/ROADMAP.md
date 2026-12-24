@@ -48,7 +48,7 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Crucial questions** (research agenda next) | M | Rank open questions by dependent conclusions; turn them into tasks, which anybody can end by saying what was found (§11.2). |
 | ✅ | **Plain-language debate summary** | M | State of the debate — agreed, disputed (and why), missing — every sentence linked to its nodes, nothing invented (§11.5). |
 | ✅ | **Accepted arguments in one view** | M | "I accept" on a claim or on an argument with its claims; `/accepted` gathers them by debate, and says what was reworded or withdrawn since. Only the person sees it. |
-| ⬜ | Coherent sets of starting points | M | Among what a person accepts, the claims that nothing else accepted supports ("axioms"), those that contradict each other, and the coherent sets, which can be named. Close to the private consistency check below. |
+| ✅ | **Coherent sets of starting points** | M | On `/accepted`, for the person alone: the accepted claims that no accepted argument supports ("axioms"), the objections between two things they accept, which they settle, and the largest sets without any, which they can name. |
 | ⬜ | The sets other people accept | M | Comparing them, each person choosing what others see. |
 
 ## Discovery and community
@@ -60,7 +60,7 @@ What a run through a whole debate showed to be missing first.
 | ⬜ | Reusing claims across debates | M | Shared canonical statements with shared history and sources. |
 | ⬜ | Similar reasoning elsewhere | L | Analogous schemes across debates and where the analogy breaks (§11.1). |
 | ✅ | **Profiles and per-domain reputation** | M | How someone's work was received, per task and kind of claim, judged by others only (§4.1, §10.4). |
-| ⬜ | Private consistency check | M | Opt-in hints about one's own conflicting positions (§11.3). |
+| 🚧 | Private consistency check | M | Hints about one's own conflicting positions (§11.3): within a debate, from the objections made there (`/accepted`). Not yet across debates, nor for contradictions nobody pointed out. |
 
 ## Abuse resistance
 

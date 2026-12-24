@@ -184,6 +184,10 @@ in the debate in other words.
 - **What one accepts** (`/accepted`, `internal/httpapi/handlers_acceptances.go`, migration 0021):
   "I accept" on a claim, or on an argument with the claims it links. The page gathers them by debate
   and says what was reworded or withdrawn since. Nobody else can read it, and it is not a review.
+- **Starting points and coherent groups** (`GET /debates/{id}/position`, `argumentation/positions.go`,
+  migration 0022): among what one accepts in a debate, the claims that no accepted argument supports,
+  the objections between two accepted things ("both hold together" settles one), and the largest
+  groups that lead to none. A group can be named; its name follows it as one accepts more or less.
 - **Editing one's post** (`internal/httpapi/posts.go`, `internal/pipeline/reread.go`, migration
   0018): its author checks only what the new text changes in the debate, which waits for them. A
   post can be withdrawn too, with what it brought, and put back. Anyone can read what it said.

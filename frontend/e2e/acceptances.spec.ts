@@ -43,7 +43,7 @@ test('what one accepts is gathered on a page of one’s own, and said again once
 	await claim.click();
 	await page.getByRole('link', { name: 'Voir ce que j’accepte' }).click();
 	const debate = page.locator('section').filter({ hasText: title });
-	const [boxes, alone] = [debate.locator('article'), debate.locator('li')];
+	const [boxes, alone] = [debate.locator('article'), debate.locator('li.card')];
 	await expect(boxes).toHaveCount(1);
 	for (const text of [THESIS, FULL, SLOW]) await expect(boxes).toContainText(text);
 	await expect(alone).toHaveCount(1);
@@ -65,4 +65,44 @@ test('what one accepts is gathered on a page of one’s own, and said again once
 	await expect(other.getByText('Vous n’avez encore rien accepté.')).toBeVisible();
 	await other.goto(`/debates/${id}?tab=arguments&point=${thesis.id}`);
 	await expect(other.getByRole('button', { name: 'J’accepte l’argument' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('what one accepts is read as a whole: oppositions are settled, coherent groups are named', async ({ browser, request }) => {
+	const [ana, ben] = [handle('ana'), handle('ben')];
+	const { id, title } = await newDebate(request, ana, { language: 'fr' });
+	const [thesis, full, cost] = await Promise.all([THESIS, FULL, COST].map((text) =>
+		api<{ id: string }>(request, ana, 'POST', `/debates/${id}/statements`, { text, kind: 'FACT', language: 'fr' })));
+	const argument = await api(request, ana, 'POST', `/debates/${id}/inferences`, { scheme: 'consequences', premise_ids: [full.id], conclusion_id: thesis.id });
+	await api(request, ana, 'POST', '/conflicts', { debate_id: id, kind: 'REBUT', source_statement_id: cost.id, target_statement_id: thesis.id, rationale: 'La ville est endettée' });
+	await api(request, ben, 'PUT', `/inferences/${argument.id}/acceptance`);
+	await api(request, ben, 'PUT', `/statements/${cost.id}/acceptance`);
+
+	const page = await pageAs(browser, ben, 'fr');
+	await page.goto('/accepted');
+	const debate = page.locator('section').filter({ hasText: title });
+	const groups = debate.locator('.group');
+	await expect(debate.getByText('Une opposition à trancher')).toBeVisible();
+	await expect(debate.locator('.opposition')).toContainText(COST);
+	await expect(groups).toHaveCount(2);
+	const buses = groups.filter({ hasText: FULL });
+	await buses.getByRole('button', { name: 'Nommer ce groupe' }).click();
+	await debate.getByLabel('Nom du groupe').fill('La ville sans voiture');
+	await debate.getByRole('button', { name: 'Enregistrer' }).click();
+	await expect(buses.getByRole('heading', { name: 'La ville sans voiture' })).toBeVisible();
+
+	// Both hold for them: one group, which keeps its name and says what came in.
+	await debate.getByRole('button', { name: 'Les deux tiennent ensemble' }).click();
+	await expect(groups).toHaveCount(1);
+	await expect(groups).toContainText('La ville sans voiture');
+	await expect(groups).toContainText('Ajouté depuis que vous l’avez nommé');
+	await groups.getByRole('button', { name: 'Le nom convient toujours' }).click();
+	await expect(groups).not.toContainText('Ajouté depuis');
+
+	// Looked at again, it is settled the other way.
+	await debate.getByRole('button', { name: 'Revoir' }).click();
+	await expect(groups).toHaveCount(2);
+	await debate.getByRole('button', { name: 'Ne plus accepter la première' }).click();
+	await expect(groups).toHaveCount(1);
+	await expect(groups).toContainText('N’y est plus');
+	await expect(debate.locator('.opposition')).toHaveCount(0);
 });

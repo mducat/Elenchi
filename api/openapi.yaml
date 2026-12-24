@@ -1613,6 +1613,95 @@ paths:
                 items: {$ref: '#/components/schemas/AcceptedInDebate'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/position:
+    get:
+      operationId: getPosition
+      tags: [acceptances]
+      description: >-
+        What the caller accepts in a debate, read as a whole: where it starts from, the objections
+        between two things they accept, and the starting points that go together. Only they can read it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The position of the caller
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Position'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/reconciliations/{conflictId}:
+    put:
+      operationId: reconcile
+      tags: [acceptances]
+      description: >-
+        The caller holds together both sides of an objection, which does not count any more in their
+        position, until one of its claims changes. The objection stays as it is in the debate.
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      responses:
+        '204': {description: Held together}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unreconcile
+      tags: [acceptances]
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      responses:
+        '204': {description: The objection counts again}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/claim-sets:
+    post:
+      operationId: nameClaims
+      tags: [acceptances]
+      description: Names starting points that go together, for the caller alone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [debate_id, name, claims]
+              properties:
+                debate_id: {type: string, format: uuid}
+                name: {type: string, minLength: 1, maxLength: 80}
+                claims: {type: array, minItems: 1, maxItems: 500, items: {type: string, format: uuid}}
+      responses:
+        '201':
+          description: Named
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/claim-sets/{setId}:
+    put:
+      operationId: changeClaimSet
+      tags: [acceptances]
+      description: Gives a set another name, or other claims.
+      parameters: [{$ref: '#/components/parameters/SetId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, minLength: 1, maxLength: 80}
+                claims: {type: array, minItems: 1, maxItems: 500, items: {type: string, format: uuid}}
+      responses:
+        '204': {description: Changed}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteClaimSet
+      tags: [acceptances]
+      parameters: [{$ref: '#/components/parameters/SetId'}]
+      responses:
+        '204': {description: Forgotten}
+        default: {$ref: '#/components/responses/Error'}
+
   /users/me/export:
     get:
       operationId: exportMe
@@ -1627,6 +1716,11 @@ paths:
 
 components:
   parameters:
+    SetId:
+      name: setId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     GroupId:
       name: groupId
       in: path
@@ -2082,6 +2176,58 @@ components:
           type: array
           description: Those accepted on their own, whether or not an accepted argument has them too
           items: {$ref: '#/components/schemas/AcceptedClaim'}
+    Position:
+      type: object
+      required: [starting_points, oppositions, groups, former_sets, complete]
+      properties:
+        starting_points:
+          type: array
+          description: The accepted claims that no accepted argument supports
+          items: {$ref: '#/components/schemas/ClaimRef'}
+        oppositions:
+          type: array
+          items: {$ref: '#/components/schemas/Opposition'}
+        groups:
+          type: array
+          description: The largest groups of starting points that lead to no opposition. One when nothing opposes.
+          items: {$ref: '#/components/schemas/CoherentGroup'}
+        former_sets:
+          type: array
+          description: Named sets that none of the groups takes up any more
+          items: {$ref: '#/components/schemas/ClaimSet'}
+        complete: {type: boolean, description: False when there are more groups than those given}
+    Opposition:
+      type: object
+      required: [conflict_ids, claim, against, pending, reconciled]
+      properties:
+        conflict_ids: {type: array, items: {type: string, format: uuid}, description: Several when each side objects to the other}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        against: {$ref: '#/components/schemas/ClaimRef'}
+        argument_id: {type: string, format: uuid, description: 'When only the reasoning of this argument for `against` is contested'}
+        pending: {type: boolean, description: Nobody has reviewed the objection yet}
+        reconciled: {type: boolean, description: The caller holds both together}
+    CoherentGroup:
+      type: object
+      required: [claims]
+      properties:
+        claims: {type: array, items: {type: string, format: uuid}}
+        named: {$ref: '#/components/schemas/GroupName'}
+    GroupName:
+      type: object
+      required: [id, name, added, missing]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        added: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: What the group has besides what was named}
+        missing: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: What was named and is not in it any more}
+    ClaimSet:
+      type: object
+      required: [id, debate_id, name, claims]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        name: {type: string}
+        claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
     AcceptedArgument:
       type: object
       required: [id, scheme, review_status, premises, conclusion, accepted_at]
@@ -3163,8 +3309,12 @@ components:
         admin: {type: boolean}
     UserExport:
       type: object
-      required: [user, contributions, texts, accepted, events, exported_at]
+      required: [user, contributions, texts, accepted, claim_sets, events, exported_at]
       properties:
+        claim_sets:
+          type: array
+          description: The groups of claims they named
+          items: {$ref: '#/components/schemas/ClaimSet'}
         accepted:
           type: array
           description: The claims and the arguments they accept, which nobody else can read

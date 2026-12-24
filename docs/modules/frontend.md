@@ -60,4 +60,4 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 ## Checks
 
 `npm run check` type-checks. `npm run test:e2e` runs the Playwright journeys in `e2e/`, which
-need a running API in `dev` mode (see the main [README](../../README.md)).
+need a running API in `dev` mode and the worker (see the main [README](../../README.md)). CI runs both.

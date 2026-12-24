@@ -50,3 +50,52 @@ jobs:
       - run: npm install
       - run: npm run check
       - run: npm run build
+
+  e2e:
+    # Browser journeys against the real API, worker and database. The API runs in development
+    # auth mode, where anyone can act as anyone: here only, never where others can reach it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: elenchi, POSTGRES_PASSWORD: elenchi, POSTGRES_DB: elenchi}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U elenchi" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_URL: postgres://elenchi:elenchi@localhost:5432/elenchi?sslmode=disable
+      ELENCHI_AUTH_MODE: dev
+      ELENCHI_HTTP_ADDR: 127.0.0.1:8080
+      ELENCHI_ADMIN_HANDLES: e2eadmin
+      ELENCHI_WRITES_PER_MINUTE: '6000'
+      ELENCHI_WRITE_BURST: '2000'
+      ELENCHI_API: http://127.0.0.1:8080
+      E2E_ADMIN: e2eadmin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24', cache-dependency-path: backend/go.sum}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Start the API and the worker
+        working-directory: backend
+        run: |
+          go build -o /tmp/bin/ ./cmd/...
+          /tmp/bin/migrate
+          /tmp/bin/api > /tmp/api.log 2>&1 &
+          /tmp/bin/worker > /tmp/worker.log 2>&1 &
+          curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/readyz
+      - name: Build the web app
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run test:e2e
+        working-directory: frontend
+      - if: failure()
+        run: tail -n 200 /tmp/api.log /tmp/worker.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: {name: playwright-report, path: frontend/playwright-report, retention-days: 7}

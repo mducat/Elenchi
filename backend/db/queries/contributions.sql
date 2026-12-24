@@ -131,6 +131,9 @@ SELECT x.* FROM (
   UNION ALL SELECT 'REPLY', COALESCE(r.inference_id, r.conflict_id), r.reply, r.created_at FROM review r
     LEFT JOIN inference i ON i.id = r.inference_id LEFT JOIN conflict k ON k.id = r.conflict_id
     WHERE r.reply IS NOT NULL AND sqlc.arg('author') IN (i.created_by, k.created_by)
+  UNION ALL SELECT 'RESEARCH', t.id, concat_ws(E'\n', t.title, NULLIF(t.description, ''), t.closure_criteria), t.created_at
+    FROM research_task t WHERE t.created_by = sqlc.arg('author')
+  UNION ALL SELECT 'OUTCOME', o.task_id, o.note, o.created_at FROM research_outcome o WHERE o.created_by = sqlc.arg('author')
 ) x
 ORDER BY x.written_at;
 

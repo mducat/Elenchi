@@ -133,6 +133,9 @@ export const api = {
 		request<CriticalQuestion>('POST', `/critical-questions/${id}/assessments`, { verdict, note }),
 	createTask: (b: { debate_id: string; title: string; closure_criteria: string; critical_question_id?: string }) =>
 		request<ResearchTask>('POST', '/tasks', b),
+	/** `note`: what was found, or why the research is given up. */
+	endTask: (id: string, status: 'DONE' | 'ABANDONED', note: string) => request<void>('PUT', `/tasks/${id}/outcome`, { status, note }),
+	resumeTask: (id: string) => request<void>('DELETE', `/tasks/${id}/outcome`),
 
 	evaluate: (debateId: string, semantics: Semantics, value_profile_id?: string) =>
 		request<{ evaluation_id: string; job_id: string }>('POST', '/evaluations', { debate_id: debateId, semantics, value_profile_id }),

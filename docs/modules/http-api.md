@@ -16,6 +16,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 |---|---|
 | `handlers_debates.go`, `handlers_statements.go`, `handlers_arguments.go` | Core graph: debates, statements, inferences, conflicts, questions |
 | `proposals.go` | Reviewing an argument or an objection, asking for another opinion, withdrawing and putting back |
+| `tasks.go` | What is looked for to answer a question: starting a research, ending it with what it came to, taking it up again |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |

@@ -12,6 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addResearchOutcome = `-- name: AddResearchOutcome :exec
+INSERT INTO research_outcome (id, task_id, status, note, created_by) VALUES ($1, $2, $3, $4, $5)
+`
+
+type AddResearchOutcomeParams struct {
+	ID        uuid.UUID  `json:"id"`
+	TaskID    uuid.UUID  `json:"task_id"`
+	Status    TaskStatus `json:"status"`
+	Note      string     `json:"note"`
+	CreatedBy uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) AddResearchOutcome(ctx context.Context, arg AddResearchOutcomeParams) error {
+	_, err := q.db.Exec(ctx, addResearchOutcome,
+		arg.ID,
+		arg.TaskID,
+		arg.Status,
+		arg.Note,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const createResearchTask = `-- name: CreateResearchTask :one
 INSERT INTO research_task (id, debate_id, title, description, closure_criteria, owner_id, due_at, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -57,31 +80,73 @@ func (q *Queries) CreateResearchTask(ctx context.Context, arg CreateResearchTask
 	return i, err
 }
 
-const listDebateTasks = `-- name: ListDebateTasks :many
-SELECT id, debate_id, title, description, closure_criteria, status, owner_id, due_at, created_by, created_at, updated_at FROM research_task WHERE debate_id = $1 ORDER BY created_at
+const getTask = `-- name: GetTask :one
+SELECT id, debate_id, title, description, closure_criteria, status, owner_id, due_at, created_by, created_at, updated_at FROM research_task WHERE id = $1
 `
 
-func (q *Queries) ListDebateTasks(ctx context.Context, debateID uuid.UUID) ([]ResearchTask, error) {
+func (q *Queries) GetTask(ctx context.Context, id uuid.UUID) (ResearchTask, error) {
+	row := q.db.QueryRow(ctx, getTask, id)
+	var i ResearchTask
+	err := row.Scan(
+		&i.ID,
+		&i.DebateID,
+		&i.Title,
+		&i.Description,
+		&i.ClosureCriteria,
+		&i.Status,
+		&i.OwnerID,
+		&i.DueAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listDebateTasks = `-- name: ListDebateTasks :many
+SELECT t.id, t.debate_id, t.title, t.description, t.closure_criteria, t.status, t.owner_id, t.due_at, t.created_by, t.created_at, t.updated_at, o.status AS outcome, o.note, o.created_at AS ended_at, u.handle AS ended_by
+FROM research_task t
+LEFT JOIN research_outcome o ON o.task_id = t.id
+  AND NOT EXISTS (SELECT 1 FROM research_outcome n WHERE n.task_id = t.id AND n.created_at > o.created_at)
+LEFT JOIN app_user u ON u.id = o.created_by
+WHERE t.debate_id = $1
+ORDER BY t.created_at
+`
+
+type ListDebateTasksRow struct {
+	ResearchTask ResearchTask       `json:"research_task"`
+	Outcome      NullTaskStatus     `json:"outcome"`
+	Note         pgtype.Text        `json:"note"`
+	EndedAt      pgtype.Timestamptz `json:"ended_at"`
+	EndedBy      pgtype.Text        `json:"ended_by"`
+}
+
+// Each with what it last came to, even when somebody took it up again since.
+func (q *Queries) ListDebateTasks(ctx context.Context, debateID uuid.UUID) ([]ListDebateTasksRow, error) {
 	rows, err := q.db.Query(ctx, listDebateTasks, debateID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ResearchTask{}
+	items := []ListDebateTasksRow{}
 	for rows.Next() {
-		var i ResearchTask
+		var i ListDebateTasksRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.DebateID,
-			&i.Title,
-			&i.Description,
-			&i.ClosureCriteria,
-			&i.Status,
-			&i.OwnerID,
-			&i.DueAt,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.ResearchTask.ID,
+			&i.ResearchTask.DebateID,
+			&i.ResearchTask.Title,
+			&i.ResearchTask.Description,
+			&i.ResearchTask.ClosureCriteria,
+			&i.ResearchTask.Status,
+			&i.ResearchTask.OwnerID,
+			&i.ResearchTask.DueAt,
+			&i.ResearchTask.CreatedBy,
+			&i.ResearchTask.CreatedAt,
+			&i.ResearchTask.UpdatedAt,
+			&i.Outcome,
+			&i.Note,
+			&i.EndedAt,
+			&i.EndedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -91,4 +156,41 @@ func (q *Queries) ListDebateTasks(ctx context.Context, debateID uuid.UUID) ([]Re
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockTask = `-- name: LockTask :one
+SELECT id, debate_id, title, description, closure_criteria, status, owner_id, due_at, created_by, created_at, updated_at FROM research_task WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockTask(ctx context.Context, id uuid.UUID) (ResearchTask, error) {
+	row := q.db.QueryRow(ctx, lockTask, id)
+	var i ResearchTask
+	err := row.Scan(
+		&i.ID,
+		&i.DebateID,
+		&i.Title,
+		&i.Description,
+		&i.ClosureCriteria,
+		&i.Status,
+		&i.OwnerID,
+		&i.DueAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setTaskStatus = `-- name: SetTaskStatus :exec
+UPDATE research_task SET status = $2, updated_at = now() WHERE id = $1
+`
+
+type SetTaskStatusParams struct {
+	ID     uuid.UUID  `json:"id"`
+	Status TaskStatus `json:"status"`
+}
+
+func (q *Queries) SetTaskStatus(ctx context.Context, arg SetTaskStatusParams) error {
+	_, err := q.db.Exec(ctx, setTaskStatus, arg.ID, arg.Status)
+	return err
 }

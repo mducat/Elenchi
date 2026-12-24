@@ -152,6 +152,12 @@ func (s *Server) describeSubject(ctx context.Context, typ string, id uuid.UUID) 
 			target = conclusion(cq.InferenceID.UUID)
 		}
 		return truncate(cqPrompt(i18n.FromContext(ctx), cq), 140), target
+	case "research_task":
+		t, err := q.GetTask(ctx, id)
+		if err != nil {
+			return "", uuid.Nil
+		}
+		return truncate(t.Title, 140), uuid.Nil
 	case "contribution":
 		c, err := q.GetContribution(ctx, id)
 		if err != nil || c.RedactedAt.Valid {

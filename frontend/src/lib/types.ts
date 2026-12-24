@@ -164,7 +164,12 @@ export interface CriticalQuestion {
 }
 export type Verdict = 'SETTLES' | 'PARTLY' | 'DOES_NOT_SETTLE';
 
-export interface ResearchTask { id: UUID; title: string; description: string; closure_criteria: string; status: string; due_at?: string }
+export interface ResearchTask {
+	id: UUID; title: string; description: string; closure_criteria: string; due_at?: string;
+	status: 'OPEN' | 'IN_PROGRESS' | 'DONE' | 'ABANDONED';
+	/** What it last came to. Still there when somebody took it up again. */
+	outcome?: { status: 'DONE' | 'ABANDONED'; note: string; author: string; created_at: string };
+}
 
 /** A decision on an argument or an objection. */
 export interface Review {
@@ -220,7 +225,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;

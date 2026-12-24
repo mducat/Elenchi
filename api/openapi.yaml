@@ -893,6 +893,32 @@ paths:
               schema: {$ref: '#/components/schemas/ResearchTask'}
         default: {$ref: '#/components/responses/Error'}
 
+  /tasks/{taskId}/outcome:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: endTask
+      tags: [tasks]
+      description: Ends a research, saying what was found or why it is given up. Anybody who takes part can.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResearchOutcomeCreate'}
+      responses:
+        '204': {description: Ended}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: resumeTask
+      tags: [tasks]
+      description: Takes a research up again. What it came to before stays with it.
+      responses:
+        '204': {description: Open again}
+        default: {$ref: '#/components/responses/Error'}
+
   /evaluations:
     post:
       operationId: createEvaluation
@@ -2467,10 +2493,27 @@ components:
         description: {type: string}
         closure_criteria: {type: string}
         status: {type: string, enum: [OPEN, IN_PROGRESS, DONE, ABANDONED]}
+        outcome: {$ref: '#/components/schemas/ResearchOutcome'}
         owner_id: {type: string, format: uuid}
         due_at: {type: string, format: date-time}
         created_by: {type: string, format: uuid}
         created_at: {type: string, format: date-time}
+    ResearchOutcomeStatus: {type: string, enum: [DONE, ABANDONED]}
+    ResearchOutcome:
+      type: object
+      description: What a research last came to. Still there when somebody took it up again.
+      required: [status, note, author, created_at]
+      properties:
+        status: {$ref: '#/components/schemas/ResearchOutcomeStatus'}
+        note: {type: string, description: 'What was found, or why it was given up'}
+        author: {type: string, description: Handle}
+        created_at: {type: string, format: date-time}
+    ResearchOutcomeCreate:
+      type: object
+      required: [status, note]
+      properties:
+        status: {$ref: '#/components/schemas/ResearchOutcomeStatus'}
+        note: {type: string, minLength: 10, maxLength: 1000}
     ResearchTaskCreate:
       type: object
       required: [debate_id, title, closure_criteria]
@@ -2843,7 +2886,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}
@@ -3049,8 +3092,8 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal)'}
-        about: {type: string, format: uuid, description: 'The claim, the post, the objection, or the argument or objection reviewed'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to)'}
+        about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, or the research'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}
     DeletionResult:

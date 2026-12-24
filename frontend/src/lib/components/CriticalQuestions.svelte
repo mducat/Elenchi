@@ -1,10 +1,11 @@
 <script lang="ts">
 	// The gaps left in each argument: the argument in boxes, then the questions still open on it.
 	import { api, errorMessage } from '$lib/api';
-	import { i18n, t, kindLabel, statusLabel } from '$lib/i18n.svelte';
+	import { i18n, t, kindLabel } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { CriticalQuestion, CrucialQuestion, Graph, GraphEdge, ResearchTask, StatementKind, Verdict } from '$lib/types';
 	import ArgumentFigure from './ArgumentFigure.svelte';
+	import Research from './Research.svelte';
 	import Skeleton from './Skeleton.svelte';
 
 	let { debateId, questions, tasks, graph, onchange }: {
@@ -16,9 +17,9 @@
 	let opened = $state<string | null>(null);
 	let answerText = $state('');
 	let answerKind = $state<StatementKind>('FACT');
-	let tasking = $state(false);
-	let taskTitle = $state('');
-	let taskCriteria = $state('');
+	let searching = $state(false);
+	let toFind = $state('');
+	let until = $state('');
 
 	const nodes = $derived(new Map(graph.nodes.map((n) => [n.id, n])));
 	const taskById = $derived(new Map(tasks.map((x) => [x.id, x])));
@@ -64,8 +65,8 @@
 
 	function toggle(id: string) {
 		opened = opened === id ? null : id;
-		tasking = false;
-		answerText = taskTitle = taskCriteria = '';
+		searching = false;
+		answerText = toFind = until = '';
 	}
 	async function act(fn: () => Promise<unknown>) {
 		error = '';
@@ -103,6 +104,7 @@
 				{/if}
 				<ul>
 					{#each g.questions as q (q.id)}
+						{@const task = taskById.get(q.task_id ?? '')}
 						<li>
 							<div class="line">
 								<p class="prompt" id={`q-${q.id}`}>{q.prompt}</p>
@@ -113,13 +115,14 @@
 							{#if q.answer_assessment === 'NOT_SETTLED' && label(q.answer_statement_id)}
 								<p class="muted">{t('cq.previous')} <a href={`/statements/${q.answer_statement_id}`}>{label(q.answer_statement_id)}</a></p>
 							{/if}
-							{#if q.task_id}<p class="muted">{t('cq.task')} <strong>{taskById.get(q.task_id)?.title}</strong> ({statusLabel(taskById.get(q.task_id)?.status)})</p>{/if}
+							{#if task}<Research {task} {onchange} />{/if}
 							{#if opened === q.id}
-								{#if tasking}
-									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.createTask({ debate_id: debateId, title: taskTitle, closure_criteria: taskCriteria, critical_question_id: q.id })); }}>
-										<input aria-label={t('cq.taskTitle')} placeholder={t('cq.taskPh')} bind:value={taskTitle} required minlength="3" />
-										<input aria-label={t('cq.criteria')} placeholder={t('cq.criteriaPh')} bind:value={taskCriteria} required minlength="3" />
-										<div class="row"><button class="primary" type="submit">{t('cq.createTask')}</button><button type="button" onclick={() => (tasking = false)}>{t('home.cancel')}</button></div>
+								{#if searching}
+									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.createTask({ debate_id: debateId, title: toFind, closure_criteria: until, critical_question_id: q.id })); }}>
+										<!-- svelte-ignore a11y_autofocus -->
+										<label>{t('research.what')} <input placeholder={t('research.whatPh')} bind:value={toFind} required minlength="3" maxlength="300" autofocus /></label>
+										<label>{t('research.when')} <input placeholder={t('research.whenPh')} bind:value={until} required minlength="3" maxlength="2000" /></label>
+										<div class="row"><button class="primary" type="submit">{t('research.create')}</button><button type="button" onclick={() => (searching = false)}>{t('home.cancel')}</button></div>
 									</form>
 								{:else}
 									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.answerQuestion(q.id, { mode: 'ANSWER', answer: { text: answerText, kind: answerKind, language: i18n.locale } })); }}>
@@ -131,7 +134,7 @@
 												{#each KINDS as k}<option value={k}>{kindLabel(k)}</option>{/each}
 											</select>
 											<span class="other">
-												{#if !q.task_id}<button class="linkish" type="button" onclick={() => (tasking = true)}>{t('cq.makeTask')}</button>{/if}
+												{#if !q.task_id}<button class="linkish" type="button" onclick={() => (searching = true)}>{t('research.start')}</button>{/if}
 												<button class="linkish" type="button" onclick={() => act(() => api.answerQuestion(q.id, { mode: 'CONCEDE' }))} title={t('cq.concedeTitle')}>{t('cq.concede')}</button>
 											</span>
 										</div>
@@ -207,7 +210,9 @@
 	li .muted { margin: 4px 0 0; }
 	form { margin-top: 12px; }
 	textarea { min-height: 4.5rem; }
-	form .primary { min-height: 44px; padding: 0 20px; font-size: 1rem; }
+	form label { font-size: 1rem; }
+	form label input { margin-top: 6px; }
+	form .row > button { min-height: 44px; padding: 0 20px; font-size: 1rem; }
 	select { width: auto; min-height: 44px; }
 	.other { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-left: auto; }
 	.linkish { border: none; background: none; padding: 0; min-height: 32px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }

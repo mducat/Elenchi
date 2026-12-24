@@ -1147,6 +1147,7 @@ Generated answers must point to relevant nodes and sources; the system does not 
 |`PUT`, `DELETE`|`/api/v1/{contributions,statements,inferences,conflicts}/{id}/withdrawal`|Withdraw what one said, put it back|
 |`POST`|`/api/v1/critical-questions/{id}/answers`|Answer a CQ|
 |`POST`|`/api/v1/tasks`|Create research task|
+|`PUT`, `DELETE`|`/api/v1/tasks/{id}/outcome`|End a research with what it came to, take it up again|
 |`POST`|`/api/v1/evaluations`|Compute argumentation view|
 |`GET`|`/api/v1/evaluations/{id}`|Read result and explanation|
 |`GET`|`/api/v1/debates/{id}/graph`|Read authorized, bounded subgraph|
@@ -1424,7 +1425,7 @@ Suggested append-only events include:
 * `ReviewContested`
 * `ProposalWithdrawn`, `ProposalPutBack`
 * `CriticalQuestionAnswered`
-* `ResearchTaskCreated`
+* `ResearchTaskCreated`, `ResearchTaskEnded`, `ResearchTaskResumed`
 * `EvaluationComputed`
 * `ModerationActionRecorded`
 * `UserExportRequested`

@@ -1478,6 +1478,15 @@ type Reputation struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ResearchOutcome struct {
+	ID        uuid.UUID          `json:"id"`
+	TaskID    uuid.UUID          `json:"task_id"`
+	Status    TaskStatus         `json:"status"`
+	Note      string             `json:"note"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type ResearchTask struct {
 	ID              uuid.UUID          `json:"id"`
 	DebateID        uuid.UUID          `json:"debate_id"`

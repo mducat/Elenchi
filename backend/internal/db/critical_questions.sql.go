@@ -135,8 +135,8 @@ func (q *Queries) GetCriticalQuestion(ctx context.Context, id uuid.UUID) (Critic
 	return i, err
 }
 
-const linkCriticalQuestionTask = `-- name: LinkCriticalQuestionTask :exec
-UPDATE critical_question SET task_id = $2, updated_at = now() WHERE id = $1
+const linkCriticalQuestionTask = `-- name: LinkCriticalQuestionTask :execrows
+UPDATE critical_question SET task_id = $2, updated_at = now() WHERE id = $1 AND task_id IS NULL
 `
 
 type LinkCriticalQuestionTaskParams struct {
@@ -144,9 +144,13 @@ type LinkCriticalQuestionTaskParams struct {
 	TaskID uuid.NullUUID `json:"task_id"`
 }
 
-func (q *Queries) LinkCriticalQuestionTask(ctx context.Context, arg LinkCriticalQuestionTaskParams) error {
-	_, err := q.db.Exec(ctx, linkCriticalQuestionTask, arg.ID, arg.TaskID)
-	return err
+// A question has one research, which is taken up again rather than made twice.
+func (q *Queries) LinkCriticalQuestionTask(ctx context.Context, arg LinkCriticalQuestionTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkCriticalQuestionTask, arg.ID, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listAnswerVerdicts = `-- name: ListAnswerVerdicts :many
@@ -219,10 +223,10 @@ const listDebateCriticalQuestions = `-- name: ListDebateCriticalQuestions :many
 SELECT cq.id, cq.inference_id, cq.scheme, cq.catalog_id, cq.prompt, cq.status, cq.answer_statement_id, cq.answered_by, cq.answer_assessment, cq.task_id, cq.created_at, cq.updated_at, cq.withdrawn_answer_id FROM critical_question cq
 JOIN inference i ON i.id = cq.inference_id
 WHERE i.debate_id = $1 AND NOT argument_withdrawn(i.id)
-ORDER BY cq.created_at
+ORDER BY cq.created_at, cq.id
 `
 
-// An argument that was withdrawn raises no question.
+// An argument that was withdrawn raises no question. Those of an argument have the same date.
 func (q *Queries) ListDebateCriticalQuestions(ctx context.Context, debateID uuid.UUID) ([]CriticalQuestion, error) {
 	rows, err := q.db.Query(ctx, listDebateCriticalQuestions, debateID)
 	if err != nil {

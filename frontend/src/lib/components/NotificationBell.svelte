@@ -57,6 +57,7 @@
 				return `/debates/${n.debate_id}?tab=discussion#c-${n.subject_id}`;
 			case 'QUESTION_ANSWERED':
 			case 'ANSWER_ASSESSED':
+			case 'RESEARCH_ENDED':
 				return `/debates/${n.debate_id}?tab=questions`;
 			case 'PROPOSAL_REJECTED': // where its author can answer
 				return `/debates/${n.debate_id}?tab=arguments&aside=${n.subject_id}`;

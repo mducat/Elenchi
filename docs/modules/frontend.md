@@ -34,6 +34,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis. The type of a point is changed there |
 | `reviews.ts`, `components/ReviewQueue.svelte`, `ReviewHistory.svelte`, `SayWhy.svelte` | Reviewing: who may, what was decided before, and the reason of a refusal |
 | `components/ReviseClaim.svelte`, `WithdrawPanel.svelte`, `SetAside.svelte` | Correcting oneself: rewording, withdrawing, and the list of what is out of the debate |
+| `components/CriticalQuestions.svelte`, `Research.svelte` | The questions each argument leaves open, and what is being looked for to answer them |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
 | `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`) |
 | `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |

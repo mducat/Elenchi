@@ -29,15 +29,16 @@ WHERE status = 'OPEN' AND answer_statement_id IS NULL
 UPDATE critical_question SET answer_statement_id = withdrawn_answer_id, withdrawn_answer_id = NULL, answer_assessment = $2, status = $3
 WHERE id = $1;
 
--- name: LinkCriticalQuestionTask :exec
-UPDATE critical_question SET task_id = $2, updated_at = now() WHERE id = $1;
+-- name: LinkCriticalQuestionTask :execrows
+-- A question has one research, which is taken up again rather than made twice.
+UPDATE critical_question SET task_id = $2, updated_at = now() WHERE id = $1 AND task_id IS NULL;
 
 -- name: ListDebateCriticalQuestions :many
--- An argument that was withdrawn raises no question.
+-- An argument that was withdrawn raises no question. Those of an argument have the same date.
 SELECT cq.* FROM critical_question cq
 JOIN inference i ON i.id = cq.inference_id
 WHERE i.debate_id = $1 AND NOT argument_withdrawn(i.id)
-ORDER BY cq.created_at;
+ORDER BY cq.created_at, cq.id;
 
 -- name: UpsertAssessment :one
 INSERT INTO cq_assessment (id, critical_question_id, answer_statement_id, assessor_id, verdict, note)

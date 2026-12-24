@@ -45,7 +45,7 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Trust indicator per statement** | M | Sources fused by subjective logic: support / uncertainty / against, dependent sources counted once (§9). |
 | ✅ | **Value-profile comparison** | M | The same debate under two value orderings, the claims that change first (F-14, §7.4). |
 | ✅ | **Pivot search beyond one change** | M–L | Minimal sets of up to three moves (objections, arguments, questions, value swaps) that change a claim (§7.5). |
-| ✅ | **Crucial questions** (research agenda next) | M | Rank open questions by dependent conclusions; turn them into tasks (§11.2). |
+| ✅ | **Crucial questions** (research agenda next) | M | Rank open questions by dependent conclusions; turn them into tasks, which anybody can end by saying what was found (§11.2). |
 | ✅ | **Plain-language debate summary** | M | State of the debate — agreed, disputed (and why), missing — every sentence linked to its nodes, nothing invented (§11.5). |
 | ⬜ | Accepted arguments in one view | L | The arguments a person accepts, together. Then the coherent sets of starting points ("axioms") among them, which can be named, and the sets other people accept. Needs a way to say "I accept this" (today one can only review), and each person's choice of what others see. Close to the private consistency check below. |
 

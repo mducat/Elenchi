@@ -91,11 +91,11 @@ func (s *Server) objectVisible(ctx context.Context, kind string, id uuid.UUID) (
 }
 
 // objectRoutes maps the id-addressed paths to the kind of object they address.
-var objectRoute = regexp.MustCompile(`^/api/v1/(statements|inferences|conflicts|critical-questions|contributions|evaluations)/([0-9a-fA-F-]{36})(/|$)`)
+var objectRoute = regexp.MustCompile(`^/api/v1/(statements|inferences|conflicts|critical-questions|contributions|evaluations|tasks)/([0-9a-fA-F-]{36})(/|$)`)
 
 var routeKind = map[string]string{
 	"statements": "statement", "inferences": "inference", "conflicts": "conflict",
-	"critical-questions": "critical_question", "contributions": "contribution", "evaluations": "evaluation",
+	"critical-questions": "critical_question", "contributions": "contribution", "evaluations": "evaluation", "tasks": "task",
 }
 
 // objectAccess refuses requests addressed to objects of debates the viewer cannot see,

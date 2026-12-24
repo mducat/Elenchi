@@ -158,6 +158,9 @@ in the debate in other words.
   answerer judges whether an answer *settles* the question. Agreement decides, not volume
   (`internal/domain/assessment.go`); a unanimous "does not settle" reopens the question;
   "settled" is a separate dimension of the analysis.
+- **Research tasks** (`internal/httpapi/tasks.go`, migration 0019): what to look for to answer an
+  open question, and when it will be found. Anybody who takes part ends the research, saying what
+  was found or why it is given up, or takes it up again. Whoever started it is told.
 - **Sign-in** with OpenID Connect (code flow + PKCE, server-side sessions): `docs/AUTH.md`.
 - **English and French interface.** The EN/FR switch in the header (default: the browser's
   language, remembered per browser) translates the whole UI — `frontend/src/lib/i18n.svelte.ts`,
@@ -191,10 +194,10 @@ in the debate in other words.
   suspended account can still read its notifications and appeal, nothing else.
 - **Notifications** (bell in the header, `internal/notify`): objections to your claims,
   answers to questions on your arguments and judgements of your answers, validation of your
-  proposals or the reason of their refusal, your post's breakdown being ready, moderation
-  decisions — plus the proposals awaiting your review in debates you take part in. People are
-  never notified of their own actions; notifications store identifiers only, so hidden text
-  never leaks.
+  proposals or the reason of their refusal, your post's breakdown being ready, the end of a
+  research you started, moderation decisions — plus the proposals awaiting your review in
+  debates you take part in. People are never notified of their own actions; notifications
+  store identifiers only, so hidden text never leaks.
 - **Crucial questions** (`GET /debates/{id}/crucial-questions`, `argumentation/crucial.go`):
   each open critical question is ranked by what would change if it were answered against
   its argument (a simulated undercut, grounded semantics). The Questions tab lists them in

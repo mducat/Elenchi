@@ -23,6 +23,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0016` | What a post answers: another post, or one claim |
 | `0017` | Every review with its reason and the answer of the author; arguments and objections withdrawn |
 | `0018` | Posts edited or withdrawn, with what they said before; the post that each link comes from |
+| `0019` | What a research came to, each time somebody ended it |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

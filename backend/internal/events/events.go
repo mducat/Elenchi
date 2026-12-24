@@ -39,6 +39,8 @@ const (
 	CriticalQuestionAnswered    = "CriticalQuestionAnswered"
 	CriticalQuestionAssessed    = "CriticalQuestionAssessed"
 	ResearchTaskCreated         = "ResearchTaskCreated"
+	ResearchTaskEnded           = "ResearchTaskEnded"
+	ResearchTaskResumed         = "ResearchTaskResumed"
 	EvaluationRequested         = "EvaluationRequested"
 	EvaluationComputed          = "EvaluationComputed"
 	ModerationReportCreated     = "ModerationReportCreated"

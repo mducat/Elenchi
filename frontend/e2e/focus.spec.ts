@@ -64,5 +64,5 @@ test('focus mode: one card, one action, and what it changed', async ({ browser, 
 	await page.locator('.recap a', { hasText: 'See it in the discussion' }).first().click();
 	const post = page.locator('article.post.flash');
 	await expect(post).toContainText('A second study in our own city found the same effect.');
-	await expect(post.locator('.replyto')).toContainText('— on “The city should build protected lanes”');
+	await expect(post.locator('a.to')).toContainText('— on “The city should build protected lanes”');
 });

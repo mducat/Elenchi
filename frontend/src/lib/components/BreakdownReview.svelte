@@ -1,7 +1,7 @@
 <script lang="ts">
 	// What was read in a post, for its author: published in one click when it is right, and only
 	// what is wrong is touched.
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { api, errorMessage, waitForJob } from '$lib/api';
 	import { ANSWERED, changeAbout, heads, linksFrom, readBreakdown, relink, saysIt, sideOf, takeSide, toPublish, type Breakdown, type ReadClaim, type ReadLink } from '$lib/breakdown';
 	import { t, tOr } from '$lib/i18n.svelte';
@@ -9,6 +9,7 @@
 	import PointDot from './PointDot.svelte';
 	import Skeleton from './Skeleton.svelte';
 
+	/** Keyed by post. */
 	let { contributionId, jobId, choices, onpublished, onclose }: {
 		contributionId: string;
 		/** While the post is being read. */
@@ -28,15 +29,16 @@
 	let neither = $state(false); // told to take no side
 	let unsaid = $state(false); // asked to publish without saying the side
 
-	$effect(() => {
-		const [id, job] = [contributionId, jobId];
-		(job ? waitForJob(job) : Promise.resolve())
-			.then(() => api.suggestions(id))
-			.then((items) => {
-				b = readBreakdown(items);
-				choosing = !b.about && untrack(() => choices.length > 0);
-			})
-			.catch((e) => (error = errorMessage(e)));
+	// Read once: the debate reloads around it when others write, and corrections must stay.
+	onMount(async () => {
+		try {
+			if (jobId) await waitForJob(jobId);
+			const read = readBreakdown(await api.suggestions(contributionId));
+			choosing = !read.about && choices.length > 0;
+			b = read;
+		} catch (e) {
+			error = errorMessage(e);
+		}
 	});
 
 	const side = $derived(b ? sideOf(b) || (neither ? 'NEITHER' : '') : '');

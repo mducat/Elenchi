@@ -36,7 +36,7 @@ dictionary.
 | `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
 | `question` | A question → the answers it names |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
-| `analysis` | The entry point: `Read`, `Parse`, `Compare`, `Find`, `Keys`, `Deduce`, `Answers` |
+| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Keys`, `Deduce`, `Answers` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -65,6 +65,31 @@ In a long text, up to 20,000 characters:
 
 The worker adds the objections nobody announces: a claim that is the opposite of a
 statement of the debate, or gives another figure, is proposed as an objection to it.
+
+"C'est trop cher" or "cela ferait fuir les clients", after a claim about an action, is
+completed: "Fermer le centre est trop cher".
+
+## Replies
+
+`analyze reply CLAIM TEXT` breaks down a text that answers a claim. That claim comes first in
+the result, marked `answered`, and the text's own claims are linked to it when its words tell
+their side (`argument/reply.go`):
+
+- **For or against**: "oui", "je suis contre", "bonne idée", "c'est faux" hold for the claims
+  that follow. "Les parkings sont pleins. Je suis donc contre." holds for the ones before.
+- **"Mais"**: "oui, mais les bus sont pleins" is an objection, and that one only. "Oui, mais il
+  faut des bus" sets a condition: no link. Later in the text, "mais" qualifies the text itself.
+- **What follows**: "alors il faut plus de bus" follows from the claim answered.
+- **Nothing** says a side in most texts ("les travaux dureraient dix ans"). No link is made up:
+  the author is asked once.
+
+`Answered` picks which of several claims a text answers: the one it quotes or reports, one it
+repeats or contradicts, or the one that shares most words with it, or none.
+
+Measured on texts set aside before the rules: 29 sides found out of 32 in 40 invented replies,
+with one wrong link. In 2,007 real comments with the writer's own label (public proposals of
+the Conference on the Future of Europe, whose texts have no licence and stay out of this
+repository), the words told a side in 346, right in 305 (88 %).
 
 ## Answers named by a question
 

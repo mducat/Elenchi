@@ -51,9 +51,28 @@ func (a *Analyzer) Parse(text string) []frame.Clause { return a.parser.Parse(tex
 
 // Read breaks a post down into claims, with their reasons and objections.
 func (a *Analyzer) Read(text string) argument.Breakdown {
-	b := argument.French(a.parser.HasVerb).Read(text)
+	return a.settle(argument.French(a.parser.HasVerb).Read(text))
+}
+
+// Reply breaks down a text that answers a claim, which comes first in the result.
+func (a *Analyzer) Reply(text, answered string) argument.Breakdown {
+	return a.settle(argument.French(a.parser.HasVerb).Reply(text, answered))
+}
+
+// Answered tells which of several claims a text answers: the one it quotes or reports, one that
+// it repeats or contradicts, or else the one that shares most words with it. It is -1 when
+// nothing tells.
+func (a *Analyzer) Answered(text string, claims []string) int {
+	return argument.French(a.parser.HasVerb).Answered(text, claims, func(said, claim string) bool {
+		v := a.Compare(said, claim).Verdict
+		return v == match.Same || v == match.Opposite
+	})
+}
+
+// settle names what pronouns stand for and joins the claims made twice in other words.
+func (a *Analyzer) settle(b argument.Breakdown) argument.Breakdown {
 	for i := 1; i < len(b.Claims); i++ {
-		if b.Claims[i].Reported == b.Claims[i-1].Reported {
+		if b.Claims[i].Reported == b.Claims[i-1].Reported || b.Claims[i-1].Answered {
 			c := &b.Claims[i]
 			text := a.parser.Resolve(b.Claims[i-1].Text, c.Text)
 			c.Text, c.Resolved = text, text != c.Text

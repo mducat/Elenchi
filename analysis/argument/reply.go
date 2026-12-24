@@ -1,0 +1,232 @@
+package argument
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// A reply is read with the claim it answers in mind. "Oui", "c'est faux" or "mais" then say
+// on which side its claims are; without that claim, they bear on nothing.
+
+// side is what a reply says of the claim it answers.
+type side int
+
+const (
+	sideOpen side = iota // no word says it
+	sideFor
+	sideAgainst
+)
+
+// stance is a side with the words that show it.
+type stance struct {
+	side  side
+	cue   string
+	given bool // announced as a reason: "je suis pour, car …"
+	aside bool // a concession: later words do not change it
+}
+
+// Reply breaks down a text that answers a claim. That claim comes first, marked Answered.
+// The claims of the text that nothing else takes are linked to it when the words say on which
+// side they are, and a conclusion that opens the text follows from it.
+func (r *Reader) Reply(text, answered string) Breakdown {
+	b := r.builder(text)
+	b.reply = true
+	b.out.Claims = []Claim{{Text: answered, Reported: true, Answered: true}}
+	b.sentOf, b.parOf, b.afterBut, b.sides = []int{0}, []int{-1}, []bool{false}, make([]stance, 1)
+	b.read()
+	b.attach()
+	return b.out
+}
+
+// opening reports whether the reply has claimed nothing yet: "oui" and "non" at its start are
+// about the claim answered, further on they are not.
+func (b *builder) opening() bool { return b.reply && len(b.out.Claims) == 1 && !b.asked }
+
+// lead takes off the words by which a reply greets, agrees or disagrees before it claims
+// anything, "Bonjour, tout à fait :", and returns the rest of the clause.
+func (b *builder) lead(c clause) clause {
+	for b.opening() {
+		s := b.str(c.span)
+		words, side := first(b.r.cues.greets, s), sideOpen
+		if words == "" {
+			words, side = first(b.r.cues.no, s), sideAgainst
+		}
+		if words == "" {
+			words, side = first(b.r.cues.yes, s), sideFor
+		}
+		if words == "" {
+			break
+		}
+		if side != sideOpen {
+			b.take(side, strings.Trim(words, " ,;:!.…"))
+		}
+		c.start += runeLen(words)
+	}
+	return c
+}
+
+// first gives the words that open s, group 1 of the expression that finds them.
+func first(leads []*regexp.Regexp, s string) string {
+	for _, re := range leads {
+		if m := re.FindStringSubmatch(s); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+// take records the side the text takes, for the claims to come. Stated after its claims,
+// "je suis donc contre", it holds for them too.
+func (b *builder) take(s side, cue string) {
+	if !b.reply {
+		return
+	}
+	b.side, b.sideCue = s, cue
+	for i := 1; i < len(b.sides); i++ {
+		if b.sides[i].side == sideOpen && !b.sides[i].aside {
+			b.sides[i].side, b.sides[i].cue = s, cue
+		}
+	}
+}
+
+// stand tells on which side a claim of the author is. What a text says of its own claims, as
+// "mais" does after the first, tells nothing about the claim answered.
+func (b *builder) stand(s string, c clause, contrast bool) stance {
+	cues := b.r.cues
+	first := !slices.ContainsFunc(b.out.Claims[1:len(b.out.Claims)-1], func(c Claim) bool { return !c.Reported })
+	granted := b.granted
+	b.granted = false
+	judged := func(re *regexp.Regexp) string { // "c'est trop cher", "cette idée est irréaliste"
+		loc := re.FindStringSubmatchIndex(s)
+		if loc == nil || !first && loc[2] < 0 {
+			return ""
+		}
+		return s[loc[0]:loc[1]]
+	}
+	if contrast {
+		side, demand := b.side, cues.demands.MatchString(s)
+		if side != sideAgainst {
+			b.side = sideOpen
+		}
+		// "Oui, mais les bus sont pleins" objects; "oui, mais il faut des bus" sets a condition.
+		if side == sideAgainst || !first && !granted || side == sideFor && demand {
+			return stance{aside: true}
+		}
+		cue := strings.Trim(cues.contrast.FindString(s), " ,")
+		if cue == "" {
+			cue = c.word
+		}
+		return stance{side: sideAgainst, cue: cue}
+	}
+	if cue := judged(cues.faults); cue != "" {
+		return stance{side: sideAgainst, cue: cue}
+	}
+	if cue := judged(cues.credits); cue != "" {
+		return stance{side: sideFor, cue: cue}
+	}
+	if cues.speaks.MatchString(s) {
+		return stance{aside: true}
+	}
+	return stance{side: b.side, cue: b.sideCue, given: c.joint == because}
+}
+
+// attach links the claims of a reply that nothing else takes to the claim answered.
+func (b *builder) attach() {
+	taken := map[int]bool{}
+	for _, l := range b.out.Links {
+		for _, f := range l.From {
+			taken[f] = true
+		}
+		if slices.Contains(l.From, 0) {
+			taken[l.To] = true // it already follows from the claim answered
+		}
+	}
+	for i, c := range b.out.Claims {
+		if i == 0 || c.Reported || taken[i] {
+			continue
+		}
+		switch st := b.sides[i]; {
+		case st.side == sideAgainst:
+			b.out.Claims[0].Disputed = true
+			b.link(Objection, []int{i}, 0, st.cue)
+		// "Oui. Il faut aussi des bus" adds a demand: it is no reason for the first one.
+		case st.side == sideFor && (st.given || !b.r.cues.demands.MatchString(c.Text)):
+			b.link(Support, []int{i}, 0, st.cue)
+		}
+	}
+}
+
+// Answered tells which of several claims a text answers: the one it quotes or reports, one that
+// same finds in both, or else the one that shares most words with it. It is -1 when nothing
+// tells. Without same (nil), only words count.
+func (r *Reader) Answered(text string, claims []string, same func(said, claim string) bool) int {
+	keys := make([]map[string]bool, len(claims))
+	for i, c := range claims {
+		keys[i] = r.stems(c)
+	}
+	best, at, said := 0.0, -1, r.Read(text).Claims
+	for _, c := range said {
+		words := r.stems(c.Text)
+		for i, k := range keys {
+			if s := shared(words, k); c.Reported && s >= 0.6 && s > best {
+				best, at = s, i
+			}
+		}
+	}
+	if at >= 0 {
+		return at
+	}
+	for _, c := range said {
+		for i := range claims {
+			if same != nil && same(c.Text, claims[i]) {
+				return i
+			}
+		}
+	}
+	all, most, tie := r.stems(text), 0, false
+	for i, k := range keys {
+		n := 0
+		for w := range k {
+			if all[w] {
+				n++
+			}
+		}
+		if n > most {
+			most, at, tie = n, i, false
+		} else if n == most {
+			tie = true
+		}
+	}
+	if most < 2 || tie {
+		return -1
+	}
+	return at
+}
+
+// shared is the share of the smaller set of words that the other has too, at least two words.
+func shared(a, b map[string]bool) float64 {
+	n := 0
+	for w := range a {
+		if b[w] {
+			n++
+		}
+	}
+	if n < 2 {
+		return 0
+	}
+	return float64(n) / float64(min(len(a), len(b)))
+}
+
+// stems gives the words of a text that carry a meaning, cut to their start: a rough way to join
+// "ferme", "fermer" and "fermeture", enough to tell one claim of a post from another.
+func (r *Reader) stems(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) }) {
+		if n := []rune(w); (len(n) > 2 || unicode.IsDigit(n[0])) && !r.cues.common[w] {
+			out[string(n[:min(5, len(n))])] = true
+		}
+	}
+	return out
+}

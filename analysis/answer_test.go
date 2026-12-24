@@ -1,0 +1,137 @@
+package analysis
+
+import (
+	"strings"
+	"testing"
+
+	"elenchi/analysis/argument"
+)
+
+// answer checks what a reply says of the claim it answers, against the sides expected ("for",
+// "against", "follows", "?" when no word tells, "-" when it claims nothing) and the first
+// words of their claims.
+func answer(b argument.Breakdown, sides, claims string) (found bool, wrong int) {
+	want, first := strings.Split(sides, " / "), strings.Split(claims, " / ")
+	hits := 0
+	for _, l := range b.Links {
+		side, claim := "", l.From[0]
+		switch {
+		case l.To == 0 && l.Kind == argument.Objection:
+			side = "against"
+		case l.To == 0:
+			side = "for"
+		case l.From[0] == 0:
+			side, claim = "follows", l.To
+		default:
+			continue // between two claims of the reply
+		}
+		hit := false
+		for i, w := range want {
+			hit = hit || w == side && strings.Contains(b.Claims[claim].Text, upTo(first[i]))
+		}
+		if hit {
+			hits++
+		} else {
+			wrong++
+		}
+	}
+	return hits >= len(want) || (sides == "?" || sides == "-") && wrong == 0, wrong
+}
+
+func TestDevAnswers(t *testing.T) {
+	a := analyzer(t)
+	for _, r := range rows(t, "testdata/answers_dev.tsv") {
+		if ok, wrong := answer(a.Reply(r[1], r[0]), r[2], r[3]); !ok || wrong > 0 {
+			t.Errorf("%s\n  %s\n  want %s %s, got %+v", r[0], r[1], r[2], r[3], a.Reply(r[1], r[0]))
+		}
+	}
+}
+
+// TestHoldoutAnswers reports how often the side of a reply is found, in replies written before
+// the rules. It fails only on wrong links beyond the number known today.
+func TestHoldoutAnswers(t *testing.T) {
+	a := analyzer(t)
+	found, sided, silent, wrong := 0, 0, 0, 0
+	for _, r := range rows(t, "testdata/answers_holdout.tsv") {
+		b := a.Reply(r[1], r[0])
+		ok, n := answer(b, r[2], r[3])
+		wrong += n
+		switch {
+		case r[2] == "?" || r[2] == "-":
+			silent++
+		case ok:
+			sided, found = sided+1, found+1
+		default:
+			sided++
+		}
+		if !ok || n > 0 {
+			t.Logf("%s\n  %s\n  want %s %s, got %+v", r[0], r[1], r[2], r[3], b)
+		}
+	}
+	t.Logf("sides found %d/%d, wrong %d; %d replies do not say theirs", found, sided, wrong, silent)
+	if wrong > knownWrongAnswers {
+		t.Errorf("%d wrong sides, at most %d known", wrong, knownWrongAnswers)
+	}
+}
+
+const knownWrongAnswers = 1
+
+func TestAnswered(t *testing.T) {
+	a := analyzer(t)
+	post := []string{
+		"Il faut fermer le centre aux voitures",
+		"La pollution dépasse les seuils depuis dix ans",
+		"Les bus sont assez nombreux",
+	}
+	for text, want := range map[string]int{
+		"« Les bus sont assez nombreux » : pas le matin.":                              2,
+		"Tu dis que la pollution dépasse les seuils, mais l’appareil était mal réglé.": 1,
+		"Les bus ne sont pas assez nombreux.":                                          2,
+		"Fermer le centre aux voitures tuerait le marché.":                             0,
+		"Je ne suis pas d’accord.":                                                     -1,
+		"Le tram coûte cher.":                                                          -1,
+	} {
+		if got := a.Answered(text, post); got != want {
+			t.Errorf("%s: got %d, want %d", text, got, want)
+		}
+	}
+	if got := argument.English().Answered("You say that buses are full in the morning, but nobody counted.", []string{"The centre must be closed to cars", "Buses are full in the morning"}, nil); got != 1 {
+		t.Errorf("english: got %d", got)
+	}
+}
+
+func FuzzReply(f *testing.F) {
+	a := analyzer(f)
+	for _, r := range [][2]string{
+		{"Il faut fermer le centre.", "Non, mais c’est vrai que l’air est mauvais. Donc je suis contre."},
+		{"", "Oui"},
+		{"X", "> X\nFaux, car Y. Alors réduisons le bruit."},
+		{"Il faut", "Ça ne coûte rien. C’est trop cher !"},
+	} {
+		f.Add(r[0], r[1])
+	}
+	english := argument.English()
+	f.Fuzz(func(t *testing.T, answered, text string) {
+		n := len([]rune(text))
+		for _, b := range []argument.Breakdown{a.Reply(text, answered), english.Reply(text, answered)} {
+			if len(b.Claims) == 0 || !b.Claims[0].Answered {
+				t.Fatal("the claim answered is not the first one")
+			}
+			for _, c := range b.Claims {
+				if c.Start < 0 || c.End < c.Start || c.End > n {
+					t.Fatalf("span %d:%d outside a text of %d code points", c.Start, c.End, n)
+				}
+			}
+			for _, l := range b.Links {
+				if l.To < 0 || l.To >= len(b.Claims) || len(l.From) == 0 {
+					t.Fatalf("link %+v among %d claims", l, len(b.Claims))
+				}
+				for _, i := range l.From {
+					if i < 0 || i >= len(b.Claims) || i == l.To {
+						t.Fatalf("link %+v among %d claims", l, len(b.Claims))
+					}
+				}
+			}
+		}
+	})
+}

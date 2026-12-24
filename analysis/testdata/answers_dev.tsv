@@ -1,0 +1,41 @@
+# Replies to a known claim, to work on the rules (see answers_holdout.tsv for the measure).
+# claim answered	reply	side of the claim below: for, against, follows (from the claim answered), ? (no word tells), - (no claim)	first words of the claim
+# Several claims are separated by " / ".
+Il faut fermer le centre aux voitures.	Oui, la pollution y dépasse les seuils depuis dix ans.	for	La pollution
+Il faut fermer le centre aux voitures.	Non, les livraisons deviendraient impossibles.	against	Les livraisons
+Il faut fermer le centre aux voitures.	Je suis contre. Les commerçants perdraient leurs clients.	against	Les commerçants
+Il faut fermer le centre aux voitures.	Je suis pour, parce que les enfants pourraient enfin y circuler à vélo.	for	Les enfants
+Il faut fermer le centre aux voitures.	Les parkings sont déjà pleins. Je suis donc contre.	against	Les parkings
+Il faut fermer le centre aux voitures.	Mais les personnes âgées ne pourront plus venir.	against	Les personnes
+Il faut fermer le centre aux voitures.	D'accord, mais il faut d'abord construire des parkings relais.	?	
+Il faut fermer le centre aux voitures.	Oui, mais les bus sont déjà pleins le matin.	against	Les bus
+Il faut fermer le centre aux voitures.	Le marché attire deux mille personnes par semaine.	?	
+Il faut fermer le centre aux voitures.	C'est trop cher pour une ville de cette taille.	against	C'est trop cher
+Il faut fermer le centre aux voitures.	Mauvaise idée : les bouchons se déplaceraient vers la rocade.	against	Les bouchons
+Il faut fermer le centre aux voitures.	Excellente idée ! Les façades noircissent à cause des gaz.	for	Les façades
+Il faut fermer le centre aux voitures.	Alors il faut aussi augmenter le nombre de bus.	follows	Il faut aussi
+Il faut fermer le centre aux voitures.	Dans ce cas, le tramway doit circuler le dimanche.	follows	Le tramway
+Il faut fermer le centre aux voitures.	Je ne suis pas d'accord, car les artisans ont besoin de leur camion.	against	Les artisans
+Il faut fermer le centre aux voitures.	Quelqu'un a-t-il des chiffres ?	-	
+Il faut fermer le centre aux voitures.	C'est vrai que l'air serait plus sain, mais les livraisons deviendraient impossibles.	for / against	L'air / Les livraisons
+Il faut fermer le centre aux voitures.	Tu as raison. Le bruit empêche les riverains de dormir.	for	Le bruit
+Il faut fermer le centre aux voitures.	Vous avez tort : les livraisons se font déjà la nuit.	against	Les livraisons
+Il faut fermer le centre aux voitures.	Je soutiens cette proposition. Les rues sont trop étroites pour tout le monde.	for	Les rues
+Le nucléaire est dangereux.	Faux. Le charbon tue bien plus de monde.	against	Le charbon
+Le nucléaire est dangereux.	Tout à fait, l'accident de Tchernobyl a contaminé des régions entières.	for	L'accident
+Le nucléaire est dangereux.	C'est exagéré. Aucun accident grave n'a eu lieu en France.	against	Aucun accident
+Le nucléaire est dangereux.	Pas plus que les autres énergies : un barrage qui cède tue des milliers de gens.	?	
+Le nucléaire est dangereux.	Je n'y crois pas. Les centrales sont contrôlées chaque année.	against	Les centrales
+Le nucléaire est dangereux.	Rien ne le prouve : les études ne montrent aucune hausse des cancers.	against	Les études
+Les élèves travaillent mieux sans téléphone.	En effet, les notes ont monté dans les écoles qui l'ont interdit.	for	Les notes
+Les élèves travaillent mieux sans téléphone.	Pourtant, l'étude suédoise ne trouve aucune différence.	against	L'étude suédoise
+Les élèves travaillent mieux sans téléphone.	Donc il faut l'interdire en classe.	follows	Il faut l'interdire
+Les élèves travaillent mieux sans téléphone.	Bonjour, je partage cet avis. Les professeurs le constatent tous les jours.	for	Les professeurs
+Les élèves travaillent mieux sans téléphone.	Certes, mais ils en ont besoin pour prévenir leurs parents.	against	Ils en ont besoin
+Les élèves travaillent mieux sans téléphone.	Je doute que ce soit la vraie raison. Les classes sont plus petites dans ces écoles.	?	
+Il faut raser l'hôpital.	Cette idée est absurde. Les malades n'auraient nulle part où aller.	against	Les malades
+Il faut raser l'hôpital.	Non ! Il vient d'être rénové.	against	Il vient
+Il faut raser l'hôpital.	Oui. Il faut aussi raser la vieille caserne.	?	
+Il faut raser l'hôpital.	Je vous signale le rapport de la région, il est en ligne.	?	
+Il faut raser l'hôpital.	Pas d'accord avec toi, le bâtiment est classé.	against	Le bâtiment
+Il faut raser l'hôpital.	Pourquoi pas. Le terrain appartient à la ville.	?	

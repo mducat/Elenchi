@@ -15,6 +15,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | File | Content |
 |---|---|
 | `handlers_debates.go`, `handlers_statements.go`, `handlers_arguments.go` | Core graph: debates, statements, inferences, conflicts, questions |
+| `proposals.go` | Reviewing an argument or an objection, asking for another opinion, withdrawing and putting back |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |
 | `handlers_discovery.go` | Search, discovery, what-if, profiles, signals |
@@ -30,6 +31,13 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 - Authors never review their own proposals. Giving a premise its own type is not a review: it
   changes how the premise is read, not what is computed, so the author of the argument may
   do it like the reviewers.
+- A refusal says why. The author can answer it and ask for the opinion of somebody else. Two
+  refusals in a row settle it, until one of its claims is reworded.
+- Rewording a claim changes nothing to what was validated, but marks those reviews `outdated`:
+  anyone who may review can check them again. Case, spaces and punctuation do not count as words.
+- What its author withdraws (`PUT …/withdrawal`) leaves the graph and the evaluations. It stays
+  listed in `Graph.withdrawn` and can be put back (`DELETE`). A claim that somebody else makes too,
+  or rests on, cannot be withdrawn; one's own argument or objection always can.
 - `ELENCHI_AUTH_MODE=dev` trusts a request header: local use only.
 - The rate limiter is in memory, so it only works with a single API process.
 

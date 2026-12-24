@@ -67,7 +67,7 @@ SELECT c.id,
   EXISTS (SELECT 1 FROM occurrence o JOIN critical_question cq ON cq.answer_statement_id = o.statement_id
           WHERE o.contribution_id = c.id) AS answers_cq,
   EXISTS (SELECT 1 FROM occurrence o JOIN conflict cf ON cf.source_statement_id = o.statement_id
-          WHERE o.contribution_id = c.id) AS objection,
+          WHERE o.contribution_id = c.id AND cf.review_status <> 'RETRACTED') AS objection,
   EXISTS (SELECT 1 FROM occurrence o JOIN statement s ON s.id = o.statement_id
           WHERE o.contribution_id = c.id AND s.kind IN ('DEF','QUAL')) AS clarification
 FROM contribution c

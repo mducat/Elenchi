@@ -28,6 +28,55 @@ func (q *Queries) AddDebateStatement(ctx context.Context, arg AddDebateStatement
 	return err
 }
 
+const claimHeldByOthers = `-- name: ClaimHeldByOthers :one
+WITH said AS (
+  SELECT id FROM statement WHERE canonical_id = $2
+)
+SELECT (EXISTS (SELECT 1 FROM occurrence o JOIN contribution c ON c.id = o.contribution_id
+                WHERE o.statement_id IN (SELECT id FROM said) AND c.author_id <> $1 AND c.redacted_at IS NULL)
+     OR EXISTS (SELECT 1 FROM inference i
+                WHERE i.created_by IS DISTINCT FROM $1::uuid AND i.review_status NOT IN ('REJECTED', 'RETRACTED')
+                  AND (i.conclusion_id IN (SELECT id FROM said)
+                       OR EXISTS (SELECT 1 FROM inference_premise p WHERE p.inference_id = i.id AND p.statement_id IN (SELECT id FROM said))))
+     OR EXISTS (SELECT 1 FROM conflict k
+                WHERE k.created_by IS DISTINCT FROM $1::uuid AND k.review_status NOT IN ('REJECTED', 'RETRACTED')
+                  AND k.source_statement_id IN (SELECT id FROM said))
+     OR EXISTS (SELECT 1 FROM critical_question q
+                WHERE q.answered_by IS DISTINCT FROM $1::uuid AND q.answer_statement_id IN (SELECT id FROM said))
+     OR EXISTS (SELECT 1 FROM debate_answer a
+                WHERE a.created_by IS DISTINCT FROM $1::uuid AND a.statement_id = $2)
+     OR EXISTS (SELECT 1 FROM statement_relation r JOIN statement s ON s.id IN (r.from_id, r.to_id)
+                JOIN statement root ON root.id = s.canonical_id
+                WHERE r.kind = 'DUPLICATE_OF' AND r.review_status = 'VALIDATED'
+                  AND (r.from_id IN (SELECT id FROM said) OR r.to_id IN (SELECT id FROM said))
+                  AND root.created_by IS DISTINCT FROM $1::uuid AND NOT claim_withdrawn(s.id)))::bool AS held
+`
+
+type ClaimHeldByOthersParams struct {
+	Author      uuid.UUID `json:"author"`
+	CanonicalID uuid.UUID `json:"canonical_id"`
+}
+
+// Whether somebody else makes a claim too or rests on it: in a post, an argument, an objection,
+// an answer, or a claim that is the same. An objection to the claim does not hold it.
+func (q *Queries) ClaimHeldByOthers(ctx context.Context, arg ClaimHeldByOthersParams) (bool, error) {
+	row := q.db.QueryRow(ctx, claimHeldByOthers, arg.Author, arg.CanonicalID)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
+const claimWithdrawn = `-- name: ClaimWithdrawn :one
+SELECT claim_withdrawn($1::uuid)::bool
+`
+
+func (q *Queries) ClaimWithdrawn(ctx context.Context, dollar_1 uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, claimWithdrawn, dollar_1)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const copyDebateMembership = `-- name: CopyDebateMembership :exec
 INSERT INTO debate_statement (debate_id, statement_id)
 SELECT debate_id, $1::uuid FROM debate_statement WHERE statement_id = $2::uuid
@@ -181,6 +230,7 @@ SELECT s.id, s.text, s.kind, similarity(s.text, $1::text)::float8 AS score
 FROM statement s
 WHERE s.text % $1::text
   AND s.id <> $2::uuid
+  AND s.status <> 'RETRACTED'
   AND EXISTS (SELECT 1 FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id AND (d.visibility = 'PUBLIC'
                 OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $3)))
@@ -242,6 +292,7 @@ FROM statement s
 JOIN debate_statement ds ON ds.statement_id = s.id
 WHERE ds.debate_id = $2::uuid
   AND s.text % $1::text
+  AND s.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
 ORDER BY score DESC
 LIMIT $3
@@ -287,6 +338,36 @@ func (q *Queries) FindSimilarStatementsInDebate(ctx context.Context, arg FindSim
 	return items, nil
 }
 
+const getCurrentStatement = `-- name: GetCurrentStatement :one
+SELECT h.id, h.canonical_id, h.text, h.kind, h.language, h.granularity, h.scope, h.valid_time, h.structured, h.status, h.version, h.revision_reason, h.created_by, h.created_at, h.supersedes FROM statement s
+JOIN statement h ON h.canonical_id = s.canonical_id
+WHERE s.id = $1 AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
+`
+
+// The current version of a statement, given any of its versions.
+func (q *Queries) GetCurrentStatement(ctx context.Context, id uuid.UUID) (Statement, error) {
+	row := q.db.QueryRow(ctx, getCurrentStatement, id)
+	var i Statement
+	err := row.Scan(
+		&i.ID,
+		&i.CanonicalID,
+		&i.Text,
+		&i.Kind,
+		&i.Language,
+		&i.Granularity,
+		&i.Scope,
+		&i.ValidTime,
+		&i.Structured,
+		&i.Status,
+		&i.Version,
+		&i.RevisionReason,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.Supersedes,
+	)
+	return i, err
+}
+
 const getStatement = `-- name: GetStatement :one
 SELECT id, canonical_id, text, kind, language, granularity, scope, valid_time, structured, status, version, revision_reason, created_by, created_at, supersedes FROM statement WHERE id = $1
 `
@@ -323,6 +404,39 @@ func (q *Queries) IsSuperseded(ctx context.Context, supersedes uuid.NullUUID) (b
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listClaimAuthors = `-- name: ListClaimAuthors :many
+SELECT DISTINCT root.id AS canonical_id, root.created_by FROM debate_statement ds
+JOIN statement s ON s.id = ds.statement_id
+JOIN statement root ON root.id = s.canonical_id
+WHERE ds.debate_id = $1
+`
+
+type ListClaimAuthorsRow struct {
+	CanonicalID uuid.UUID     `json:"canonical_id"`
+	CreatedBy   uuid.NullUUID `json:"created_by"`
+}
+
+// Who made each claim of a debate, whoever revised it since.
+func (q *Queries) ListClaimAuthors(ctx context.Context, debateID uuid.UUID) ([]ListClaimAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, listClaimAuthors, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClaimAuthorsRow{}
+	for rows.Next() {
+		var i ListClaimAuthorsRow
+		if err := rows.Scan(&i.CanonicalID, &i.CreatedBy); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDebateSourceLinks = `-- name: ListDebateSourceLinks :many
@@ -553,6 +667,7 @@ JOIN debate_statement ds ON ds.statement_id = s.id
 JOIN debate d ON d.id = ds.debate_id
 WHERE d.visibility = 'PUBLIC'
   AND s.language LIKE $1::text || '%'
+  AND s.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
 ORDER BY s.created_at DESC, s.id, d.created_at
@@ -746,6 +861,7 @@ JOIN debate_statement ds ON ds.statement_id = s.id
 JOIN debate d ON d.id = ds.debate_id
 WHERE (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $3))
+  AND s.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
   AND (s.text ILIKE $2::text OR s.text % $1::text)

@@ -20,6 +20,8 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0013` | Deductions accepted or rejected by participants |
 | `0014` | The possible answers of a debate, in order |
 | `0015` | The type of one premise, when it is not that of its argument |
+| `0016` | What a post answers: another post, or one claim |
+| `0017` | Every review with its reason and the answer of the author; arguments and objections withdrawn |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.
@@ -36,6 +38,9 @@ edit). `internal/store` adds transactions and snapshot loading.
 ## Watch for
 
 - Revising a statement inserts a new row (`supersedes`); snapshots resolve to the latest one.
+  Withdrawing a claim (`RETRACTED`) and putting it back are versions too.
+- `review_status` is what the last review not answered says (`Settle…` queries). Read it, and write
+  to `review`.
 - `0001` needs the `pg_trgm` extension.
 
 ## Changing the schema

@@ -22,7 +22,7 @@ export async function pageAs(browser: Browser, who: string | null, locale: 'en' 
 }
 
 /** Calls the API directly as `who`, for setting the scene quickly. */
-export async function api<T = any>(request: APIRequestContext, who: string, method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+export async function api<T = any>(request: APIRequestContext, who: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
 	const res = await request.fetch(`/api/v1${path}`, {
 		method,
 		headers: { 'X-Elenchi-User': who, 'Content-Type': 'application/json' },

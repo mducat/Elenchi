@@ -1140,6 +1140,9 @@ Generated answers must point to relevant nodes and sources; the system does not 
 |`GET`|`/api/v1/statements/{id}`|Read statement, provenance, and versions|
 |`POST`|`/api/v1/statements/{id}/sources`|Attach source and citation|
 |`POST`|`/api/v1/conflicts`|Propose attack relation|
+|`POST`|`/api/v1/{inferences,conflicts}/{id}/review`|Validate or refuse a proposal; a refusal says why|
+|`POST`|`/api/v1/{inferences,conflicts}/{id}/appeal`|Answer a refusal and ask for another opinion|
+|`PUT`, `DELETE`|`/api/v1/{statements,inferences,conflicts}/{id}/withdrawal`|Withdraw what one said, put it back|
 |`POST`|`/api/v1/critical-questions/{id}/answers`|Answer a CQ|
 |`POST`|`/api/v1/tasks`|Create research task|
 |`POST`|`/api/v1/evaluations`|Compute argumentation view|
@@ -1415,6 +1418,8 @@ Suggested append-only events include:
 * `InferenceProposed`
 * `ConflictProposed`
 * `ConflictValidated`
+* `ReviewContested`
+* `ProposalWithdrawn`, `ProposalPutBack`
 * `CriticalQuestionAnswered`
 * `ResearchTaskCreated`
 * `EvaluationComputed`

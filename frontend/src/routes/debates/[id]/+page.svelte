@@ -30,7 +30,7 @@
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
 	let feed = $state<Feed | null>(null);
-	let graph = $state<Graph>({ nodes: [], edges: [], truncated: false });
+	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false });
 	let standing = $state<Standing | null>(null); // what holds for now
 	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
 	let questions = $state<CriticalQuestion[]>([]);
@@ -103,9 +103,10 @@
 	}
 
 	const isAttack = (t: string) => t === 'REBUT' || t === 'UNDERCUT' || t === 'UNDERMINE';
+	const live = (status?: string) => status !== 'REJECTED' && status !== 'RETRACTED';
 	const stats = $derived({
-		args: graph.nodes.filter((n) => n.type === 'INFERENCE' && n.status !== 'REJECTED').length,
-		objections: graph.edges.filter((e) => isAttack(e.type) && e.status !== 'REJECTED').length,
+		args: graph.nodes.filter((n) => n.type === 'INFERENCE' && live(n.status)).length,
+		objections: graph.edges.filter((e) => isAttack(e.type) && live(e.status)).length,
 		open: questions.filter((q) => q.status === 'OPEN').length,
 		review:
 			graph.nodes.filter((n) => n.type === 'INFERENCE' && n.status === 'PROPOSED').length +

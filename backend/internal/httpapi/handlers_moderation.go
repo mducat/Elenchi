@@ -112,7 +112,8 @@ func (s *Server) resolveTarget(ctx context.Context, q *db.Queries, typ string, i
 		if err != nil {
 			return t, err
 		}
-		t.author, t.debateID, t.hidden = c.CreatedBy, pg.UUID(c.DebateID), c.ReviewStatus == db.ReviewStatusRETRACTED
+		t.author, t.debateID = c.CreatedBy, pg.UUID(c.DebateID)
+		t.hidden = c.ReviewStatus == db.ReviewStatusRETRACTED && !c.WithdrawnAt.Valid // or else its author can put it back
 		if c.SourceStatementID.Valid {
 			if st, err := q.GetStatement(ctx, c.SourceStatementID.UUID); err == nil {
 				t.text = st.Text

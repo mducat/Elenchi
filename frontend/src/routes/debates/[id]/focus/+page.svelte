@@ -7,6 +7,8 @@
 	import { session } from '$lib/session.svelte';
 	import { t, i18n } from '$lib/i18n.svelte';
 	import { argOf, buildDeck, changes, tone, type Card, type Claim } from '$lib/focus';
+	import ReviewHistory from '$lib/components/ReviewHistory.svelte';
+	import SayWhy from '$lib/components/SayWhy.svelte';
 	import type { CriticalQuestion, CrucialQuestion, Debate, Graph, Standing, TrustIndicator as Trust } from '$lib/types';
 
 	const id = $derived((page.params as Record<string, string>).id);
@@ -73,9 +75,11 @@
 	let srcType = $state<'study' | 'official' | 'article'>('study');
 	let srcRole = $state<'SUPPORTS' | 'CONTESTS'>('SUPPORTS');
 	let trustBefore = $state<Trust | null>(null);
+	let refusing = $state(false); // until the reason is written
 	let cardError = $state('');
 	$effect(() => {
 		const c = card;
+		refusing = false;
 		answer = srcTitle = srcUrl = cardError = '';
 		srcRole = 'SUPPORTS';
 		trustBefore = null;
@@ -115,7 +119,7 @@
 				claims: diff.slice(0, 3).map((d) => ({ label: labelOf.get(d.id) ?? '…', to: d.to, main: d.main })), trust: extra.trust
 			};
 		} catch (e) {
-			if (e instanceof HttpError && ['self_review', 'self_assessment', 'already_reviewed', 'not_open', 'review_not_allowed'].includes(e.body?.code ?? '')) {
+			if (e instanceof HttpError && ['self_review', 'self_assessment', 'already_reviewed', 'second_reviewer', 'not_open', 'review_not_allowed'].includes(e.body?.code ?? '')) {
 				leave(c);
 				impact = { tone: 'neutral', title: t('focus.yours'), lines: [], claims: [], links: [] };
 			} else cardError = errorMessage(e);
@@ -137,9 +141,11 @@
 		return { text: t('focus.log.question', { q: c.prompt }), title: t('focus.covered'), links,
 			lines: [c.stakes ? t('focus.restedOn', { n: c.stakes }) : '', t('focus.othersJudge')].filter(Boolean) };
 	});
-	const doReview = (c: Extract<Card, { kind: 'argument' | 'objection' }>, ok: boolean) => act(async () => {
-		if (c.kind === 'argument') await api.reviewInference(c.arg.id, ok ? 'VALIDATE' : 'REJECT');
-		else await api.reviewConflict(c.conflictId, ok ? 'VALIDATE' : 'REJECT');
+	/** `refusal`: why, when it is one. */
+	const doReview = (c: Extract<Card, { kind: 'argument' | 'objection' }>, refusal?: string) => act(async () => {
+		const ok = !refusal;
+		if (c.kind === 'argument') await api.reviewInference(c.arg.id, ok ? 'VALIDATE' : 'REJECT', refusal);
+		else await api.reviewConflict(c.conflictId, ok ? 'VALIDATE' : 'REJECT', refusal);
 		const what = c.kind === 'argument' ? c.arg.conclusion : c.from;
 		return { text: t(`focus.log.${c.kind}${ok ? 'In' : 'Out'}`, { c: short(what.label, 70) }), links: [onMap(c.kind === 'argument' ? c.arg.id : c.from.id)],
 			title: ok ? t(c.kind === 'argument' ? 'focus.argIn' : 'focus.objIn') : t(c.kind === 'argument' ? 'focus.argOut' : 'focus.objOut') };
@@ -173,6 +179,19 @@
 		<span class="arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v15m-6-6 6 6 6-6" /></svg></span>
 		{@render claimChip(a.conclusion, true)}
 	</div>
+{/snippet}
+
+{#snippet verdict(c: Extract<Card, { kind: 'argument' | 'objection' }>, yes: string, no: string)}
+	<ReviewHistory reviews={c.reviews} />
+	{#if refusing}
+		<SayWhy label={t('refuse.why')} hint={t('refuse.hint')} submit={t('refuse.submit')} onsay={(reason) => doReview(c, reason)} onclose={() => (refusing = false)} />
+	{:else}
+		<div class="actions big">
+			<button class="yes" disabled={busy} onclick={() => doReview(c)}>{yes}</button>
+			<button class="no" disabled={busy} onclick={() => (refusing = true)}>{no}</button>
+			<button class="ghost" onclick={skip}>{t('focus.unsure')}</button>
+		</div>
+	{/if}
 {/snippet}
 
 <div class="focus">
@@ -264,11 +283,7 @@
 				{:else if card.kind === 'argument'}
 					<h2 id="card-h" class="ask">{t('focus.followQ')}</h2>
 					{@render argument(card.arg)}
-					<div class="actions big">
-						<button class="yes" disabled={busy} onclick={() => doReview(card as Extract<Card, { kind: 'argument' }>, true)}>{t('focus.follows')}</button>
-						<button class="no" disabled={busy} onclick={() => doReview(card as Extract<Card, { kind: 'argument' }>, false)}>{t('focus.notFollows')}</button>
-						<button class="ghost" onclick={skip}>{t('focus.unsure')}</button>
-					</div>
+					{@render verdict(card, t('focus.follows'), t('focus.notFollows'))}
 
 				{:else if card.kind === 'objection'}
 					<h2 id="card-h" class="ask">{t('focus.fairQ')}</h2>
@@ -277,11 +292,8 @@
 						<span class="vs">{t(card.onArgument ? 'focus.weakensLink' : 'focus.against')}</span>
 						{#if card.onArgument}{@render argument(card.onArgument)}{:else}{@render claimChip(card.to)}{/if}
 					</div>
-					<div class="actions big">
-						<button class="yes" disabled={busy} onclick={() => doReview(card as Extract<Card, { kind: 'objection' }>, true)}>{t('focus.fair')}</button>
-						<button class="no" disabled={busy} onclick={() => doReview(card as Extract<Card, { kind: 'objection' }>, false)}>{t('focus.offTarget')}</button>
-						<button class="ghost" onclick={skip}>{t('focus.unsure')}</button>
-					</div>
+					{#if card.reason}<p class="stakesline">{t('steps.why', { x: card.reason })}</p>{/if}
+					{@render verdict(card, t('focus.fair'), t('focus.offTarget'))}
 
 				{:else if card.kind === 'source'}
 					<h2 id="card-h" class="ask">{quote(short(card.claim.label, 160))}</h2>

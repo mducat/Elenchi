@@ -572,6 +572,26 @@ paths:
               schema: {$ref: '#/components/schemas/Statement'}
         default: {$ref: '#/components/responses/Error'}
 
+  /statements/{statementId}/withdrawal:
+    put:
+      operationId: withdrawStatement
+      tags: [statements]
+      description: >-
+        Its author withdraws a claim, with the links it has a part in. Refused with 409 claim_in_use
+        when somebody else makes the claim too or rests on it. A new version records it.
+      parameters: [{$ref: '#/components/parameters/StatementId'}]
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: putBackStatement
+      tags: [statements]
+      description: Its author puts a claim back, with its links.
+      parameters: [{$ref: '#/components/parameters/StatementId'}]
+      responses:
+        '204': {description: Back in the debate}
+        default: {$ref: '#/components/responses/Error'}
+
   /statements/{statementId}/sources:
     post:
       operationId: attachSource
@@ -596,11 +616,7 @@ paths:
     post:
       operationId: reviewInference
       tags: [inferences]
-      parameters:
-        - name: inferenceId
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
+      parameters: [{$ref: '#/components/parameters/InferenceId'}]
       requestBody:
         required: true
         content:
@@ -612,6 +628,41 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Inference'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /inferences/{inferenceId}/appeal:
+    post:
+      operationId: appealInference
+      tags: [inferences]
+      description: >-
+        The author of a refused argument asks for another opinion, once unless its words changed. The
+        argument awaits a review again, by somebody who did not refuse it.
+      parameters: [{$ref: '#/components/parameters/InferenceId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewAppeal'}
+      responses:
+        '204': {description: Awaiting another review}
+        default: {$ref: '#/components/responses/Error'}
+
+  /inferences/{inferenceId}/withdrawal:
+    put:
+      operationId: withdrawInference
+      tags: [inferences]
+      description: Its author withdraws an argument. The claims it links stay.
+      parameters: [{$ref: '#/components/parameters/InferenceId'}]
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: putBackInference
+      tags: [inferences]
+      description: Its author puts an argument back, with the last decision on it.
+      parameters: [{$ref: '#/components/parameters/InferenceId'}]
+      responses:
+        '204': {description: Back in the debate}
         default: {$ref: '#/components/responses/Error'}
 
   /inferences/{inferenceId}/premises/{statementId}:
@@ -659,11 +710,7 @@ paths:
     post:
       operationId: reviewConflict
       tags: [conflicts]
-      parameters:
-        - name: conflictId
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
       requestBody:
         required: true
         content:
@@ -675,6 +722,41 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Conflict'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /conflicts/{conflictId}/appeal:
+    post:
+      operationId: appealConflict
+      tags: [conflicts]
+      description: >-
+        The author of a refused objection asks for another opinion, once unless its words changed. The
+        objection awaits a review again, by somebody who did not refuse it.
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewAppeal'}
+      responses:
+        '204': {description: Awaiting another review}
+        default: {$ref: '#/components/responses/Error'}
+
+  /conflicts/{conflictId}/withdrawal:
+    put:
+      operationId: withdrawConflict
+      tags: [conflicts]
+      description: Its author withdraws an objection. The claim that objected stays.
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      responses:
+        '204': {description: Withdrawn}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: putBackConflict
+      tags: [conflicts]
+      description: Its author puts an objection back, with the last decision on it.
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      responses:
+        '204': {description: Back in the debate}
         default: {$ref: '#/components/responses/Error'}
 
   /critical-questions/{cqId}/answers:
@@ -1419,6 +1501,16 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    InferenceId:
+      name: inferenceId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    ConflictId:
+      name: conflictId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     Limit:
       name: limit
       in: query
@@ -1609,7 +1701,7 @@ components:
           type: array
           description: The claims published from this post, in its order
           items: {$ref: '#/components/schemas/ClaimRef'}
-        pending: {type: integer, description: For its author, the claims read in it that await their decision}
+        pending: {type: integer, description: 'For its author, the claims read in it that await their decision'}
         answers:
           type: array
           description: Critical questions this post answers, with the claim each one bears on
@@ -2013,6 +2105,7 @@ components:
       required: [statement, versions, sources, occurrences, relations, similar, debates]
       properties:
         statement: {$ref: '#/components/schemas/Statement'}
+        author: {type: string, format: uuid, description: 'Who made the claim, whoever revised it since. They can reword it, withdraw it and put it back.'}
         debates:
           type: array
           description: Readable debates the statement (any version of it) is part of; its arguments and objections are in their graphs.
@@ -2175,12 +2268,29 @@ components:
         value_ids:
           type: array
           items: {type: string, format: uuid}
+    ReviewAppeal:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 10, maxLength: 1000, description: What the refusal missed}
     ReviewDecision:
       type: object
       required: [decision]
       properties:
         decision: {type: string, enum: [VALIDATE, REJECT]}
-        note: {type: string, maxLength: 1000}
+        reason: {type: string, maxLength: 1000, description: Why. Required for a refusal (at least 10 characters)}
+    Review:
+      type: object
+      description: One decision on an argument or an objection.
+      required: [reviewer_id, reviewer, decision, created_at, outdated]
+      properties:
+        reviewer_id: {type: string, format: uuid}
+        reviewer: {type: string, description: Handle}
+        decision: {$ref: '#/components/schemas/ReviewStatus'}
+        reason: {type: string}
+        created_at: {type: string, format: date-time}
+        reply: {type: string, description: 'What the author said against a refusal, asking for another opinion'}
+        outdated: {type: boolean, description: 'A claim it is about was reworded since: it still counts, and can be checked again'}
 
     Conflict:
       type: object
@@ -2388,7 +2498,12 @@ components:
         label: {type: string}
         kind: {type: string}
         status: {type: string}
-        created_by: {type: string, format: uuid, description: Who proposed the argument (INFERENCE only)}
+        created_by: {type: string, format: uuid, description: Who made the claim or proposed the argument (STATEMENT and INFERENCE)}
+        canonical_id: {type: string, format: uuid, description: 'What the claim keeps when it is reworded: the id of its first version (STATEMENT only)'}
+        reviews:
+          type: array
+          description: The decisions on the argument, oldest first (INFERENCE only)
+          items: {$ref: '#/components/schemas/Review'}
     GraphEdge:
       type: object
       required: [id, source, target, type]
@@ -2399,9 +2514,30 @@ components:
         type: {type: string, enum: [HAS_PREMISE, HAS_CONCLUSION, REBUT, UNDERCUT, UNDERMINE, HAS_QC, ANSWERS, CITES, DUPLICATE_OF, REFINES]}
         status: {type: string}
         scheme: {type: string, description: Type of the premise when it is not that of its argument (HAS_PREMISE only)}
+        created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE only, like rationale and reviews)'}
+        rationale: {type: string, description: 'Why it is an objection, in the words of its author'}
+        reviews:
+          type: array
+          description: The decisions on the objection, oldest first
+          items: {$ref: '#/components/schemas/Review'}
+    WithdrawnItem:
+      type: object
+      description: A claim, an argument or an objection that its author took back.
+      required: [id, kind, claims, withdrawn_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [CLAIM, ARGUMENT, OBJECTION]}
+        claims:
+          type: array
+          description: The claim itself, the reasons of the argument, or the claim that objects
+          items: {$ref: '#/components/schemas/ClaimRef'}
+        about: {$ref: '#/components/schemas/ClaimRef'}
+        withdrawn_by: {type: string, format: uuid}
+        withdrawn_at: {type: string, format: date-time}
     Graph:
       type: object
-      required: [nodes, edges, truncated]
+      description: The debate as it stands. What was withdrawn is listed apart; the links a withdrawn claim has a part in are left out.
+      required: [nodes, edges, withdrawn, truncated]
       properties:
         nodes:
           type: array
@@ -2409,6 +2545,9 @@ components:
         edges:
           type: array
           items: {$ref: '#/components/schemas/GraphEdge'}
+        withdrawn:
+          type: array
+          items: {$ref: '#/components/schemas/WithdrawnItem'}
         truncated: {type: boolean}
 
     CriticalQuestionTemplate:
@@ -2622,6 +2761,7 @@ components:
         subject_id: {type: string, format: uuid}
         statement_id: {type: string, format: uuid, description: Statement to open, when there is one}
         text: {type: string, description: Short excerpt of what the notification is about}
+        reason: {type: string, description: Why a proposal was refused}
         actor_handle: {type: string}
         created_at: {type: string, format: date-time}
         read: {type: boolean}

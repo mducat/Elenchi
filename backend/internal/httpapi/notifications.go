@@ -60,6 +60,16 @@ func (s *Server) ListNotifications(ctx context.Context, _ api.ListNotificationsR
 		if stmt != uuid.Nil {
 			item.StatementId = &stmt
 		}
+		if n.Type == notify.ProposalRejected && n.ActorID.Valid {
+			if past, err := q.ListReviews(ctx, n.SubjectID); err == nil {
+				for _, r := range past {
+					if r.ReviewerID == n.ActorID.UUID && r.Reason.Valid {
+						why := truncate(r.Reason.String, 280)
+						item.Reason = &why
+					}
+				}
+			}
+		}
 		out.Items = append(out.Items, item)
 	}
 	if ok, _, err := s.canReview(ctx, u); err == nil && ok {

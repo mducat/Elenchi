@@ -99,7 +99,7 @@ def argue(key, who, scheme, premises, conclusion, values=(), review=None):
         reviewer, decision, note = review
         body = {"decision": decision}
         if note:
-            body["note"] = note
+            body["reason"] = note
         call("POST", f"/inferences/{inf['id']}/review", reviewer, body, expect=200)
     return inf["id"]
 

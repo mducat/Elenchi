@@ -131,7 +131,7 @@ def stmt(key, who, kind, en, fr, source=None):
 def review(path, reviewer, decision, note=None):
     body = {"decision": decision}
     if note:
-        body["note"] = note
+        body["reason"] = note
     status, r = call("POST", path, reviewer, body, fail=False)
     if status != 200:
         review_failures.append(f"{reviewer} {decision} {path}: {r.get('code') if isinstance(r, dict) else status}")

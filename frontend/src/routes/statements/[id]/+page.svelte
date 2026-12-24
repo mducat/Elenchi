@@ -1,16 +1,19 @@
 <script lang="ts">
 	// A statement's page. The statement itself is the hero; what supports or challenges
 	// it, and its sources, form the main column; provenance details sit to the side.
-	// Forms (attach a source, revise) stay closed until asked for.
+	// Forms (attach a source, reword, withdraw) stay closed until asked for.
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import type { Graph, StatementDetail } from '$lib/types';
+	import ReviseClaim from '$lib/components/ReviseClaim.svelte';
 	import StatementConnections from '$lib/components/StatementConnections.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import TrustIndicator from '$lib/components/TrustIndicator.svelte';
 	import ReportButton from '$lib/components/ReportButton.svelte';
-	import { i18n, t, tOr, statusLabel } from '$lib/i18n.svelte';
+	import WithdrawPanel from '$lib/components/WithdrawPanel.svelte';
+	import { ago, i18n, t, tOr, statusLabel } from '$lib/i18n.svelte';
 
 	const SOURCE_TYPES = ['PRIMARY_DATA', 'SCIENTIFIC_PUBLICATION', 'STATISTICAL_AGENCY', 'INSTITUTIONAL_DOCUMENT', 'MEDIA', 'EXPERT_OPINION', 'TESTIMONY', 'PERSONAL_POST', 'AGGREGATOR', 'FACT_CHECK'];
 	const sourceType = (c: string) => tOr(`sourceType.${c}`, c.replaceAll('_', ' ').toLowerCase());
@@ -20,8 +23,8 @@
 	let d = $state<StatementDetail | null>(null);
 	let error = $state('');
 	let info = $state('');
-	let attaching = $state(false);
-	let revising = $state(false);
+	let open = $state<'source' | 'reword' | 'withdraw' | null>(null); // the form asked for
+	const toggle = (form: typeof open) => (open = open === form ? null : form);
 
 	// Attach source form
 	let sType = $state('STATISTICAL_AGENCY');
@@ -31,9 +34,6 @@
 	let sRole = $state('SUPPORTS');
 	let sLocator = $state('');
 	let sGroup = $state('');
-	// Revision form
-	let rText = $state('');
-	let rReason = $state('');
 
 	// One graph per debate the statement belongs to; graphs reference the current version.
 	let graphs = $state<{ id: string; title: string; graph: Graph }[]>([]);
@@ -43,7 +43,6 @@
 	async function load() {
 		try {
 			d = await api.statement(id);
-			rText = d.statement.text;
 			graphs = await Promise.all((d.debates ?? []).map(async (deb) => ({ ...deb, graph: await api.graph(deb.id) })));
 			graphsLoaded = true;
 		} catch (e) {
@@ -53,7 +52,7 @@
 	$effect(() => {
 		void id;
 		void i18n.locale; // question prompts in the graph are localized by the server
-		attaching = revising = false;
+		open = null;
 		// A different statement: show placeholders rather than the previous one.
 		d = null;
 		graphsLoaded = false;
@@ -74,21 +73,26 @@
 			sLocator = '';
 			sGroup = '';
 			info = t('stmt.attached');
-			attaching = false;
+			open = null;
 			load();
 		} catch (err) {
 			error = errorMessage(err);
 		}
 	}
 
-	async function revise(e: SubmitEvent) {
-		e.preventDefault();
+	// A claim is corrected by who made it (a reviewer can reword it too). Each time, it gets a new version.
+	const mine = $derived(!!session.user && session.user.id === d?.author);
+	const canReword = $derived(mine || ['REVIEWER', 'MODERATOR', 'ADMIN'].includes(session.user?.role ?? ''));
+	const latest = async () => goto(`/statements/${(await api.statement(id)).versions.at(-1)!.id}`);
+	async function withdraw() {
+		await api.withdraw('statements', id);
+		await latest();
+	}
+	async function putBack() {
 		error = '';
-		info = '';
 		try {
-			const s = await api.reviseStatement(id, { text: rText, reason: rReason });
-			rReason = '';
-			location.assign(`/statements/${s.id}`);
+			await api.putBack('statements', id);
+			await latest();
 		} catch (err) {
 			error = errorMessage(err);
 		}
@@ -112,6 +116,7 @@
 
 {#if d}
 	{@const s = d.statement}
+	{@const withdrawn = s.status === 'RETRACTED'}
 	<nav class="crumb small" aria-label={t('stmt.crumb')}>
 		{#if firstDebate}<a href={`/debates/${firstDebate.id}?tab=arguments&point=${headId}`}>← {firstDebate.title}</a>
 		{:else}<a href="/">← {t('stmt.crumb')}</a>{/if}
@@ -120,6 +125,11 @@
 	{#if s.superseded}
 		<p class="superseded small" role="note">
 			{t('stmt.newerVersion')} <a href={`/statements/${headId}`}>{t('stmt.seeLatest')}</a>
+		</p>
+	{:else if withdrawn}
+		<p class="superseded small" role="note">
+			{t('stmt.withdrawn', { when: ago(s.created_at) })}
+			{#if mine}<button onclick={putBack}>{t('withdraw.undo')}</button>{/if}
 		</p>
 	{/if}
 
@@ -139,30 +149,27 @@
 		</div>
 		{#if session.handle}
 			<div class="actions">
-				{#if firstDebate && !s.superseded}<a class="btn" href={`/debates/${firstDebate.id}?tab=arguments&point=${headId}&reply=1`}>{t('reply.button')}</a>{/if}
-				<button class:on={attaching} aria-expanded={attaching} onclick={() => { attaching = !attaching; revising = false; }}>{t('stmt.attachToggle')}</button>
-				{#if !s.superseded}
-					<button class:on={revising} aria-expanded={revising} onclick={() => { revising = !revising; attaching = false; }}>{t('stmt.reviseToggle')}</button>
+				{#if !withdrawn}
+					{#if firstDebate && !s.superseded}<a class="btn" href={`/debates/${firstDebate.id}?tab=arguments&point=${headId}&reply=1`}>{t('reply.button')}</a>{/if}
+					<button class:on={open === 'source'} aria-expanded={open === 'source'} onclick={() => toggle('source')}>{t('stmt.attachToggle')}</button>
+					{#if canReword && !s.superseded}
+						<button class:on={open === 'reword'} aria-expanded={open === 'reword'} onclick={() => toggle('reword')}>{t('revise.button')}</button>
+					{/if}
+					{#if mine && !s.superseded}
+						<button class:on={open === 'withdraw'} aria-expanded={open === 'withdraw'} onclick={() => toggle('withdraw')}>{t('withdraw.button')}</button>
+					{/if}
 				{/if}
 				{#if firstDebate}<a class="btn" href={`/debates/${firstDebate.id}/graph`}>{t('debate.graphView')}</a>{/if}
 			</div>
 		{/if}
 	</header>
 
-	{#if revising}
-		<form class="panel stack" onsubmit={revise}>
-			<label for="rev">{t('stmt.revise')}</label>
-			<textarea id="rev" bind:value={rText} required rows="3"></textarea>
-			<input aria-label={t('stmt.reasonLabel')} placeholder={t('stmt.reasonPh')} bind:value={rReason} required minlength="3" />
-			<div class="row end">
-				<button type="button" onclick={() => (revising = false)}>{t('quick.cancel')}</button>
-				<button class="primary" type="submit">{t('stmt.save')}</button>
-			</div>
-		</form>
-	{/if}
-
-	{#if attaching}
-		<form class="panel stack" onsubmit={attach}>
+	{#if open === 'reword'}
+		<div class="form"><ReviseClaim id={s.id} text={s.text} onrevised={(next) => goto(`/statements/${next}`)} onclose={() => (open = null)} /></div>
+	{:else if open === 'withdraw'}
+		<div class="form"><WithdrawPanel choices={[{ label: t('withdraw.claim'), effect: t('withdraw.claimEffect'), act: withdraw }]} onclose={() => (open = null)} /></div>
+	{:else if open === 'source'}
+		<form class="form panel stack" onsubmit={attach}>
 			<h2 class="label">{t('stmt.attach')}</h2>
 			<input aria-label={t('common.title')} placeholder={t('common.title')} bind:value={sTitle} required />
 			<input aria-label={t('stmt.uri')} placeholder="https://… or doi:…" bind:value={sUri} />
@@ -180,7 +187,7 @@
 			<input aria-label={t('stmt.locator')} placeholder={t('stmt.locatorPh')} bind:value={sLocator} />
 			<input aria-label={t('stmt.groupLabel')} placeholder={t('stmt.groupPh')} bind:value={sGroup} />
 			<div class="row end">
-				<button type="button" onclick={() => (attaching = false)}>{t('quick.cancel')}</button>
+				<button type="button" onclick={() => (open = null)}>{t('quick.cancel')}</button>
 				<button class="primary" type="submit">{t('stmt.attachBtn')}</button>
 			</div>
 		</form>
@@ -234,7 +241,7 @@
 					{#each d.versions as v}
 						<li class:current={v.id === s.id}>
 							<a href={`/statements/${v.id}`}>v{v.version}</a> {v.text}
-							{#if v.revision_reason}<span class="muted">{t('stmt.reason', { r: v.revision_reason })}</span>{/if}
+							<span class="muted">{ago(v.created_at)}{#if v.revision_reason}{' · '}{v.revision_reason}{/if}</span>
 						</li>
 					{/each}
 				</ol>
@@ -279,7 +286,9 @@
 	.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.1rem; }
 	.actions button.on { border-color: var(--accent); color: var(--accent); }
 
-	.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 1rem 1.1rem; margin: -1rem 0 2rem; max-width: 50rem; }
+	.superseded button { margin-left: .4rem; }
+	.form { margin: -1rem 0 2rem; max-width: 50rem; }
+	.panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 1rem 1.1rem; }
 	.row.end { justify-content: flex-end; }
 
 	.layout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: 3rem; align-items: start; }
@@ -303,6 +312,7 @@
 	blockquote { margin: 0 0 .5rem; padding-left: .7rem; border-left: 3px solid var(--rule); font-size: .95rem; }
 	.versions { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .35rem; }
 	.versions li.current { font-weight: 600; }
+	.versions .muted { display: block; font-weight: 400; }
 	.similar { margin: 0 0 .45rem; line-height: 1.4; }
 	.similar a { color: var(--ink); text-decoration-color: var(--rule); }
 	.tiny { font-size: .78rem; margin: .5rem 0 0; }

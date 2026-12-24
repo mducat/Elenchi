@@ -121,6 +121,8 @@ export interface StatementDetail {
 	relations: StatementRelation[]; similar: SimilarStatement[];
 	/** Debates this statement is part of (readable ones only). */
 	debates: DebateRef[];
+	/** Who made the claim, whoever revised it since. */
+	author?: UUID;
 	trust?: TrustIndicator;
 }
 
@@ -155,10 +157,30 @@ export type Verdict = 'SETTLES' | 'PARTLY' | 'DOES_NOT_SETTLE';
 
 export interface ResearchTask { id: UUID; title: string; description: string; closure_criteria: string; status: string; due_at?: string }
 
-export interface GraphNode { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'SOURCE'; label: string; kind?: string; status?: string; created_by?: UUID }
-/** `scheme`: the type of a premise that has its own. */
-export interface GraphEdge { id: string; source: string; target: string; type: string; status?: string; scheme?: string }
-export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean }
+/** A decision on an argument or an objection. */
+export interface Review {
+	reviewer_id: UUID; reviewer: string; decision: ReviewStatus; reason?: string; created_at: string;
+	/** What the author said against a refusal, asking for another opinion. */
+	reply?: string;
+	/** A claim it is about was reworded since: it still counts, and can be checked again. */
+	outdated: boolean;
+}
+/** `created_by`: who made the claim or proposed the argument. `canonical_id`: what a claim keeps when it is reworded. */
+export interface GraphNode {
+	id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'SOURCE'; label: string; kind?: string; status?: string;
+	created_by?: UUID; canonical_id?: UUID; reviews?: Review[];
+}
+/** `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
+export interface GraphEdge {
+	id: string; source: string; target: string; type: string; status?: string; scheme?: string;
+	created_by?: UUID; rationale?: string; reviews?: Review[];
+}
+/** What its author took back. `claims`: the claim, the reasons of the argument, or the claim that objects. */
+export interface WithdrawnItem {
+	id: UUID; kind: 'CLAIM' | 'ARGUMENT' | 'OBJECTION'; claims: ClaimRef[]; about?: ClaimRef; withdrawn_by?: UUID; withdrawn_at: string;
+}
+/** The debate as it stands: what was withdrawn is listed apart. */
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; withdrawn: WithdrawnItem[]; truncated: boolean }
 
 export interface Value { id: UUID; name: string; domain: string; definition: string }
 export interface ValueProfile { id: UUID; name: string; priorities: UUID[]; is_public: boolean; owner_id?: UUID }
@@ -193,6 +215,8 @@ export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSES
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
+	/** Why a proposal was refused. */
+	reason?: string;
 }
 export interface NotificationList { items: Notification[]; unread: number; awaiting_review: { debate_id: UUID; title: string; count: number }[] }
 

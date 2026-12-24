@@ -81,11 +81,13 @@ UPDATE app_user SET role = $2 WHERE id = $1;
 SELECT * FROM app_user WHERE handle = $1;
 
 -- name: RetractConflict :exec
-UPDATE conflict SET review_status = 'RETRACTED' WHERE id = $1;
+-- Its author, who may have withdrawn it before, can no longer put it back.
+UPDATE conflict SET review_status = 'RETRACTED', withdrawn_at = NULL WHERE id = $1;
 
 -- name: ReopenConflict :exec
 -- Reversal of a retraction: the objection goes back to peer review.
 UPDATE conflict SET review_status = 'PROPOSED', reviewed_by = NULL, reviewed_at = NULL WHERE id = $1;
 
 -- name: CountUserStatements :one
-SELECT count(*)::int FROM statement WHERE created_by = $1;
+-- The claims a participant made. Revising one, or withdrawing it, does not make another.
+SELECT count(*)::int FROM statement WHERE created_by = $1 AND supersedes IS NULL;

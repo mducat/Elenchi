@@ -4,6 +4,7 @@ SELECT a.statement_id, a.created_by, h.id AS current_id, h.text
 FROM debate_answer a
 JOIN statement h ON h.canonical_id = a.statement_id
 WHERE a.debate_id = $1
+  AND h.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
 ORDER BY a.position, a.created_at, a.statement_id;
 

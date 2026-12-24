@@ -142,9 +142,10 @@ func (p *publication) close(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if _, err := revise(ctx, p.q, st, p.actor.ID, decided(p.post.Language, "withdrawn"), func(n *db.CreateStatementParams) {
-				n.Status = db.EditorialStatusRETRACTED
-			}); err != nil {
+			if st.Status != db.EditorialStatusRETRACTED { // or else its author withdrew it already
+				err = withdrawClaim(ctx, p.q, st, p.actor.ID, "left out")
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -197,6 +198,9 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 	}
 	if sg.ResultID.Valid { // someone answered it before its author came to it
 		was, err := p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: sg.ResultID.UUID, DebateID: p.post.DebateID})
+		if err == nil && was.Status == db.EditorialStatusRETRACTED { // and its author withdrew it meanwhile
+			was, err = putClaimBack(ctx, p.q, was, p.actor.ID)
+		}
 		if err != nil {
 			return err
 		}
@@ -297,11 +301,13 @@ func (p *publication) merge(ctx context.Context, sg db.Suggestion, from, to uuid
 		Actor: pg.UUID(p.actor.ID), Payload: map[string]any{"duplicate_of": to, "relation_id": rel.ID}})
 }
 
-// decided is why a claim that was answered early changes once its author comes to it, for its
-// history: in the language of the post, like the claim.
+// decided is why its author changes a claim, for its history: in the language of the claim. The
+// first two are for a claim that was answered before its author came to it.
 func decided(language, what string) string {
-	fr := map[string]string{"reworded": "Corrigée par son auteur en relisant son message", "withdrawn": "Écartée par son auteur en relisant son message"}
-	en := map[string]string{"reworded": "Corrected by its author when reviewing the post", "withdrawn": "Left out by its author when reviewing the post"}
+	fr := map[string]string{"reworded": "Corrigée par son auteur en relisant son message", "left out": "Écartée par son auteur en relisant son message",
+		"withdrawn": "Retirée par son auteur", "put back": "Remise par son auteur"}
+	en := map[string]string{"reworded": "Corrected by its author when reviewing the post", "left out": "Left out by its author when reviewing the post",
+		"withdrawn": "Withdrawn by its author", "put back": "Put back by its author"}
 	if i18n.Parse(language) == i18n.FR {
 		return fr[what]
 	}
@@ -326,17 +332,14 @@ func (p *publication) known(ctx context.Context, sg db.Suggestion, b api.Breakdo
 		if d.Kind != db.SuggestionKindDUPLICATE || d.JobID != sg.JobID || json.Unmarshal(d.Payload, &twin) != nil || twin.SpanRef != b.Ref || twin.ID != *b.StatementId {
 			continue
 		}
-		if err := p.q.AddDebateStatement(ctx, db.AddDebateStatementParams{DebateID: p.post.DebateID, StatementID: twin.ID}); err != nil {
+		if err := inDebate(ctx, p.q, p.post.DebateID, twin.ID); err != nil {
 			return db.Statement{}, false, err
 		}
 		if err := p.decide(ctx, d, db.SuggestionStatusACCEPTED, pg.UUID(twin.ID)); err != nil {
 			return db.Statement{}, false, err
 		}
 	}
-	st, err := p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: *b.StatementId, DebateID: p.post.DebateID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
-	}
+	st, err := claimIn(ctx, p.q, p.post.DebateID, *b.StatementId)
 	return st, err == nil, err
 }
 
@@ -362,10 +365,7 @@ func (p *publication) end(ctx context.Context, x string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, errUnprocessable("unknown_ref", "no claim "+x+" was read in this post")
 	}
-	st, err := p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: id, DebateID: p.post.DebateID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
-	}
+	st, err := claimIn(ctx, p.q, p.post.DebateID, id)
 	return st.ID, err
 }
 
@@ -473,7 +473,6 @@ func proposedBy(sg db.Suggestion, inf extraction.Inference) json.RawMessage {
 
 func (p *publication) objection(ctx context.Context, fromRef, toRef string, from, to uuid.UUID) error {
 	var proposal *db.Suggestion
-	var read extraction.Relation
 	for i, sg := range p.all {
 		if sg.Kind != db.SuggestionKindRELATION || !p.waiting[sg.ID] {
 			continue
@@ -486,7 +485,7 @@ func (p *publication) objection(ctx context.Context, fromRef, toRef string, from
 			return err
 		}
 		if r.Kind == "REBUT" && r.FromRef == fromRef && (r.ToRef == toRef || r.ToStatementID == to.String()) {
-			proposal, read = &p.all[i], r.Relation
+			proposal = &p.all[i]
 			break
 		}
 	}
@@ -498,7 +497,7 @@ func (p *publication) objection(ctx context.Context, fromRef, toRef string, from
 		id = uuid.MustParse(p.debate.Conflicts[i].ID)
 	} else {
 		cf, err := createConflict(ctx, p.q, db.CreateConflictParams{ID: uuid.New(), DebateID: p.post.DebateID, Kind: db.ConflictKindREBUT,
-			SourceStatementID: pg.UUID(from), TargetStatementID: pg.UUID(to), Rationale: pg.Text(read.Rationale), CreatedBy: pg.UUID(p.actor.ID)})
+			SourceStatementID: pg.UUID(from), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(p.actor.ID)})
 		if err != nil {
 			return err
 		}

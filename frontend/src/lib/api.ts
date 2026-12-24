@@ -112,11 +112,17 @@ export const api = {
 
 	createInference: (debateId: string, b: { scheme: string; premise_ids: string[]; conclusion_id: string; value_ids?: string[] }) =>
 		request<Inference>('POST', `/debates/${debateId}/inferences`, b),
-	reviewInference: (id: string, decision: 'VALIDATE' | 'REJECT', note?: string) => request<Inference>('POST', `/inferences/${id}/review`, { decision, note }),
+	/** A refusal says why. */
+	reviewInference: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Inference>('POST', `/inferences/${id}/review`, { decision, reason }),
 	setPremiseScheme: (inference: string, statement: string, scheme: string) => request<void>('POST', `/inferences/${inference}/premises/${statement}`, { scheme }),
 	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string }) =>
 		request<Conflict>('POST', '/conflicts', b),
-	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', note?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, note }),
+	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, reason }),
+	/** For the author of a refused argument or objection: asks for somebody else's opinion. */
+	contestReview: (kind: 'inferences' | 'conflicts', id: string, text: string) => request<void>('POST', `/${kind}/${id}/appeal`, { text }),
+	/** For its author: takes a claim, an argument or an objection out of the debate. */
+	withdraw: (kind: 'statements' | 'inferences' | 'conflicts', id: string) => request<void>('PUT', `/${kind}/${id}/withdrawal`),
+	putBack: (kind: 'statements' | 'inferences' | 'conflicts', id: string) => request<void>('DELETE', `/${kind}/${id}/withdrawal`),
 	answerQuestion: (id: string, b: { mode: 'ANSWER' | 'CONCEDE'; answer?: { text: string; kind: StatementKind; language: string; occurrence?: { contribution_id: string; start: number; end: number } } }) =>
 		request<CriticalQuestion>('POST', `/critical-questions/${id}/answers`, b),
 	assessAnswer: (id: string, verdict: Verdict, note?: string) =>

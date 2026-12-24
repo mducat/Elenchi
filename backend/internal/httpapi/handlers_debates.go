@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -183,10 +184,7 @@ func replyTarget(ctx context.Context, q *db.Queries, debate uuid.UUID, post, cla
 		return toPost, toClaim, author, errBadRequest("reply_to_nothing", "give the post or the claim it answers")
 	}
 	if claim != nil {
-		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: *claim, DebateID: debate})
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
-		}
+		st, err := claimIn(ctx, q, debate, *claim)
 		if err == nil {
 			err = notHidden(ctx, q, "statement", st.ID)
 		}
@@ -459,6 +457,18 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	if err != nil {
 		return nil, err
 	}
+	reviews, err := s.reviewsOf(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListClaimAuthors(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	authors := map[uuid.UUID]uuid.NullUUID{} // by first version
+	for _, r := range rows {
+		authors[r.CanonicalID] = r.CreatedBy
+	}
 
 	// Resolve old version ids so edges attach to the visible (current) statements.
 	var refs []uuid.UUID
@@ -498,7 +508,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		return id.String()
 	}
 
-	g := api.Graph{Nodes: []api.GraphNode{}, Edges: []api.GraphEdge{}}
+	g := api.Graph{Nodes: []api.GraphNode{}, Edges: []api.GraphEdge{}, Withdrawn: []api.WithdrawnItem{}}
 	have := map[string]bool{}
 	addNode := func(n api.GraphNode) {
 		if len(g.Nodes) >= maxNodes {
@@ -519,16 +529,48 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		sids[i] = st.ID
 	}
 	hiddenStmts := s.hiddenSet(ctx, "statement", sids)
+	// What was withdrawn is told apart: a claim takes with it the links it has a part in.
+	gone := map[string]bool{}
+	claims := map[string]api.ClaimRef{} // and arguments, by what they conclude
 	for _, st := range stmts {
 		if hiddenStmts[st.ID] {
 			st.Text = hiddenText(ctx)
 		}
-		addNode(api.GraphNode{Id: st.ID.String(), Type: api.GraphNodeTypeSTATEMENT, Label: st.Text, Kind: str(string(st.Kind)), Status: str(string(st.Status))})
+		id := st.ID.String()
+		claims[id] = api.ClaimRef{Id: st.ID, Text: st.Text}
+		if st.Status == db.EditorialStatusRETRACTED {
+			gone[id] = true
+			g.Withdrawn = append(g.Withdrawn, api.WithdrawnItem{Id: st.ID, Kind: api.CLAIM, Claims: []api.ClaimRef{claims[id]},
+				WithdrawnBy: pg.UUIDOrNil(st.CreatedBy), WithdrawnAt: ts(st.CreatedAt)})
+			continue
+		}
+		addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeSTATEMENT, Label: st.Text, Kind: str(string(st.Kind)), Status: str(string(st.Status)),
+			CreatedBy: pg.UUIDOrNil(authors[st.CanonicalID.UUID]), CanonicalId: pg.UUIDOrNil(st.CanonicalID)})
+	}
+	premisesOf := map[uuid.UUID][]string{}
+	for _, p := range prems {
+		premisesOf[p.InferenceID] = append(premisesOf[p.InferenceID], cur(p.StatementID))
 	}
 	for _, i := range infs {
-		addNode(api.GraphNode{Id: i.ID.String(), Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus)),
-			CreatedBy: pg.UUIDOrNil(i.CreatedBy)})
-		addEdge(api.GraphEdge{Id: "c:" + i.ID.String(), Source: i.ID.String(), Target: cur(i.ConclusionID), Type: api.GraphEdgeTypeHASCONCLUSION})
+		id, to := i.ID.String(), cur(i.ConclusionID)
+		about := claims[to]
+		claims[id] = about
+		if gone[to] || slices.ContainsFunc(premisesOf[i.ID], func(p string) bool { return gone[p] }) {
+			gone[id] = true
+			continue
+		}
+		if i.WithdrawnAt.Valid {
+			gone[id] = true
+			w := api.WithdrawnItem{Id: i.ID, Kind: api.ARGUMENT, WithdrawnBy: pg.UUIDOrNil(i.CreatedBy), WithdrawnAt: ts(i.WithdrawnAt), About: &about}
+			for _, p := range premisesOf[i.ID] {
+				w.Claims = append(w.Claims, claims[p])
+			}
+			g.Withdrawn = append(g.Withdrawn, w)
+			continue
+		}
+		addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus)),
+			CreatedBy: pg.UUIDOrNil(i.CreatedBy), Reviews: reviews[i.ID]})
+		addEdge(api.GraphEdge{Id: "c:" + id, Source: id, Target: to, Type: api.GraphEdgeTypeHASCONCLUSION})
 	}
 	for _, p := range prems {
 		addEdge(api.GraphEdge{Id: "p:" + p.InferenceID.String() + ":" + p.StatementID.String(), Source: cur(p.StatementID), Target: p.InferenceID.String(), Type: api.GraphEdgeTypeHASPREMISE,
@@ -563,12 +605,45 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		} else if c.TargetStatementID.Valid {
 			to = cur(c.TargetStatementID.UUID)
 		}
-		addEdge(api.GraphEdge{Id: "x:" + c.ID.String(), Source: from, Target: to, Type: api.GraphEdgeType(c.Kind), Status: str(string(c.ReviewStatus))})
+		if c.WithdrawnAt.Valid {
+			if about := claims[to]; !gone[from] && !gone[to] {
+				g.Withdrawn = append(g.Withdrawn, api.WithdrawnItem{Id: c.ID, Kind: api.OBJECTION, Claims: []api.ClaimRef{claims[from]}, About: &about,
+					WithdrawnBy: pg.UUIDOrNil(c.CreatedBy), WithdrawnAt: ts(c.WithdrawnAt)})
+			}
+			continue
+		}
+		e := api.GraphEdge{Id: "x:" + c.ID.String(), Source: from, Target: to, Type: api.GraphEdgeType(c.Kind), Status: str(string(c.ReviewStatus)),
+			CreatedBy: pg.UUIDOrNil(c.CreatedBy), Reviews: reviews[c.ID]}
+		if c.ReviewStatus != db.ReviewStatusRETRACTED { // by moderation, maybe for these words
+			e.Rationale = pg.StrPtr(c.Rationale)
+		}
+		addEdge(e)
 	}
 	for _, r := range rels {
 		addEdge(api.GraphEdge{Id: "r:" + r.ID.String(), Source: cur(r.FromID), Target: cur(r.ToID), Type: api.GraphEdgeType(r.Kind), Status: str(string(r.ReviewStatus))})
 	}
 	return api.GetDebateGraph200JSONResponse(g), nil
+}
+
+// reviewsOf lists the decisions on each argument and objection of a debate, oldest first.
+func (s *Server) reviewsOf(ctx context.Context, debate uuid.UUID) (map[uuid.UUID]*[]api.Review, error) {
+	rows, err := s.Store.Q.ListDebateReviews(ctx, debate)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID]*[]api.Review{}
+	for _, r := range rows {
+		id := r.InferenceID.UUID
+		if r.ConflictID.Valid {
+			id = r.ConflictID.UUID
+		}
+		if out[id] == nil {
+			out[id] = &[]api.Review{}
+		}
+		*out[id] = append(*out[id], api.Review{ReviewerId: r.ReviewerID, Reviewer: r.ReviewerHandle, Decision: api.ReviewStatus(r.Decision),
+			Reason: pg.StrPtr(r.Reason), CreatedAt: ts(r.CreatedAt), Reply: pg.StrPtr(r.Reply), Outdated: r.OutdatedAt.Valid})
+	}
+	return out, nil
 }
 
 // GetDebateSummary builds the plain-language state of the debate (§11.5) from the

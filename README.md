@@ -173,6 +173,11 @@ in the debate in other words.
   others' arguments and objections and judge answers — `open` (anyone but the author),
   `trusted` (reviewer roles, or accounts old and active enough), or `reviewers` only. The
   interface explains a refusal before the user tries.
+- **Refusals and corrections** (`internal/httpapi/proposals.go`, migration 0017): refusing an
+  argument or an objection takes a reason. Its author can answer and ask for the opinion of
+  somebody else. Whoever said something can withdraw it and put it back, or reword it: the former
+  words stay in the history, and what was validated is marked to be checked again. The Arguments
+  tab ends with what was set aside or withdrawn, and why.
 - **Roles**: `ELENCHI_ADMIN_HANDLES` bootstraps administrators, who assign reviewer, moderator
   and admin roles in *Moderation → Roles*.
 - **Moderation** (`/moderation`, `internal/httpapi/handlers_moderation.go`, migration 0007):
@@ -182,10 +187,11 @@ in the debate in other words.
   The person concerned is notified and can appeal once; a *different* moderator decides. A
   suspended account can still read its notifications and appeal, nothing else.
 - **Notifications** (bell in the header, `internal/notify`): objections to your claims,
-  answers to questions on your arguments and judgements of your answers, validation or
-  rejection of your proposals, your post's breakdown being ready, moderation decisions — plus
-  the proposals awaiting your review in debates you take part in. People are never notified
-  of their own actions; notifications store identifiers only, so hidden text never leaks.
+  answers to questions on your arguments and judgements of your answers, validation of your
+  proposals or the reason of their refusal, your post's breakdown being ready, moderation
+  decisions — plus the proposals awaiting your review in debates you take part in. People are
+  never notified of their own actions; notifications store identifiers only, so hidden text
+  never leaks.
 - **Crucial questions** (`GET /debates/{id}/crucial-questions`, `argumentation/crucial.go`):
   each open critical question is ranked by what would change if it were answered against
   its argument (a simulated undercut, grounded semantics). The Questions tab lists them in

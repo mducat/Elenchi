@@ -57,8 +57,8 @@ front if you need span timings.
   tools. Node ids are Elenchi's UUIDs.
 * `GET …/export?format=jsonld` — linked data: `schema:Claim` + `aif:I-node` per statement,
   `aif:RA-node` / `aif:CA-node`, critical questions, sources as `schema:citation`.
-* Both leave out rejected arguments and objections and mask hidden text; statuses are
-  editorial states, never verdicts on truth.
+* Both leave out what was refused or withdrawn and mask hidden text; statuses are editorial
+  states, never verdicts on truth.
 * `POST /api/v1/debates/{id}/import/claimreview` — a fact-check published as schema.org
   ClaimReview (an object, an array or a JSON-LD `@graph`). The checked claim is matched to
   the same claim in the debate or created; the review is attached as a `FACT_CHECK` source

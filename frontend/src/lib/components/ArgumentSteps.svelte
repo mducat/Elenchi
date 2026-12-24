@@ -14,6 +14,9 @@
 	import ClaimArrow from './ClaimArrow.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
 	import PointDot from './PointDot.svelte';
+	import ReviseClaim from './ReviseClaim.svelte';
+	import SetAside from './SetAside.svelte';
+	import WithdrawPanel, { type Withdrawal } from './WithdrawPanel.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
 	let { debateId, reading, standing, onquestions, onchange }: {
@@ -24,25 +27,27 @@
 
 	const all = $derived(inOrder([...reading.theses, ...reading.loose]));
 	const order = $derived(all.filter((p) => !p.elsewhere));
-	const points = $derived(new Map(order.map((p) => [p.id, p])));
+	/** By the id a claim keeps when it is reworded, which can happen while somebody reads it. */
+	const points = $derived(new Map(order.map((p) => [p.first, p])));
 
 	// ---- Where the reader is, kept in the address so that a link opens a point.
-	let at = $state(new URL(location.href).searchParams.get('point') ?? '');
+	const asked = new URL(location.href);
+	// svelte-ignore state_referenced_locally
+	let at = $state(order.find((p) => p.id === asked.searchParams.get('point'))?.first ?? asked.searchParams.get('point') ?? '');
 	const current = $derived(points.get(at) ?? order[0]);
 	const way = $derived(current ? pathTo(current) : []);
 	let here = $state<HTMLElement | null>(null);
 	let trail = $state<string[]>([]);
 	let kept = $state(0); // boxes already on screen: only the others are drawn in
 
-	async function show(id: string, focus = false) {
+	async function show(first: string, focus = false) {
 		const before = new Set(way.map((p) => p.key));
-		at = id;
+		at = first;
 		failed = '';
-		replying = reviewing = null;
-		told = '';
+		task = told = null;
 		kept = way.filter((p) => before.has(p.key)).length;
 		const url = new URL(location.href);
-		url.searchParams.set('point', id);
+		url.searchParams.set('point', first);
 		history.replaceState(history.state, '', url);
 		await tick();
 		if (focus) here?.focus({ preventScroll: true });
@@ -56,13 +61,15 @@
 		here.scrollIntoView({ block: 'nearest' });
 	});
 	function go(p: Point, focus = false) {
-		if (p.id === current.id) return;
-		trail.push(current.id);
-		show(p.id, focus);
+		if (p.first === current.first) return;
+		trail.push(current.first);
+		show(p.first, focus);
 	}
+	const behind = $derived(trail.filter((first) => points.has(first))); // what was withdrawn since is gone
 	function back() {
-		const id = trail.pop();
-		if (id) show(id);
+		const first = behind.at(-1)!;
+		trail = behind.slice(0, -1);
+		show(first);
 	}
 
 	// ---- What has been read, kept in this browser.
@@ -96,7 +103,7 @@
 		}
 		read.clear();
 		trail = [];
-		show(order[0].id);
+		show(order[0].first);
 	}
 
 	// ---- Below the current point: each argument with what is said against its reasoning,
@@ -137,26 +144,84 @@
 		}
 	}
 
-	// ---- Answering the current point, without leaving it.
-	const asked = new URL(location.href);
-	let replying = $state(asked.searchParams.has('reply') && session.handle ? asked.searchParams.get('point') : null);
-	let reviewing = $state<{ post: string; job?: string } | null>(null);
-	let told = $state('');
-	const choices = $derived(reading.theses.filter((p) => p.answer).map((p) => ({ id: p.id, text: p.text })));
-	if (asked.searchParams.has('reply')) {
+	// ---- What the reader does about the current point, without leaving it.
+	type Task = { do: 'reply' | 'reword' | 'withdraw' } | { do: 'check'; post: string; job: string };
+	let task = $state<(Task & { on: string }) | null>(null);
+	let told = $state<{ text: string; undo?: () => Promise<unknown> } | null>(null);
+	function start(next: Task) {
+		told = null;
+		task = { ...next, on: current.first };
+	}
+	/** Leaves the form for the point it is about. */
+	function close(text?: string) {
+		task = null;
+		told = text ? { text } : null;
+		here?.focus({ preventScroll: true });
+	}
+	onMount(() => {
+		if (!asked.searchParams.has('reply')) return;
+		if (session.handle && points.has(at)) start({ do: 'reply' });
 		asked.searchParams.delete('reply');
 		history.replaceState(history.state, '', asked);
-	}
-	function reply() {
-		told = '';
-		reviewing = null;
-		replying = current.id;
-	}
+	});
+	// It can leave the debate meanwhile, or have left it since a link to it was made.
+	$effect(() => {
+		if (!at || !order.length || points.has(at)) return;
+		untrack(() => {
+			at = order[0].first;
+			task = null;
+			told = { text: t('steps.gone') };
+		});
+	});
+
+	const choices = $derived(reading.theses.filter((p) => p.answer).map((p) => ({ id: p.id, text: p.text })));
 	function posted(post: string, job?: string) {
-		replying = null;
-		if (job) reviewing = { post, job };
-		else told = t('reply.posted');
+		if (job) start({ do: 'check', post, job });
+		else close(t('reply.posted'));
 		onchange();
+	}
+	function done(text: string) {
+		close(text);
+		return onchange();
+	}
+
+	// ---- Correcting oneself: a claim is reworded or withdrawn by who made it, and an argument or
+	// an objection withdrawn by who proposed it, from the point that makes it.
+	const mine = (by?: string) => !!session.user && session.user.id === by;
+	const link = (p: Point) => (p.link === 'supports' ? p.argument : p.objection);
+	const short = (s: string) => (s.length > 90 ? s.slice(0, 89).trimEnd() + '…' : s);
+	function withdrawals(p: Point): Withdrawal[] {
+		const out: Withdrawal[] = [];
+		if (mine(p.by)) out.push({ label: t('withdraw.claim'), effect: t('withdraw.claimEffect'), act: () => withdraw('statements', p.id, p) });
+		if (mine(link(p)?.by)) {
+			const x = short(p.parent!.text);
+			out.push(p.link === 'supports'
+				? { label: t('withdraw.argument'), effect: t('withdraw.argumentEffect', { n: p.argument!.size, x }), act: () => withdraw('inferences', p.argument!.id, p) }
+				: { label: t('withdraw.objection'), effect: t('withdraw.objectionEffect', { x }), act: () => withdraw('conflicts', p.objection!.id, p) });
+		}
+		return out;
+	}
+	async function withdraw(kind: 'statements' | 'inferences' | 'conflicts', id: string, p: Point) {
+		await api.withdraw(kind, id);
+		const next = p.parent ?? order.find((x) => x !== p);
+		if (next) await show(next.first, true);
+		told = {
+			text: t('withdraw.done'),
+			undo: async () => {
+				await api.putBack(kind, id);
+				await onchange();
+				show(p.first);
+			}
+		};
+		await onchange();
+	}
+	async function undo(work: () => Promise<unknown>) {
+		failed = '';
+		try {
+			await work();
+		} catch (e) {
+			failed = errorMessage(e);
+		}
 	}
 
 	const MARK: Record<string, 'mark.stands' | 'mark.fails' | 'mark.undecided'> = {
@@ -180,7 +245,7 @@
 	</span>
 {/snippet}
 
-{#if !current && !reading.discarded.length}
+{#if !current && !reading.aside.length}
 	<div class="none">
 		<p><strong>{t('map.noArgs')}</strong></p>
 		<p class="muted">{t('map.noArgsHint')}</p>
@@ -188,7 +253,7 @@
 {:else if current}
 	<section class="reading" aria-label={t('steps.title')} bind:this={top}>
 		<div class="bar">
-			<button class="big" onclick={back} disabled={!trail.length}>{t('steps.back')}</button>
+			<button class="big" onclick={back} disabled={!behind.length}>{t('steps.back')}</button>
 			<button class="big primary" onclick={next}>{t(unread.length ? 'steps.next' : 'steps.again')}</button>
 			<p role="status">{t('steps.progress', { n: order.length - unread.length, total: order.length })}</p>
 		</div>
@@ -212,22 +277,33 @@
 								<p>{p.text}</p>
 							</div>
 							{#if failed}<p class="error" role="alert">{failed}</p>{/if}
+							{#if p.objection?.reason}<p class="why">{t('steps.why', { x: p.objection.reason })}</p>{/if}
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
-								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
-								{#if session.handle && !replying && !reviewing}<button class="linkish" onclick={reply}>{t('reply.button')}</button>{/if}
+								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{:else if link(p)?.toCheck}<span class="pending">{t('map.toCheck')}</span>{/if}
+								{#if session.handle && task?.on !== p.first}
+									<button class="linkish" onclick={() => start({ do: 'reply' })}>{t('reply.button')}</button>
+									{#if mine(p.by)}<button class="linkish" onclick={() => start({ do: 'reword' })}>{t('revise.button')}</button>{/if}
+									{#if mine(p.by) || mine(link(p)?.by)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}
+								{/if}
 								<a href={`/statements/${p.id}`}>{p.sources ? t('steps.sources', { n: p.sources }) : t('steps.noSource')}</a>
 							</p>
-							{#if replying === p.id}
-								<div class="answering">
-									<ContributionEditor {debateId} to={{ statement_id: p.id, text: p.text }} onposted={posted} onclose={() => (replying = null)} />
+							{#if task?.on === p.first}
+								<div class="task">
+									{#if task.do === 'reply'}
+										<ContributionEditor {debateId} to={{ statement_id: p.id, text: p.text }} onposted={posted} onclose={() => close()} />
+									{:else if task.do === 'reword'}
+										<ReviseClaim id={p.id} text={p.text} onrevised={() => done(t('revise.done'))} onclose={() => close()} />
+									{:else if task.do === 'withdraw'}
+										<WithdrawPanel choices={withdrawals(p)} onclose={() => close()} />
+									{:else if task.do === 'check'}
+										<BreakdownReview contributionId={task.post} jobId={task.job} {choices} onclose={() => close()}
+											onpublished={(point) => done(t(point ? 'bd.published' : 'bd.nonePublished'))} />
+									{/if}
 								</div>
-							{:else if reviewing}
-								<div class="answering">
-									<BreakdownReview contributionId={reviewing.post} jobId={reviewing.job} {choices} onclose={() => (reviewing = null)}
-										onpublished={(point) => { reviewing = null; told = t(point ? 'bd.published' : 'bd.nonePublished'); onchange(); }} />
-								</div>
-							{:else if told}<p class="told" role="status">{told}</p>{/if}
+							{:else if told}
+								<p class="told" role="status">{told.text} {#if told.undo}<button class="linkish" onclick={() => undo(told!.undo!)}>{t('withdraw.undo')}</button>{/if}</p>
+							{/if}
 						{:else}
 							<button class="claim-box" class:thesis={!p.link} style={tint(typeOf(p))} onclick={() => go(p, true)}>
 								<span class="type">{role(p)}</span>{p.text}
@@ -271,7 +347,7 @@
 		</div>
 
 		<div class="right">
-			<ArgumentTree theses={reading.theses} loose={reading.loose} {current} {read} onpick={(p) => go(points.get(p.id) ?? p)} />
+			<ArgumentTree theses={reading.theses} loose={reading.loose} {current} {read} onpick={(p) => go(points.get(p.first) ?? p)} />
 			<p class="note">{t('steps.key')}</p>
 			{#if types.length}
 				<h2>{t('steps.colours')}</h2>
@@ -284,19 +360,7 @@
 	</section>
 {/if}
 
-{#if reading.discarded.length}
-	<details class="aside">
-		<summary>{t('steps.discarded')} ({reading.discarded.length})</summary>
-		<ul>
-			{#each reading.discarded as d (d.id)}
-				<li>
-					<span class="muted">{t(`steps.discarded.${d.kind}`, { x: d.on.label })}</span>
-					{#each d.points as p (p.id)}<a href={`/statements/${p.id}`}>{p.label}</a>{/each}
-				</li>
-			{/each}
-		</ul>
-	</details>
-{/if}
+<SetAside items={reading.aside} {onchange} />
 
 <style>
 	.reading {
@@ -331,8 +395,9 @@
 	.facts span { display: inline-block; }
 	.facts .pending, .pending { color: var(--warn); }
 	.facts .linkish { margin: 0; font-size: 1rem; font-weight: 600; }
-	.answering { margin-top: 14px; }
-	.answering > :global(form) { margin: 0; background: var(--paper); }
+	.why { margin: 12px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+	.task { margin-top: 14px; }
+	.task > :global(.card) { margin: 0; background: var(--paper); }
 	.told { margin: 12px 0 0; padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }
 
 	/* ---- What to read from here. */
@@ -380,11 +445,6 @@
 	.chooser select:focus-visible { outline-offset: -1px; }
 	.chooser option { background: var(--t); color: var(--t-ink); }
 
-	.aside { margin-top: 16px; padding: 16px 22px; border-radius: 14px; background: var(--surface); }
-	.aside summary { cursor: pointer; font-weight: 600; }
-	.aside ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
-	.aside li .muted { display: block; font-size: .92rem; }
-	.aside a { color: var(--ink); text-underline-offset: 3px; }
 	.none { text-align: center; padding: 3rem 1.25rem; border-radius: 14px; background: var(--surface); }
 
 	/* One column: the way first, then the tree; the buttons stay under the thumb. */
@@ -392,7 +452,7 @@
 		.reading { display: flex; flex-direction: column; align-items: stretch; gap: 24px; padding-top: 20px; padding-bottom: 0; }
 		.bar { order: 3; top: auto; bottom: 0; padding: 12px 0; border-top: 1px solid var(--rule); border-radius: 0 0 14px 14px; }
 		.bar p { flex: 1; min-width: 0; margin: 0; font-size: .92rem; line-height: 1.3; }
-		.big { padding: 0 18px; }
+		.big { padding: 0 clamp(12px, 3.4vw, 18px); }
 		.right { position: static; }
 	}
 </style>

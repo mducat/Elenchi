@@ -1,15 +1,16 @@
 // Focus mode: the debate as a short deck of things one person can do right now, most
 // consequential first. Each card is one small, concrete action; the formal machinery
 // (schemes, semantics, review states) stays behind it.
-import type { CriticalQuestion, CrucialQuestion, Graph, Standing } from './types';
+import { barred } from './reviews';
+import type { CriticalQuestion, CrucialQuestion, Graph, Review, Standing } from './types';
 
 export interface Claim { id: string; label: string }
 export interface Arg { id: string; premises: Claim[]; conclusion: Claim }
 
 export type Card =
 	| { kind: 'question'; key: string; questionId: string; prompt: string; arg: Arg; stakes: number; main: boolean }
-	| { kind: 'argument'; key: string; arg: Arg; main: boolean }
-	| { kind: 'objection'; key: string; conflictId: string; from: Claim; to: Claim; onArgument: Arg | null; main: boolean }
+	| { kind: 'argument'; key: string; arg: Arg; reviews: Review[]; main: boolean }
+	| { kind: 'objection'; key: string; conflictId: string; from: Claim; to: Claim; onArgument: Arg | null; reason?: string; reviews: Review[]; main: boolean }
 	| { kind: 'source'; key: string; claim: Claim; feeds: Claim; main: boolean }
 	| { kind: 'judge'; key: string; questionId: string; prompt: string; answer: Claim; arg: Arg; main: boolean };
 
@@ -86,18 +87,18 @@ export function buildDeck(x: DeckInput, max = 15): Card[] {
 		// them they count for nothing, so a check is often what moves the debate.
 		// Proposed arguments: does it follow?
 		for (const n of x.graph.nodes) {
-			if (n.type !== 'INFERENCE' || n.status !== 'PROPOSED') continue;
+			if (n.type !== 'INFERENCE' || n.status !== 'PROPOSED' || barred(n, x.me)) continue;
 			const a = arg(n.id);
-			if (a) add({ kind: 'argument', key: `a:${n.id}`, arg: a, main: main.has(a.conclusion.id) }, main.has(a.conclusion.id) ? 135 : 58);
+			if (a) add({ kind: 'argument', key: `a:${n.id}`, arg: a, reviews: n.reviews ?? [], main: main.has(a.conclusion.id) }, main.has(a.conclusion.id) ? 135 : 58);
 		}
 		// Proposed objections: is it fair?
 		for (const e of x.graph.edges) {
-			if (!['REBUT', 'UNDERCUT', 'UNDERMINE'].includes(e.type) || e.status !== 'PROPOSED' || !e.id.startsWith('x:')) continue;
+			if (!['REBUT', 'UNDERCUT', 'UNDERMINE'].includes(e.type) || e.status !== 'PROPOSED' || barred(e, x.me)) continue;
 			const onArg = node.get(e.target)?.type === 'INFERENCE' ? arg(e.target) : null;
 			const to = onArg ? onArg.conclusion : claim(e.target);
 			const from = node.get(e.source)?.type === 'INFERENCE' ? (arg(e.source)?.conclusion ?? claim(e.source)) : claim(e.source);
 			const m = underMain.has(to.id);
-			add({ kind: 'objection', key: `o:${e.id}`, conflictId: e.id.slice(2), from, to, onArgument: onArg, main: m }, m ? 140 : 60);
+			add({ kind: 'objection', key: `o:${e.id}`, conflictId: e.id.slice(2), from, to, onArgument: onArg, reason: e.rationale, reviews: e.reviews ?? [], main: m }, m ? 140 : 60);
 		}
 	}
 	// Facts others rest on, with no source yet.

@@ -118,7 +118,7 @@ test('the arguments are read one point at a time', async ({ browser, request }) 
 	await expect(page.locator('.way')).toContainText('objects');
 	await tree.getByRole('treeitem', { name: new RegExp(SOURCE) }).click();
 	await expect(now).toContainText(SOURCE);
-	await expect(page.locator('.way').getByRole('button')).toHaveCount(2); // the thesis and the reason
+	await expect(page.locator('.way button.claim-box')).toHaveCount(2); // the thesis and the reason
 	await page.getByRole('button', { name: 'Back', exact: true }).click();
 	await expect(now).toContainText(OBJECTION);
 
@@ -202,7 +202,7 @@ test('each point can have another type than its argument', async ({ browser, req
 
 	// Given the type of the argument, a point follows it again.
 	await author.locator('.now').getByLabel(TYPE).selectOption({ label: 'goal & values' });
-	await author.locator('.way').getByRole('button').click();
+	await author.locator('.way button.claim-box').click();
 	await expect(author.locator('.next')).toHaveCount(2);
 	await expect(author.getByLabel(TYPE)).toHaveCount(0);
 });

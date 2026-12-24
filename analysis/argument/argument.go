@@ -27,6 +27,7 @@ type Claim struct {
 	Resolved bool   `json:"resolved,omitempty"` // Text names what a pronoun stands for
 	Reported bool   `json:"reported,omitempty"` // somebody else's, quoted or attributed
 	Disputed bool   `json:"disputed,omitempty"` // rejected by the author
+	Answered bool   `json:"answered,omitempty"` // the claim the text answers, with a place in it if it says the same
 }
 
 // Link ties claims, by index, with the words that show it.
@@ -50,6 +51,9 @@ type Breakdown struct {
 type Reader struct {
 	cues *cues
 	verb func(string) bool
+	// Echo tells whether a claim says the same as another, or the contrary. Without it (nil),
+	// only their words tell.
+	Echo func(said, claim string) (same, contrary bool)
 }
 
 // French needs a test for finite verbs, which tells a clause from a mere complement.
@@ -68,6 +72,12 @@ func newReader(c *cues, verb func(string) bool) *Reader {
 
 // Read breaks a text down.
 func (r *Reader) Read(text string) Breakdown {
+	b := r.builder(text)
+	b.read()
+	return b.out
+}
+
+func (r *Reader) builder(text string) *builder {
 	// Same number of code points, so offsets stay those of the original.
 	plain := []rune(strings.Map(func(c rune) rune {
 		switch c {
@@ -78,13 +88,15 @@ func (r *Reader) Read(text string) Breakdown {
 		}
 		return c
 	}, strings.ToValidUTF8(text, "\uFFFD")))
-	b := &builder{r: r, text: []rune(text), plain: plain, report: -1, thesis: -1}
-	for _, s := range sentences(plain) {
+	return &builder{r: r, text: []rune(text), plain: plain, report: -1, thesis: -1}
+}
+
+func (b *builder) read() {
+	for _, s := range sentences(b.plain) {
 		b.sentence(s)
 	}
 	b.settle()
 	b.closeList()
-	return b.out
 }
 
 // maxPremises bounds the reasons gathered behind one conclusion.
@@ -115,6 +127,14 @@ type builder struct {
 	doubted  bool   // the way it is reported suggests the author does not share it
 	cue      string // the words that said so
 	back     []int  // what may already have answered it, before it was mentioned
+
+	// A reply (reply.go): the claim answered is the first one.
+	reply   bool
+	asked   bool     // the last sentence was another question: "non" would answer it
+	granted bool     // the last claim was granted: "c'est vrai que X, mais …"
+	side    side     // the side the text takes, for the claims to come
+	sideCue string   // the words that said so
+	sides   []stance // of each claim
 }
 
 func (b *builder) str(p span) string { return string(b.plain[p.start:p.end]) }
@@ -139,6 +159,7 @@ func (b *builder) sentence(s sentence) {
 		return
 	}
 	b.block = false
+	defer func() { b.asked = s.question && !b.asksIt(s.span) }()
 	if s.question {
 		// "Tu crois vraiment que X ?" puts X in doubt; any other question states nothing.
 		b.settle()
@@ -205,7 +226,8 @@ func (b *builder) closeList() {
 	b.thesis, b.reasons, b.listed = -1, nil, false
 }
 
-// add records a claim and returns its index, or -1 when nothing is left of it.
+// add records a claim and returns its index, or -1 when nothing is left of it. A claim quoted
+// from the one the text answers is that one.
 func (b *builder) add(p span, reported bool) int {
 	p = b.trim(p)
 	start, words := p.start, 0
@@ -217,10 +239,16 @@ func (b *builder) add(p span, reported bool) int {
 	if words < 2 {
 		return -1
 	}
-	b.out.Claims = append(b.out.Claims, Claim{Start: p.start, End: p.end, Text: upperFirst(string(b.text[kept.start:kept.end])), Reported: reported})
+	text := upperFirst(string(b.text[kept.start:kept.end]))
+	if reported && b.reply && b.quotes(text) {
+		b.sentOf[0] = b.sent
+		return 0
+	}
+	b.out.Claims = append(b.out.Claims, Claim{Start: p.start, End: p.end, Text: text, Reported: reported})
 	b.sentOf = append(b.sentOf, b.sent)
 	b.parOf = append(b.parOf, b.paragraph)
 	b.afterBut = append(b.afterBut, false)
+	b.sides = append(b.sides, stance{})
 	return len(b.out.Claims) - 1
 }
 
@@ -250,6 +278,9 @@ func (b *builder) clause(c clause) {
 	}
 	for c.end > c.start && strings.ContainsRune(" .,;!…", b.plain[c.end-1]) {
 		c.end--
+	}
+	if c = b.explains(b.lead(c)); c.start >= c.end {
+		return
 	}
 	s, cues := b.str(c.span), b.r.cues
 	at := func(loc []int, group int) span { // a regexp group as a span of the text
@@ -303,8 +334,11 @@ func (b *builder) clause(c clause) {
 		if to := b.add(claim, true); to >= 0 {
 			b.report = to
 			b.doubted = quoted || cues.doubts.MatchString(string(b.plain[c.start:claim.start]))
-			if cues.agree.MatchString(string(b.plain[c.start:claim.start])) {
+			if words := string(b.plain[c.start:claim.start]); cues.agree.MatchString(words) {
 				b.report = -1
+				if to == 0 {
+					b.take(sideFor, words)
+				}
 			}
 		}
 		if tail := b.trim(rest); quoted && tail.end > tail.start {
@@ -319,21 +353,25 @@ func (b *builder) clause(c clause) {
 		return
 	}
 
+	about := b.report // what "c'est" stands for
+	if about < 0 && b.reply {
+		about = 0
+	}
 	// "ce que démentent les essais"
-	if loc := cues.refutedBy.FindStringSubmatchIndex(s); loc != nil && b.report >= 0 {
-		b.dispute(b.report, s[:loc[2]])
+	if loc := cues.refutedBy.FindStringSubmatchIndex(s); loc != nil && about >= 0 {
+		b.dispute(about, s[:loc[2]])
 		b.answer(at(loc, 1))
 		return
 	}
 	// "c'est oublier que Y"
-	if loc := cues.overlooks.FindStringSubmatchIndex(s); loc != nil && b.report >= 0 {
-		b.dispute(b.report, s[:loc[2]])
+	if loc := cues.overlooks.FindStringSubmatchIndex(s); loc != nil && about >= 0 {
+		b.dispute(about, s[:loc[2]])
 		b.answer(at(loc, 1))
 		return
 	}
 	// "ce n'est plus vrai depuis Y, qui …": Y is what changed.
-	if loc := cues.since.FindStringSubmatchIndex(s); loc != nil && b.report >= 0 {
-		b.dispute(b.report, s[:loc[2]])
+	if loc := cues.since.FindStringSubmatchIndex(s); loc != nil && about >= 0 {
+		b.dispute(about, s[:loc[2]])
 		subject, predicate := at(loc, 1), b.trim(at(loc, 2))
 		if i := b.add(span{subject.start, predicate.end}, false); i >= 0 {
 			b.out.Claims[i].Text = upperFirst(string(b.text[subject.start:subject.end]) + " " + string(b.text[predicate.start:predicate.end]))
@@ -341,24 +379,60 @@ func (b *builder) clause(c clause) {
 		}
 		return
 	}
-	if cues.agrees(s) { // "ils ont raison"
-		b.report = -1
+	// "c'est vrai que X", in a reply: X goes with the claim answered.
+	if loc := cues.grantsThat.FindStringSubmatchIndex(s); loc != nil && b.reply && b.report < 0 {
+		before := b.side
+		b.side, b.sideCue = sideFor, s[:loc[2]]
+		b.own(clause{span: at(loc, 1)})
+		b.side, b.granted = before, true
 		return
 	}
-	if cues.rejects(s) {
+	if b.reply && b.report < 0 { // "je suis pour": the claim answered
+		if side := cues.sideOf(s); side != sideOpen {
+			b.take(side, s)
+			return
+		}
+	} else if cues.agrees(s) { // "ils ont raison"
+		b.report = -1
+		return
+	} else if cues.rejects(s) {
 		if b.report >= 0 {
 			b.dispute(b.report, s)
 		}
 		return
 	}
-	if cues.announces.MatchString(s) && cues.contrast.MatchString(s) && b.report >= 0 {
-		b.dispute(b.report, s)
+	if cues.announces.MatchString(s) && cues.contrast.MatchString(s) && about >= 0 {
+		b.dispute(about, s)
 		return
 	}
 	if c.label || cues.says.MatchString(s) { // "Côté santé :" announces a subject and claims nothing
 		return
 	}
 	b.own(c)
+}
+
+// explains takes off "parce que" at the start of a sentence that is only a reason: "Oui, parce
+// que X", "Il faut fermer le centre. Parce que X".
+func (b *builder) explains(c clause) clause {
+	s := b.str(c.span)
+	word := b.r.cues.reason.FindString(s)
+	if word == "" || c.joint != plain || strings.Contains(s, ",") { // "parce que X, Y" concludes too
+		return c
+	}
+	c.start += runeLen(word)
+	c.joint, c.word, c.opens = because, strings.TrimSpace(word), true
+	return c
+}
+
+// explained reports whether the claim i is what a clause that starts with "car" explains.
+func (b *builder) explained(i int, c clause) bool {
+	if i < 0 || b.out.Claims[i].Disputed {
+		return false
+	}
+	if c.opens {
+		return b.sentOf[i] == b.sent-1 && b.parOf[i] == b.paragraph && !b.out.Claims[i].Reported
+	}
+	return b.sentOf[i] == b.sent
 }
 
 // own records a claim of the author with its links.
@@ -373,6 +447,10 @@ func (b *builder) own(c clause) {
 	contrast := c.joint == contrasts || cues.contrast.MatchString(s)
 	disputed := b.report >= 0 && (b.rejected || contrast)
 	var premises []int
+	if hence := cues.hence.FindString(s); hence != "" && marker == "" && b.opening() && cues.demands.MatchString(s) {
+		marker = strings.Trim(hence, " ,") // "alors réduisons …"
+		c.start += runeLen(hence)
+	}
 	if marker != "" && !disputed {
 		premises = b.premises()
 	}
@@ -381,6 +459,10 @@ func (b *builder) own(c clause) {
 		return
 	}
 	b.afterBut[i] = contrast
+	if b.reply && !disputed {
+		b.sides[i] = b.stand(s, c, contrast)
+		b.repeats(i, s, contrast)
+	}
 	if marker != "" {
 		b.out.Claims[i].Text = upperFirst(cues.dropTherefore(b.out.Claims[i].Text))
 	}
@@ -399,9 +481,9 @@ func (b *builder) own(c clause) {
 	case len(premises) > 0:
 		b.link(Support, premises, i, marker)
 		for _, p := range premises {
-			b.used[p] = true
+			b.mark(p)
 		}
-	case c.joint == because && previous >= 0 && b.sentOf[previous] == b.sent && !b.out.Claims[previous].Disputed:
+	case c.joint == because && b.explained(previous, c):
 		b.link(Support, []int{i}, previous, c.word)
 		b.mark(i)
 	}
@@ -428,6 +510,12 @@ func (b *builder) premises() []int {
 	if len(out) > 0 {
 		return out
 	}
+	if b.opening() {
+		if b.side == sideAgainst {
+			return nil
+		}
+		return []int{0} // "donc …" in reply to a claim: it follows from it
+	}
 	// The conclusion opens its paragraph: it follows from what the text concluded so far, or
 	// else from the last claim.
 	for _, l := range b.out.Links {
@@ -451,9 +539,13 @@ func (b Breakdown) Merge(same func(i, j int) bool) Breakdown {
 	for j, c := range b.Claims {
 		to[j] = -1
 		for n, i := range kept {
-			if b.Claims[i].Reported == c.Reported && same(i, j) {
+			if (b.Claims[i].Reported == c.Reported || b.Claims[i].Answered) && same(i, j) {
 				to[j] = n
-				out.Claims[n].Disputed = out.Claims[n].Disputed || c.Disputed
+				k := &out.Claims[n]
+				k.Disputed = k.Disputed || c.Disputed
+				if k.Answered && k.End == 0 && !c.Reported { // the text says it too
+					k.Start, k.End = c.Start, c.End
+				}
 				break
 			}
 		}
@@ -505,12 +597,18 @@ func (b *builder) dispute(i int, cue string) {
 	if i < 0 {
 		return
 	}
+	if i == 0 && b.reply {
+		b.take(sideAgainst, cue)
+	}
 	b.report, b.rejected, b.cue = i, true, cue
 	b.out.Claims[i].Disputed = true
 }
 
 func (b *builder) object(from []int) {
 	b.out.Claims[b.report].Disputed = true
+	if b.reply && b.report == 0 {
+		b.side, b.sideCue = sideAgainst, b.cue // and so will what follows
+	}
 	b.link(Objection, from, b.report, b.cue)
 	b.report, b.rejected, b.doubted, b.cue, b.back = -1, false, false, "", nil
 }

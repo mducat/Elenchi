@@ -725,7 +725,7 @@ sequenceDiagram
     UI->>API: GET job / suggestions
     API-->>UI: Proposals, uncertainty, provenance
     U->>UI: Edit or validate
-    UI->>API: POST review decision
+    UI->>API: POST breakdown (claims and links kept)
     API->>DB: Transaction: publish validated nodes and links
     API-->>UI: Revised graph + snapshot version
 ```
@@ -1136,7 +1136,7 @@ Generated answers must point to relevant nodes and sources; the system does not 
 |`POST`|`/api/v1/debates/{id}/contributions`|Create occurrence and start extraction|
 |`GET`|`/api/v1/jobs/{job_id}`|Read extraction or computation state|
 |`GET`|`/api/v1/contributions/{id}/suggestions`|Read atomization proposals|
-|`POST`|`/api/v1/suggestions/{id}/review`|Accept, edit, or reject suggestion|
+|`POST`|`/api/v1/contributions/{id}/breakdown`|Publish the claims and links its author keeps, reject the rest|
 |`GET`|`/api/v1/statements/{id}`|Read statement, provenance, and versions|
 |`POST`|`/api/v1/statements/{id}/sources`|Attach source and citation|
 |`POST`|`/api/v1/conflicts`|Propose attack relation|

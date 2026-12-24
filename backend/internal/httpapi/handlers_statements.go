@@ -33,6 +33,7 @@ type newStatement struct {
 	Scope       json.RawMessage
 	Structured  json.RawMessage
 	Actor       uuid.UUID
+	Author      uuid.UUID // whose claim it is, when not the actor's
 	Occurrence  *occurrenceRef
 	Trace       map[string]any // e.g. suggestion id, for the event payload
 }
@@ -59,11 +60,14 @@ func createStatement(ctx context.Context, q *db.Queries, ns newStatement) (db.St
 	if err := extraction.ValidateStructured(ns.Kind, ns.Structured); err != nil {
 		return db.Statement{}, errUnprocessable("invalid_structured", firstLine(err.Error()))
 	}
+	if ns.Author == uuid.Nil {
+		ns.Author = ns.Actor
+	}
 	id := uuid.New()
 	st, err := q.CreateStatement(ctx, db.CreateStatementParams{
 		ID: id, CanonicalID: pg.UUID(id), Text: ns.Text, Kind: db.StatementKind(ns.Kind), Language: ns.Language,
 		Granularity: ns.Granularity, Scope: ns.Scope, Structured: ns.Structured, Status: db.EditorialStatusUNVERIFIED,
-		Version: 1, CreatedBy: pg.UUID(ns.Actor),
+		Version: 1, CreatedBy: pg.UUID(ns.Author),
 	})
 	if err != nil {
 		return st, err
@@ -97,11 +101,10 @@ func linkOccurrence(ctx context.Context, q *db.Queries, debateID, statementID uu
 	if o.Start < 0 || o.End > len(runes) || o.Start >= o.End {
 		return errUnprocessable("invalid_span", "span offsets are outside the contribution text")
 	}
-	_, err = q.CreateOccurrence(ctx, db.CreateOccurrenceParams{
+	return q.CreateOccurrence(ctx, db.CreateOccurrenceParams{
 		ID: uuid.New(), ContributionID: c.ID, StatementID: statementID, SpanStart: int32(o.Start), SpanEnd: int32(o.End),
 		Quote: string(runes[o.Start:o.End]), CreatedBy: pg.UUID(actor),
 	})
-	return err
 }
 
 func (s *Server) CreateStatement(ctx context.Context, req api.CreateStatementRequestObject) (api.CreateStatementResponseObject, error) {
@@ -234,18 +237,11 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 	for _, r := range rels {
 		detail.Relations = append(detail.Relations, toRelation(r))
 	}
-	sims, err := q.FindSimilarStatements(ctx, db.FindSimilarStatementsParams{Text: st.Text, ExcludeID: st.ID, MaxResults: 5})
+	sims, err := q.FindSimilarStatements(ctx, db.FindSimilarStatementsParams{Text: st.Text, ExcludeID: st.ID, Viewer: viewerID(ctx), MaxResults: 5})
 	if err != nil {
 		return nil, err
 	}
 	for _, sm := range sims {
-		// A similar claim from a debate the reader cannot see must not leak through here.
-		if ok, err := s.objectVisible(ctx, "statement", sm.ID); err != nil || !ok {
-			continue
-		}
-		if s.hiddenSet(ctx, "statement", []uuid.UUID{sm.ID})[sm.ID] {
-			continue
-		}
 		inChain := false
 		for _, id := range ids {
 			inChain = inChain || id == sm.ID
@@ -280,43 +276,54 @@ func (s *Server) ReviseStatement(ctx context.Context, req api.ReviseStatementReq
 		if sup {
 			return errConflict("stale_version", "this version has already been revised; revise the latest version")
 		}
-		p := db.CreateStatementParams{
-			ID: uuid.New(), CanonicalID: old.CanonicalID, Text: old.Text, Kind: old.Kind, Language: old.Language,
-			Granularity: old.Granularity, Scope: old.Scope, Structured: old.Structured, Status: old.Status,
-			Version: old.Version + 1, RevisionReason: pg.Text(strings.TrimSpace(b.Reason)), CreatedBy: pg.UUID(u.ID), Supersedes: pg.UUID(old.ID),
-		}
-		if b.Text != nil {
-			p.Text = strings.TrimSpace(*b.Text)
-		}
-		if b.Kind != nil {
-			p.Kind = db.StatementKind(*b.Kind)
-		}
-		if b.Scope != nil {
-			p.Scope = fromMap(b.Scope)
-		}
-		if b.Structured != nil {
-			p.Structured = fromMap(b.Structured)
-		}
-		if b.Status != nil {
-			p.Status = db.EditorialStatus(*b.Status)
-		}
-		if err := extraction.ValidateStructured(string(p.Kind), p.Structured); err != nil {
-			return errUnprocessable("invalid_structured", firstLine(err.Error()))
-		}
-		st, err = q.CreateStatement(ctx, p)
-		if err != nil {
-			return err
-		}
-		if err := q.CopyDebateMembership(ctx, db.CopyDebateMembershipParams{NewID: st.ID, OldID: old.ID}); err != nil {
-			return err
-		}
-		return events.Append(ctx, q, service, events.Event{Type: events.StatementRevised, AggregateType: "statement",
-			AggregateID: st.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"supersedes": old.ID, "version": st.Version, "status": st.Status}})
+		st, err = revise(ctx, q, old, u.ID, b.Reason, func(p *db.CreateStatementParams) {
+			if b.Text != nil {
+				p.Text = strings.TrimSpace(*b.Text)
+			}
+			if b.Kind != nil {
+				p.Kind = db.StatementKind(*b.Kind)
+			}
+			if b.Scope != nil {
+				p.Scope = fromMap(b.Scope)
+			}
+			if b.Structured != nil {
+				p.Structured = fromMap(b.Structured)
+			}
+			if b.Status != nil {
+				p.Status = db.EditorialStatus(*b.Status)
+			}
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return api.ReviseStatement201JSONResponse(toStatement(st, false)), nil
+}
+
+// revise publishes a new version of a claim. What was linked to the old one is linked to it.
+func revise(ctx context.Context, q *db.Queries, old db.Statement, actor uuid.UUID, reason string, change func(*db.CreateStatementParams)) (db.Statement, error) {
+	p := db.CreateStatementParams{
+		ID: uuid.New(), CanonicalID: old.CanonicalID, Text: old.Text, Kind: old.Kind, Language: old.Language,
+		Granularity: old.Granularity, Scope: old.Scope, Structured: old.Structured, Status: old.Status,
+		Version: old.Version + 1, RevisionReason: pg.Text(strings.TrimSpace(reason)), CreatedBy: pg.UUID(actor), Supersedes: pg.UUID(old.ID),
+	}
+	change(&p)
+	if len(p.Structured) == 0 {
+		p.Structured = json.RawMessage("{}")
+	}
+	if err := extraction.ValidateStructured(string(p.Kind), p.Structured); err != nil {
+		return db.Statement{}, errUnprocessable("invalid_structured", firstLine(err.Error()))
+	}
+	st, err := q.CreateStatement(ctx, p)
+	if err != nil {
+		return st, err
+	}
+	if err := q.CopyDebateMembership(ctx, db.CopyDebateMembershipParams{NewID: st.ID, OldID: old.ID}); err != nil {
+		return st, err
+	}
+	return st, events.Append(ctx, q, service, events.Event{Type: events.StatementRevised, AggregateType: "statement",
+		AggregateID: st.ID, Actor: pg.UUID(actor), Payload: map[string]any{"supersedes": old.ID, "version": st.Version, "status": st.Status}})
 }
 
 func (s *Server) AttachSource(ctx context.Context, req api.AttachSourceRequestObject) (api.AttachSourceResponseObject, error) {

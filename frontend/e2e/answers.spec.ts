@@ -99,7 +99,7 @@ test('a debate without answers proposes its first ones', async ({ browser, reque
 	await expect(answers(page)).toHaveText(['We should close the centre to cars', 'Drivers should pay a toll']);
 });
 
-test('the claims of a post are linked once they are accepted', async ({ browser, request }) => {
+test('a post says which answer it is about', async ({ browser, request }) => {
 	const ana = handle('ana');
 	const debate = await newDebate(request, ana, { language: 'fr', answers: [CLOSE, TOLL] });
 	const page = await pageAs(browser, ana, 'fr');
@@ -107,10 +107,11 @@ test('the claims of a post are linked once they are accepted', async ({ browser,
 	await page.getByRole('button', { name: 'Contribuer', exact: true }).click();
 	await page.locator('#contrib-text').fill('Les commerces perdraient des clients.');
 	await page.getByRole('button', { name: 'Publier', exact: true }).click();
-	await page.getByRole('article', { name: /énoncé/ }).getByRole('button', { name: 'Accepter', exact: true }).click();
-	const mine = page.getByRole('region', { name: 'Reliez vos affirmations à une réponse' });
-	await mine.getByRole('group', { name: CLOSE }).getByRole('button', { name: 'Contre' }).click();
-	await expect(mine).toHaveCount(0);
+	const review = page.getByRole('region', { name: 'Ce que dit votre message' });
+	await review.getByRole('group', { name: 'Sur quoi porte votre message ?' }).getByRole('button', { name: CLOSE }).click();
+	await review.getByRole('button', { name: 'la conteste' }).click();
+	await review.getByRole('button', { name: 'Valider', exact: true }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'C’est dans les arguments du débat' })).toBeVisible();
 	await page.getByRole('tab', { name: /Vue d’ensemble/ }).click();
 	await expect(card(page, CLOSE).getByRole('link', { name: /perdraient des clients/ })).toBeVisible();
 });

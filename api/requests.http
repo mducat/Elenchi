@@ -46,17 +46,17 @@ GET {{base}}/contributions/{{contribution}}/suggestions
 X-Elenchi-User: {{user}}
 
 > {%
-  const spans = response.body.filter(s => s.kind === "SPAN");
-  client.global.set("span1", spans[0].id);
+  const spans = response.body.filter(s => s.kind === "SPAN" && !s.payload.implicit);
+  client.global.set("span1", spans[0].ref);
 %}
 
-### Accept the first proposed statement
-POST {{base}}/suggestions/{{span1}}/review
+### Publish the first claim read, and leave the others out
+POST {{base}}/contributions/{{contribution}}/breakdown
 Content-Type: application/json
 X-Elenchi-User: {{user}}
 Idempotency-Key: {{$random.uuid}}
 
-{ "decision": "ACCEPT" }
+{ "claims": [{ "ref": "{{span1}}" }], "links": [] }
 
 ### Add a statement manually
 POST {{base}}/debates/{{debate}}/statements

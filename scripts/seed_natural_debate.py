@@ -2,16 +2,14 @@
 """Replays the car-free city centre debate the way real users would: as raw text.
 
 Six participants post fourteen natural-language messages. Each post goes through the
-real pipeline — extraction by the worker, then review of the proposed breakdown by its
-author — and peers validate the
-arguments and objections that result, as they would in the "To review" tab.
+real pipeline: the worker reads it, its author publishes what was read, and peers validate
+the arguments and objections that result, as they would in the "To review" tab.
 
-Replies quote or restate the claim they answer, as people do ("Martin says that …").
-Extraction sees one post at a time, so a reply reaches an earlier claim through the
-duplicate match the API proposes for a restated claim; accepting that match reuses the
-existing statement, and the objection inside the reply lands on it. The final report
-shows, post by post, what was extracted and whether each reply got connected — which is
-also a measure of how well the extraction does the job.
+Replies say which post they answer. The claim they are about is the one they quote or
+restate ("Martin says that …"), or else what that post argues for. When no word of a reply
+tells whether it supports or disputes that claim, its author says so, as the page asks. The
+final report shows, post by post, what was read and whether the side of each reply was,
+which is also a measure of how well the analysis does the job.
 
 Its content mirrors scripts/seed_complex_debate.py (built directly through the API),
 so the two graphs can be compared. Figures are made-up test inputs, not facts.
@@ -70,10 +68,10 @@ def call(method, path, user=None, body=None, expect=None, fail=True):
 
 
 # ---- the conversation --------------------------------------------------------------------
-# reply: ("support" | "object", index of the earlier post it answers) — checked in the report:
-# a supporting reply must end up sharing the claim it backs; an objection must land on it.
+# reply: ("support" | "object", index of the earlier post it answers), checked in the report.
+# side: what a post that answers nobody says of the answer to the question, if anything.
 POSTS = [
-    dict(who="martin", reply=None,
+    dict(who="martin", reply=None, side="support",
          en="I think the city centre should be closed to private cars. Road traffic is the main source of nitrogen "
             "dioxide in the centre, and lower NO2 levels improve residents' health. Closing the centre to cars "
             "removes most of that traffic.",
@@ -117,7 +115,7 @@ POSTS = [
          fr="Côté santé : l’exposition prolongée au NO2 est associée à l’asthme de l’enfant, et là où le NO2 a baissé, "
             "les hospitalisations pour asthme ont baissé aussi. Cela montre qu’une baisse du NO2 améliore la santé des "
             "habitants."),
-    dict(who="amina", reply=None,
+    dict(who="amina", reply=None, side="support",
          en="Another argument for the ban: pedestrianised streets see more pedestrians and shoppers, so closing the "
             "centre to cars would be good for local shops.",
          fr="Autre argument pour la fermeture : les rues piétonnes voient passer plus de piétons et de clients, donc "
@@ -134,7 +132,7 @@ POSTS = [
             "found that fewer than one in five arrive by car.",
          fr="Zoé dit qu’« un tiers de nos clients viennent en voiture depuis la périphérie ». Pourtant une enquête "
             "auprès des clients du centre a montré que moins d’un sur cinq vient en voiture."),
-    dict(who="zoe", reply=None,
+    dict(who="zoe", reply=None, side="object",
          en="Rather than a ban, I propose a congestion charge: the city centre should stay open to cars, with a "
             "charge. In London, a congestion charge cut central traffic by about 30% in its first years, and our "
             "centre has the same congestion problem London had. A charge also keeps access for deliveries, "
@@ -194,6 +192,7 @@ debate = call("POST", "/debates", "martin", {
 D = debate["id"]
 print(f"debate {D}  ({LANG})\n")
 
+posted = []  # the id of each post
 made_by_post = []  # statement ids each post ended up with (new or reused)
 report = []
 to_validate = []  # (post index, kind, id, author)
@@ -203,11 +202,15 @@ asthma_inference = None
 for k, post in enumerate(POSTS):
     who, text = post["who"], L(post["en"], post["fr"])
     print(f"#{k + 1:<2} {who:<7} {short(text, 90)}")
-    acc = call("POST", f"/debates/{D}/contributions", who, {"text": text, "language": LANG, "extraction_consent": True}, expect=202)
+    how, to = post["reply"] or (post.get("side"), None)
+    acc = call("POST", f"/debates/{D}/contributions", who, {
+        "text": text, "language": LANG, "extraction_consent": True,
+        **({"reply_to": {"contribution_id": posted[to]}} if to is not None else {})}, expect=202)
+    posted.append(acc["contribution_id"])
     if not acc.get("job_id"):
         sys.exit("No extraction job was created: is extraction enabled (ELENCHI_EXTRACTION_ENABLED)?")
     job, took = wait_job(acc["job_id"], who)
-    row = dict(n=k + 1, who=who, took=took, spans=0, reused=0, inferences=0, relations=0, errors=[], link=None, why="")
+    row = dict(n=k + 1, who=who, took=took, spans=0, reused=0, inferences=0, relations=0, errors=[], side=None, why="")
     report.append(row)
     if job is None:
         row["errors"].append(f"extraction still running after {args.job_timeout}s — is the worker running?")
@@ -224,89 +227,57 @@ for k, post in enumerate(POSTS):
         model = result.get("extractor", "?")
         print(f"     extractor: {model}")
 
-    # --- the author reviews the proposed breakdown --------------------------------------------
+    # --- the author publishes what was read ----------------------------------------------------
     existing = debate_statements()
-    sugg = call("GET", f"/contributions/{acc['contribution_id']}/suggestions", who, expect=200)
     by_kind = {}
-    for s in sugg:
-        by_kind.setdefault(s["kind"], []).append(s)
-
-    def review(s, decision="ACCEPT"):
-        status, r = call("POST", f"/suggestions/{s['id']}/review", who, {"decision": decision}, fail=False)
-        if status != 200:
-            row["errors"].append(f"{s['kind']} {s['ref']}: {r.get('code') if isinstance(r, dict) else status}")
-            return None
-        return r
-
-    mine = set()
-    # 1. A restated claim that is already in this debate: reuse it (only matches from this debate).
-    best = {}
-    for s in by_kind.get("DUPLICATE", []):
-        p = s["payload"]
+    for s in call("GET", f"/contributions/{acc['contribution_id']}/suggestions", who, expect=200):
+        by_kind.setdefault(s["kind"], []).append({"ref": s["ref"], "result": s.get("result_id"), **s["payload"]})
+    # A claim that the debate has already, in the same words or nearly.
+    twin = {}
+    for d in by_kind.get("DUPLICATE", []):
         # The analysis module gives a verdict instead of a score, and beats lexical similarity.
-        score = p.get("score", 3 if p.get("verdict") == "same" else 2)
-        if p.get("candidate_statement_id") in existing and score > best.get(p["span_ref"], (0, None))[0]:
-            best[p["span_ref"]] = (score, s)
-    for span_ref, (score, s) in best.items():
-        r = review(s)
-        if r and r.get("created_id"):
-            row["reused"] += 1
-            mine.add(r["created_id"])
-    # 2. The remaining claims, 3. the reasoning, 4. the objections and custom questions.
-    now = {x["id"]: x for x in call("GET", f"/contributions/{acc['contribution_id']}/suggestions", who, expect=200)}
-    for s in by_kind.get("SPAN", []):
-        current = now.get(s["id"], s)  # spans resolved through a duplicate are already ACCEPTED
-        if current["status"] in ("PENDING", "DEFERRED"):
-            r = review(s)
-            if r and r.get("created_id"):
-                row["spans"] += 1
-                mine.add(r["created_id"])
-        elif current.get("result_id"):
-            mine.add(current["result_id"])
-    for s in by_kind.get("INFERENCE", []):
-        r = review(s)
-        if r and r.get("created_id"):
-            row["inferences"] += 1
-            to_validate.append((k, "inference", r["created_id"], who))
-            if k == 6:
-                asthma_inference = r["created_id"]
-    for s in by_kind.get("RELATION", []):
-        r = review(s)
-        if r and r.get("created_id"):
-            row["relations"] += 1
-            if s["payload"].get("kind") in ("REBUT", "UNDERMINE", "UNDERCUT"):
-                to_validate.append((k, "conflict", r["created_id"], who))
-    for s in by_kind.get("CRITICAL_QUESTION", []):
-        review(s)
+        score = d.get("score", 3 if d.get("verdict") == "same" else 2)
+        if d["candidate_statement_id"] in existing and score > twin.get(d["span_ref"], (0, None))[0]:
+            twin[d["span_ref"]] = (score, d["candidate_statement_id"])
+    spans = by_kind.get("SPAN", [])
+    answered = next((s for s in spans if s.get("answered")), None)  # the claim the post is about
+    said = [s for s in spans if not s["implicit"]]
+    claims = [{"ref": s["ref"], **({"statement_id": twin[s["ref"]][1]} if s["ref"] in twin else {})} for s in said]
+    links = [{"side": "FOR", "from": x["premise_refs"], "to": x["conclusion_ref"]} for x in by_kind.get("INFERENCE", [])]
+    links += [{"side": "AGAINST", "from": [x["from_ref"]], "to": x.get("to_ref") or x["to_statement_id"]} for x in by_kind.get("RELATION", [])]
+    if how and answered:
+        want = "AGAINST" if how == "object" else "FOR"
+        about = answered["ref"]
+        read = {x["side"] for x in links if x["to"] == about} | ({"FOR"} if answered in said else set())
+        row["side"] = want in read
+        if to is not None and (answered["result"] or answered.get("statement_id")) not in made_by_post[to]:
+            row["side"], row["why"] = False, "about a claim of another post"
+        elif read and not row["side"]:
+            row["why"] = "the other side was read"
+        elif not read:
+            row["why"] = "its author said it"
+            serving = {f for x in links if x["side"] == "FOR" for f in x["from"]}
+            disputed = {x["to"] for x in links if x["side"] == "AGAINST"}
+            links += [{"side": want, "from": [s["ref"]], "to": about} for s in said
+                      if not s.get("reported") and s["ref"] not in serving | disputed]
+    status, out = call("POST", f"/contributions/{acc['contribution_id']}/breakdown", who, {"claims": claims, "links": links}, fail=False)
+    if status != 200:
+        row["errors"].append(f"breakdown: {out.get('code') if isinstance(out, dict) else status}")
+        out = {"claims": {}, "inferences": [], "conflicts": []}
+    mine = {out["claims"][c["ref"]] for c in claims if c["ref"] in out["claims"]}
     made_by_post.append(mine)
+    row["reused"] = len(mine & set(existing))
+    row["spans"] = len(mine) - row["reused"]
+    row["inferences"], row["relations"] = len(out["inferences"]), len(out["conflicts"])
+    to_validate += [(k, "inference", x, who) for x in out["inferences"]] + [(k, "conflict", x, who) for x in out["conflicts"]]
+    if k == 6 and out["inferences"]:
+        asthma_inference = out["inferences"][0]
 
-    # Did the reply reach the claim it answers?
-    if post["reply"]:
-        how, to = post["reply"]
-        target = made_by_post[to]
-        g = call("GET", f"/debates/{D}/graph", "paul", expect=200)
-        concl = {e["source"]: e["target"] for e in g["edges"] if e["type"] == "HAS_CONCLUSION"}
-        uses = {}  # inference -> premises
-        for e in g["edges"]:
-            if e["type"] == "HAS_PREMISE":
-                uses.setdefault(e["target"], set()).add(e["source"])
-        def about(node, claims):  # a statement in claims, or an argument concluding from / to one
-            return node in claims or concl.get(node) in claims or bool(uses.get(node, set()) & claims)
-        if how == "object":
-            # An objection from this post (or from an argument it made) onto the answered claim
-            # or onto the reasoning around it.
-            row["link"] = any(e["type"] in ("REBUT", "UNDERCUT", "UNDERMINE") and about(e["source"], mine)
-                              and about(e["target"], target) for e in g["edges"])
-            row["why"] = "claim quoted but no objection proposed" if mine & target else "answered claim not matched"
-        else:
-            row["link"] = bool(mine & target)
-            row["why"] = "supported claim not matched"
-    line = f"     {row['spans']} new claim(s), {row['reused']} reused, {row['inferences']} argument(s), {row['relations']} relation(s)"
-    if row["link"] is not None:
-        how, to = post["reply"]
-        label = L("objects to", "objection à") if how == "object" else L("supports", "appuie")
-        line += f" · {label} #{to + 1}: " + ("✓" if row["link"] else f"✗ ({row['why']})")
-    print(line + f" · {took:.0f}s" + (f" · {len(row['errors'])} review error(s)" if row["errors"] else ""))
+    line = f"     {row['spans']} new claim(s), {row['reused']} reused, {row['inferences']} argument(s), {row['relations']} objection(s)"
+    if row["side"] is not None:
+        label = L("objects", "objection") if how == "object" else L("supports", "appuie")
+        line += f" · {label}" + (f" (#{to + 1})" if to is not None else "") + ": " + ("✓" if row["side"] else f"✗ ({row['why']})")
+    print(line + f" · {took:.0f}s" + (f" · {row['errors'][0]}" if row["errors"] else ""))
 
     # A typed answer to a critical question, once the health argument exists.
     if k == 6 and asthma_inference:
@@ -338,19 +309,18 @@ for i, (k, kind, obj_id, author) in enumerate(to_validate):
 print(f"\npeer review: {validated} validated, {left} left awaiting review" + (f", {failed} failed" if failed else ""))
 
 # ---- report -------------------------------------------------------------------------------------
-replies = [r for r in report if r["link"] is not None]
+sided = [r for r in report if r["side"] is not None]
 print(f"\nextractor: {model}")
 print(f"posts extracted: {sum(1 for r in report if r['spans'] or r['reused'])}/{len(report)}"
       f" · claims: {sum(r['spans'] for r in report)} new + {sum(r['reused'] for r in report)} reused"
-      f" · arguments: {sum(r['inferences'] for r in report)} · relations: {sum(r['relations'] for r in report)}"
-      f" · replies that reached their target: {sum(1 for r in replies if r['link'])}/{len(replies)}")
+      f" · arguments: {sum(r['inferences'] for r in report)} · objections: {sum(r['relations'] for r in report)}"
+      f" · side read: {sum(1 for r in sided if r['side'])}/{len(sided)}")
 for r in report:
     if r["errors"]:
         print(f"  #{r['n']} {r['who']}: " + "; ".join(r["errors"][:4]))
-missed = [r["n"] for r in replies if not r["link"]]
+missed = [r["n"] for r in sided if not r["side"]]
 if missed:
-    print("  replies not connected: " + ", ".join(f"#{n}" for n in missed) +
-          " — they can be linked by hand (right-click in the graph).")
+    print("  side not read: " + ", ".join(f"#{n}" for n in missed))
 
 acc = call("POST", "/evaluations", "paul", {"debate_id": D, "semantics": "GROUNDED"}, expect=202)
 job, _ = wait_job(acc["job_id"], "paul")

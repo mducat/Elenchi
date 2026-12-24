@@ -45,7 +45,7 @@ func TestQuoteMismatchIsRejected(t *testing.T) {
 }
 
 func TestUnknownReferenceIsRejected(t *testing.T) {
-	raw := `{"schema_version":"2.1","extractor":"e","language":"en","abstained":false,
+	raw := `{"schema_version":"2.2","extractor":"e","language":"en","abstained":false,
 	"spans":[{"ref":"s1","implicit":true,"kind":"FACT","confidence":0.5,"canonical_text":"X"}],
 	"inferences":[{"ref":"i1","scheme":"causal_reasoning","premise_refs":["s1"],"conclusion_ref":"s9","reconstructed":true,"confidence":0.5}],
 	"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[]}`
@@ -56,7 +56,7 @@ func TestUnknownReferenceIsRejected(t *testing.T) {
 }
 
 func TestUnknownFieldsAreRejected(t *testing.T) {
-	raw := `{"schema_version":"2.1","extractor":"e","language":"en","abstained":true,
+	raw := `{"schema_version":"2.2","extractor":"e","language":"en","abstained":true,
 	"spans":[],"inferences":[],"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[],"exec":"rm -rf /"}`
 	if _, err := ParseAndValidate([]byte(raw), "x"); !errors.Is(err, ErrInvalidOutput) {
 		t.Fatalf("err = %v", err)
@@ -124,5 +124,46 @@ func TestHeuristicRespectsTheContract(t *testing.T) {
 	}
 	if len(out.Spans) != maxSpans || len(out.Unprocessed) != 1 || len(out.Warnings) != 2 {
 		t.Errorf("%d spans, %v, %v", len(out.Spans), out.Unprocessed, out.Warnings)
+	}
+}
+
+func TestHeuristicReply(t *testing.T) {
+	text := "Non, les livraisons deviendraient impossibles. Il faut un péage."
+	raw, err := Heuristic{}.Extract(Request{Text: text, Language: "fr", Answered: "Il faut fermer le centre"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := ParseAndValidate(raw, text)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	if s := out.Spans[0]; s.Ref != AnsweredRef || !s.Answered || s.CanonicalText != "Il faut fermer le centre" {
+		t.Errorf("claim answered = %+v", s)
+	}
+	if s := out.Spans[1]; s.Ref != "s1" || s.Answered || s.Quote == "" {
+		t.Errorf("first claim = %+v", s)
+	}
+	if len(out.Relations) == 0 || out.Relations[0].FromRef != "s1" || out.Relations[0].ToRef != AnsweredRef {
+		t.Errorf("relations = %+v", out.Relations)
+	}
+	// It says the claim answered: its passage is known, and that alone is something to publish.
+	raw, _ = Heuristic{}.Extract(Request{Text: "Oui, il faut fermer le centre !", Language: "fr", Answered: "Il faut fermer le centre"})
+	if out, err := ParseAndValidate(raw, "Oui, il faut fermer le centre !"); err != nil || out.Abstained || len(out.Spans) != 1 ||
+		out.Spans[0].Implicit || out.Spans[0].Quote != "il faut fermer le centre" {
+		t.Errorf("%v %+v", err, out)
+	}
+	// "Oui" claims nothing.
+	raw, _ = Heuristic{}.Extract(Request{Text: "Oui !", Language: "fr", Answered: "Il faut fermer le centre"})
+	if out, err := ParseAndValidate(raw, "Oui !"); err != nil || !out.Abstained || len(out.Spans) != 1 {
+		t.Errorf("%v %+v", err, out)
+	}
+}
+
+func TestOnlyTheFirstRefIsAnswered(t *testing.T) {
+	raw := `{"schema_version":"2.2","extractor":"e","language":"en","abstained":false,
+	"spans":[{"ref":"s1","implicit":true,"answered":true,"kind":"FACT","confidence":0.5,"canonical_text":"X"}],
+	"inferences":[],"critical_questions":[],"relations":[],"warnings":[],"unprocessed":[]}`
+	if _, err := ParseAndValidate([]byte(raw), "x"); !errors.Is(err, ErrInvalidOutput) {
+		t.Fatalf("err = %v", err)
 	}
 }

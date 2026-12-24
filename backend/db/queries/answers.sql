@@ -1,6 +1,6 @@
 -- name: ListDebateAnswers :many
 -- The possible answers of a debate in order, each with the current version of its statement.
-SELECT a.statement_id, a.created_by, h.id AS current_id
+SELECT a.statement_id, a.created_by, h.id AS current_id, h.text
 FROM debate_answer a
 JOIN statement h ON h.canonical_id = a.statement_id
 WHERE a.debate_id = $1

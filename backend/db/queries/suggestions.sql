@@ -10,8 +10,18 @@ SELECT * FROM suggestion WHERE contribution_id = $1 ORDER BY kind, length(ref), 
 -- name: GetSuggestion :one
 SELECT * FROM suggestion WHERE id = $1;
 
--- name: GetSuggestionByRef :one
-SELECT * FROM suggestion WHERE job_id = $1 AND kind = $2 AND ref = $3;
+-- name: CountPendingClaims :many
+-- Claims read in posts that their author has not decided on yet. The one a post answers, s0,
+-- counts when the post says it too.
+SELECT contribution_id, count(*)::int AS n FROM suggestion
+WHERE contribution_id = ANY(sqlc.arg('ids')::uuid[]) AND kind = 'SPAN' AND (ref <> 's0' OR payload->>'implicit' = 'false')
+  AND status IN ('PENDING','DEFERRED')
+GROUP BY contribution_id;
+
+-- name: SetSuggestionResult :exec
+-- Somebody answered the claim before its author decided on it: it is published, and theirs to
+-- keep, reword or withdraw.
+UPDATE suggestion SET result_id = $2 WHERE id = $1;
 
 -- name: ReviewSuggestion :one
 UPDATE suggestion

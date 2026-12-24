@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"slices"
@@ -216,16 +217,12 @@ func TestExtractionFindsRestatedClaims(t *testing.T) {
 	if len(objections) != 1 || !strings.Contains(string(objections[0].Payload), id["Le péage urbain augmente le trafic"]) {
 		t.Fatalf("the contrary is not proposed as an objection: %+v", objections)
 	}
-	accept := func(id uuid.UUID) string { return "/api/v1/suggestions/" + id.String() + "/review" }
-	if _, code := status(t, h, user, "POST", accept(objections[0].ID), `{"decision":"ACCEPT"}`); code != "dependency_not_accepted" {
-		t.Errorf("objection accepted before its claim: %q", code)
+	var against struct {
+		FromRef string `json:"from_ref"`
 	}
-	for _, r := range rows {
-		if r.Kind == db.SuggestionKindSPAN {
-			call(t, h, user, "POST", accept(r.ID), `{"decision":"ACCEPT"}`, 200, nil)
-		}
-	}
-	call(t, h, user, "POST", accept(objections[0].ID), `{"decision":"ACCEPT"}`, 200, nil)
+	_ = json.Unmarshal(objections[0].Payload, &against)
+	call(t, h, user, "POST", "/api/v1/contributions/"+posted.ID+"/breakdown",
+		breakdownOf(keep(against.FromRef), linkOf("AGAINST", id["Le péage urbain augmente le trafic"], against.FromRef)), 200, nil)
 	conflicts, err := s.Store.Q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: uuid.MustParse(d.ID), Limit: 10})
 	if err != nil || len(conflicts) != 1 || conflicts[0].TargetStatementID.UUID.String() != id["Le péage urbain augmente le trafic"] {
 		t.Errorf("conflicts = %+v, %v", conflicts, err)

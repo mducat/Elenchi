@@ -3,24 +3,21 @@
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
-	import { i18n, t, tOr, ago, type MessageKey } from '$lib/i18n.svelte';
+	import { i18n, t, type MessageKey } from '$lib/i18n.svelte';
 	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
-	import ContributionEditor from '$lib/components/ContributionEditor.svelte';
-	import SuggestionReview from '$lib/components/SuggestionReview.svelte';
+	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
 	import ReviewQueue from '$lib/components/ReviewQueue.svelte';
 	import CriticalQuestions from '$lib/components/CriticalQuestions.svelte';
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
-	import ReportButton from '$lib/components/ReportButton.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
-	import { hue } from '$lib/avatar';
 
 	const id = $derived(page.params.id as string);
 	const TABS = ['overview', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
@@ -33,32 +30,35 @@
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
 	let feed = $state<Feed | null>(null);
-	// #c-<id>: bring one post into view once the discussion has loaded (links from focus mode).
-	let flashed = $state('');
-	$effect(() => {
-		if (!feed || tab !== 'discussion' || flashed) return;
-		const m = location.hash.match(/^#c-([0-9a-f-]{36})$/);
-		if (!m || !feed.items.some((i) => i.contribution.id === m[1])) return;
-		flashed = m[1];
-		requestAnimationFrame(() => document.getElementById(`c-${m[1]}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
-	});
 	let graph = $state<Graph>({ nodes: [], edges: [], truncated: false });
 	let standing = $state<Standing | null>(null); // what holds for now
 	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
-	let reviewing = $state<{ contributionId: string; jobId?: string } | null>(null);
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
 	let error = $state('');
 
 	async function refresh() {
 		try {
-			[debate, feed, graph, questions, tasks, standing, answers] = await Promise.all([
+			let latest: Feed;
+			[debate, latest, graph, questions, tasks, standing, answers] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
 				api.standing(id).catch(() => null), api.answers(id).catch(() => null)
 			]);
+			// The older posts that were asked for stay.
+			const from = latest.items.at(-1)?.contribution;
+			const older = feed?.items.filter((i) => from && i.contribution.debate_id === id && i.contribution.created_at < from.created_at) ?? [];
+			feed = older.length ? { ...latest, items: [...latest.items, ...older], next_cursor: feed!.next_cursor } : latest;
 			version++;
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+	async function older() {
+		try {
+			const next = await api.feed(id, feed!.next_cursor);
+			feed = { ...next, items: [...feed!.items, ...next.items] };
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -174,44 +174,12 @@
 			</div>
 
 		{:else if tab === 'discussion'}
-			<div class="discussion">
-				{#if reviewing}
-					<SuggestionReview debateId={id} contributionId={reviewing.contributionId} jobId={reviewing.jobId}
-						{answers} onchange={refresh} />
-					<button class="done" onclick={() => (reviewing = null)}>{t('debate.doneReviewing')}</button>
-				{:else if composing}
-					<ContributionEditor debateId={id} onposted={(cid, jid) => { composing = false; reviewing = { contributionId: cid, jobId: jid }; refresh(); }} />
-				{:else if session.handle}
-					<button class="composer-prompt" onclick={() => (composing = true)}>{t('debate.sharePrompt')}</button>
-				{/if}
-
-				{#each feed?.items ?? [] as item (item.contribution.id)}
-					{@const c = item.contribution}
-					<article class="post" id={`c-${c.id}`} class:flash={flashed === c.id}>
-						<div class="avatar" aria-hidden="true" style:--hue={hue(c.author_handle ?? '?')}>{(c.author_handle ?? '?').slice(0, 1).toUpperCase()}</div>
-						<div class="post-body">
-							<p class="meta">{#if c.author_handle}<a class="author" href={`/users/${c.author_handle}`}><strong>{c.author_handle}</strong></a>{:else}<strong>{t('debate.participant')}</strong>{/if} <span class="muted">· {ago(c.created_at)}</span></p>
-							{#each item.answers ?? [] as a (a.question_id)}
-								<a class="replyto" href={`/debates/${id}/graph?select=${a.question_id}`}>
-									<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 6 6v5" /></svg>
-									<span>{t('debate.answersQ', { q: a.prompt, c: a.conclusion.length > 90 ? a.conclusion.slice(0, 89).trimEnd() + '…' : a.conclusion })}</span>
-								</a>
-							{/each}
-							<p class="text">{c.text}</p>
-							<p class="meta">
-								{#each item.signals as s}<span class="chip">{tOr(`signal.${s}`, s.toLowerCase())}</span>{/each}
-								{#if item.occurrence_count}<span class="muted">{count('debate.claimsMapped', item.occurrence_count)}</span>{/if}
-								{#if c.extraction_job_id && c.author_handle === session.handle}
-									<button class="linkish" onclick={() => (reviewing = { contributionId: c.id })}>{t('debate.reviewBreakdown')}</button>
-								{/if}
-								{#if c.author_handle !== session.handle}<ReportButton targetType="contribution" targetId={c.id} />{/if}
-							</p>
-						</div>
-					</article>
-				{:else}
-					<p class="muted empty">{t('debate.noContribution')}</p>
-				{/each}
-			</div>
+			{#if feed}
+				{#key id}
+					<Discussion debateId={id} {feed} answers={answers?.answers.map((a) => ({ id: a.statement_id, text: a.text })) ?? []}
+						bind:writing={composing} onchange={refresh} onolder={older} />
+				{/key}
+			{/if}
 
 		{:else if tab === 'questions'}
 			<CriticalQuestions debateId={id} {questions} {tasks} {graph} onchange={refresh} />
@@ -265,28 +233,4 @@
 	.more { margin-top: 16px; }
 	.more > button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }
 	.panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
-
-	.discussion { max-width: 48rem; display: grid; gap: 12px; }
-	.composer-prompt { text-align: left; min-height: 64px; padding: 0 22px; border: 2px solid var(--ink); border-radius: 14px; font-size: 1.06rem; color: var(--ink-3); cursor: text; }
-	.done { justify-self: start; }
-	.post { display: flex; gap: 16px; padding: 20px 22px; border-radius: 14px; background: var(--surface); }
-	.avatar {
-		flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
-		background: hsl(var(--hue) 55% 88%); color: hsl(var(--hue) 50% 28%);
-	}
-	:global(:root[data-theme='dark']) .avatar { background: hsl(var(--hue) 35% 28%); color: hsl(var(--hue) 60% 85%); }
-	.post-body { min-width: 0; }
-	.replyto { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 0; padding: .5rem .8rem; border-radius: 10px;
-		background: var(--paper); font-size: .95rem; line-height: 1.4; color: var(--ink-2); text-decoration: none; }
-	.replyto:hover span { text-decoration: underline; text-underline-offset: 3px; }
-	.replyto svg { width: 1rem; height: 1rem; flex: none; margin-top: .15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-	.post.flash { animation: flash 2.4s ease; }
-	@keyframes flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); } }
-	.meta { margin: 0; font-size: .92rem; display: flex; gap: .2rem .6rem; flex-wrap: wrap; align-items: center; }
-	.author { color: inherit; text-decoration: none; }
-	.author:hover { text-decoration: underline; }
-	.text { font-size: 1.12rem; line-height: 1.55; white-space: pre-wrap; margin: .35rem 0 .5rem; overflow-wrap: anywhere; }
-	.chip { padding: .05rem .6rem; border-radius: 999px; background: var(--paper); color: var(--ink-2); }
-	.linkish { border: none; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
-	.empty { padding: 2rem 0; }
 </style>

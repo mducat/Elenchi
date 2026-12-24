@@ -408,14 +408,7 @@ func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswe
 			out.ConflictId = &c.ID
 			return err
 		}
-		scheme := "sign"
-		switch {
-		case answer.Kind == "NORM":
-			scheme = "consequences"
-		case extraction.SaysCause(answer.Text):
-			scheme = "causal_reasoning"
-		}
-		inf, _, err := createInference(ctx, q, newInference{DebateID: d.ID, Scheme: scheme, Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: u.ID})
+		inf, _, err := createInference(ctx, q, newInference{DebateID: d.ID, Scheme: extraction.SchemeFor(answer.Kind, answer.Text), Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: u.ID})
 		out.InferenceId = &inf.ID
 		return err
 	})
@@ -427,7 +420,7 @@ func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswe
 
 // linked reports whether a claim is already a reason for an answer on its own, or an
 // objection to it.
-func linked(snap *snapshot.Snapshot, claim, answer string, side api.AnswerClaimCreateSide) bool {
+func linked(snap *snapshot.Snapshot, claim, answer string, side api.Side) bool {
 	find := argumentation.Finder(snap)
 	claim = find(claim)
 	if claim == "" { // new in the debate

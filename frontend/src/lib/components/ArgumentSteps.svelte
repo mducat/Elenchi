@@ -10,7 +10,9 @@
 	import { session } from '$lib/session.svelte';
 	import type { Standing } from '$lib/types';
 	import ArgumentTree from './ArgumentTree.svelte';
+	import BreakdownReview from './BreakdownReview.svelte';
 	import ClaimArrow from './ClaimArrow.svelte';
+	import ContributionEditor from './ContributionEditor.svelte';
 	import PointDot from './PointDot.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
@@ -36,6 +38,8 @@
 		const before = new Set(way.map((p) => p.key));
 		at = id;
 		failed = '';
+		replying = reviewing = null;
+		told = '';
 		kept = way.filter((p) => before.has(p.key)).length;
 		const url = new URL(location.href);
 		url.searchParams.set('point', id);
@@ -133,6 +137,28 @@
 		}
 	}
 
+	// ---- Answering the current point, without leaving it.
+	const asked = new URL(location.href);
+	let replying = $state(asked.searchParams.has('reply') && session.handle ? asked.searchParams.get('point') : null);
+	let reviewing = $state<{ post: string; job?: string } | null>(null);
+	let told = $state('');
+	const choices = $derived(reading.theses.filter((p) => p.answer).map((p) => ({ id: p.id, text: p.text })));
+	if (asked.searchParams.has('reply')) {
+		asked.searchParams.delete('reply');
+		history.replaceState(history.state, '', asked);
+	}
+	function reply() {
+		told = '';
+		reviewing = null;
+		replying = current.id;
+	}
+	function posted(post: string, job?: string) {
+		replying = null;
+		if (job) reviewing = { post, job };
+		else told = t('reply.posted');
+		onchange();
+	}
+
 	const MARK: Record<string, 'mark.stands' | 'mark.fails' | 'mark.undecided'> = {
 		ACCEPTED: 'mark.stands', REJECTED: 'mark.fails', UNDECIDED: 'mark.undecided'
 	};
@@ -189,8 +215,19 @@
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
 								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
+								{#if session.handle && !replying && !reviewing}<button class="linkish" onclick={reply}>{t('reply.button')}</button>{/if}
 								<a href={`/statements/${p.id}`}>{p.sources ? t('steps.sources', { n: p.sources }) : t('steps.noSource')}</a>
 							</p>
+							{#if replying === p.id}
+								<div class="answering">
+									<ContributionEditor {debateId} to={{ statement_id: p.id, text: p.text }} onposted={posted} onclose={() => (replying = null)} />
+								</div>
+							{:else if reviewing}
+								<div class="answering">
+									<BreakdownReview contributionId={reviewing.post} jobId={reviewing.job} {choices} onclose={() => (reviewing = null)}
+										onpublished={(point) => { reviewing = null; told = t(point ? 'bd.published' : 'bd.nonePublished'); onchange(); }} />
+								</div>
+							{:else if told}<p class="told" role="status">{told}</p>{/if}
 						{:else}
 							<button class="claim-box" class:thesis={!p.link} style={tint(typeOf(p))} onclick={() => go(p, true)}>
 								<span class="type">{role(p)}</span>{p.text}
@@ -293,6 +330,10 @@
 	.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; color: var(--ink-3); }
 	.facts span { display: inline-block; }
 	.facts .pending, .pending { color: var(--warn); }
+	.facts .linkish { margin: 0; font-size: 1rem; font-weight: 600; }
+	.answering { margin-top: 14px; }
+	.answering > :global(form) { margin: 0; background: var(--paper); }
+	.told { margin: 12px 0 0; padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }
 
 	/* ---- What to read from here. */
 	.group { margin-bottom: 18px; }

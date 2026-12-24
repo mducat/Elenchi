@@ -15,12 +15,19 @@ const maxAntecedent = 8
 // impersonal verbs have a subject that stands for nothing: "il faut", "il y a".
 var impersonal = set("falloir agir sembler paraître convenir suffire exister rester manquer arriver résulter")
 
-// Resolve replaces the pronoun that opens a claim by the subject of the claim before it:
-// "La piste réduit le bruit." then "Elle coûte cher" gives "La piste coûte cher". It gives
-// the claim back when the gender, the number or the sentence leaves a doubt.
+// Resolve replaces the pronoun that opens a claim by what it stands for in the claim before
+// it: "La piste réduit le bruit." then "Elle coûte cher" gives "La piste coûte cher", and "Il
+// faut fermer le centre." then "C'est trop cher" gives "Fermer le centre est trop cher". It
+// gives the claim back when the gender, the number or the sentence leaves a doubt.
 func (p *Parser) Resolve(before, claim string) string {
 	us := p.units(p.tokenize(claim), false)
 	if len(us) < 2 {
+		return claim
+	}
+	if p.standsForAction(us) {
+		if action := p.action(before); action != "" {
+			return action + " " + string([]rune(claim)[us[1].start:])
+		}
 		return claim
 	}
 	pronoun := us[0].norm
@@ -32,6 +39,99 @@ func (p *Parser) Resolve(before, claim string) string {
 		return claim
 	}
 	return np + string([]rune(claim)[us[0].last:])
+}
+
+var (
+	// Said of a statement, not of an action: "c'est vrai", "cela montre que …", "ça suffit".
+	ofStatements = set("vrai faux exact inexact juste clair évident certain sûr pareil différent dommage logique terminé")
+	ofFacts      = set("signifier montrer prouver démontrer vouloir dire dépendre aller suffire étonner arriver devoir pouvoir falloir expliquer confirmer")
+)
+
+// standsForAction tells whether a claim opens with a "c'est …" or "cela …" that may take up an
+// action. "C'est le trafic qui pollue" and "c'est utile de voter" have a subject of their own.
+func (p *Parser) standsForAction(us []unit) bool {
+	v := findFinite(us)
+	if v < 1 || v > 3 {
+		return false
+	}
+	for _, u := range us[1:v] { // "ce n'est", "cela ne nous coûterait"
+		if u.norm != "ne" && !clitics[u.norm] {
+			return false
+		}
+	}
+	verb := us[v].lemma(lexicon.Finite)
+	rest := us[v+1:]
+	if len(rest) == 0 || slices.ContainsFunc(rest, func(u unit) bool { return relatives[u.norm] || u.norm == "que" }) {
+		return false
+	}
+	switch us[0].norm {
+	case "cela", "ça", "ceci":
+		if verb != "être" {
+			return !ofFacts[verb] && !(verb == "faire" && unicode.IsDigit([]rune(rest[0].text)[0]))
+		}
+	case "ce":
+		if verb != "être" {
+			return false
+		}
+	default:
+		return false
+	}
+	for len(rest) > 1 && !rest[0].is(lexicon.Adjective) && (rest[0].is(lexicon.Adverb) || negations[rest[0].norm]) {
+		rest = rest[1:]
+	}
+	if n := rest[0].norm; n == "un" || n == "une" {
+		return len(rest) > 1
+	}
+	if !rest[0].is(lexicon.Adjective) || rest[0].is(lexicon.Participle) || ofStatements[rest[0].norm] {
+		return false
+	}
+	for i := range rest {
+		if rest[i].norm == "de" && startsWithInfinitive(plainObject(rest[i+1:])) {
+			return false
+		}
+	}
+	return true
+}
+
+// maxAction bounds the words of an action that "cela" may stand for.
+const maxAction = 10
+
+// action gives the action a claim is about: "fermer le centre" in "il faut fermer le centre"
+// as in "fermer le centre coûte cher".
+func (p *Parser) action(text string) string {
+	us := p.units(p.tokenize(text), false)
+	for len(us) > 0 && us[len(us)-1].punct {
+		us = us[:len(us)-1]
+	}
+	v := findFinite(us)
+	if v < 0 {
+		return ""
+	}
+	from, to := 0, v
+	if !startsWithInfinitive(us) {
+		verb := us[v].lemma(lexicon.Finite)
+		if v != 1 || !(verb == "falloir" || verb == "devoir" && us[0].norm == "on") { // "il ne faut pas" asks for nothing
+			return ""
+		}
+		from, to = v+1, len(us)
+		for from+1 < to && us[from].is(lexicon.Adverb) && !us[from].is(lexicon.Infinitive) && !negations[us[from].norm] { // "il faut aussi"
+			from++
+		}
+	}
+	for to > from && (clitics[us[to-1].norm] || us[to-1].norm == "le" || us[to-1].norm == "la" || us[to-1].norm == "les") {
+		to--
+	}
+	if to-from < 2 || to-from > maxAction || !us[from].is(lexicon.Infinitive) || prepositions[us[to-1].norm] {
+		return ""
+	}
+	for _, u := range us[from:to] {
+		if u.punct || relatives[u.norm] || u.norm == "que" || conditions[u.norm] {
+			return ""
+		}
+	}
+	s := string([]rune(text)[us[from].start:us[to-1].last])
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 // refer fills in what the pronouns of a clause stand for in the clause before it, and

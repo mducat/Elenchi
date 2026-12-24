@@ -44,10 +44,10 @@ func (q *Queries) CopyDebateMembership(ctx context.Context, arg CopyDebateMember
 	return err
 }
 
-const createOccurrence = `-- name: CreateOccurrence :one
+const createOccurrence = `-- name: CreateOccurrence :exec
 INSERT INTO occurrence (id, contribution_id, statement_id, span_start, span_end, quote, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, contribution_id, statement_id, span_start, span_end, quote, created_by, created_at
+SELECT $1, $2, $3, $4, $5, $6, $7
+WHERE NOT EXISTS (SELECT 1 FROM occurrence WHERE contribution_id = $2 AND statement_id = $3 AND span_start = $4 AND span_end = $5)
 `
 
 type CreateOccurrenceParams struct {
@@ -60,8 +60,9 @@ type CreateOccurrenceParams struct {
 	CreatedBy      uuid.NullUUID `json:"created_by"`
 }
 
-func (q *Queries) CreateOccurrence(ctx context.Context, arg CreateOccurrenceParams) (Occurrence, error) {
-	row := q.db.QueryRow(ctx, createOccurrence,
+// A passage states a claim once, whoever says so.
+func (q *Queries) CreateOccurrence(ctx context.Context, arg CreateOccurrenceParams) error {
+	_, err := q.db.Exec(ctx, createOccurrence,
 		arg.ID,
 		arg.ContributionID,
 		arg.StatementID,
@@ -70,18 +71,7 @@ func (q *Queries) CreateOccurrence(ctx context.Context, arg CreateOccurrencePara
 		arg.Quote,
 		arg.CreatedBy,
 	)
-	var i Occurrence
-	err := row.Scan(
-		&i.ID,
-		&i.ContributionID,
-		&i.StatementID,
-		&i.SpanStart,
-		&i.SpanEnd,
-		&i.Quote,
-		&i.CreatedBy,
-		&i.CreatedAt,
-	)
-	return i, err
+	return err
 }
 
 const createStatement = `-- name: CreateStatement :one
@@ -191,15 +181,20 @@ SELECT s.id, s.text, s.kind, similarity(s.text, $1::text)::float8 AS score
 FROM statement s
 WHERE s.text % $1::text
   AND s.id <> $2::uuid
+  AND EXISTS (SELECT 1 FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
+              WHERE ds.statement_id = s.id AND (d.visibility = 'PUBLIC'
+                OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $3)))
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
 ORDER BY score DESC
-LIMIT $3
+LIMIT $4
 `
 
 type FindSimilarStatementsParams struct {
-	Text       string    `json:"text"`
-	ExcludeID  uuid.UUID `json:"exclude_id"`
-	MaxResults int32     `json:"max_results"`
+	Text       string        `json:"text"`
+	ExcludeID  uuid.UUID     `json:"exclude_id"`
+	Viewer     uuid.NullUUID `json:"viewer"`
+	MaxResults int32         `json:"max_results"`
 }
 
 type FindSimilarStatementsRow struct {
@@ -209,9 +204,15 @@ type FindSimilarStatementsRow struct {
 	Score float64       `json:"score"`
 }
 
-// Lexical recall only (pg_trgm); results are *candidates* for human review (§6.4).
+// Lexical recall only (pg_trgm); results are *candidates* for human review (§6.4), among the
+// claims the viewer can see: those of public debates when there is none.
 func (q *Queries) FindSimilarStatements(ctx context.Context, arg FindSimilarStatementsParams) ([]FindSimilarStatementsRow, error) {
-	rows, err := q.db.Query(ctx, findSimilarStatements, arg.Text, arg.ExcludeID, arg.MaxResults)
+	rows, err := q.db.Query(ctx, findSimilarStatements,
+		arg.Text,
+		arg.ExcludeID,
+		arg.Viewer,
+		arg.MaxResults,
+	)
 	if err != nil {
 		return nil, err
 	}

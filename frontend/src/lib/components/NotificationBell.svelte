@@ -53,7 +53,8 @@
 			case 'MODERATION':
 				return `/moderation/actions/${n.subject_id}`;
 			case 'BREAKDOWN_READY':
-				return `/debates/${n.debate_id}?tab=discussion`;
+			case 'REPLY':
+				return `/debates/${n.debate_id}?tab=discussion#c-${n.subject_id}`;
 			case 'QUESTION_ANSWERED':
 			case 'ANSWER_ASSESSED':
 				return `/debates/${n.debate_id}?tab=questions`;

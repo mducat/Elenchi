@@ -9,7 +9,10 @@ package extraction
 import "encoding/json"
 
 // OutputSchemaVersion is recorded with every proposal (F-13).
-const OutputSchemaVersion = "2.1"
+const OutputSchemaVersion = "2.2"
+
+// AnsweredRef names the claim a post answers among its spans. It is not one the post makes.
+const AnsweredRef = "s0"
 
 // Output is the machine output contract (§6.3).
 type Output struct {
@@ -30,6 +33,7 @@ type Output struct {
 type Span struct {
 	Ref                string             `json:"ref"`
 	Implicit           bool               `json:"implicit"`
+	Answered           bool               `json:"answered,omitempty"` // the claim the post answers
 	Start              *int               `json:"start,omitempty"`
 	End                *int               `json:"end,omitempty"`
 	Quote              string             `json:"quote,omitempty"`

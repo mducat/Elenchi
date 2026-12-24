@@ -26,10 +26,11 @@ WHERE ds.debate_id = $1
 ORDER BY s.created_at
 LIMIT $2;
 
--- name: CreateOccurrence :one
+-- name: CreateOccurrence :exec
+-- A passage states a claim once, whoever says so.
 INSERT INTO occurrence (id, contribution_id, statement_id, span_start, span_end, quote, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING *;
+SELECT $1, $2, $3, $4, $5, $6, $7
+WHERE NOT EXISTS (SELECT 1 FROM occurrence WHERE contribution_id = $2 AND statement_id = $3 AND span_start = $4 AND span_end = $5);
 
 -- name: ListOccurrencesByStatement :many
 SELECT o.*, c.debate_id, c.author_id
@@ -38,12 +39,17 @@ WHERE o.statement_id = ANY(sqlc.arg('statement_ids')::uuid[])
 ORDER BY o.created_at;
 
 -- name: FindSimilarStatements :many
--- Lexical recall only (pg_trgm); results are *candidates* for human review (§6.4).
+-- Lexical recall only (pg_trgm); results are *candidates* for human review (§6.4), among the
+-- claims the viewer can see: those of public debates when there is none.
 SELECT s.id, s.text, s.kind, similarity(s.text, sqlc.arg('text')::text)::float8 AS score
 FROM statement s
 WHERE s.text % sqlc.arg('text')::text
   AND s.id <> sqlc.arg('exclude_id')::uuid
+  AND EXISTS (SELECT 1 FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
+              WHERE ds.statement_id = s.id AND (d.visibility = 'PUBLIC'
+                OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer'))))
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
 ORDER BY score DESC
 LIMIT sqlc.arg('max_results');
 

@@ -6,12 +6,35 @@ Its output is always a proposal awaiting review.
 ## Flow
 
 `pipeline/extract.go` (worker) → `Preprocess` (optional masking of personal data, keeping
-offsets valid) → `Heuristic.Extract` → `ParseAndValidate` → rows in `suggestion`, including
-possible duplicates: claims the [text analysis](analysis.md) recognises in other words (French
-only), then lexical similarity.
+offsets valid) → the claim the post answers → `Heuristic.Extract` → `ParseAndValidate` → rows in
+`suggestion`, including possible duplicates: claims the [text analysis](analysis.md) recognises
+in other words (French only), then lexical similarity. Those of private debates stay out.
 
 Validation (`validate.go`) checks the JSON Schema `backend/schemas/extraction-output.json`,
 then offsets, quotes, references and scheme names. A failure parks the job as `DEAD`.
+
+## What a post answers
+
+`pipeline/answered.go` finds the claim a post is about, in this order:
+
+1. the claim its author picked ("Reply" on a claim);
+2. a claim of the post it replies to: the one it quotes, repeats or shares most words with, or
+   else what that post argues for;
+3. an answer to the debate's question: the only one, or the one its words designate.
+
+That claim is the span `s0`, marked `answered`, and what the post says is linked to it when its
+words tell their side. `s0` is implicit unless the post says the claim too: its author then
+decides on that passage like on any other.
+
+## Publishing
+
+`POST /contributions/{id}/breakdown` (`httpapi/handlers_breakdown.go`) decides on everything at
+once: the claims listed are published, reworded or matched with one of the debate, with the links
+between them; the rest is rejected. Links then await the review of others.
+
+A post can answer one whose author has not checked its breakdown yet. The claim answered is then
+published in that author's name and words. They still reword it, and the reply follows, or leave
+it out, which withdraws it.
 
 ## What the rules do
 
@@ -23,9 +46,7 @@ An objection is a `RELATION` suggestion of kind `REBUT`. Its target is a claim o
 post (`to_ref`), or a statement already in the debate (`to_statement_id`). It can be accepted
 once the claims it links are.
 
-At most 120 claims are proposed for a post. Beyond eight, the review panel shows the
-arguments and objections first, each one accepted with its claims in one click, and folds the
-rest.
+At most 120 claims are proposed for a post.
 
 ## Watch for
 

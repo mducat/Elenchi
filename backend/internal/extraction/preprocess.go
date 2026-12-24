@@ -11,6 +11,7 @@ import (
 type Request struct {
 	Text     string
 	Language string
+	Answered string // the claim it answers, if one is known
 }
 
 // MaxInputRunes is the preprocessing length limit (§6.1 step 1).

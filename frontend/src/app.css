@@ -67,6 +67,7 @@ a { color: var(--accent); }
 .muted { color: var(--ink-3); }
 .small { font-size: .875rem; }
 .mono { font-family: var(--mono); font-size: .85em; }
+html[lang='fr'] q { quotes: '«\00a0' '\00a0»'; } /* browsers leave out these spaces */
 
 .wrap { max-width: 1200px; margin: 0 auto; padding: 1.25rem 16px 4rem; }
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 1rem; }

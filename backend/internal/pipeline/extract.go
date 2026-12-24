@@ -72,7 +72,11 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 		return nil, fmt.Errorf("%w: preprocess: %v", queue.ErrPermanent, err)
 	}
 	reader := e.reader(ctx, c)
-	raw, err := extraction.Heuristic{Read: reader.read()}.Extract(extraction.Request{Text: text, Language: c.Language})
+	answered, err := e.answered(ctx, c, reader)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := extraction.Heuristic{Reader: reader.rules()}.Extract(extraction.Request{Text: text, Language: c.Language, Answered: answered.Text})
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +101,17 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 		answers[r.FromRef] = r.ToRef
 		disputed[r.ToRef] = true
 	}
+	bearing := map[string]bool{} // claims already linked to the one answered
+	for _, r := range out.Relations {
+		bearing[r.FromRef] = bearing[r.FromRef] || r.ToRef == extraction.AnsweredRef
+	}
+	for _, inf := range out.Inferences {
+		if inf.ConclusionRef == extraction.AnsweredRef {
+			for _, p := range inf.PremiseRefs {
+				bearing[p] = true
+			}
+		}
+	}
 	// Disputed claims first: what they duplicate cannot be a duplicate of their objection.
 	spans := slices.Clone(out.Spans)
 	slices.SortStableFunc(spans, func(a, b extraction.Span) int {
@@ -108,20 +123,40 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 		}
 		return 1
 	})
-	candidates := map[string]map[uuid.UUID]bool{}
+	candidates := map[string]map[uuid.UUID]bool{extraction.AnsweredRef: {answered.Statement.UUID: true}}
 	err = e.Store.InTx(ctx, func(q *db.Queries) error {
-		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64) error {
+		insert := func(kind db.SuggestionKind, ref string, payload any, conf *float64) (db.Suggestion, error) {
 			b, err := json.Marshal(payload)
 			if err != nil {
-				return err
+				return db.Suggestion{}, err
 			}
-			_, err = q.CreateSuggestion(ctx, db.CreateSuggestionParams{
+			return q.CreateSuggestion(ctx, db.CreateSuggestionParams{
 				ID: uuid.New(), ContributionID: c.ID, JobID: job.ID, Kind: kind, Ref: ref,
 				Payload: b, Confidence: pg.Float(conf), Provenance: prov,
 			})
+		}
+		add := func(kind db.SuggestionKind, ref string, payload any, conf *float64) error {
+			_, err := insert(kind, ref, payload, conf)
 			return err
 		}
 		for _, s := range spans {
+			if s.Answered {
+				sg, err := insert(db.SuggestionKindSPAN, s.Ref, struct {
+					extraction.Span
+					Origin
+				}{s, answered.Origin}, nil)
+				if err != nil {
+					return err
+				}
+				// Nothing to decide on it, unless the post says it too.
+				if answered.Statement.Valid && s.Implicit && sg.Status == db.SuggestionStatusPENDING {
+					if _, err := q.ReviewSuggestion(ctx, db.ReviewSuggestionParams{ID: sg.ID, Status: db.SuggestionStatusACCEPTED,
+						ResultID: answered.Statement, ReviewNote: pg.Text("the claim the post answers")}); err != nil {
+						return err
+					}
+				}
+				continue
+			}
 			conf := s.Confidence
 			if err := add(db.SuggestionKindSPAN, s.Ref, s, &conf); err != nil {
 				return err
@@ -129,7 +164,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			sum.Spans++
 			// Statements of this debate that make the same claim in other words, found by
 			// rules and dictionary, with the reasons.
-			seen, proposed := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+			seen, proposed := map[uuid.UUID]bool{answered.Statement.UUID: true}, map[uuid.UUID]bool{}
 			candidates[s.Ref] = proposed
 			for id := range candidates[answers[s.Ref]] {
 				seen[id] = true
@@ -157,19 +192,22 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			if err != nil {
 				return err
 			}
+			// The proposals of a post are read by all who read it: nothing from a private debate.
 			global, err := q.FindSimilarStatements(ctx, db.FindSimilarStatementsParams{Text: s.CanonicalText, ExcludeID: uuid.Nil, MaxResults: 3})
 			if err != nil {
 				return err
 			}
 			sims := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global))
+			here, worded := map[uuid.UUID]bool{}, map[string]bool{}
 			for _, r := range local {
+				here[r.ID], worded[strings.ToLower(r.Text)] = true, true
 				if !seen[r.ID] {
-					seen[r.ID] = true
 					sims = append(sims, db.FindSimilarStatementsRow(r))
 				}
 			}
-			for _, r := range global {
-				if !seen[r.ID] {
+			for _, r := range global { // a sentence found in several debates is proposed once
+				if words := strings.ToLower(r.Text); !seen[r.ID] && !here[r.ID] && !worded[words] {
+					worded[words] = true
 					sims = append(sims, r)
 				}
 			}
@@ -181,7 +219,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				score := sim.Score
 				payload := map[string]any{
 					"span_ref": s.Ref, "candidate_statement_id": sim.ID, "candidate_text": sim.Text,
-					"candidate_kind": sim.Kind, "score": sim.Score, "method": "lexical-trgm",
+					"candidate_kind": sim.Kind, "score": sim.Score, "method": "lexical-trgm", "elsewhere": !here[sim.ID],
 					"note": "lexical similarity only; check scope, period, quantifiers and negation",
 				}
 				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("d%s_%d", s.Ref, i), payload, &score); err != nil {
@@ -193,7 +231,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 		// A claim that contradicts a statement of the debate is a possible objection to it,
 		// even when the post does not mention that statement.
 		for _, s := range out.Spans {
-			if s.Reported || answers[s.Ref] != "" {
+			if s.Reported || s.Answered || answers[s.Ref] != "" && answers[s.Ref] != extraction.AnsweredRef {
 				continue
 			}
 			for i, l := range reader.contrary(s.CanonicalText) {
@@ -201,6 +239,14 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 					"ref": fmt.Sprintf("o%s_%d", s.Ref, i), "from_ref": s.Ref, "kind": "REBUT", "method": "analysis",
 					"to_statement_id": l.Statement.ID, "to_text": l.Statement.Text,
 					"verdict": l.Verdict, "reasons": l.Reasons, "rationale": strings.Join(l.Reasons, " ; "),
+				}
+				if answered.Statement.Valid && l.Statement.ID == answered.Statement.UUID.String() {
+					if bearing[s.Ref] { // its words already say how it answers
+						continue
+					}
+					payload["to_ref"] = extraction.AnsweredRef
+					delete(payload, "to_statement_id")
+					delete(payload, "to_text")
 				}
 				if err := add(db.SuggestionKindRELATION, payload["ref"].(string), payload, nil); err != nil {
 					return err

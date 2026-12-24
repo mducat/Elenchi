@@ -7,6 +7,7 @@ import (
 	"elenchi/analysis/argument"
 	"elenchi/analysis/match"
 	"elenchi/internal/db"
+	"elenchi/internal/extraction"
 	"elenchi/internal/vocabulary"
 )
 
@@ -66,12 +67,24 @@ func (r debateReader) contrary(claim string) []analysis.Link {
 	return r.linked(claim, match.Opposite, match.Quantity)
 }
 
-// read breaks a post down with the dictionary, or is nil without one.
-func (r debateReader) read() func(string) argument.Breakdown {
+// rules break a post down with the dictionary, or are nil without one.
+func (r debateReader) rules() extraction.Reader {
 	if r.analyzer == nil {
 		return nil
 	}
-	return r.analyzer.Read
+	return r.analyzer
+}
+
+// answered tells which of some claims a post answers, from its words, or -1.
+func (r debateReader) answered(c db.Contribution, claims []candidate) int {
+	texts := make([]string, len(claims))
+	for i, x := range claims {
+		texts[i] = x.Text
+	}
+	if r.analyzer == nil {
+		return argument.English().Answered(c.Text, texts, nil)
+	}
+	return r.analyzer.Answered(c.Text, texts)
 }
 
 func (r debateReader) linked(claim string, verdicts ...match.Verdict) []analysis.Link {

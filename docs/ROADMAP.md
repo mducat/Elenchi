@@ -7,13 +7,12 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
 ## Next: the debate itself
 
-What a run through a whole debate showed to be missing first. Only the first step is decided;
-the others are a proposal.
+What a run through a whole debate showed to be missing first.
 
 | | Step | Notes |
 |---|---|---|
 | ✅ | **Start from the question** | A debate lists its possible answers. Every claim is linked to one of them, for or against, and the overview and the main claims start there. |
-| ⬜ | Replying | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
+| ✅ | **Replying** | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
 | ⬜ | Correcting oneself | Edit or withdraw one's post, argument or objection, with its history; a refusal gives its reason and can be reviewed. |
 | ⬜ | A trial with three to five people | On a real subject, to see where they get stuck before anything is added. |
 | ⬜ | Concluding | Close a debate on a dated synthesis: what is agreed, disputed, missing. |

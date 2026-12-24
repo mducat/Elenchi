@@ -512,27 +512,30 @@ paths:
                 items: {$ref: '#/components/schemas/Suggestion'}
         default: {$ref: '#/components/responses/Error'}
 
-  /suggestions/{suggestionId}/review:
+  /contributions/{contributionId}/breakdown:
     post:
-      operationId: reviewSuggestion
+      operationId: publishBreakdown
       tags: [suggestions]
+      summary: Publish what was read in a post, as its author leaves it
+      description: |
+        Decides on every proposal of the post still waiting, in one go: the claims listed are
+        published, the others rejected. Claims already published stay as they are. A link goes
+        between claims of the post, claims of the debate, or both; one that already exists is
+        kept rather than made twice.
       parameters:
-        - name: suggestionId
-          in: path
-          required: true
-          schema: {type: string, format: uuid}
+        - $ref: '#/components/parameters/ContributionId'
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/SuggestionReview'}
+            schema: {$ref: '#/components/schemas/BreakdownReview'}
       responses:
         '200':
-          description: Decision recorded; accepted proposals are published transactionally
+          description: Claims and links published; links still await the review of others
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/SuggestionReviewResult'}
+              schema: {$ref: '#/components/schemas/BreakdownResult'}
         default: {$ref: '#/components/responses/Error'}
 
   /statements/{statementId}:
@@ -1564,6 +1567,15 @@ components:
         extraction_job_id: {type: string, format: uuid}
         created_at: {type: string, format: date-time}
         redacted: {type: boolean}
+        reply_to: {$ref: '#/components/schemas/RepliedTo'}
+    RepliedTo:
+      type: object
+      description: What a post answers
+      properties:
+        contribution_id: {type: string, format: uuid}
+        author_handle: {type: string}
+        text: {type: string, description: The start of that post}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
     ContributionCreate:
       type: object
       required: [text, language]
@@ -1572,6 +1584,12 @@ components:
         language: {type: string, minLength: 2, maxLength: 16}
         visibility: {type: string, enum: [PUBLIC], default: PUBLIC}
         extraction_consent: {type: boolean, default: false}
+        reply_to:
+          type: object
+          description: What the post answers, in the same debate. A claim alone stands for the first post that states it.
+          properties:
+            contribution_id: {type: string, format: uuid}
+            statement_id: {type: string, format: uuid}
     ContributionAccepted:
       type: object
       required: [contribution_id, status, accepted_at]
@@ -1587,6 +1605,11 @@ components:
       properties:
         contribution: {$ref: '#/components/schemas/Contribution'}
         occurrence_count: {type: integer}
+        claims:
+          type: array
+          description: The claims published from this post, in its order
+          items: {$ref: '#/components/schemas/ClaimRef'}
+        pending: {type: integer, description: For its author, the claims read in it that await their decision}
         answers:
           type: array
           description: Critical questions this post answers, with the claim each one bears on
@@ -1814,12 +1837,13 @@ components:
       properties:
         text: {type: string, minLength: 3, maxLength: 500}
         statement_id: {type: string, format: uuid}
+    Side: {type: string, enum: [FOR, AGAINST]}
     AnswerClaimCreate:
       type: object
       required: [side]
       description: One of text and statement_id
       properties:
-        side: {type: string, enum: [FOR, AGAINST]}
+        side: {$ref: '#/components/schemas/Side'}
         text: {type: string, minLength: 3, maxLength: 1000}
         statement_id: {type: string, format: uuid}
     DebateAnswerLink:
@@ -1869,26 +1893,43 @@ components:
         reviewed_at: {type: string, format: date-time}
         review_note: {type: string}
         created_at: {type: string, format: date-time}
-    SuggestionReview:
+    BreakdownReview:
       type: object
-      required: [decision]
+      required: [claims, links]
       properties:
-        decision: {type: string, enum: [ACCEPT, EDIT, REJECT, DEFER]}
-        note: {type: string, maxLength: 1000}
-        edits:
+        claims: {type: array, maxItems: 120, items: {$ref: '#/components/schemas/BreakdownClaim'}}
+        links: {type: array, maxItems: 120, items: {$ref: '#/components/schemas/BreakdownLink'}}
+    BreakdownClaim:
+      type: object
+      required: [ref]
+      properties:
+        ref: {type: string, description: "That of the SPAN proposal. The claim answered, s0, is listed when the post says it too. With another text, kind or statement, that passage makes another claim."}
+        text: {type: string, minLength: 1, maxLength: 1000, description: Another wording than the one proposed}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        statement_id: {type: string, format: uuid, description: The claim of the debate that already says it}
+    BreakdownLink:
+      type: object
+      required: [side, from, to]
+      properties:
+        side: {$ref: '#/components/schemas/Side'}
+        from:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Claims, each by its ref or by the id of a claim of the debate. Reasons given together make one argument.
+          items: {type: string}
+        to: {type: string, description: 'The claim they speak for or against, by ref or by id'}
+        scheme: {type: string, description: 'The type of the argument, for FOR'}
+    BreakdownResult:
+      type: object
+      required: [claims, inferences, conflicts]
+      properties:
+        claims:
           type: object
-          description: For EDIT on a SPAN suggestion.
-          properties:
-            canonical_text: {type: string, minLength: 1, maxLength: 1000}
-            kind: {$ref: '#/components/schemas/StatementKind'}
-            scheme: {type: string}
-    SuggestionReviewResult:
-      type: object
-      required: [suggestion]
-      properties:
-        suggestion: {$ref: '#/components/schemas/Suggestion'}
-        created_type: {type: string, enum: [STATEMENT, INFERENCE, CRITICAL_QUESTION, STATEMENT_RELATION]}
-        created_id: {type: string, format: uuid}
+          description: The published claim of each ref
+          additionalProperties: {type: string, format: uuid}
+        inferences: {type: array, items: {type: string, format: uuid}}
+        conflicts: {type: array, items: {type: string, format: uuid}}
 
     Statement:
       type: object
@@ -2575,7 +2616,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}

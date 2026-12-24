@@ -1,0 +1,44 @@
+# Held-out replies to a known claim, written before the rules that read them. Do not tune on them.
+# claim answered	reply	side	words of the claim of the reply that takes it
+# Side: for, against, follows (the reply concludes something from the claim), ? (no word says it),
+# - (the reply claims nothing).
+Il faut fermer le centre-ville aux voitures	Je ne suis pas d’accord. Les commerçants vivent des clients qui viennent en voiture.	against	commerçants vivent
+Il faut fermer le centre-ville aux voitures	Oui, et ça ferait baisser le bruit la nuit.	for	ferait baisser le bruit
+Il faut fermer le centre-ville aux voitures	Mais les personnes âgées ne peuvent pas marcher deux kilomètres !	against	personnes âgées ne peuvent pas
+Il faut fermer le centre-ville aux voitures	Et on fait comment pour les livraisons ?	-	-
+Il faut fermer le centre-ville aux voitures	Tout à fait. À Gand, le trafic a baissé d’un quart en un an.	for	trafic a baissé
+Il faut fermer le centre-ville aux voitures	Mauvaise idée : le périphérique est déjà saturé aux heures de pointe.	against	périphérique est déjà saturé
+Il faut fermer le centre-ville aux voitures	D’accord sur le principe, mais il n’y a pas assez de bus le soir.	against	pas assez de bus
+Il faut fermer le centre-ville aux voitures	Les parkings souterrains viennent d’être rénovés.	?	parkings souterrains
+La cantine doit passer au tout végétarien	Contre. Les enfants ont besoin de fer.	against	enfants ont besoin
+La cantine doit passer au tout végétarien	Je suis pour, car la viande coûte deux fois plus cher à la commune.	for	viande coûte
+La cantine doit passer au tout végétarien	Sauf que la moitié des enfants laissent leurs légumes dans l’assiette.	against	moitié des enfants
+La cantine doit passer au tout végétarien	Excellente idée ! Les légumineuses apportent assez de protéines.	for	légumineuses apportent
+La cantine doit passer au tout végétarien	Non merci.	-	-
+La cantine doit passer au tout végétarien	Donc il faudra former les cuisiniers.	follows	faudra former
+Le télétravail rend les salariés plus productifs	C’est faux pour les débutants : ils progressent moins vite sans collègues autour d’eux.	against	progressent moins vite
+Le télétravail rend les salariés plus productifs	Ça dépend des métiers. Un infirmier ne soigne pas depuis son salon.	?	infirmier ne soigne pas
+Le télétravail rend les salariés plus productifs	Je confirme, mon équipe rend ses dossiers deux jours plus tôt depuis 2021.	for	équipe rend
+Le télétravail rend les salariés plus productifs	Vous avez une source ?	-	-
+Le télétravail rend les salariés plus productifs	En réalité, les études sérieuses trouvent un effet nul.	against	études sérieuses
+Le télétravail rend les salariés plus productifs	Alors réduisons la surface des bureaux.	follows	réduisons la surface
+Le vaccin contre la grippe est inutile pour les jeunes	Pas du tout, les jeunes transmettent le virus à leurs grands-parents.	against	jeunes transmettent
+Le vaccin contre la grippe est inutile pour les jeunes	J’en doute. L’hôpital a soigné douze étudiants l’hiver dernier.	against	hôpital a soigné
+Le vaccin contre la grippe est inutile pour les jeunes	C’est vrai que le risque est faible à vingt ans.	for	risque est faible
+Le vaccin contre la grippe est inutile pour les jeunes	Pourtant l’Assurance maladie le recommande dès six mois aux enfants fragiles.	against	Assurance maladie
+Un impôt sur les logements vides ferait baisser les loyers	Je partage ton avis, surtout que 3 millions de logements sont vides.	for	3 millions de logements
+Un impôt sur les logements vides ferait baisser les loyers	Je n’y crois pas une seconde : les propriétaires paieront la taxe et garderont leur logement vide.	against	propriétaires paieront
+Un impôt sur les logements vides ferait baisser les loyers	À Vancouver, les loyers ont continué de monter malgré la taxe.	?	loyers ont continué
+Un impôt sur les logements vides ferait baisser les loyers	Certes, mais ces logements sont surtout dans des villages sans emploi.	against	logements sont surtout
+Un impôt sur les logements vides ferait baisser les loyers	Effectivement, à Vancouver des milliers d’appartements sont revenus sur le marché.	for	milliers d’appartements
+L’uniforme à l’école réduit les inégalités	Tu as raison, et en plus les parents dépenseraient moins.	for	parents dépenseraient
+L’uniforme à l’école réduit les inégalités	Au contraire, les inégalités se déplacent sur les chaussures et les téléphones.	against	inégalités se déplacent
+L’uniforme à l’école réduit les inégalités	Aucune étude ne le montre.	against	Aucune étude
+L’uniforme à l’école réduit les inégalités	Il coûte 200 euros par enfant.	?	coûte 200 euros
+L’uniforme à l’école réduit les inégalités	Non, il les cache.	against	les cache
+Le nucléaire est indispensable pour sortir du charbon	Je m’y oppose : les déchets restent dangereux pendant des milliers d’années.	against	déchets restent
+Le nucléaire est indispensable pour sortir du charbon	Entièrement d’accord, l’éolien ne produit rien quand il n’y a pas de vent.	for	éolien ne produit rien
+Le nucléaire est indispensable pour sortir du charbon	Le Danemark est sorti du charbon sans une seule centrale. Ce n’est donc pas indispensable.	against	pas indispensable
+Le nucléaire est indispensable pour sortir du charbon	Bravo, enfin quelqu’un qui le dit.	-	-
+Le nucléaire est indispensable pour sortir du charbon	+1. La France émet six fois moins de CO2 par kilowattheure que l’Allemagne.	for	France émet
+Le nucléaire est indispensable pour sortir du charbon	Je suis d’accord que le charbon doit disparaître. Mais une centrale prend quinze ans à construire.	against	quinze ans à construire

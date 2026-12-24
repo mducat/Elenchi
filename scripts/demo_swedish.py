@@ -79,17 +79,19 @@ _, acc = call("POST", f"/debates/{D}/contributions", "martin",
 job = wait_job(acc["job_id"], "martin")
 print("extraction job:", job["status"], json.dumps(job.get("result", {}).get("extractor")))
 
-# 3. Martin reviews: accept spans first, then the inference.
+# 3. Martin checks what was read in his post and publishes it, claims and argument together.
 _, sugg = call("GET", f"/contributions/{acc['contribution_id']}/suggestions", "martin", expect=200)
 spans = [s for s in sugg if s["kind"] == "SPAN"]
 infs = [s for s in sugg if s["kind"] == "INFERENCE"]
 print(f"{len(spans)} span proposals, {len(infs)} inference proposals "
       f"(by {spans[0]['provenance']['extractor']})")
+read = infs[0]["payload"]
+_, done = call("POST", f"/contributions/{acc['contribution_id']}/breakdown", "martin", {
+    "claims": [{"ref": s["ref"]} for s in spans],
+    "links": [{"side": "FOR", "from": read["premise_refs"], "to": read["conclusion_ref"]}]}, expect=200)
 for s in spans:
-    _, r = call("POST", f"/suggestions/{s['id']}/review", "martin", {"decision": "ACCEPT"}, expect=200)
-    texts[r["created_id"]] = s["payload"]["canonical_text"]
-_, r = call("POST", f"/suggestions/{infs[0]['id']}/review", "martin", {"decision": "ACCEPT"}, expect=200)
-INF = r["created_id"]
+    texts[done["claims"][s["ref"]]] = s["payload"]["canonical_text"]
+INF = done["inferences"][0]
 
 # Idempotency: replaying a review with the same key returns the stored response.
 key = str(uuid.uuid4())

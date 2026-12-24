@@ -1197,16 +1197,18 @@ type Conflict struct {
 }
 
 type Contribution struct {
-	ID                uuid.UUID          `json:"id"`
-	DebateID          uuid.UUID          `json:"debate_id"`
-	AuthorID          uuid.UUID          `json:"author_id"`
-	Text              string             `json:"text"`
-	Language          string             `json:"language"`
-	Visibility        string             `json:"visibility"`
-	ExtractionConsent bool               `json:"extraction_consent"`
-	ExtractionJobID   uuid.NullUUID      `json:"extraction_job_id"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	RedactedAt        pgtype.Timestamptz `json:"redacted_at"`
+	ID                 uuid.UUID          `json:"id"`
+	DebateID           uuid.UUID          `json:"debate_id"`
+	AuthorID           uuid.UUID          `json:"author_id"`
+	Text               string             `json:"text"`
+	Language           string             `json:"language"`
+	Visibility         string             `json:"visibility"`
+	ExtractionConsent  bool               `json:"extraction_consent"`
+	ExtractionJobID    uuid.NullUUID      `json:"extraction_job_id"`
+	CreatedAt          pgtype.Timestamptz `json:"created_at"`
+	RedactedAt         pgtype.Timestamptz `json:"redacted_at"`
+	ReplyToID          uuid.NullUUID      `json:"reply_to_id"`
+	ReplyToStatementID uuid.NullUUID      `json:"reply_to_statement_id"`
 }
 
 type CqAssessment struct {

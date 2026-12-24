@@ -13,6 +13,40 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countPendingClaims = `-- name: CountPendingClaims :many
+SELECT contribution_id, count(*)::int AS n FROM suggestion
+WHERE contribution_id = ANY($1::uuid[]) AND kind = 'SPAN' AND (ref <> 's0' OR payload->>'implicit' = 'false')
+  AND status IN ('PENDING','DEFERRED')
+GROUP BY contribution_id
+`
+
+type CountPendingClaimsRow struct {
+	ContributionID uuid.UUID `json:"contribution_id"`
+	N              int32     `json:"n"`
+}
+
+// Claims read in posts that their author has not decided on yet. The one a post answers, s0,
+// counts when the post says it too.
+func (q *Queries) CountPendingClaims(ctx context.Context, ids []uuid.UUID) ([]CountPendingClaimsRow, error) {
+	rows, err := q.db.Query(ctx, countPendingClaims, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountPendingClaimsRow{}
+	for rows.Next() {
+		var i CountPendingClaimsRow
+		if err := rows.Scan(&i.ContributionID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createSuggestion = `-- name: CreateSuggestion :one
 INSERT INTO suggestion (id, contribution_id, job_id, kind, ref, payload, confidence, provenance)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -70,38 +104,6 @@ SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, 
 // s2 before s10
 func (q *Queries) GetSuggestion(ctx context.Context, id uuid.UUID) (Suggestion, error) {
 	row := q.db.QueryRow(ctx, getSuggestion, id)
-	var i Suggestion
-	err := row.Scan(
-		&i.ID,
-		&i.ContributionID,
-		&i.JobID,
-		&i.Kind,
-		&i.Ref,
-		&i.Payload,
-		&i.Confidence,
-		&i.Provenance,
-		&i.Status,
-		&i.ResultID,
-		&i.ReviewedBy,
-		&i.ReviewedAt,
-		&i.ReviewNote,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getSuggestionByRef = `-- name: GetSuggestionByRef :one
-SELECT id, contribution_id, job_id, kind, ref, payload, confidence, provenance, status, result_id, reviewed_by, reviewed_at, review_note, created_at FROM suggestion WHERE job_id = $1 AND kind = $2 AND ref = $3
-`
-
-type GetSuggestionByRefParams struct {
-	JobID uuid.UUID      `json:"job_id"`
-	Kind  SuggestionKind `json:"kind"`
-	Ref   string         `json:"ref"`
-}
-
-func (q *Queries) GetSuggestionByRef(ctx context.Context, arg GetSuggestionByRefParams) (Suggestion, error) {
-	row := q.db.QueryRow(ctx, getSuggestionByRef, arg.JobID, arg.Kind, arg.Ref)
 	var i Suggestion
 	err := row.Scan(
 		&i.ID,
@@ -202,4 +204,20 @@ func (q *Queries) ReviewSuggestion(ctx context.Context, arg ReviewSuggestionPara
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const setSuggestionResult = `-- name: SetSuggestionResult :exec
+UPDATE suggestion SET result_id = $2 WHERE id = $1
+`
+
+type SetSuggestionResultParams struct {
+	ID       uuid.UUID     `json:"id"`
+	ResultID uuid.NullUUID `json:"result_id"`
+}
+
+// Somebody answered the claim before its author decided on it: it is published, and theirs to
+// keep, reword or withdraw.
+func (q *Queries) SetSuggestionResult(ctx context.Context, arg SetSuggestionResultParams) error {
+	_, err := q.db.Exec(ctx, setSuggestionResult, arg.ID, arg.ResultID)
+	return err
 }

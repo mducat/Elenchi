@@ -5,7 +5,7 @@ import type {
 	AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
 	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
-	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
+	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
@@ -53,7 +53,7 @@ export const api = {
 	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
 	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),
 	/** Published as an argument or an objection that someone else reviews. */
-	linkToAnswer: (debateId: string, answer: string, side: 'FOR' | 'AGAINST', claim: { text: string } | { statement_id: string }) =>
+	linkToAnswer: (debateId: string, answer: string, side: Side, claim: { text: string } | { statement_id: string }) =>
 		request<{ statement_id: string }>('POST', `/debates/${debateId}/answers/${answer}/claims`, { side, ...claim }),
 	standing: (debateId: string) => request<Standing>('GET', `/debates/${debateId}/standing`),
 	whatIf: (debateId: string, statement: string, o: { semantics?: Semantics; profile?: string; max?: number } = {}) => {
@@ -78,7 +78,7 @@ export const api = {
 	removeMember: (id: string, userId: string) => request<void>('DELETE', `/groups/${id}/members/${userId}`),
 	platformMetrics: () => request<PlatformMetrics>('GET', '/admin/metrics'),
 	getDebate: (id: string) => request<Debate>('GET', `/debates/${id}`),
-	feed: (id: string, mode = 'CHRONOLOGICAL') => request<Feed>('GET', `/debates/${id}/feed?mode=${mode}`),
+	feed: (id: string, cursor = '') => request<Feed>('GET', `/debates/${id}/feed${cursor && `?cursor=${encodeURIComponent(cursor)}`}`),
 	graph: (id: string) => request<Graph>('GET', `/debates/${id}/graph`),
 	summary: (id: string) => request<DebateSummary>('GET', `/debates/${id}/summary`),
 	statements: (id: string) => request<Statement[]>('GET', `/debates/${id}/statements`),
@@ -95,12 +95,12 @@ export const api = {
 	removeVocabulary: (id: string, labelId: string) => request<void>('DELETE', `/debates/${id}/vocabulary/${labelId}`),
 	tasks: (id: string) => request<ResearchTask[]>('GET', `/debates/${id}/tasks`),
 
-	contribute: (id: string, text: string, language: string, consent: boolean) =>
-		request<ContributionAccepted>('POST', `/debates/${id}/contributions`, { text, language, extraction_consent: consent }),
+	/** `to`: the post it answers, or one claim. */
+	contribute: (id: string, text: string, language: string, consent: boolean, to?: { contribution_id?: string; statement_id?: string }) =>
+		request<ContributionAccepted>('POST', `/debates/${id}/contributions`, { text, language, extraction_consent: consent, reply_to: to }),
 	job: (id: string) => request<Job>('GET', `/jobs/${id}`),
 	suggestions: (contributionId: string) => request<Suggestion[]>('GET', `/contributions/${contributionId}/suggestions`),
-	reviewSuggestion: (id: string, decision: 'ACCEPT' | 'EDIT' | 'REJECT' | 'DEFER', edits?: { canonical_text?: string; kind?: StatementKind }) =>
-		request<{ suggestion: Suggestion; created_id?: string }>('POST', `/suggestions/${id}/review`, { decision, edits }),
+	publishBreakdown: (contributionId: string, b: BreakdownReview) => request<BreakdownResult>('POST', `/contributions/${contributionId}/breakdown`, b),
 
 	createStatement: (debateId: string, b: { text: string; kind: StatementKind; language: string }) =>
 		request<Statement>('POST', `/debates/${debateId}/statements`, b),

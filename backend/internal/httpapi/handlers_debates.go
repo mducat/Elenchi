@@ -16,6 +16,7 @@ import (
 	"elenchi/internal/domain"
 	"elenchi/internal/events"
 	"elenchi/internal/i18n"
+	"elenchi/internal/notify"
 	"elenchi/internal/pg"
 	"elenchi/internal/pipeline"
 	"elenchi/internal/queue"
@@ -124,16 +125,28 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 	var c db.Contribution
 	var jobID *uuid.UUID
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		var err error
-		c, err = q.CreateContribution(ctx, db.CreateContributionParams{
+		p := db.CreateContributionParams{
 			ID: uuid.New(), DebateID: req.DebateId, AuthorID: u.ID, Text: text, Language: req.Body.Language,
 			Visibility: "PUBLIC", ExtractionConsent: consent,
-		})
-		if err != nil {
+		}
+		var to uuid.NullUUID // whom it answers
+		if r := req.Body.ReplyTo; r != nil {
+			var err error
+			if p.ReplyToID, p.ReplyToStatementID, to, err = replyTarget(ctx, q, req.DebateId, r.ContributionId, r.StatementId); err != nil {
+				return err
+			}
+		}
+		var err error
+		if c, err = q.CreateContribution(ctx, p); err != nil {
+			return err
+		}
+		if err := notify.Send(ctx, q, notify.Notification{To: to, Type: notify.Reply, DebateID: c.DebateID,
+			SubjectType: "contribution", SubjectID: c.ID, Actor: pg.UUID(u.ID)}); err != nil {
 			return err
 		}
 		if err := events.Append(ctx, q, service, events.Event{Type: events.ContributionCreated, AggregateType: "contribution",
-			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": consent}}); err != nil {
+			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": consent,
+				"reply_to": pg.UUIDOrNil(c.ReplyToID), "reply_to_statement": pg.UUIDOrNil(c.ReplyToStatementID)}}); err != nil {
 			return err
 		}
 		if !consent || !s.Cfg.ExtractionEnabled {
@@ -163,6 +176,94 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 	}), nil
 }
 
+// replyTarget checks what a post answers and gives the post, the claim and whom to tell. A
+// claim alone stands for the first post that states it, if any.
+func replyTarget(ctx context.Context, q *db.Queries, debate uuid.UUID, post, claim *uuid.UUID) (toPost, toClaim, author uuid.NullUUID, err error) {
+	if post == nil && claim == nil {
+		return toPost, toClaim, author, errBadRequest("reply_to_nothing", "give the post or the claim it answers")
+	}
+	if claim != nil {
+		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: *claim, DebateID: debate})
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
+		}
+		if err == nil {
+			err = notHidden(ctx, q, "statement", st.ID)
+		}
+		if err != nil {
+			return toPost, toClaim, author, err
+		}
+		toClaim, author = pg.UUID(st.ID), st.CreatedBy
+	}
+	var c db.Contribution
+	if post != nil {
+		c, err = q.GetContribution(ctx, *post)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && c.DebateID != debate {
+			err = errUnprocessable("not_in_debate", "this post does not belong to the debate")
+		}
+		if err == nil {
+			err = answerable(ctx, q, c)
+		}
+	} else {
+		c, err = q.FirstContributionStating(ctx, db.FirstContributionStatingParams{StatementID: *claim, DebateID: debate})
+		if errors.Is(err, pgx.ErrNoRows) { // it was added by hand
+			return toPost, toClaim, author, nil
+		}
+	}
+	return pg.UUID(c.ID), toClaim, pg.UUID(c.AuthorID), err
+}
+
+// answerable refuses a post that is no longer there to be answered.
+func answerable(ctx context.Context, q *db.Queries, c db.Contribution) error {
+	if c.RedactedAt.Valid {
+		return errUnprocessable("not_answerable", "this can no longer be answered")
+	}
+	return notHidden(ctx, q, "contribution", c.ID)
+}
+
+func notHidden(ctx context.Context, q *db.Queries, typ string, id uuid.UUID) error {
+	hidden, err := q.ListHidden(ctx, db.ListHiddenParams{TargetType: typ, Ids: []uuid.UUID{id}})
+	if err == nil && len(hidden) > 0 {
+		err = errUnprocessable("not_answerable", "this can no longer be answered")
+	}
+	return err
+}
+
+// repliedTo tells what the replies among some posts answer.
+func (s *Server) repliedTo(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*api.RepliedTo, error) {
+	out := map[uuid.UUID]*api.RepliedTo{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.Store.Q.ListRepliedTo(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var posts, claims []uuid.UUID
+	for _, r := range rows {
+		posts, claims = append(posts, r.ReplyToID.UUID), append(claims, r.StatementID.UUID)
+	}
+	hiddenPosts, hiddenClaims := s.hiddenSet(ctx, "contribution", posts), s.hiddenSet(ctx, "statement", claims)
+	mask := func(hidden bool, text string) string {
+		if hidden {
+			return hiddenText(ctx)
+		}
+		return text
+	}
+	for _, r := range rows {
+		to := &api.RepliedTo{ContributionId: pg.UUIDOrNil(r.ReplyToID)}
+		if r.ReplyToID.Valid {
+			text := truncate(mask(hiddenPosts[r.ReplyToID.UUID], r.Text.String), 200)
+			to.AuthorHandle, to.Text = &r.AuthorHandle.String, &text
+		}
+		if r.StatementID.Valid {
+			to.Claim = &api.ClaimRef{Id: r.StatementID.UUID, Text: mask(hiddenClaims[r.StatementID.UUID], r.StatementText.String)}
+		}
+		out[r.ID] = to
+	}
+	return out, nil
+}
+
 func (s *Server) GetContribution(ctx context.Context, req api.GetContributionRequestObject) (api.GetContributionResponseObject, error) {
 	c, err := s.Store.Q.GetContribution(ctx, req.ContributionId)
 	if err != nil {
@@ -175,8 +276,14 @@ func (s *Server) GetContribution(ctx context.Context, req api.GetContributionReq
 	if err != nil {
 		return nil, err
 	}
+	replies, err := s.repliedTo(ctx, []uuid.UUID{c.ID})
+	if err != nil {
+		return nil, err
+	}
 	c.Text = s.maskContribution(ctx, c.ID, c.Text)
-	return api.GetContribution200JSONResponse(toContribution(c, author.Handle)), nil
+	out := toContribution(c, author.Handle)
+	out.ReplyTo = replies[c.ID]
+	return api.GetContribution200JSONResponse(out), nil
 }
 
 func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequestObject) (api.GetDebateFeedResponseObject, error) {
@@ -240,6 +347,27 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 				Conclusion: s.maskStatement(ctx, a.ConclusionID, a.ConclusionText)})
 		}
 	}
+	replies, err := s.repliedTo(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	claims, waiting := map[uuid.UUID][]api.ClaimRef{}, map[uuid.UUID]int{}
+	if len(ids) > 0 {
+		cs, err := s.Store.Q.ListContributionClaims(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			claims[c.ContributionID] = append(claims[c.ContributionID], api.ClaimRef{Id: c.StatementID, Text: c.Text})
+		}
+		ps, err := s.Store.Q.CountPendingClaims(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range ps {
+			waiting[p.ContributionID] = int(p.N)
+		}
+	}
 	mode := api.CHRONOLOGICAL
 	if req.Params.Mode != nil {
 		mode = *req.Params.Mode
@@ -262,8 +390,15 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 			sg = []string{}
 		}
 		item := api.FeedItem{Contribution: toContribution(c, r.AuthorHandle), Signals: sg, OccurrenceCount: counts[r.ID]}
+		item.Contribution.ReplyTo = replies[r.ID]
 		if a := answers[r.ID]; len(a) > 0 && !hiddenPosts[r.ID] {
 			item.Answers = &a
+		}
+		if cs := claims[r.ID]; len(cs) > 0 && !hiddenPosts[r.ID] {
+			item.Claims = &cs
+		}
+		if n := waiting[r.ID]; n > 0 && viewerID(ctx) == pg.UUID(r.AuthorID) {
+			item.Pending = &n
 		}
 		feed.Items = append(feed.Items, item)
 	}

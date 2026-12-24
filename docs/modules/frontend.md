@@ -29,6 +29,8 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/AnswerFields.svelte`, `DebateAnswers.svelte`, `LinkClaims.svelte` | Possible answers: writing the first ones, proposed from the question, then linking claims to them |
+| `components/Discussion.svelte`, `ContributionEditor.svelte` | The posts, each under the one it answers, and writing one |
+| `breakdown.ts`, `components/BreakdownReview.svelte` | What was read in a post: its author corrects it, then publishes it in one go |
 | `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis. The type of a point is changed there |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
 | `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`) |
@@ -45,6 +47,8 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   longer than the request.
 - Add each interface string to both `i18n/en.ts` and `i18n/fr.ts`; a key missing from French
   fails the type-check.
+- A debate reloads whenever somebody writes in it. What a person is filling in must be read once,
+  with `onMount`: an `$effect` that reads a prop runs again at each reload.
 - A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both
   language files so that it reads as words.
 - When the API contract changes, update `types.ts` as well.

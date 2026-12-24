@@ -6,7 +6,7 @@ The contract is [`api/openapi.yaml`](../../api/openapi.yaml). `oapi-codegen` tur
 ## Request path
 
 `internal/httpapi/server.go` wires, under `/api/v1`: language → authentication → CSRF →
-rate limiting → object access → OpenAPI validation → idempotency → handler.
+rate limiting → object access → concluded debates → OpenAPI validation → idempotency → handler.
 The event streams and login routes are mounted before OpenAPI validation, as they are not
 part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/api/v1`.
 
@@ -20,6 +20,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_acceptances.go` | What the caller accepts, which only they can read |
 | `handlers_positions.go` | What the caller accepts read as a whole: starting points, oppositions, coherent groups and their names |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
+| `conclusions.go` | The synthesis of a debate, concluding on it and reopening; refusing what would change a concluded debate |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |
 | `handlers_discovery.go` | Search, discovery, what-if, profiles, signals |
@@ -45,6 +46,10 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   too: it takes with it the claims that nothing else holds (`claim_held`, in migration 0018).
 - Accepting a claim or an argument (`PUT …/acceptance`) is personal: it is not a review, changes
   nothing in the debate, sends no live update and records no event. It holds for the words accepted.
+- Nothing changes in a concluded debate. `refuseConcluded` stops, by its path, every request that is
+  not a read; a handler that finds its debate in the body calls `openDebate`.
+  `TestConcludedDebateStays` tries every operation of the contract, except those it lists because
+  they change nothing in a debate: a new one is refused there too, or is added to that list.
 - `postText` is what others read of a post that was withdrawn, erased or hidden. Anything that shows
   the text of a post, or a quotation of it, goes through it or leaves the post out.
 - `ELENCHI_AUTH_MODE=dev` trusts a request header: local use only.

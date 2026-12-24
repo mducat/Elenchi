@@ -20,14 +20,16 @@ async function scene(request: APIRequestContext) {
 	return { ana, ben, id, title, base: `/debates/${id}`, say, thesis, air, objection: objection.id };
 }
 const part = (page: Page, name: string) => page.locator('article section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+/** What the article says it is: a draft, or the synthesis of a day. */
+const kind = (page: Page) => page.locator('article .kicker');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 
 test('a debate is concluded on its synthesis, then only read, and reopened when something is new', async ({ browser, request }) => {
 	const s = await scene(request);
 	const ben = await pageAs(browser, s.ben, 'fr');
-	await ben.goto(`${s.base}?tab=discussion`);
-	await expect(button(ben, 'Contribuer')).toBeEnabled();
+	await ben.goto(`${s.base}?tab=discussion&write=1`);
+	await ben.locator('#contrib-text').fill('Je n’ai pas fini ma phrase');
 
 	// The draft says where the debate is, and what is better done before concluding.
 	const ana = await pageAs(browser, s.ana, 'fr');
@@ -45,13 +47,14 @@ test('a debate is concluded on its synthesis, then only read, and reopened when 
 	await expect(part(ana, 'La réponse proposée')).toContainText('Ne tient pas : 1 objection est restée sans réponse.');
 	await expect(ana.getByText('attend une relecture')).toHaveCount(0);
 	await button(ana, 'Conclure').click();
-	await expect(ana.getByText(/^Synthèse du \d/)).toBeVisible();
+	await expect(kind(ana)).toHaveText(/^Synthèse du \d/);
 	await expect(ana.getByText(`Débat conclu par ${s.ana}.`)).toBeVisible();
 	await expect(button(ana, 'Rouvrir le débat')).toBeVisible();
 
-	// Ben sees it without reloading: nothing to write with is left, on any tab.
+	// Ben sees it without reloading: nothing else to write with is left, on any tab.
 	await expect(link(ben, 'Lire la synthèse')).toBeVisible();
 	await expect(ben.getByText('Ce débat est conclu : on n’y ajoute plus rien.')).toBeVisible();
+	await expect(ben.locator('#contrib-text')).toHaveValue('Je n’ai pas fini ma phrase'); // to be kept
 	const writing = /^(Contribuer|Publier|Répondre|Donnez votre avis|Proposer|Relier|Ajouter|Retirer|Reformuler|Contester|Bien formé|Mal formé|Pertinent|Terminer|Reconnaître|Lancer une recherche|Construire)/;
 	for (const tab of ['Vue d’ensemble', 'Arguments', 'Discussion', 'Questions ouvertes', 'À relire', 'Analyse']) {
 		await ben.getByRole('tab', { name: tab }).click();
@@ -68,7 +71,7 @@ test('a debate is concluded on its synthesis, then only read, and reopened when 
 	await expect(ben.getByRole('region', { name: 'Débats conclus' }).getByRole('link', { name: new RegExp(`^${s.title}`) })).toHaveAttribute('href', `${s.base}/synthesis`);
 	await ben.getByRole('button', { name: /Notifications/ }).click();
 	await ben.getByRole('link', { name: new RegExp(`${s.ana} a conclu un débat`) }).click();
-	await expect(ben.getByText(/^Synthèse du \d/)).toBeVisible();
+	await expect(kind(ben)).toHaveText(/^Synthèse du \d/);
 
 	// Something new: anybody who takes part reopens it, and says what.
 	await ben.goto(`${s.base}?tab=discussion`);
@@ -86,15 +89,15 @@ test('a debate is concluded on its synthesis, then only read, and reopened when 
 	await api(request, s.ana, 'POST', `/statements/${s.air}/revisions`, { text: 'La pollution dépasse les seuils européens', reason: 'plus précis' });
 	const guest = await pageAs(browser, null, 'fr');
 	await guest.goto(`${s.base}/synthesis`);
-	await expect(guest.getByText('Synthèse provisoire')).toBeVisible();
+	await expect(kind(guest)).toHaveText('Synthèse provisoire');
 	await expect(part(guest, 'Ce qui est admis')).toContainText('La pollution dépasse les seuils européens.');
 	await expect(guest.getByText(`puis rouvert par ${s.ben} : « La ville a compté les bus »`)).toBeVisible();
 	await link(guest, 'Lire la synthèse de ce jour-là').click();
-	await expect(guest.getByText(/^Synthèse du \d/)).toBeVisible();
+	await expect(kind(guest)).toHaveText(/^Synthèse du \d/);
 	await expect(part(guest, 'Ce qui est admis')).toContainText(`${AIR}.`);
 	await expect(guest.getByRole('button', { name: /Conclure|Rouvrir/ })).toHaveCount(0);
 	await link(guest, 'Lire la dernière synthèse').click();
-	await expect(guest.getByText('Synthèse provisoire')).toBeVisible();
+	await expect(kind(guest)).toHaveText('Synthèse provisoire');
 });
 
 test('a synthesis tells an exchange in short, then in full', async ({ browser, request }) => {

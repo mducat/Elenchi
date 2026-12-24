@@ -78,8 +78,8 @@ func concludedAt(t *testing.T, h http.Handler, claim string) string {
 
 // A debate is concluded on its synthesis, which stays as it was on that day.
 func TestConclusion(t *testing.T) {
-	hs := handles("ana", "ben", "cleo", "admin")
-	ana, ben, cleo, admin := hs[0], hs[1], hs[2], hs[3]
+	hs := handles("ana", "ben", "cleo", "dan", "admin")
+	ana, ben, cleo, dan, admin := hs[0], hs[1], hs[2], hs[3], hs[4]
 	h := devServerWith(t, func(c *config.Config) { c.AdminHandles = []string{admin} })
 	d, claim, argument := newArgument(t, h, ana)
 	conclude, reopen := "/api/v1/debates/"+d+"/conclusions", "/api/v1/debates/"+d+"/reopening"
@@ -98,7 +98,7 @@ func TestConclusion(t *testing.T) {
 		refusedCase{ben, "POST", reopen, `{"reason":"Nothing to reopen"}`, 409, "not_concluded"})
 
 	call(t, h, ben, "POST", "/api/v1/inferences/"+argument+"/review", `{"decision":"VALIDATE"}`, 200, nil)
-	call(t, h, ben, "POST", "/api/v1/statements/"+claim+"/sources", `{"role":"SUPPORTS","source":{"source_type":"INSTITUTIONAL_DOCUMENT","title":"The yearly report"}}`, 201, nil)
+	call(t, h, dan, "POST", "/api/v1/statements/"+claim+"/sources", `{"role":"SUPPORTS","source":{"source_type":"INSTITUTIONAL_DOCUMENT","title":"The yearly report"}}`, 201, nil)
 	var other idOnly
 	call(t, h, ben, "POST", "/api/v1/debates/"+d+"/statements", `{"text":"The winter was mild","kind":"FACT","language":"en"}`, 201, &other)
 	call(t, h, ben, "POST", "/api/v1/conflicts", js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": other.ID, "target_statement_id": claim, "rationale": "Another cause explains it"}), 201, nil)
@@ -116,7 +116,7 @@ func TestConclusion(t *testing.T) {
 		t.Fatalf("concluded: %+v, then %+v", n, first.Conclusion)
 	}
 	if first.Answers[0].Standing != "ACCEPTED" || first.Counts.Arguments != 1 || first.Counts.Objections != 1 || first.Counts.Pending != 1 ||
-		!slices.Equal(first.People, []string{ana, ben}) || len(first.Research) != 1 || first.Research[0].Title != "Find the temperatures" ||
+		!slices.Equal(first.People, []string{ana, ben, dan}) || len(first.Research) != 1 || first.Research[0].Title != "Find the temperatures" ||
 		len(first.Sources) != 1 || first.Sources[0].Title != "The yearly report" || len(first.Questions) == 0 || first.Prompts[first.Questions[0].ID] == "" {
 		t.Errorf("the synthesis: %+v", first)
 	}
@@ -136,8 +136,8 @@ func TestConclusion(t *testing.T) {
 		}
 		return count
 	}
-	if a, b, c := told(ana, "DEBATE_CONCLUDED"), told(ben, "DEBATE_CONCLUDED"), told(cleo, "DEBATE_CONCLUDED"); a != 0 || b != 1 || c != 0 {
-		t.Errorf("told that it is concluded: its author %d, a participant %d, a passer-by %d", a, b, c)
+	if a, b, c, d := told(ana, "DEBATE_CONCLUDED"), told(ben, "DEBATE_CONCLUDED"), told(cleo, "DEBATE_CONCLUDED"), told(dan, "DEBATE_CONCLUDED"); a != 0 || b != 1 || c != 0 || d != 1 {
+		t.Errorf("told that it is concluded: its author %d, two participants %d and %d, a passer-by %d", a, b, d, c)
 	}
 
 	// Reopened, the debate goes on; the synthesis of that day does not.
@@ -146,6 +146,11 @@ func TestConclusion(t *testing.T) {
 	if told(ana, "DEBATE_REOPENED") != 1 || debateOf(t, h, "", d).ConcludedAt != "" || concludedAt(t, h, claim) != "" || awaiting(t, h, ana, d) != 1 {
 		t.Error("the debate should be open again, and its participants told")
 	}
+	call(t, h, ana, "PUT", "/api/v1/inferences/"+argument+"/withdrawal", "", 204, nil)
+	if kept := synthesisOf(t, h, "", d, "?number=1"); len(kept.Prompts) != len(first.Prompts) || kept.Counts.Arguments != 1 {
+		t.Errorf("without the argument, the synthesis of that day: %+v", kept)
+	}
+	call(t, h, ana, "DELETE", "/api/v1/inferences/"+argument+"/withdrawal", "", 204, nil)
 	call(t, h, ana, "POST", "/api/v1/statements/"+claim+"/revisions", `{"text":"The measure cut emissions","reason":"plainer"}`, 201, nil)
 	call(t, h, ben, "POST", "/api/v1/statements/"+claim+"/sources", `{"role":"CONTESTS","source":{"source_type":"INSTITUTIONAL_DOCUMENT","title":"A later report"}}`, 201, nil)
 	now := synthesisOf(t, h, "", d, "")
@@ -182,7 +187,7 @@ func TestConclusion(t *testing.T) {
 		t.Errorf("the export of ben: %+v", export.Texts)
 	}
 	call(t, h, ben, "DELETE", "/api/v1/users/me", "", 202, nil)
-	if after := synthesisOf(t, h, "", d, ""); !slices.Equal(after.People, []string{ana}) {
+	if after := synthesisOf(t, h, "", d, ""); !slices.Equal(after.People, []string{ana, dan}) {
 		t.Errorf("who took part, once one of them left: %v", after.People)
 	}
 }

@@ -14,8 +14,8 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Start from the question** | A debate lists its possible answers. Every claim is linked to one of them, for or against, and the overview and the main claims start there. |
 | ✅ | **Replying** | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
 | ✅ | **Correcting oneself** | Edit or withdraw one's post, claim, argument or objection, with its history; a refusal gives its reason and can be reviewed by somebody else. |
-| ⬜ | A trial with three to five people | On a real subject, to see where they get stuck before anything is added. |
-| ⬜ | Concluding | Close a debate on a dated synthesis: what is agreed, disputed, missing. |
+| ⬜ | A trial with three to five people | On a real subject, to see where they get stuck. Put off: they need to reach the application first. |
+| ✅ | **Concluding** | A debate is closed on a dated synthesis that reads like an article: what is agreed, disputed, missing. It is then only read, until somebody reopens it to add something new. |
 
 ## Needed before real users
 

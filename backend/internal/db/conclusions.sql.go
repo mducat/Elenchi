@@ -129,12 +129,19 @@ FROM (
     WHERE c.debate_id = $1 AND c.visibility = 'PUBLIC' AND c.redacted_at IS NULL AND c.withdrawn_at IS NULL
   UNION ALL SELECT s.created_by, s.created_at FROM statement s JOIN debate_statement ds ON ds.statement_id = s.id
     WHERE ds.debate_id = $1
+  UNION ALL SELECT ss.created_by, ss.created_at FROM statement_source ss JOIN debate_statement ds ON ds.statement_id = ss.statement_id
+    WHERE ds.debate_id = $1
   UNION ALL SELECT i.created_by, i.created_at FROM inference i WHERE i.debate_id = $1
   UNION ALL SELECT k.created_by, k.created_at FROM conflict k WHERE k.debate_id = $1
   UNION ALL SELECT q.answered_by, q.created_at FROM critical_question q JOIN inference i ON i.id = q.inference_id
     WHERE i.debate_id = $1
   UNION ALL SELECT r.reviewer_id, r.created_at FROM review r LEFT JOIN inference i ON i.id = r.inference_id LEFT JOIN conflict k ON k.id = r.conflict_id
     WHERE $1 IN (i.debate_id, k.debate_id)
+  UNION ALL SELECT a.assessor_id, a.created_at FROM cq_assessment a JOIN critical_question q ON q.id = a.critical_question_id
+    JOIN inference i ON i.id = q.inference_id WHERE i.debate_id = $1
+  UNION ALL SELECT t.created_by, t.created_at FROM research_task t WHERE t.debate_id = $1
+  UNION ALL SELECT o.created_by, o.created_at FROM research_outcome o JOIN research_task t ON t.id = o.task_id
+    WHERE t.debate_id = $1
 ) x JOIN app_user u ON u.id = x.id
 GROUP BY u.id, u.handle
 ORDER BY min(x.since), u.id
@@ -145,7 +152,7 @@ type ListDebatePeopleRow struct {
 	Handle string    `json:"handle"`
 }
 
-// Who took part in a debate: they opened it, or wrote, answered or reviewed something in it.
+// Who took part in a debate: they opened it, or wrote, sourced, answered, reviewed or looked for something in it.
 func (q *Queries) ListDebatePeople(ctx context.Context, debateID uuid.UUID) ([]ListDebatePeopleRow, error) {
 	rows, err := q.db.Query(ctx, listDebatePeople, debateID)
 	if err != nil {

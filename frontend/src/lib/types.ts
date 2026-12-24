@@ -342,7 +342,7 @@ export interface Synthesis {
 	listed: boolean; answers: (SynthesisPoint & { standing: AnswerStanding })[]; definitions: SynthesisPoint[];
 	/** Still open. `decisive`: the answer would change what holds. */
 	questions: { id: UUID; claim: UUID; decisive: boolean }[];
-	unlinked: UUID[]; research: DebateRef[]; people: string[];
+	unlinked: UUID[]; research: { id: UUID; title: string }[]; people: string[];
 	counts: { claims: number; arguments: number; objections: number; pending: number };
 	claims: SynthesisClaim[]; prompts: Record<UUID, string>; sources: Source[];
 }

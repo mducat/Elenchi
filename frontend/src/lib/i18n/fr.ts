@@ -1013,6 +1013,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'synthesis.unsupported': 'Ne tient pas : aucune de ses raisons n’a résisté aux objections.',
 	'synthesis.undecided': 'Non tranchée : objections et réponses s’équilibrent.',
 	'synthesis.unargued': 'Pas encore discutée.',
+	'synthesis.awaiting': 'En attente de relecture.',
 	'synthesis.admitted': 'Ce qui est admis',
 	'synthesis.admittedHint': 'Personne ne l’a contesté, ou les objections ont reçu une réponse.',
 	'synthesis.noneAdmitted': 'Rien.',

@@ -534,7 +534,7 @@ paths:
               type: object
               required: [reason]
               properties:
-                reason: {type: string, maxLength: 500}
+                reason: {type: string, maxLength: 1000, description: What is new (at least 10 characters)}
       responses:
         '204': {description: Open again}
         default: {$ref: '#/components/responses/Error'}

@@ -167,15 +167,21 @@ func (s *Server) GetDebateSynthesis(ctx context.Context, req api.GetDebateSynthe
 		past = append(past, api.Conclusion{Number: int(c.Number), ConcludedAt: ts(c.ConcludedAt), ConcludedBy: c.ConcludedBy,
 			ReopenedAt: pg.TimePtr(c.ReopenedAt), ReopenedBy: pg.StrPtr(c.ReopenedBy), ReopenedFor: pg.StrPtr(c.ReopenedFor)})
 	}
-	number := req.Params.Number
-	if number == nil && d.ConcludedAt.Valid {
-		number = &past[0].Number
+	var kept *api.Conclusion
+	if n := req.Params.Number; n != nil {
+		i := slices.IndexFunc(past, func(c api.Conclusion) bool { return c.Number == *n })
+		if i < 0 {
+			return nil, errNotFound("synthesis")
+		}
+		kept = &past[i]
+	} else if d.ConcludedAt.Valid {
+		kept = &past[0]
 	}
 	var read synthesized
-	if number == nil {
+	if kept == nil {
 		read, err = synthesize(ctx, s.Store.Q, d.ID)
 	} else {
-		read, err = s.keptSynthesis(ctx, d.ID, *number)
+		read, err = s.keptSynthesis(ctx, d.ID, kept.Number)
 	}
 	if err != nil {
 		return nil, err
@@ -184,11 +190,16 @@ func (s *Server) GetDebateSynthesis(ctx context.Context, req api.GetDebateSynthe
 	if err != nil {
 		return nil, err
 	}
-	out.Conclusions = past
-	if number != nil {
-		out.Conclusion = &past[slices.IndexFunc(past, func(c api.Conclusion) bool { return c.Number == *number })]
-	}
+	out.Conclusion, out.Conclusions = kept, past
 	return api.GetDebateSynthesis200JSONResponse(out), nil
+}
+
+func parseIDs(ids []string) []uuid.UUID {
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = uuid.MustParse(id)
+	}
+	return out
 }
 
 // synthesisView puts words on a synthesis: those of its day, except what moderation hid since.
@@ -234,14 +245,12 @@ func (s *Server) synthesisView(ctx context.Context, d db.Debate, read synthesize
 		}
 	}
 
-	asked, err := s.Store.Q.ListDebateCriticalQuestions(ctx, d.ID)
+	asked, err := s.Store.Q.ListCriticalQuestions(ctx, parseIDs(questions))
 	if err != nil {
 		return out, err
 	}
 	for _, q := range asked {
-		if slices.Contains(questions, q.ID.String()) {
-			out.Prompts[q.ID.String()] = cqPrompt(i18n.FromContext(ctx), q)
-		}
+		out.Prompts[q.ID.String()] = cqPrompt(i18n.FromContext(ctx), q)
 	}
 	tasks, err := s.Store.Q.ListDebateTasks(ctx, d.ID)
 	if err != nil {
@@ -252,10 +261,7 @@ func (s *Server) synthesisView(ctx context.Context, d db.Debate, read synthesize
 			out.Research = append(out.Research, api.ResearchRef{Id: t.ResearchTask.ID, Title: t.ResearchTask.Title})
 		}
 	}
-	var people []uuid.UUID
-	for _, id := range read.People {
-		people = append(people, uuid.MustParse(id))
-	}
+	people := parseIDs(read.People)
 	users, err := s.Store.Q.ListHandles(ctx, people)
 	if err != nil {
 		return out, err

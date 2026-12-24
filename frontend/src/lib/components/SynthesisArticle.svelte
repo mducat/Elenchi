@@ -39,7 +39,8 @@
 		const [holding, pending] = ['HOLDS', 'PENDING'].map((state) => objections.filter((th) => th.state === state).length);
 		if (a.standing === 'ACCEPTED') return pending ? t('synthesis.unreviewed', { n: pending }) : t(objections.length ? 'synthesis.holds' : 'synthesis.unopposed');
 		if (a.standing === 'REJECTED') return holding ? t('synthesis.fails', { n: holding }) : t('synthesis.unsupported');
-		return t(a.standing === 'UNDECIDED' ? 'synthesis.undecided' : 'synthesis.unargued');
+		if (a.standing === 'UNDECIDED') return t('synthesis.undecided');
+		return t((a.threads ?? []).some((th) => th.state === 'PENDING') ? 'synthesis.awaiting' : 'synthesis.unargued');
 	}
 
 	// ---- An exchange. What is settled is there only when all of it is asked for.
@@ -183,7 +184,7 @@
 	{#each rivals as pair}<p class="hint">{t('synthesis.rivals', { a: pair.split(',')[0], b: pair.split(',')[1] })}</p>{/each}
 </section>
 
-{#if entries.length}
+{#if admitted.length + disputed.length}
 	<section>
 		<h2>{t('synthesis.admitted')}</h2>
 		<p class="hint">{t(admitted.length ? 'synthesis.admittedHint' : 'synthesis.noneAdmitted')}</p>
@@ -196,22 +197,24 @@
 	</section>
 {/if}
 
-<section>
-	<h2>{t('synthesis.missing')}</h2>
-	{#if nothing}<p class="hint">{t('synthesis.noneMissing')}</p>{/if}
-	{#if first.length}
-		<p class="hint">{t('synthesis.decisive')}</p>
-		{@render about(first)}
-	{/if}
-	{#if s.research.length}
-		<p class="hint">{t('synthesis.research')}</p>
-		<ul class="plain">{#each s.research as r (r.id)}<li>{sentence(r.title)}</li>{/each}</ul>
-	{/if}
-	{#if others.length}<details><summary>{t(first.length ? 'synthesis.moreQuestions' : 'synthesis.questions', { n: others.length })}</summary>{@render about(byClaim(others))}</details>{/if}
-	{#if unsourced.length}<details><summary>{t('synthesis.unsourced', { n: unsourced.length })}</summary>{@render list(unsourced)}</details>{/if}
-	{#if pending.length}<details><summary>{t('synthesis.pending', { n: pending.length })}</summary>{@render list(pending)}</details>{/if}
-	{#if s.unlinked.length}<details><summary>{t('synthesis.unlinked', { n: s.unlinked.length })}</summary>{@render list(s.unlinked)}</details>{/if}
-</section>
+{#if entries.length || !nothing}
+	<section>
+		<h2>{t('synthesis.missing')}</h2>
+		{#if nothing}<p class="hint">{t('synthesis.noneMissing')}</p>{/if}
+		{#if first.length}
+			<p class="hint">{t('synthesis.decisive')}</p>
+			{@render about(first)}
+		{/if}
+		{#if s.research.length}
+			<p class="hint">{t('synthesis.research')}</p>
+			<ul class="plain">{#each s.research as r (r.id)}<li>{sentence(r.title)}</li>{/each}</ul>
+		{/if}
+		{#if others.length}<details><summary>{t(first.length ? 'synthesis.moreQuestions' : 'synthesis.questions', { n: others.length })}</summary>{@render about(byClaim(others))}</details>{/if}
+		{#if unsourced.length}<details><summary>{t('synthesis.unsourced', { n: unsourced.length })}</summary>{@render list(unsourced)}</details>{/if}
+		{#if pending.length}<details><summary>{t('synthesis.pending', { n: pending.length })}</summary>{@render list(pending)}</details>{/if}
+		{#if s.unlinked.length}<details><summary>{t('synthesis.unlinked', { n: s.unlinked.length })}</summary>{@render list(s.unlinked)}</details>{/if}
+	</section>
+{/if}
 
 {#if definitions.length}
 	<section>

@@ -11,6 +11,7 @@ Computes what stands in a debate. The code is deterministic and works on a
 | `evaluate.go` | `Build` maps the debate to a framework; `Evaluate` runs the full computation |
 | `vaf.go` | Value profiles: which attacks succeed under a value ordering |
 | `answers.go` | Reads a debate from the possible answers to its question: what is said of each, and the claims linked to none |
+| `threads.go` | Reads the exchanges from some claims on: what is said for and against each, and of that in turn; each claim is told once |
 | `crucial.go` | Ranks open questions by what an unfavourable answer would change |
 | `whatif.go` | Smallest sets of moves that change a statement's status |
 
@@ -27,6 +28,9 @@ conflicts, so a claim linked to another one follows it.
 - `trust`: combines a statement's sources with subjective logic. Dependent sources are
   averaged, independent ones fused.
 - `summary`: the plain-language overview, built from templates and quotations.
+- `synthesis`: what a debate comes to, for its article. When the debate lists no answers, the
+  positions are its main claims (`Positions`). Identifiers and states only; the words are the
+  caller's to look up.
 
 ## Watch for
 

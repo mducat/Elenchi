@@ -1,12 +1,12 @@
 <script lang="ts">
 	// The posts of a debate, the replies under the post they answer. A post is answered as a
 	// whole or claim by claim. Its author checks there what was read in it, edits it, and withdraws it.
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { ago, t, tOr } from '$lib/i18n.svelte';
 	import { hue } from '$lib/avatar';
 	import { session } from '$lib/session.svelte';
-	import { writer } from '$lib/writing.svelte';
+	import { onScreen, writer } from '$lib/writing.svelte';
 	import type { ClaimRef, ContributionVersion, Feed, FeedItem } from '$lib/types';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
@@ -30,6 +30,11 @@
 	let told = $state<{ post: string; text: string; point?: string; failed?: boolean } | null>(null);
 	let past = $state<{ post: string; versions: ContributionVersion[] } | null>(null); // what a post said before
 	let flashed = $state('');
+
+	// Nobody starts a post in a concluded debate. One that was being written then stays, to be kept.
+	onMount(() => {
+		if (onScreen.concluded) writing = false;
+	});
 
 	const items = $derived(new Map(feed.items.map((i) => [i.contribution.id, i])));
 	const parent = (i: FeedItem) => items.get(i.contribution.reply_to?.contribution_id ?? '');
@@ -200,7 +205,7 @@
 {/snippet}
 
 <div class="discussion">
-	{#if writing && writer.handle}
+	{#if writing}
 		<ContributionEditor {debateId} onposted={posted} onclose={() => (writing = false)} />
 	{:else if writer.handle}
 		<button class="composer-prompt" onclick={() => start(null)}>{t('debate.sharePrompt')}</button>

@@ -1015,6 +1015,7 @@ export const en = {
 	'synthesis.unsupported': 'Does not hold: none of its reasons withstood the objections.',
 	'synthesis.undecided': 'Undecided: objections and replies balance out.',
 	'synthesis.unargued': 'Not argued yet.',
+	'synthesis.awaiting': 'Awaiting a review.',
 	'synthesis.admitted': 'What is agreed',
 	'synthesis.admittedHint': 'Nobody contested it, or the objections were answered.',
 	'synthesis.noneAdmitted': 'Nothing.',

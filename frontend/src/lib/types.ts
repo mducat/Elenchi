@@ -15,6 +15,14 @@ export interface Debate {
 	group_id?: UUID; group_name?: string; my_group_role?: GroupRole;
 }
 
+/** What the rules read in a text, and the public debate closest to it. */
+export interface AnalysisPreview {
+	claims: { start: number; end: number; text: string }[]; // offsets in code points
+	links: { kind: 'support' | 'objection'; from: number[]; to: number; cue: string }[];
+	debate?: { id: UUID; title: string };
+	matches: { claim: number; statement_id: UUID; text: string; verdict: 'same' | 'refines' | 'opposite' | 'quantity' }[];
+}
+
 export type GroupRole = 'OWNER' | 'MODERATOR' | 'MEMBER';
 export interface Group {
 	id: UUID; name: string; description: string; created_at: string; member_count: number; debate_count: number;

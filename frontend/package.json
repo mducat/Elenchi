@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "cytoscape": "^3.31.0",
     "cytoscape-fcose": "^2.2.0",
     "elkjs": "^0.9.3"

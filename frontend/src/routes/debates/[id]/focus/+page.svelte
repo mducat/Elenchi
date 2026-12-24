@@ -395,7 +395,7 @@
 	.claim { font-size: .88rem; color: var(--ink-2); line-height: 1.35; }
 	.claim.strong { color: var(--ink); font-weight: 600; }
 	.arrow { color: var(--ink-3); padding-left: .2rem; }
-	.ask { margin: 0; font-family: var(--serif); font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
+	.ask { margin: 0; font-size: 1.35rem; line-height: 1.3; font-weight: 600; }
 	.ask.answer { font-size: 1.2rem; }
 	.qsmall { margin: 0; font-size: .9rem; color: var(--ink-3); }
 	.stakesline { margin: -.4rem 0 0; font-size: .85rem; color: var(--ink-3); }
@@ -436,14 +436,14 @@
 	.i-good .burst { background: var(--ok); }
 	.burst svg { width: 1.8rem; height: 1.8rem; stroke-width: 2.6; }
 	@keyframes pop { 0% { transform: scale(.6); } 70% { transform: scale(1.12); } }
-	.impact h2 { margin: 0; font-family: var(--serif); font-size: 1.4rem; }
+	.impact h2 { margin: 0; font-size: 1.4rem; }
 	.moved { margin: 0; display: flex; gap: .55rem; align-items: flex-start; text-align: left; max-width: 30rem; font-size: .95rem; }
 	.moved .shape { margin-top: .3rem; align-self: flex-start; }
 	.trustmove { margin: 0; display: flex; gap: .5rem; align-items: center; font-size: .95rem; }
 	.line { margin: 0; color: var(--ink-3); font-size: .9rem; }
 	.next { margin-top: .6rem; padding: .7rem 2.2rem; border-radius: 999px; font-size: 1rem; }
 	.end { text-align: center; justify-items: center; padding: 2.5rem 1.3rem; }
-	.end h2 { margin: 0; font-family: var(--serif); }
+	.end h2 { margin: 0; }
 	@media (max-width: 520px) { .row2 { grid-template-columns: 1fr; } .ask { font-size: 1.2rem; } }
 	@media (prefers-reduced-motion: reduce) { .pulse, .burst, .card.sk { animation: none; } }
 </style>

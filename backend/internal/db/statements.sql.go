@@ -545,6 +545,59 @@ func (q *Queries) ListOccurrencesByStatement(ctx context.Context, statementIds [
 	return items, nil
 }
 
+const listPublicStatements = `-- name: ListPublicStatements :many
+SELECT s.id, s.text, s.language, d.id AS debate_id, d.title AS debate_title
+FROM statement s
+JOIN debate_statement ds ON ds.statement_id = s.id
+JOIN debate d ON d.id = ds.debate_id
+WHERE d.visibility = 'PUBLIC'
+  AND s.language LIKE $1::text || '%'
+  AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
+ORDER BY s.created_at DESC, s.id, d.created_at
+LIMIT $2
+`
+
+type ListPublicStatementsParams struct {
+	Language   string `json:"language"`
+	MaxResults int32  `json:"max_results"`
+}
+
+type ListPublicStatementsRow struct {
+	ID          uuid.UUID `json:"id"`
+	Text        string    `json:"text"`
+	Language    string    `json:"language"`
+	DebateID    uuid.UUID `json:"debate_id"`
+	DebateTitle string    `json:"debate_title"`
+}
+
+// Latest current statements of public debates, one row per debate, to compare a text with.
+func (q *Queries) ListPublicStatements(ctx context.Context, arg ListPublicStatementsParams) ([]ListPublicStatementsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicStatements, arg.Language, arg.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicStatementsRow{}
+	for rows.Next() {
+		var i ListPublicStatementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Text,
+			&i.Language,
+			&i.DebateID,
+			&i.DebateTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStatementDebates = `-- name: ListStatementDebates :many
 SELECT DISTINCT ds.debate_id FROM debate_statement ds
 WHERE ds.statement_id = ANY($1::uuid[])

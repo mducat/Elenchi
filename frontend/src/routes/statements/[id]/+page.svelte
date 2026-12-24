@@ -269,7 +269,7 @@
 	.hero.kind-QUAL { --k: var(--qual); }
 	.hero.kind-MODAL { --k: var(--modal); }
 	.kind { margin: 0 0 .4rem; font-size: .78rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--k); }
-	.text { font-family: var(--serif); font-weight: 500; font-size: clamp(1.6rem, 3.6vw, 2.35rem); line-height: 1.3; margin: 0 0 1rem; color: var(--ink); text-wrap: pretty; }
+	.text { font-weight: 500; font-size: clamp(1.6rem, 3.6vw, 2.35rem); line-height: 1.3; margin: 0 0 1rem; color: var(--ink); text-wrap: pretty; }
 	.facts { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 	.chip { font-size: .78rem; padding: .1rem .6rem; border-radius: 999px; border: 1px solid var(--rule); color: var(--ink-2); background: var(--surface); }
 	.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
@@ -299,7 +299,7 @@
 	@media (max-width: 860px) { .side { border-left: none; padding-left: 0; border-top: 1px solid var(--rule); padding-top: 1.5rem; } }
 	.side section + section { margin-top: 1.6rem; }
 	.side .label { font-size: .72rem; }
-	blockquote { margin: 0 0 .5rem; padding-left: .7rem; border-left: 3px solid var(--rule); font-family: var(--serif); font-size: .95rem; }
+	blockquote { margin: 0 0 .5rem; padding-left: .7rem; border-left: 3px solid var(--rule); font-size: .95rem; }
 	.versions { margin: 0; padding-left: 0; list-style: none; display: grid; gap: .35rem; }
 	.versions li.current { font-weight: 600; }
 	.similar { margin: 0 0 .45rem; line-height: 1.4; }

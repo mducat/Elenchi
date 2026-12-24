@@ -41,7 +41,7 @@
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let reviewing = $state<{ contributionId: string; jobId?: string } | null>(null);
-	let composing = $state(false);
+	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
 	let error = $state('');
 
@@ -270,7 +270,7 @@
 	.focus-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 	.author { color: inherit; text-decoration: none; }
 	.author:hover { text-decoration: underline; }
-	.text { font-family: var(--serif); font-size: 1.05rem; line-height: 1.55; white-space: pre-wrap; margin: .3rem 0 .4rem; }
+	.text { font-size: 1.05rem; line-height: 1.55; white-space: pre-wrap; margin: .3rem 0 .4rem; }
 	.chip { font-size: .72rem; padding: .05rem .5rem; border-radius: 999px; background: var(--rule); color: var(--ink-2); }
 	.empty { padding: 2rem 0; }
 </style>

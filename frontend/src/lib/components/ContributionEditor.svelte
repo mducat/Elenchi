@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { api, errorMessage } from '$lib/api';
+	import { takeDraft } from '$lib/draft';
 	import { i18n, t, LOCALES } from '$lib/i18n.svelte';
 
 	let { debateId, onposted }: { debateId: string; onposted: (contributionId: string, jobId?: string) => void } = $props();
-	let text = $state('');
+	let text = $state(takeDraft());
 	let language = $state<string>(i18n.locale);
 	let consent = $state(true);
 	let busy = $state(false);

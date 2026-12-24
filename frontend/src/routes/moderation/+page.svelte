@@ -221,7 +221,7 @@
 	.reports { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .2rem; }
 	.reports li { display: flex; flex-wrap: wrap; gap: .45rem; align-items: baseline; }
 	.details { color: var(--ink-2); }
-	blockquote { margin: .3rem 0 .5rem; padding: .4rem .8rem; border-left: 3px solid var(--rule); font-family: var(--serif); font-size: 1.02rem; background: var(--paper); }
+	blockquote { margin: .3rem 0 .5rem; padding: .4rem .8rem; border-left: 3px solid var(--rule); font-size: 1.02rem; background: var(--paper); }
 	blockquote.hidden { opacity: .6; }
 	.empty { padding: 2rem 0; }
 	table { max-width: 64rem; }

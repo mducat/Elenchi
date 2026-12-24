@@ -19,6 +19,7 @@
 	import type { Graph, GraphNode } from '$lib/types';
 	import { nodeTypeIcon, statusIcon, iconUri, type IconName } from '$lib/graphIcons';
 	import { t, tOr, statusLabel } from '$lib/i18n.svelte';
+	import { theme } from '$lib/theme.svelte';
 	import { MAX_ZOOM, MIN_ZOOM, cssVar, elkPositions, seeded, wheelZoom, zoomAt } from '$lib/canvas';
 
 	let {
@@ -138,6 +139,68 @@
 			.update();
 	}
 
+	/** The style sheet, with the colours of the current theme. */
+	const colours = () => [
+		{
+			selector: 'node',
+			style: {
+				shape: (el: any) => SHAPE[el.data('type')] ?? 'ellipse',
+				label: 'data(label)',
+				width: 'data(w)',
+				height: 'data(h)',
+				'text-wrap': 'wrap',
+				'text-valign': 'center',
+				'text-halign': 'center',
+				'line-height': 1.25,
+				color: cssVar('--ink'),
+				'background-color': cssVar('--surface'),
+				'border-width': 2,
+				'border-color': cssVar('--ink-3'),
+				'text-margin-y': 'data(ty)',
+				// Kind / status icons (positions computed in applySizes).
+				'background-image': (el: any) => (el.data('bg').length ? el.data('bg') : 'none'),
+				'background-position-x': (el: any) => (el.data('bx').length ? el.data('bx') : '0px'),
+				'background-position-y': (el: any) => (el.data('by').length ? el.data('by') : '0px'),
+				'background-width': (el: any) => (el.data('bs').length ? el.data('bs') : 'auto'),
+				'background-height': (el: any) => (el.data('bs').length ? el.data('bs') : 'auto'),
+				'background-fit': 'none',
+				'background-clip': 'none',
+				'background-image-containment': 'over'
+			}
+		},
+		{ selector: 'node[type = "INFERENCE"]', style: { 'border-color': cssVar('--accent'), 'border-width': 3 } },
+		{ selector: 'node[type = "CRITICAL_QUESTION"]', style: { 'border-style': 'dashed' } },
+		// A reasoning rejected in review stays visible (traceability) but recedes.
+		{ selector: 'node[type = "INFERENCE"][status = "REJECTED"], node[type = "INFERENCE"][status = "RETRACTED"]',
+			style: { 'border-style': 'dashed', 'border-color': cssVar('--ink-3'), opacity: 0.6 } },
+		{ selector: 'node:selected', style: { 'border-color': cssVar('--accent'), 'border-width': 5 } },
+		{
+			selector: 'edge',
+			style: {
+				width: 2,
+				'curve-style': 'bezier',
+				'target-arrow-shape': 'triangle',
+				'arrow-scale': 1.3,
+				'line-color': cssVar('--ink-3'),
+				'target-arrow-color': cssVar('--ink-3'),
+				color: cssVar('--ink-2'),
+				'text-background-color': cssVar('--paper'),
+				'text-background-opacity': 1,
+				'text-background-padding': '2px',
+				'text-rotation': 'autorotate'
+			}
+		},
+		{
+			selector: 'edge[type = "REBUT"], edge[type = "UNDERCUT"], edge[type = "UNDERMINE"]',
+			style: { 'line-color': cssVar('--attack'), 'target-arrow-color': cssVar('--attack'), 'line-style': 'dashed', 'target-arrow-shape': 'tee', width: 3 }
+		},
+		// Awaiting review: lighter. Rejected by reviewers: faint and dotted.
+		{ selector: 'edge[review = "PROPOSED"]', style: { opacity: 0.5 } },
+		{ selector: 'edge[review = "REJECTED"]', style: { opacity: 0.3, 'line-style': 'dotted' } },
+		{ selector: '.faded', style: { opacity: 0.18 } },
+		{ selector: 'node.match', style: { 'border-color': cssVar('--warn'), 'border-width': 5 } }
+	] as any;
+
 	let layoutRun = 0;
 	// A fit requested by a run that a newer run superseded still has to happen.
 	let fitPending = false;
@@ -228,66 +291,7 @@
 					};
 				})
 			],
-			style: [
-				{
-					selector: 'node',
-					style: {
-						shape: (el: any) => SHAPE[el.data('type')] ?? 'ellipse',
-						label: 'data(label)',
-						width: 'data(w)',
-						height: 'data(h)',
-						'text-wrap': 'wrap',
-						'text-valign': 'center',
-						'text-halign': 'center',
-						'line-height': 1.25,
-						color: cssVar('--ink'),
-						'background-color': cssVar('--surface'),
-						'border-width': 2,
-						'border-color': cssVar('--ink-3'),
-						'text-margin-y': 'data(ty)',
-						// Kind / status icons (positions computed in applySizes).
-						'background-image': (el: any) => (el.data('bg').length ? el.data('bg') : 'none'),
-						'background-position-x': (el: any) => (el.data('bx').length ? el.data('bx') : '0px'),
-						'background-position-y': (el: any) => (el.data('by').length ? el.data('by') : '0px'),
-						'background-width': (el: any) => (el.data('bs').length ? el.data('bs') : 'auto'),
-						'background-height': (el: any) => (el.data('bs').length ? el.data('bs') : 'auto'),
-						'background-fit': 'none',
-						'background-clip': 'none',
-						'background-image-containment': 'over'
-					}
-				},
-				{ selector: 'node[type = "INFERENCE"]', style: { 'border-color': cssVar('--accent'), 'border-width': 3 } },
-				{ selector: 'node[type = "CRITICAL_QUESTION"]', style: { 'border-style': 'dashed' } },
-				// A reasoning rejected in review stays visible (traceability) but recedes.
-				{ selector: 'node[type = "INFERENCE"][status = "REJECTED"], node[type = "INFERENCE"][status = "RETRACTED"]',
-					style: { 'border-style': 'dashed', 'border-color': cssVar('--ink-3'), opacity: 0.6 } },
-				{ selector: 'node:selected', style: { 'border-color': cssVar('--accent'), 'border-width': 5 } },
-				{
-					selector: 'edge',
-					style: {
-						width: 2,
-						'curve-style': 'bezier',
-						'target-arrow-shape': 'triangle',
-						'arrow-scale': 1.3,
-						'line-color': cssVar('--ink-3'),
-						'target-arrow-color': cssVar('--ink-3'),
-						color: cssVar('--ink-2'),
-						'text-background-color': cssVar('--paper'),
-						'text-background-opacity': 1,
-						'text-background-padding': '2px',
-						'text-rotation': 'autorotate'
-					}
-				},
-				{
-					selector: 'edge[type = "REBUT"], edge[type = "UNDERCUT"], edge[type = "UNDERMINE"]',
-					style: { 'line-color': cssVar('--attack'), 'target-arrow-color': cssVar('--attack'), 'line-style': 'dashed', 'target-arrow-shape': 'tee', width: 3 }
-				},
-				// Awaiting review: lighter. Rejected by reviewers: faint and dotted.
-				{ selector: 'edge[review = "PROPOSED"]', style: { opacity: 0.5 } },
-				{ selector: 'edge[review = "REJECTED"]', style: { opacity: 0.3, 'line-style': 'dotted' } },
-				{ selector: '.faded', style: { opacity: 0.18 } },
-				{ selector: 'node.match', style: { 'border-color': cssVar('--warn'), 'border-width': 5 } }
-			] as any,
+			style: colours(),
 			minZoom: MIN_ZOOM,
 			maxZoom: MAX_ZOOM,
 			// Wheel zoom is handled below so its speed is adjustable and consistent across devices.
@@ -352,6 +356,15 @@
 			applySizes();
 			runLayout(false);
 		});
+	});
+
+	// Another theme: same graph, same place, new colours.
+	let drawnDark = theme.dark;
+	$effect(() => {
+		if (theme.dark === drawnDark) return;
+		drawnDark = theme.dark;
+		cy?.style(colours());
+		untrack(applySizes);
 	});
 
 	// ---- Imperative controls (use with bind:this) ----

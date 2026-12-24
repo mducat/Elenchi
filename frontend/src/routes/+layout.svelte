@@ -1,10 +1,12 @@
 <script lang="ts">
+	import '@fontsource-variable/geist';
 	import '../app.css';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { session, setHandle, loadSession, loginHref, logout } from '$lib/session.svelte';
 	import { i18n, t, setLocale, LOCALES } from '$lib/i18n.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
+	import { theme, toggleTheme } from '$lib/theme.svelte';
 	import { installPendingFeedback } from '$lib/pending';
 	let { children } = $props();
 	let draft = $state(session.handle);
@@ -96,6 +98,10 @@
 						onclick={() => setLocale(l.code)}>{l.label}</button>
 				{/each}
 			</div>
+			<button class="theme" title={t(theme.dark ? 'layout.light' : 'layout.dark')} onclick={toggleTheme}>
+				<svg viewBox="0 0 24 24" aria-hidden="true">{#if theme.dark}<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />{:else}<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />{/if}</svg>
+				<span>{t(theme.dark ? 'layout.light' : 'layout.dark')}</span>
+			</button>
 			<NotificationBell />
 
 			{#if session.mode === 'oidc' && !session.user}
@@ -164,18 +170,18 @@
 <style>
 	.top {
 		position: sticky; top: 0; z-index: 15;
-		background: color-mix(in srgb, var(--surface) 82%, transparent);
+		background: color-mix(in srgb, var(--paper) 86%, transparent);
 		backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
 		border-bottom: 1px solid color-mix(in srgb, var(--rule) 80%, transparent);
 	}
-	.bar { max-width: 1100px; margin: 0 auto; padding: 0 16px; height: 60px; display: flex; align-items: center; gap: 1.5rem; }
+	.bar { max-width: 1200px; margin: 0 auto; padding: 0 16px; height: 60px; display: flex; align-items: center; gap: 1.5rem; }
 
 	.brand { display: inline-flex; align-items: center; gap: .55rem; text-decoration: none; color: var(--ink); flex: none; }
 	.mark { width: 30px; height: 30px; }
-	.mark rect { fill: var(--accent); }
-	.mark path { fill: none; stroke: var(--accent-ink); stroke-width: 2; stroke-linejoin: round; opacity: .55; }
-	.mark circle { fill: var(--accent-ink); }
-	.word { font-family: var(--serif); font-size: 1.3rem; font-weight: 700; letter-spacing: -.01em; }
+	.mark rect { fill: var(--ink); }
+	.mark path { fill: none; stroke: var(--paper); stroke-width: 2; stroke-linejoin: round; opacity: .55; }
+	.mark circle { fill: var(--paper); }
+	.word { font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; }
 
 	.links { display: flex; align-items: center; gap: .25rem; list-style: none; margin: 0; padding: 0; }
 	.search {
@@ -193,12 +199,15 @@
 		font-size: .92rem; font-weight: 550; color: var(--ink-2); transition: background .15s, color .15s;
 	}
 	.links a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-	.links a.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+	.links a.active { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
 
 	.tools { display: flex; align-items: center; gap: .5rem; }
 	.lang { display: inline-flex; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 	.lang button { border: none; border-radius: 999px; background: transparent; padding: .18rem .55rem; font-size: .72rem; font-weight: 700; letter-spacing: .03em; color: var(--ink-3); }
 	.lang button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+
+	.theme { display: inline-flex; align-items: center; gap: .45rem; height: 38px; padding: 0 .8rem; border-color: var(--field); background: transparent; font-weight: 600; white-space: nowrap; }
+	.theme svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 	.signin { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); border-radius: 999px; padding: .4rem 1rem; font-weight: 600; text-decoration: none; }
 
@@ -212,7 +221,7 @@
 		width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: .82rem; font-weight: 700;
 		background: hsl(var(--hue) 55% 88%); color: hsl(var(--hue) 50% 28%);
 	}
-	@media (prefers-color-scheme: dark) { .avatar { background: hsl(var(--hue) 35% 28%); color: hsl(var(--hue) 60% 85%); } }
+	:global(:root[data-theme='dark']) .avatar { background: hsl(var(--hue) 35% 28%); color: hsl(var(--hue) 60% 85%); }
 	.avatar.empty { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-3); }
 	.avatar svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 	.name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -239,6 +248,11 @@
 	.burger { display: none; width: 38px; height: 38px; padding: 0; border: none; border-radius: 10px; background: transparent; place-items: center; color: var(--ink); }
 	.burger svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 
+	/* Only the icon where there is no room; the name stays for screen readers. */
+	@media (max-width: 1180px) {
+		.theme { width: 38px; padding: 0; justify-content: center; border-color: transparent; }
+		.theme span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+	}
 	@media (max-width: 1000px) { .search kbd { display: none; } }
 	@media (max-width: 760px) {
 		.bar { gap: .75rem; }
@@ -260,4 +274,5 @@
 		.bar { gap: .5rem; }
 		.tools { gap: .3rem; }
 	}
+	@media (max-width: 370px) { .search-icon { display: none; } .bar { gap: .25rem; } .tools { gap: .15rem; } }
 </style>

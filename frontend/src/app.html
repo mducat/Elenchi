@@ -5,6 +5,15 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
 		<title>Elenchi</title>
+		<script>
+			// Before the first paint, so the page never flashes in the other theme (see lib/theme.svelte.ts).
+			(function () {
+				var theme = null;
+				try { theme = localStorage.getItem('elenchi.theme'); } catch (e) { /* storage unavailable */ }
+				if (theme !== 'light' && theme !== 'dark') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+				document.documentElement.dataset.theme = theme;
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

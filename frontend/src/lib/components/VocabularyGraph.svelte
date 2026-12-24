@@ -12,6 +12,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { t } from '$lib/i18n.svelte';
+	import { theme } from '$lib/theme.svelte';
 	import { MAX_ZOOM, MIN_ZOOM, cssVar, elkPositions, seeded, wheelZoom, zoomAt } from '$lib/canvas';
 	import { linkLabel, type LinkStyle } from '$lib/vocabulary';
 
@@ -99,6 +100,29 @@
 		}
 	}
 
+	/** The style sheet, with the colours of the current theme. */
+	const colours = () => [
+		{ selector: 'node', style: {
+			shape: (el: any) => SHAPE[el.data('shape') as VocabularyShape], label: 'data(label)', width: 'data(w)', height: 36,
+			'font-size': FONT, 'text-valign': 'center', 'text-halign': 'center', color: cssVar('--ink'),
+			'background-color': cssVar('--surface'), 'border-width': 2, 'border-color': cssVar('--ink-3')
+		} },
+		{ selector: 'node.synonym', style: { height: 28, 'font-size': FONT * 0.85, 'border-style': 'dotted', 'background-color': cssVar('--paper'), color: cssVar('--ink-2') } },
+		{ selector: 'node.word', style: { 'background-color': cssVar('--paper'), 'border-width': 1, color: cssVar('--ink-2') } },
+		{ selector: 'node.basic', style: { 'border-color': cssVar('--ok'), 'border-style': 'double', 'border-width': 5, color: cssVar('--ink') } },
+		{ selector: 'node.added', style: { 'border-style': 'double', 'border-width': 5, 'border-color': cssVar('--warn') } },
+		{ selector: 'node.centre', style: { 'background-color': cssVar('--accent'), color: cssVar('--accent-ink'), 'font-weight': 'bold' } },
+		{ selector: 'node:selected', style: { 'border-color': cssVar('--accent'), 'border-width': 5 } },
+		{ selector: 'edge', style: {
+			width: 2, 'curve-style': 'bezier', 'line-color': 'data(color)', 'target-arrow-color': 'data(color)', 'line-style': 'data(line)' as any,
+			'target-arrow-shape': 'data(arrow)' as any, 'arrow-scale': 1.2, label: 'data(label)', 'font-size': 11, 'min-zoomed-font-size': 7,
+			color: cssVar('--ink-2'), 'text-background-color': cssVar('--paper'), 'text-background-opacity': 1, 'text-background-padding': '2px',
+			'text-rotation': 'autorotate'
+		} },
+		{ selector: '.faded', style: { opacity: 0.2 } }
+	] as any;
+	const edgeColour = (type: string) => cssVar(styles.get(type)?.color ?? '--ink-3');
+
 	$effect(() => {
 		const instance = cytoscape({
 			container,
@@ -107,30 +131,11 @@
 					classes: `${n.shape}${n.added ? ' added' : ''}${n.basic ? ' basic' : ''}${n.id === centre ? ' centre' : ''}` })),
 				...edges.map((e, i) => {
 					const s = styles.get(e.type);
-					return { data: { id: `e${i}`, source: e.source, target: e.target, label: layered ? '' : linkLabel(e.type), color: cssVar(s?.color ?? '--ink-3'),
+					return { data: { id: `e${i}`, source: e.source, target: e.target, label: layered ? '' : linkLabel(e.type), type: e.type, color: edgeColour(e.type),
 						line: s?.line ?? 'solid', arrow: e.directed ? 'triangle' : 'none' } };
 				})
 			],
-			style: [
-				{ selector: 'node', style: {
-					shape: (el: any) => SHAPE[el.data('shape') as VocabularyShape], label: 'data(label)', width: 'data(w)', height: 36,
-					'font-size': FONT, 'text-valign': 'center', 'text-halign': 'center', color: cssVar('--ink'),
-					'background-color': cssVar('--surface'), 'border-width': 2, 'border-color': cssVar('--ink-3')
-				} },
-				{ selector: 'node.synonym', style: { height: 28, 'font-size': FONT * 0.85, 'border-style': 'dotted', 'background-color': cssVar('--paper'), color: cssVar('--ink-2') } },
-				{ selector: 'node.word', style: { 'background-color': cssVar('--paper'), 'border-width': 1, color: cssVar('--ink-2') } },
-				{ selector: 'node.basic', style: { 'border-color': cssVar('--ok'), 'border-style': 'double', 'border-width': 5, color: cssVar('--ink') } },
-				{ selector: 'node.added', style: { 'border-style': 'double', 'border-width': 5, 'border-color': cssVar('--warn') } },
-				{ selector: 'node.centre', style: { 'background-color': cssVar('--accent'), color: cssVar('--accent-ink'), 'font-weight': 'bold' } },
-				{ selector: 'node:selected', style: { 'border-color': cssVar('--accent'), 'border-width': 5 } },
-				{ selector: 'edge', style: {
-					width: 2, 'curve-style': 'bezier', 'line-color': 'data(color)', 'target-arrow-color': 'data(color)', 'line-style': 'data(line)' as any,
-					'target-arrow-shape': 'data(arrow)' as any, 'arrow-scale': 1.2, label: 'data(label)', 'font-size': 11, 'min-zoomed-font-size': 7,
-					color: cssVar('--ink-2'), 'text-background-color': cssVar('--paper'), 'text-background-opacity': 1, 'text-background-padding': '2px',
-					'text-rotation': 'autorotate'
-				} },
-				{ selector: '.faded', style: { opacity: 0.2 } }
-			] as any,
+			style: colours(),
 			minZoom: MIN_ZOOM,
 			maxZoom: MAX_ZOOM,
 			userZoomingEnabled: false,
@@ -169,6 +174,16 @@
 			instance.destroy();
 			if (cy === instance) cy = null;
 		};
+	});
+	// Another theme: same graph, same place, new colours.
+	let drawnDark = theme.dark;
+	$effect(() => {
+		if (theme.dark === drawnDark) return;
+		drawnDark = theme.dark;
+		untrack(() => {
+			cy?.edges().forEach((e) => { e.data('color', edgeColour(e.data('type'))); });
+			cy?.style(colours());
+		});
 	});
 	$effect(() => {
 		void selected;

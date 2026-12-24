@@ -1,12 +1,13 @@
 /* Elenchi — quiet, legible, accessible (WCAG 2.2 AA target, §2.2).
    Meaning is never carried by color alone: kinds and statuses always have text labels. */
 :root {
-	--paper: #f7f5f0;
+	--paper: #eef0f3;
 	--surface: #ffffff;
-	--ink: #1d1c1a;
-	--ink-2: #4a4843;
-	--ink-3: #6b6860;
-	--rule: #dedad0;
+	--ink: #1a1c20;
+	--ink-2: #40444c;
+	--ink-3: #565b65;
+	--rule: #d3d7dd;
+	--field: #737883;
 	--accent: #1f4e79;
 	--accent-ink: #ffffff;
 	--fact: #1f4e79;
@@ -17,37 +18,46 @@
 	--attack: #9b1c1c;
 	--ok: #2d5f2e;
 	--warn: #7a5200;
-	--radius: 6px;
-	--serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
-	--sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	/* Claims read in a text: one colour each, always under --claim-ink. */
+	--claim-0: #a5ebcb;
+	--claim-1: #b3d9ff;
+	--claim-2: #ffd88f;
+	--claim-3: #ffc2cc;
+	--claim-ink: #17191d;
+	--radius: 8px;
+	--sans: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 	color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-	:root {
-		--paper: #151513;
-		--surface: #1f1e1b;
-		--ink: #ecebe6;
-		--ink-2: #c4c1b8;
-		--ink-3: #9a968c;
-		--rule: #36342f;
-		--accent: #8db8e3;
-		--accent-ink: #10202f;
-		--fact: #8db8e3;
-		--norm: #e7a964;
-		--def: #8fca8f;
-		--qual: #c6a6e8;
-		--modal: #d9c76a;
-		--attack: #f08a8a;
-		--ok: #8fca8f;
-		--warn: #e2b55c;
-		color-scheme: dark;
-	}
+/* data-theme is always set: by app.html on load, then by the header button. */
+:root[data-theme='dark'] {
+	--paper: #17191d;
+	--surface: #22252b;
+	--ink: #f1f2f4;
+	--ink-2: #cfd2d8;
+	--ink-3: #b4b8c0;
+	--rule: #3a3e46;
+	--field: #7d828c;
+	--accent: #8db8e3;
+	--accent-ink: #10202f;
+	--fact: #8db8e3;
+	--norm: #e7a964;
+	--def: #8fca8f;
+	--qual: #c6a6e8;
+	--modal: #d9c76a;
+	--attack: #f08a8a;
+	--ok: #8fca8f;
+	--warn: #e2b55c;
+	--claim-0: #86e3bd;
+	--claim-1: #93cbff;
+	--claim-2: #ffc973;
+	--claim-3: #ffa9b8;
+	color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
 body { margin: 0; }
-h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.25; margin: 0 0 .5rem; }
+h1, h2, h3 { font-weight: 700; letter-spacing: -.02em; line-height: 1.25; margin: 0 0 .5rem; }
 h1 { font-size: 1.9rem; }
 h2 { font-size: 1.35rem; }
 h3 { font-size: 1.1rem; }
@@ -58,7 +68,7 @@ a { color: var(--accent); }
 .small { font-size: .875rem; }
 .mono { font-family: var(--mono); font-size: .85em; }
 
-.wrap { max-width: 1100px; margin: 0 auto; padding: 1.25rem 16px 4rem; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 1.25rem 16px 4rem; }
 .card { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 1rem; }
 .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
 .stack > * + * { margin-top: .6rem; }
@@ -70,11 +80,11 @@ button, .btn {
 	border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer;
 }
 a.btn { display: inline-block; text-decoration: none; white-space: nowrap; }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
 button.danger { color: var(--attack); border-color: var(--attack); }
 button:disabled { opacity: .55; cursor: not-allowed; }
 input, textarea, select {
-	font: inherit; padding: .45rem .6rem; border-radius: var(--radius); border: 1px solid var(--rule);
+	font: inherit; padding: .45rem .6rem; border-radius: var(--radius); border: 1px solid var(--field);
 	background: var(--surface); color: var(--ink); width: 100%;
 }
 textarea { min-height: 6rem; resize: vertical; }
@@ -110,7 +120,7 @@ button[data-busy], [role='button'][data-busy] {
 	color: transparent !important; /* keeps the button's size; the spinner replaces the label */
 	--spin: var(--ink-2);
 }
-button.primary[data-busy] { --spin: var(--accent-ink); }
+button.primary[data-busy] { --spin: var(--paper); }
 button.danger[data-busy] { --spin: var(--attack); }
 button[data-busy]::after {
 	content: ''; position: absolute; inset: 0; margin: auto; width: 1em; height: 1em;

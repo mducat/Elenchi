@@ -124,3 +124,16 @@ WHERE (d.visibility = 'PUBLIC'
 GROUP BY s.id
 ORDER BY exact DESC, score DESC, s.created_at DESC
 LIMIT sqlc.arg('max_results');
+
+-- name: ListPublicStatements :many
+-- Latest current statements of public debates, one row per debate, to compare a text with.
+SELECT s.id, s.text, s.language, d.id AS debate_id, d.title AS debate_title
+FROM statement s
+JOIN debate_statement ds ON ds.statement_id = s.id
+JOIN debate d ON d.id = ds.debate_id
+WHERE d.visibility = 'PUBLIC'
+  AND s.language LIKE sqlc.arg('language')::text || '%'
+  AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
+ORDER BY s.created_at DESC, s.id, d.created_at
+LIMIT sqlc.arg('max_results');

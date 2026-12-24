@@ -148,7 +148,7 @@
 	.kind.k-QUESTION_ANSWERED, .kind.k-ANSWER_ASSESSED { background: var(--warn); }
 	.kind.k-PROPOSAL_VALIDATED { background: var(--ok); }
 	.body { display: grid; gap: .1rem; font-size: .88rem; min-width: 0; }
-	.excerpt { font-family: var(--serif); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+	.excerpt { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
 	.when { font-size: .75rem; color: var(--ink-3); }
 	.sk-pad { padding: 0 .9rem; }
 	.none { padding: 1rem .9rem; color: var(--ink-3); font-size: .9rem; }

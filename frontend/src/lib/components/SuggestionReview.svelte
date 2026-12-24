@@ -213,7 +213,7 @@
 
 <style>
 	.sugg { border-top: 1px solid var(--rule); padding-top: .6rem; }
-	blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--rule); font-family: var(--serif); }
+	blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--rule); }
 	h4 { margin: .6rem 0 0; }
 	summary { cursor: pointer; padding: .5rem 0; }
 	.reasons { margin: .2rem 0; padding-left: 1.2rem; }

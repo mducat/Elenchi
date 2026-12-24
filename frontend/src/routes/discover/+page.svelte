@@ -104,7 +104,7 @@
 	.item { padding: .8rem 1rem; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
 	.kind { margin: 0 0 .35rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
 	.reason { font-weight: 600; text-transform: none; letter-spacing: 0; padding: .05rem .45rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
-	.claim { display: block; font-family: var(--serif); font-size: 1.08rem; line-height: 1.35; color: var(--ink); text-decoration: none; }
+	.claim { display: block; font-size: 1.08rem; line-height: 1.35; color: var(--ink); text-decoration: none; }
 	.claim:hover { text-decoration: underline; }
 	.detail { margin: .35rem 0 0; font-size: .92rem; overflow-wrap: anywhere; }
 	.role { font-weight: 600; margin-right: .3rem; }

@@ -188,6 +188,10 @@ Measured on 2026-12-24, conclusions judged by one person, the author of the rule
   or with `POST /debates/{id}/vocabulary`. They apply to that debate only and win over a
   shared word written the same way.
 
+`POST /analysis/preview` reads a text without keeping it, for the home page. It compares the
+claims with the latest 2,000 current statements of public debates (French only, hidden text
+left out) and names the debate that shares the most of them (`httpapi/handlers_analysis.go`).
+
 `GET /vocabulary/graph` returns the terms and their links for display (`/dictionary` in the
 frontend). It adds links that follow from the effects of actions (`vocabulary/links.go`).
 

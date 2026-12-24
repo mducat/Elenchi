@@ -185,8 +185,8 @@
 	</header>
 
 	{#if mains.length}
-		<div class="stakes" aria-label={t('focus.mainClaims')}>
-			<span class="lbl">{t('focus.mainClaims')}</span>
+		<div class="stakes" aria-label={t(standing?.answers ? 'answers.title' : 'focus.mainClaims')}>
+			<span class="lbl">{t(standing?.answers ? 'answers.title' : 'focus.mainClaims')}</span>
 			<ul>
 				{#each mains as m (m.id)}
 					<li class={`tok t-${m.tone}`} class:pulse={changed.has(m.id)} title={`${m.label} — ${t(`focus.tone.${m.tone}`)}`}>
@@ -216,7 +216,7 @@
 			{#each impact.claims as c}
 				<p class={`moved t-${tone(c.to)}`}>
 					<span class="shape" aria-hidden="true"></span>
-					<span>{#if c.main}<b>{t('focus.mainClaim')}</b>{' '}{/if}{quote(short(c.label, 90))} {t(`focus.now.${tone(c.to)}`)}</span>
+					<span>{#if c.main}<b>{t(standing?.answers ? 'focus.possibleAnswer' : 'focus.mainClaim')}</b>{' '}{/if}{quote(short(c.label, 90))} {t(`focus.now.${tone(c.to)}`)}</span>
 				</p>
 			{/each}
 			{#if impact.trust}

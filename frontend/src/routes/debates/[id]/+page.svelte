@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { i18n, t, tOr, ago, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, Feed, Graph, ResearchTask, Standing } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
@@ -25,8 +26,10 @@
 	const TABS = ['overview', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
 	type Tab = (typeof TABS)[number];
 
-	const initial = page.url.searchParams.get('tab');
-	let tab = $state<Tab>(TABS.includes(initial as Tab) ? (initial as Tab) : 'overview');
+	const tabOf = (url?: URL) => TABS.find((x) => x === url?.searchParams.get('tab')) ?? 'overview';
+	let tab = $state<Tab>(tabOf(page.url));
+	// A link of this page to another of its tabs changes the address only, like going back from it.
+	afterNavigate(({ to }) => (tab = tabOf(to?.url)));
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
 	let feed = $state<Feed | null>(null);
@@ -41,6 +44,7 @@
 	});
 	let graph = $state<Graph>({ nodes: [], edges: [], truncated: false });
 	let standing = $state<Standing | null>(null); // what holds for now
+	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let reviewing = $state<{ contributionId: string; jobId?: string } | null>(null);
@@ -50,8 +54,9 @@
 
 	async function refresh() {
 		try {
-			[debate, feed, graph, questions, tasks, standing] = await Promise.all([
-				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id), api.standing(id).catch(() => null)
+			[debate, feed, graph, questions, tasks, standing, answers] = await Promise.all([
+				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null)
 			]);
 			version++;
 		} catch (e) {
@@ -155,7 +160,8 @@
 
 	<div role="tabpanel" class="panel">
 		{#if tab === 'overview'}
-			<DebateSummary debateId={id} {version} {reading} {standing} onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
+			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
+				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
 		{:else if tab === 'arguments'}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} onquestions={() => go('questions')} />{/key}
 			<div class="more">
@@ -170,8 +176,8 @@
 		{:else if tab === 'discussion'}
 			<div class="discussion">
 				{#if reviewing}
-					<SuggestionReview contributionId={reviewing.contributionId} jobId={reviewing.jobId}
-						onchange={refresh} />
+					<SuggestionReview debateId={id} contributionId={reviewing.contributionId} jobId={reviewing.jobId}
+						{answers} onchange={refresh} />
 					<button class="done" onclick={() => (reviewing = null)}>{t('debate.doneReviewing')}</button>
 				{:else if composing}
 					<ContributionEditor debateId={id} onposted={(cid, jid) => { composing = false; reviewing = { contributionId: cid, jobId: jid }; refresh(); }} />

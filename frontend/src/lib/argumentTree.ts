@@ -28,6 +28,8 @@ export interface Point {
 	parent: Point | null;
 	/** None for the thesis. */
 	link?: Link;
+	/** A thesis that the debate lists as a possible answer to its question. */
+	answer: boolean;
 	/** The argument it belongs to, contests, or answers a question about. */
 	argument?: Argument;
 	/** The question it answers. */
@@ -173,7 +175,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const point = (id: string, parent: Point | null, x?: Incoming): Point => ({
 		key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${id}` : id,
 		id, text: nodes.get(id)?.label ?? '', kind: nodes.get(id)?.kind ?? '', sources: sources.get(id) ?? 0,
-		depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, argument: x?.argument, question: x?.question,
+		depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id), argument: x?.argument, question: x?.question,
 		pending: x?.pending ?? false, elsewhere: false, children: []
 	});
 	const theses = starts.map((id) => point(id, null));

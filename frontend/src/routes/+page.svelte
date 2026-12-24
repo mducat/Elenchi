@@ -6,6 +6,7 @@
 	import { keepDraft } from '$lib/draft';
 	import { session } from '$lib/session.svelte';
 	import { i18n, t } from '$lib/i18n.svelte';
+	import AnswerFields from '$lib/components/AnswerFields.svelte';
 	import TextWorkshop from '$lib/components/TextWorkshop.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
@@ -14,6 +15,7 @@
 	let error = $state('');
 	let title = $state('');
 	let question = $state('');
+	let answers = $state<string[]>([]);
 	let kind = $state<'INQUIRY' | 'DELIBERATION'>('DELIBERATION');
 
 	$effect(() => {
@@ -46,8 +48,8 @@
 		e.preventDefault();
 		try {
 			const [gid, vis] = where === 'public' ? [undefined, undefined] : where.split(':');
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, group_id: gid,
-				visibility: vis as 'PUBLIC' | 'PRIVATE' | undefined });
+			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()),
+				group_id: gid, visibility: vis as 'PUBLIC' | 'PRIVATE' | undefined });
 			keepDraft(firstText);
 			goto(`/debates/${d.id}${firstText ? '?tab=discussion&write=1' : ''}`);
 		} catch (err) {
@@ -71,6 +73,11 @@
 			<form class="card stack" aria-label={t('home.start')} onsubmit={create}>
 				<div><label for="t">{t('common.title')}</label><input id="t" bind:this={titleInput} bind:value={title} required minlength="3" maxlength="200" /></div>
 				<div><label for="q">{t('home.question')}</label><textarea id="q" bind:value={question} required minlength="3"></textarea></div>
+				<fieldset>
+					<legend>{t('answers.title')}</legend>
+					<p class="small muted">{t('answers.hint')}</p>
+					<AnswerFields bind:answers {question} />
+				</fieldset>
 				<fieldset class="row">
 					<legend class="small muted">{t('home.kind')}</legend>
 					<label class="inline"><input type="radio" bind:group={kind} value="INQUIRY" /> {t('home.inquiry')}</label>
@@ -116,7 +123,7 @@
 	.head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 18px; }
 	h2 { margin: 0; font-size: 1.6rem; }
 	.start { font-size: 1.06rem; font-weight: 700; min-height: 48px; padding: 0 20px; border: 2px solid var(--ink); background: transparent; }
-	fieldset { border: none; padding: 0; margin: 0; }
+	fieldset { border: none; padding: 0; margin: .6rem 0 0; }
 	.debates { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 	.debates li { background: var(--surface); border-radius: 12px; padding: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; min-width: 0; }
 	.question { color: var(--ink); font-size: 1.3rem; line-height: 1.3; font-weight: 700; text-decoration: none; text-wrap: pretty; overflow-wrap: anywhere; }

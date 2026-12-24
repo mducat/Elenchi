@@ -59,7 +59,7 @@
 	});
 	const role = (p: Point) =>
 		p.link ? t(`steps.${p.link}`) + (p.link === 'supports' ? ` · ${tOr(`scheme.${p.argument!.scheme}`, p.argument!.scheme)}` : '')
-		: p.children.length ? t('steps.thesis') : t('steps.loose');
+		: p.answer ? t('steps.possibleAnswer') : p.children.length ? t('steps.thesis') : t('steps.loose');
 
 	// ---- One tab stop; the arrows follow the drawing: right goes deeper, down to the next line.
 	let box = $state<HTMLElement | null>(null);

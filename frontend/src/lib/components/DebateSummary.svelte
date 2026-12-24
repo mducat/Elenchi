@@ -1,20 +1,26 @@
 <script lang="ts">
-	// Where the debate stands. The theses with what is said for and against them come from the
-	// graph; what is agreed, disputed or missing is picked and worded by the server.
+	// Where the debate stands. The possible answers, or the theses when it lists none, with what
+	// is said for and against them come from the graph; what is agreed, disputed or missing is
+	// picked and worded by the server.
 	import { api, errorMessage } from '$lib/api';
 	import { inOrder, isObjection, typeOf, type Point, type Reading } from '$lib/argumentTree';
-	import type { DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
+	import type { AnswerMove, DebateAnswers as Answers, DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
 	import { i18n, t } from '$lib/i18n.svelte';
+	import { session } from '$lib/session.svelte';
+	import AddLine from './AddLine.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
+	import DebateAnswers from './DebateAnswers.svelte';
 	import PointDot from './PointDot.svelte';
 	import Skeleton from './Skeleton.svelte';
 
-	let { debateId, version = 0, reading, standing, onquestions, onpoint }: {
+	let { debateId, version = 0, reading, standing, answers, onchange, onquestions, onpoint }: {
 		debateId: string;
 		/** Bump to refetch after changes. */
 		version?: number;
 		reading: Reading;
 		standing: Standing | null;
+		answers: Answers | null;
+		onchange: () => void;
 		onquestions: () => void;
 		/** Opens the step-by-step reading at a point. */
 		onpoint: (statement: string) => void;
@@ -38,25 +44,58 @@
 		onpoint(id);
 	}
 
-	// ---- The theses: those argued for, or, in a new debate, the proposals.
-	const MANY = 4;
+	// ---- The possible answers. Without them, the theses argued for or, in a new debate, the proposals.
+	const listed = $derived(new Map(answers?.answers.map((a) => [a.statement_id, a])));
+	const MANY = $derived(listed.size || 4);
 	const theses = $derived.by(() => {
-		const argued = reading.theses.filter((p) => standing?.answers || p.children.some((c) => c.link === 'supports'));
+		if (listed.size) return reading.theses.filter((p) => listed.has(p.id));
+		const argued = reading.theses.filter((p) => p.children.some((c) => c.link === 'supports'));
 		return argued.length ? argued : reading.loose.filter((p) => p.kind === 'NORM');
 	});
-	const sides = (p: Point) => [
-		{ title: t('summary.for'), points: p.children.filter((c) => c.link === 'supports'), show: 3 },
-		{ title: t('summary.against'), points: p.children.filter(isObjection), show: 2 }
-	];
 	const TONE: Record<string, 'summary.stands' | 'summary.fails' | 'summary.undecided'> = {
 		ACCEPTED: 'summary.stands', REJECTED: 'summary.fails', UNDECIDED: 'summary.undecided'
 	};
 	function stand(p: Point) {
+		const answer = listed.get(p.id);
 		const reasons = p.children.filter((c) => c.link === 'supports');
-		if (!reasons.length) return { key: 'summary.noArgument' as const, tone: '' };
-		if (reasons.every((c) => c.pending)) return { key: 'map.awaitingReview' as const, tone: '' };
-		const status = standing?.statuses[p.id] ?? '';
+		if (answer ? answer.standing === 'UNARGUED' : !reasons.length || reasons.every((c) => c.pending))
+			return { key: reasons.length ? ('map.awaitingReview' as const) : ('summary.noArgument' as const), tone: '' };
+		const status = answer?.standing ?? standing?.statuses[p.id] ?? '';
 		return TONE[status] ? { key: TONE[status], tone: status } : null;
+	}
+	// Each side shows first what holds, then what waits for a review, then what was answered.
+	const STATES: AnswerMove['state'][] = ['HOLDS', 'UNDECIDED', 'PENDING', 'DEFEATED'];
+	const NOTE = { HOLDS: '', UNDECIDED: 'mark.undecided', PENDING: 'map.awaitingReview', DEFEATED: 'mark.fails' } as const;
+	function sides(p: Point) {
+		const answer = listed.get(p.id);
+		const state = (c: Point) =>
+			(c.link === 'supports' ? answer?.reasons.find((m) => m.id === c.argument!.id) : answer?.objections.find((m) => m.claims[0].id === c.id))?.state ??
+			(c.pending ? 'PENDING' : 'HOLDS');
+		const side = (title: string, points: Point[], show: number, add?: { label: string; field: string; side: 'FOR' | 'AGAINST' }) => ({
+			title, show, add: answer && session.handle ? add : undefined,
+			points: points.map((c) => ({ c, state: state(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
+		});
+		return [
+			side(t('summary.for'), p.children.filter((c) => c.link === 'supports'), 3, { label: t('answers.addReason'), field: t('answers.reasonText'), side: 'FOR' }),
+			side(t('summary.against'), p.children.filter(isObjection), 2, { label: t('answers.addObjection'), field: t('answers.objectionText'), side: 'AGAINST' })
+		];
+	}
+	async function propose(text: string) {
+		await api.addAnswer(debateId, { text });
+		onchange();
+	}
+	async function add(answer: string, side: 'FOR' | 'AGAINST', text: string) {
+		await api.linkToAnswer(debateId, answer, side, { text });
+		onchange();
+	}
+	async function remove(answer: string) {
+		error = '';
+		try {
+			await api.removeAnswer(debateId, answer);
+			onchange();
+		} catch (e) {
+			error = errorMessage(e);
+		}
 	}
 
 	// ---- The server's sentences, taken apart: the statements they quote, and what follows.
@@ -93,11 +132,11 @@
 		{:else}{s.text}{/if}
 	{/each}
 {/snippet}
-{#snippet row(p: Point | undefined, id: string, words: string, unsourced = false)}
+{#snippet row(p: Point | undefined, id: string, words: string, note = '')}
 	<li>
 		<a class="point" href={href(id)} onclick={(e) => follow(e, id)}>
 			<PointDot type={p ? typeOf(p) : ''} square={!!p && isObjection(p)} read />
-			<span>{words}{#if unsourced}<small>{t('summary.unsourced')}</small>{/if}</span>
+			<span>{words}{#if note}{' '}<small>{note}</small>{/if}</span>
 		</a>
 	</li>
 {/snippet}
@@ -107,12 +146,19 @@
 {#if summary}
 	<section class="overview" aria-labelledby="sum-h">
 		<h2 id="sum-h" class="visually-hidden">{t('summary.title')}</h2>
+		{#if answers && !listed.size}<DebateAnswers {debateId} {answers} {onchange} />{/if}
 		{#if !theses.length}
 			<div class="card">
 				<p class="lead">{@render sentence(summary.headline)}</p>
 				<p class="muted">{t('map.noArgsHint')}</p>
 			</div>
 		{:else}
+			{#if listed.size}
+				<div class="title">
+					<h2>{t('answers.title')}</h2>
+					{#if session.handle}<AddLine label={t('answers.propose')} field={t('answers.text')} maxlength={500} onadd={propose} />{/if}
+				</div>
+			{/if}
 			<ul class="theses">
 				{#each theses.slice(0, MANY) as p (p.key)}
 					{@const s = stand(p)}
@@ -120,20 +166,28 @@
 						<h3><a href={href(p.id)} onclick={(e) => follow(e, p.id)}>{p.text}</a></h3>
 						{#if s}<p class="stand {s.tone}">{t(s.key)}</p>{/if}
 						{#each sides(p) as side}
-							{#if side.points.length}
-								<h4>{side.title}</h4>
+							{@const { add: more } = side}
+							{#if side.points.length || more}
+								<div class="side">
+									<h4>{side.title}</h4>
+									{#if more}<AddLine label={more.label} field={more.field} maxlength={1000} onadd={(text) => add(p.id, more.side, text)} />{/if}
+								</div>
 								<ul class="points">
-									{#each side.points.slice(0, side.show) as c (c.key)}{@render row(c, c.id, c.text)}{/each}
+									{#each side.points.slice(0, side.show) as { c, state } (c.key)}{@render row(c, c.id, c.text, NOTE[state] && t(NOTE[state]))}{/each}
 								</ul>
 								{#if side.points.length > side.show}<p class="rest">{t('summary.more', { n: side.points.length - side.show })}</p>{/if}
 							{/if}
 						{/each}
-						{#if p.children.length}<a class="btn open" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.readOn')}</a>{/if}
+						<div class="foot">
+							{#if p.children.length}<a class="btn open" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.readOn')}</a>{/if}
+							{#if listed.get(p.id)?.removable}<button class="quiet" title={t('answers.removeHint')} onclick={() => remove(p.id)}>{t('answers.remove')}</button>{/if}
+						</div>
 					</li>
 				{/each}
 			</ul>
 			{#if theses.length > MANY}<button class="open all" onclick={() => onpoint(theses[MANY].id)}>{t('summary.moreTheses', { n: theses.length - MANY })}</button>{/if}
 		{/if}
+		{#if answers && listed.size}<DebateAnswers {debateId} {answers} {onchange} />{/if}
 
 		{#if disputes.length}
 			<div class="card">
@@ -159,7 +213,7 @@
 							{#each section('agreed')!.items.slice(0, 5) as it}
 								{@const s = quoted(it)[0]}
 								{@const p = points.get(s?.ref?.id ?? '')}
-								{#if s}{@render row(p, s.ref!.id, text(s), !!p && p.kind === 'FACT' && !p.sources)}{/if}
+								{#if s}{@render row(p, s.ref!.id, text(s), p?.kind === 'FACT' && !p.sources ? t('summary.unsourced') : '')}{/if}
 							{/each}
 						</ul>
 					</div>
@@ -199,8 +253,12 @@
 	.card { margin: 0; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	h3 { font-size: 1.35rem; margin: 0 0 14px; }
-	h4 { font-size: 1rem; margin: 18px 0 4px; }
+	h4 { font-size: 1rem; margin: 0; }
 	h3 + .muted { margin: -10px 0 12px; }
+
+	.title { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
+	.title h2 { margin: 0; }
+	.title :global(form) { margin: 0; padding: clamp(18px, 2.4vw, 28px); border-radius: 14px; background: var(--surface); }
 
 	.theses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; }
 	.theses:has(> :nth-child(3):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
@@ -213,15 +271,22 @@
 	.stand.ACCEPTED { color: var(--ok); }
 	.stand.REJECTED { color: var(--attack); }
 
+	/* For, against: the button at the end of the line, its field under it. */
+	.side { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; justify-content: space-between; margin: 18px 0 4px; }
+	.side :global(.add) { min-height: 32px; padding: 0; border: none; font-weight: 400; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+	.foot { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: auto; }
+	.foot:not(:empty) { padding-top: 22px; }
+	.quiet { min-height: 44px; padding: 0; border: none; background: none; font-size: 1rem; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+	.quiet:hover { color: var(--ink); }
+
 	.points { display: grid; }
 	.point { display: flex; gap: 12px; align-items: flex-start; margin: 0 -10px; padding: 8px 10px; border-radius: 10px; color: var(--ink); line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
 	.point:hover { background: var(--paper); }
 	.point > :global(.dot) { width: 16px; height: 16px; margin-top: 3px; }
-	small { margin-left: .5rem; font-size: .88rem; color: var(--warn); white-space: nowrap; }
+	small { margin-left: .25rem; font-size: .88rem; color: var(--warn); white-space: nowrap; }
 	.rest { margin: 4px 0 0 28px; color: var(--ink-3); }
 	.open { display: inline-flex; align-items: center; min-height: 44px; margin-top: auto; padding: 0 18px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
-	.theses .open, .all { align-self: flex-start; justify-self: start; }
-	.theses .points + .open, .theses .rest + .open { margin-top: 22px; }
+	.all { justify-self: start; }
 
 	.disputes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 28px 24px; }
 	.disputes p { margin: 10px 0 0; }

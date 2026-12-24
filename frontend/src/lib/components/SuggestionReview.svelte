@@ -1,11 +1,17 @@
 <script lang="ts">
 	import { api, errorMessage, waitForJob } from '$lib/api';
 	import ArgumentFigure from './ArgumentFigure.svelte';
+	import LinkClaims from './LinkClaims.svelte';
 	import Skeleton from './Skeleton.svelte';
-	import type { Job, StatementKind, Suggestion } from '$lib/types';
+	import type { DebateAnswers, Job, StatementKind, Suggestion } from '$lib/types';
 	import { t, tOr, kindLabel, statusLabel } from '$lib/i18n.svelte';
 
-	let { contributionId, jobId, onchange }: { contributionId: string; jobId?: string; onchange?: () => void } = $props();
+	let { debateId, contributionId, jobId, answers, onchange }: {
+		debateId: string; contributionId: string; jobId?: string;
+		/** To the question of the debate: the claims accepted here are linked to them. */
+		answers: DebateAnswers | null;
+		onchange: () => void;
+	} = $props();
 
 	const KINDS: StatementKind[] = ['FACT', 'NORM', 'DEF', 'QUAL', 'MODAL'];
 	let job = $state<Job | null>(null);
@@ -56,7 +62,7 @@
 		} finally {
 			await load().catch((err) => (error ||= errorMessage(err)));
 			busy = false;
-			onchange?.();
+			onchange();
 		}
 	}
 
@@ -101,6 +107,8 @@
 	const linked = $derived(claims.filter((s) => linkedRefs.has(s.ref)));
 	const isolated = $derived(claims.filter((s) => !linkedRefs.has(s.ref)));
 	const notes = $derived(((job?.result?.warnings as string[] | undefined) ?? []).filter((w) => !w.startsWith('heuristic segmentation')));
+	const accepted = $derived(new Set(claims.map((s) => s.result_id)));
+	const toLink = $derived(answers?.answers.length ? answers.unlinked.filter((c) => accepted.has(c.statement_id)) : []);
 </script>
 
 <section class="card stack" aria-labelledby="sugg-h">
@@ -212,6 +220,13 @@
 		{#if job?.status === 'SUCCEEDED'}<p class="muted">{t('sr.abstained')}</p>{/if}
 	{/if}
 </section>
+
+{#if toLink.length}
+	<section class="card" aria-labelledby="to-link-h">
+		<h3 id="to-link-h">{t('answers.yours')}</h3>
+		<LinkClaims {debateId} claims={toLink} answers={answers!.answers} {onchange} />
+	</section>
+{/if}
 
 <style>
 	.sugg { display: grid; gap: 12px; border-top: 1px solid var(--rule); padding: 20px 0 8px; }

@@ -287,6 +287,8 @@ stmt("collective", "camille", "NORM",
 stmt("markets", "victor", "NORM",
      "Production should remain mainly organised through private ownership and markets, with public rules to correct their failures.",
      "La production devrait rester principalement organisée par la propriété privée et le marché, avec des règles publiques pour en corriger les défaillances.")
+for key, who in (("collective", "camille"), ("markets", "victor")):  # the possible answers to the question
+    call("POST", f"/debates/{D}/answers", who, {"statement_id": S[key]}, expect=201)
 
 # --- For collective ownership, level 1: inequality and democracy ---------------------------------
 stmt("wealth_conc", "camille", "FACT",

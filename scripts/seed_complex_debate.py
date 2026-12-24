@@ -163,6 +163,8 @@ stmt("ban", "martin", "NORM", "The city centre should be closed to private cars.
      "Le centre-ville devrait être fermé aux voitures particulières.")
 stmt("charge", "zoe", "NORM", "The city centre should stay open to cars, with a congestion charge instead.",
      "Le centre-ville devrait rester ouvert aux voitures, avec un péage urbain à la place.")
+for key, who in (("ban", "martin"), ("charge", "zoe")):  # the possible answers to the question
+    call("POST", f"/debates/{D}/answers", who, {"statement_id": S[key]}, expect=201)
 
 # --- Level 1: the health argument for the ban ------------------------------------------
 stmt("no2", "martin", "FACT", "Road traffic is the main source of nitrogen dioxide (NO2) in the city centre.",

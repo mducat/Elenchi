@@ -10,12 +10,16 @@ Computes what stands in a debate. The code is deterministic and works on a
 | `framework.go` | Abstract framework: grounded, preferred and stable semantics, h-categorizer |
 | `evaluate.go` | `Build` maps the debate to a framework; `Evaluate` runs the full computation |
 | `vaf.go` | Value profiles: which attacks succeed under a value ordering |
+| `answers.go` | Reads a debate from the possible answers to its question: what is said of each, and the claims linked to none |
 | `crucial.go` | Ranks open questions by what an unfavourable answer would change |
 | `whatif.go` | Smallest sets of moves that change a statement's status |
 
 `Build` rules: each validated inference is an argument; a statement that no validated
-inference concludes is a premise; confirmed duplicates are merged; validated conflicts
-become attacks.
+inference concludes is a premise; confirmed duplicates are merged, also those of a claim that
+only another debate has; validated conflicts become attacks.
+
+The link between a claim and an answer is not stored: it is read in the inferences and
+conflicts, so a claim linked to another one follows it.
 
 ## Related packages
 
@@ -26,6 +30,8 @@ become attacks.
 
 ## Watch for
 
+- A premise stands by default. For an answer that would read as a result, so an answer nobody
+  has backed nor disputed is `UNARGUED` (`NOT_EVALUATED` in `GroundedStatuses`).
 - Preferred semantics is exponential, so work is bounded by a `Budget`; running out gives a
   `PARTIAL` result. Finding no pivot or what-if is not proof of robustness.
 - An attack does not propagate through a premise with several derivations; the result notes it.

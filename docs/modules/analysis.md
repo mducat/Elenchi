@@ -34,8 +34,9 @@ dictionary.
 | `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts; and the words left unread |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
 | `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
+| `question` | A question → the answers it names |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
-| `analysis` | The entry point: `Read`, `Parse`, `Compare`, `Find`, `Keys`, `Deduce` |
+| `analysis` | The entry point: `Read`, `Parse`, `Compare`, `Find`, `Keys`, `Deduce`, `Answers` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -64,6 +65,24 @@ In a long text, up to 20,000 characters:
 
 The worker adds the objections nobody announces: a claim that is the opposite of a
 statement of the debate, or gives another figure, is proposed as an objection to it.
+
+## Answers named by a question
+
+`analyze answers QUESTION` lists them. They are proposed when a debate is opened, and to a
+debate that lists none yet.
+
+- "Faut-il fermer le centre ?" names one answer, "Il faut fermer le centre". What goes against
+  it is an objection to it, not another answer.
+- "Faut-il fermer le centre, instaurer un péage ou ne rien changer ?" names three. What follows
+  "ou" takes the place of the last words of the same kind: a verb, a noun with its article, a
+  group after a preposition, an adjective, a number, a name.
+- A question whose alternatives cannot be told apart gives nothing, like "Comment…" or
+  "Pourquoi…".
+
+`question/testdata/questions.tsv`: 60 questions written after the rules. 51 of the 55 that name
+an answer were read right, 3 missed and 1 wrong; the rules were then corrected with them, and one
+is still missed. In English, only the questions to answer by yes or no are read, when the end of
+their subject is easy to see.
 
 ## The concept graph
 

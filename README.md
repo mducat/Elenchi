@@ -140,6 +140,12 @@ in the debate in other words.
 
 ## Overview, answer assessment and sign-in
 
+- **Possible answers** (`/debates/{id}/answers`, `internal/argumentation/answers.go`,
+  migration 0014): a debate starts from the answers to its question, proposed from its words
+  when it is opened ("Faut-il fermer le centre ou instaurer un péage ?" names two). Arguments
+  and objections sit under each one, and the claims linked to none are listed so that anyone
+  can link them. Whoever added an answer, whoever opened the debate, reviewers and the group's
+  moderators can take it off the list; its claim and its arguments stay.
 - **Overview tab** (`GET /debates/{id}/summary`): a plain-language state of the debate —
   main claims and whether they currently stand, common ground, disputes and their nature,
   what is missing. Built deterministically from the debate's own content; every quotation

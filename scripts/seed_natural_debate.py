@@ -189,6 +189,7 @@ def short(s, n=70):
 debate = call("POST", "/debates", "martin", {
     "title": L("Car-free city centre (natural-language test debate)", "Centre-ville sans voitures (débat de test en langage naturel)"),
     "question": L("Should our city centre be closed to private cars?", "Faut-il fermer notre centre-ville aux voitures particulières ?"),
+    "answers": [L("Our city centre should be closed to private cars", "Il faut fermer notre centre-ville aux voitures particulières")],
     "kind": "DELIBERATION", "language": LANG}, expect=201)
 D = debate["id"]
 print(f"debate {D}  ({LANG})\n")

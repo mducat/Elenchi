@@ -115,6 +115,9 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 			Reasons: moves(a.Reasons), Objections: moves(a.Objections), Removable: removable[a.ID]})
 	}
 	for _, u := range unlinked {
+		if statements[u.ID].Text == hiddenText(ctx) { // nothing to read in it
+			continue
+		}
 		out.Unlinked = append(out.Unlinked, api.UnlinkedClaim{StatementId: uuid.MustParse(u.ID), Text: statements[u.ID].Text,
 			Kind: api.StatementKind(statements[u.ID].Kind), Author: author[u.ID], With: u.With})
 	}
@@ -161,7 +164,7 @@ func suggestAnswers(ctx context.Context, q *db.Queries, d db.Debate, snap *snaps
 
 	out, taken := []api.SuggestedAnswer{}, map[string]bool{}
 	add := func(text, id string) {
-		if len(out) == maxSuggested || taken[id] {
+		if len(out) == maxSuggested || taken[id] || id != "" && statements[id].Text == hiddenText(ctx) {
 			return
 		}
 		a := api.SuggestedAnswer{Text: text}
@@ -223,9 +226,7 @@ func (s *Server) removableAnswers(ctx context.Context, d db.Debate, snap *snapsh
 	find := argumentation.Finder(snap)
 	for _, r := range rows {
 		id := find(r.CurrentID.String())
-		if _, seen := out[id]; !seen || !out[id] { // two answers may have become one
-			out[id] = every || r.CreatedBy == pg.UUID(u.ID)
-		}
+		out[id] = out[id] || every || r.CreatedBy == pg.UUID(u.ID) // two answers may have become one
 	}
 	return out, nil
 }

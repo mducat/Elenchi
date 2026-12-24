@@ -199,6 +199,25 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
+func TestAnswersOfAPrivateDebate(t *testing.T) {
+	names := handles("ana", "ben")
+	ana, ben := names[0], names[1]
+	_, h := platformServer(t, nil)
+	var g, d idOnly
+	call(t, h, ana, "POST", "/api/v1/groups", `{"name":"Quartier"}`, 201, &g)
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Centre","question":"Faut-il fermer le centre ?","kind":"DELIBERATION","language":"fr",
+		"answers":["Il faut fermer le centre"],"group_id":"`+g.ID+`","visibility":"PRIVATE"}`, 201, &d)
+	all := "/api/v1/debates/" + d.ID + "/answers"
+	var v answersView
+	call(t, h, ana, "GET", all, "", 200, &v)
+	one := all + "/" + v.Answers[0].StatementID
+	for _, r := range [][3]string{{"GET", all}, {"POST", all, `{"text":"Il faut agir"}`}, {"DELETE", one}, {"POST", one + "/claims", `{"side":"FOR","text":"Une raison"}`}} {
+		if code, what := status(t, h, ben, r[0], r[1], r[2]); code != 404 {
+			t.Errorf("%s %s by an outsider: %d %s", r[0], r[1], code, what)
+		}
+	}
+}
+
 func TestSuggestedAnswers(t *testing.T) {
 	ana := handles("ana")[0]
 	s, h := platformServer(t, nil)

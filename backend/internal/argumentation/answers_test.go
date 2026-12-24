@@ -51,6 +51,11 @@ func TestReadAnswers(t *testing.T) {
 	if want := []Unlinked{{"buses", 1}, {"fines", 0}}; !reflect.DeepEqual(unlinked, want) {
 		t.Errorf("unlinked = %+v", unlinked)
 	}
+	s := cityCentre()
+	s.Conflicts = append(s.Conflicts, snapshot.Conflict{ID: "c-centre", Kind: "REBUT", SourceStatementID: "fines", TargetStatementID: "centre", Status: "VALIDATED"})
+	if _, unlinked := ReadAnswers(s); len(unlinked) != 1 {
+		t.Errorf("with a claim that disputes the definition: %+v", unlinked)
+	}
 }
 
 func TestAnswerStandings(t *testing.T) {

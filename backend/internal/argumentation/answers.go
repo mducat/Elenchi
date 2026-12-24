@@ -265,7 +265,7 @@ func (b bearings) unlinked(s *snapshot.Snapshot, find func(string) string, linke
 				u.With++
 			}
 		}
-		if st.Kind == "DEF" && u.With == 0 { // a definition argues for nothing
+		if st.Kind == "DEF" { // a definition argues for nothing, nor does what disputes it
 			return
 		}
 		out = append(out, u)

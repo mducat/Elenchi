@@ -210,6 +210,11 @@ func TestModeration(t *testing.T) {
 	if detail.Statement.Text != "[Hidden by moderation]" {
 		t.Fatalf("statement page shows %q", detail.Statement.Text)
 	}
+	var answers answersView
+	call(t, h, reporter, "GET", "/api/v1/debates/"+d.ID+"/answers", "", 200, &answers)
+	if len(answers.Unlinked) != 0 {
+		t.Fatalf("a hidden claim is listed to be linked: %+v", answers.Unlinked)
+	}
 	call(t, h, mod1, "GET", "/api/v1/moderation/reports", "", 200, &queue)
 	for _, r := range queue {
 		if r.ID == rep.ID {

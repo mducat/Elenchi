@@ -34,7 +34,8 @@ dictionary.
 | `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
 | `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
-| `analysis` | The entry point: `Read`, `Parse`, `Compare`, `Find`, `Keys` |
+| `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
+| `analysis` | The entry point: `Read`, `Parse`, `Compare`, `Find`, `Keys`, `Deduce` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -130,6 +131,41 @@ a debate should admit.
 
 A test fails when a new definition uses a word without an entry or closes a circle. Each word has one sense for all
 definitions; the senses were checked by reading the list of forms, not every sentence.
+
+## Deducing new statements (trial)
+
+`analyze deduce STATEMENTS.json` lists what follows from statements and none of them says. The
+application does not use it yet. Each conclusion carries the statements it rests on, the steps,
+the proposals that would bring it about (`proposals`), the statements it contradicts
+(`against`) and those that contradict what it rests on (`disputed`).
+
+| Strength | Rule |
+|---|---|
+| `sure` | A ban on a kind, or in a place, covers its kinds and parts: cars, so electric cars |
+| `sure` | A source of a kind of thing is a source of that thing: NO2, so air pollution |
+| `likely` | Causes stated in the debate follow one another: the charge cuts traffic, traffic emits NO2, so the charge cuts NO2. Other things being equal |
+
+What the dictionary says a thing causes or is used for is never used: it holds in general, not in
+each case. A statement counts only when all of it was understood. Three steps at most.
+
+Measured on 2026-12-24, conclusions judged by one person, the author of the rules:
+
+| Statements | Fully understood | Conclusions | Right if the facts are | Useful |
+|---|---|---|---|---|
+| Car-free centre, statements (`seed_complex_debate.py`) | 4 of 28 | 7 | 7 | 2 |
+| Same debate, from the raw posts (`seed_natural_debate.py`) | 8 of 34 | the same 7 | 7 | 2 |
+| 15 statements of that debate, reworded simply by the author | 14 of 15 | 13 | 13 | 5 |
+| Capitalism debate (`seed_heated_debate.py`), not read before | 0 of 30 | 0 | | |
+| Real comments and proposals, 14,839 claims | 288 (2 %) | 20, then 2 | 2 | 0 |
+
+- **Reading is the limit, not reasoning.** One unknown word or loose complement is enough to set a
+  statement aside. Most conclusions come from the reworded statements.
+- The 18 wrong conclusions on real posts took figures of speech like "la musique ouvre la France au monde" for access to a
+  place, then listed the countries. Openings no longer give anything, which removed them: the 2 left
+  are not an independent measure.
+- The useful ones are chains: closing the centre to cars improves health, and so does the
+  congestion charge, the rival proposal, by the same facts.
+- No contradiction that was not already visible was found.
 
 ## In PostgreSQL
 

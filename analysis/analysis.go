@@ -8,6 +8,7 @@ import (
 
 	"elenchi/analysis/argument"
 	"elenchi/analysis/concept"
+	"elenchi/analysis/deduce"
 	"elenchi/analysis/frame"
 	"elenchi/analysis/lexicon"
 	"elenchi/analysis/match"
@@ -150,6 +151,28 @@ func (ix *Index) Find(text string) []Link {
 		slices.SortStableFunc(links[from:], func(x, y Link) int { return rank(x.Verdict) - rank(y.Verdict) })
 	}
 	return links
+}
+
+// Deduce returns what follows from statements and none of them says.
+func (a *Analyzer) Deduce(statements []Statement) []*deduce.Conclusion {
+	var facts []deduce.Fact
+	for _, s := range statements {
+		facts = append(facts, a.facts(s)...)
+	}
+	return deduce.Deduce(a.graph, facts)
+}
+
+// facts gives the clauses of a statement, or none when one was not understood: it may be a
+// condition for the rest.
+func (a *Analyzer) facts(s Statement) []deduce.Fact {
+	var facts []deduce.Fact
+	for _, c := range a.Parse(s.Text) {
+		if c.Frame == nil {
+			return nil
+		}
+		facts = append(facts, deduce.Fact{ID: s.ID, Text: c.Text, Frame: c.Frame})
+	}
+	return facts
 }
 
 func rank(v match.Verdict) int {

@@ -183,6 +183,7 @@
 			<p class="muted empty">{t('mod.noAppeals')}</p>
 		{/each}
 	{:else if tab === 'log'}
+		<div class="wide">
 		<table>
 			<thead><tr><th scope="col">{t('mod.when')}</th><th scope="col">{t('mod.moderator')}</th><th scope="col">{t('mod.action')}</th><th scope="col">{t('mod.concerns')}</th><th scope="col">{t('mod.reason')}</th><th scope="col">{t('mod.appeal')}</th></tr></thead>
 			<tbody>
@@ -200,6 +201,7 @@
 				{/each}
 			</tbody>
 		</table>
+		</div>
 	{:else if tab === 'roles' && caps.admin}
 		<form class="card stack roles" onsubmit={setRole}>
 			<p class="small muted">{t('mod.rolesIntro')}</p>
@@ -229,6 +231,7 @@
 	blockquote.hidden { opacity: .6; }
 	.empty { padding: 2rem 0; }
 	table { max-width: 64rem; }
+	@media (max-width: 760px) { table { width: 46rem; } .wide { overflow-x: auto; } }
 	.nowrap { white-space: nowrap; }
 	.roles { max-width: 40rem; }
 	.sk-wrap { max-width: 52rem; }

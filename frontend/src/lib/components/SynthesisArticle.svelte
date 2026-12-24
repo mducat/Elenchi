@@ -31,7 +31,9 @@
 	const entries = $derived(s.answers.flatMap((a, i) => (a.threads ?? []).filter((th) => !isRival(th)).map((thread) => ({
 		thread, side: `${t(thread.kind === 'REASON' ? 'summary.for' : 'summary.against')} ${letter(i)}`.trim()
 	}))));
-	const admitted = $derived(entries.filter((e) => e.thread.state === 'HOLDS'));
+	/** An objection that holds is no common ground: it is why its answer does not. */
+	const unanswered = $derived(entries.filter((e) => e.thread.state === 'HOLDS' && e.thread.kind === 'OBJECTION'));
+	const admitted = $derived(entries.filter((e) => e.thread.state === 'HOLDS' && e.thread.kind !== 'OBJECTION'));
 	const disputed = $derived(entries.filter((e) => e.thread.state === 'UNDECIDED' || e.thread.state === 'DEFEATED'));
 
 	function standing(a: Synthesis['answers'][number]) {
@@ -104,7 +106,7 @@
 
 	// ---- Sources are numbered as they come.
 	const sources = $derived.by(() => {
-		const order = [...answers, ...[...admitted, ...disputed, ...entries].flatMap((e) => [...told([e.thread])].map((x) => x.point.claim)), ...claims.keys()];
+		const order = [...answers, ...[...unanswered, ...admitted, ...disputed, ...entries].flatMap((e) => [...told([e.thread])].map((x) => x.point.claim)), ...claims.keys()];
 		const ids = [...new Set(order.flatMap((id) => claims.get(id)?.sources.map((x) => x.id) ?? []))];
 		return ids.map((id) => s.sources.find((x) => x.id === id)!);
 	});
@@ -184,7 +186,15 @@
 	{#each rivals as pair}<p class="hint">{t('synthesis.rivals', { a: pair.split(',')[0], b: pair.split(',')[1] })}</p>{/each}
 </section>
 
-{#if admitted.length + disputed.length}
+{#if unanswered.length}
+	<section>
+		<h2>{t('synthesis.unanswered', { n: unanswered.length })}</h2>
+		<p class="hint">{t('synthesis.unansweredHint')}</p>
+		{@render points(unanswered)}
+	</section>
+{/if}
+
+{#if unanswered.length + admitted.length + disputed.length}
 	<section>
 		<h2>{t('synthesis.admitted')}</h2>
 		<p class="hint">{t(admitted.length ? 'synthesis.admittedHint' : 'synthesis.noneAdmitted')}</p>
@@ -192,7 +202,7 @@
 	</section>
 	<section>
 		<h2>{t('synthesis.disputed')}</h2>
-		<p class="hint">{t(disputed.length ? 'synthesis.disputedHint' : 'synthesis.noneDisputed')}</p>
+		<p class="hint">{t(disputed.length ? 'synthesis.disputedHint' : unanswered.length ? 'synthesis.nothingElse' : 'synthesis.noneDisputed')}</p>
 		{@render points(disputed)}
 	</section>
 {/if}

@@ -62,7 +62,10 @@
 		if (answer ? answer.standing === 'UNARGUED' : !reasons.length || reasons.every((c) => c.pending))
 			return { key: reasons.length ? ('map.awaitingReview' as const) : ('summary.noArgument' as const), tone: '' };
 		const status = answer?.standing ?? standing?.statuses[p.id] ?? '';
-		return TONE[status] ? { key: TONE[status], tone: status } : null;
+		if (!TONE[status]) return null;
+		const holding = answer ? answer.objections.filter((m) => m.state === 'HOLDS').length
+			: p.children.filter((c) => isObjection(c) && standing?.statuses[c.id] === 'ACCEPTED').length;
+		return { key: status === 'REJECTED' && !holding ? ('summary.unsupported' as const) : TONE[status], tone: status, n: holding };
 	}
 	// Each side shows first what holds, then what waits for a review, then what was answered.
 	const STATES: AnswerMove['state'][] = ['HOLDS', 'UNDECIDED', 'PENDING', 'DEFEATED'];
@@ -165,7 +168,7 @@
 					{@const s = stand(p)}
 					<li class="card">
 						<h3><a href={href(p.id)} onclick={(e) => follow(e, p.id)}>{p.text}</a></h3>
-						{#if s}<p class="stand {s.tone}">{t(s.key)}</p>{/if}
+						{#if s}<p class="stand {s.tone}">{t(s.key, { n: s.n ?? 0 })}</p>{/if}
 						{#each sides(p) as side}
 							{@const { add: more } = side}
 							{#if side.points.length || more}

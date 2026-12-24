@@ -116,9 +116,21 @@ func TestSaysTheClaimAnswered(t *testing.T) {
 			t.Errorf("%s: said %q, want %q", text, got, want)
 		}
 	}
-	b := argument.English().Reply("The centre must be closed to cars! Buses are full.", "The centre must be closed to cars")
-	if len(b.Claims) != 2 || b.Claims[0].End != 33 || len(b.Links) != 1 || b.Links[0].Kind != argument.Support {
-		t.Errorf("same words: %+v", b)
+}
+
+// Without a dictionary, the words of the claims tell.
+func TestEnglishReplies(t *testing.T) {
+	claim := "Our centre should be closed to private cars"
+	for text, want := range map[string]argument.Kind{
+		"I think the centre should be closed to private cars. Buses are full.":                               argument.Support,
+		"The centre should not be closed to private cars.":                                                   argument.Objection,
+		"Paul writes that \"the centre should be closed to private cars\". I don't buy it: shops need them.": argument.Objection,
+		"You say that the centre should be closed. But shops need their customers.":                          argument.Objection,
+	} {
+		b := argument.English().Reply(text, claim)
+		if len(b.Claims) != 2 || len(b.Links) != 1 || b.Links[0].Kind != want || b.Links[0].To != 0 {
+			t.Errorf("%s: %+v", text, b)
+		}
 	}
 }
 

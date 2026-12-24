@@ -52,7 +52,7 @@ type Reader struct {
 	cues *cues
 	verb func(string) bool
 	// Echo tells whether a claim says the same as another, or the contrary. Without it (nil),
-	// only the same words say the same.
+	// only their words tell.
 	Echo func(said, claim string) (same, contrary bool)
 }
 
@@ -226,7 +226,8 @@ func (b *builder) closeList() {
 	b.thesis, b.reasons, b.listed = -1, nil, false
 }
 
-// add records a claim and returns its index, or -1 when nothing is left of it.
+// add records a claim and returns its index, or -1 when nothing is left of it. A claim quoted
+// from the one the text answers is that one.
 func (b *builder) add(p span, reported bool) int {
 	p = b.trim(p)
 	start, words := p.start, 0
@@ -238,7 +239,12 @@ func (b *builder) add(p span, reported bool) int {
 	if words < 2 {
 		return -1
 	}
-	b.out.Claims = append(b.out.Claims, Claim{Start: p.start, End: p.end, Text: upperFirst(string(b.text[kept.start:kept.end])), Reported: reported})
+	text := upperFirst(string(b.text[kept.start:kept.end]))
+	if reported && b.reply && b.quotes(text) {
+		b.sentOf[0] = b.sent
+		return 0
+	}
+	b.out.Claims = append(b.out.Claims, Claim{Start: p.start, End: p.end, Text: text, Reported: reported})
 	b.sentOf = append(b.sentOf, b.sent)
 	b.parOf = append(b.parOf, b.paragraph)
 	b.afterBut = append(b.afterBut, false)
@@ -328,8 +334,11 @@ func (b *builder) clause(c clause) {
 		if to := b.add(claim, true); to >= 0 {
 			b.report = to
 			b.doubted = quoted || cues.doubts.MatchString(string(b.plain[c.start:claim.start]))
-			if cues.agree.MatchString(string(b.plain[c.start:claim.start])) {
+			if words := string(b.plain[c.start:claim.start]); cues.agree.MatchString(words) {
 				b.report = -1
+				if to == 0 {
+					b.take(sideFor, words)
+				}
 			}
 		}
 		if tail := b.trim(rest); quoted && tail.end > tail.start {
@@ -597,6 +606,9 @@ func (b *builder) dispute(i int, cue string) {
 
 func (b *builder) object(from []int) {
 	b.out.Claims[b.report].Disputed = true
+	if b.reply && b.report == 0 {
+		b.side, b.sideCue = sideAgainst, b.cue // and so will what follows
+	}
 	b.link(Objection, from, b.report, b.cue)
 	b.report, b.rejected, b.doubted, b.cue, b.back = -1, false, false, "", nil
 }

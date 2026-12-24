@@ -1,6 +1,7 @@
 package argument
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -129,10 +130,27 @@ func (r *Reader) echo(said, claim string) (same, contrary bool) {
 	if r.Echo != nil {
 		return r.Echo(said, claim)
 	}
-	words := func(s string) []string {
-		return strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) })
+	if a := r.stems(said); len(a) < 2 || !maps.Equal(a, r.stems(claim)) {
+		return false, false
 	}
-	return slices.Equal(words(said), words(claim)), false
+	same = r.cues.negates.MatchString(said) == r.cues.negates.MatchString(claim)
+	return same, !same
+}
+
+// quotes reports whether what a text gives as somebody else's claim is the one it answers, even
+// cut short: "Vous dites que les bus suffisent" is about "Les bus suffisent, même le dimanche".
+func (b *builder) quotes(said string) bool {
+	claim := b.out.Claims[0].Text
+	a, k := b.r.stems(said), b.r.stems(claim)
+	n := common(a, k)
+	if n < 2 || 2*n < len(k) || 5*n < 4*len(a) {
+		return false
+	}
+	if strings.Contains(strings.ToLower(claim), strings.ToLower(said)) {
+		return true
+	}
+	_, contrary := b.r.echo(said, claim)
+	return !contrary && b.r.cues.negates.MatchString(said) == b.r.cues.negates.MatchString(claim)
 }
 
 // stand tells on which side a claim of the author is. What a text says of its own claims, as
@@ -153,6 +171,13 @@ func (b *builder) stand(s string, c clause, contrast bool) stance {
 		side, demand := b.side, cues.demands.MatchString(s)
 		if side != sideAgainst {
 			b.side = sideOpen
+		}
+		if side == sideOpen && !first && !granted {
+			// "X, mais Y": it grants X, and Y is on the side that it may tell later.
+			if i := len(b.out.Claims) - 2; b.parOf[i] == b.paragraph {
+				b.sides[i].aside = true
+			}
+			return stance{}
 		}
 		// "Oui, mais les bus sont pleins" objects; "oui, mais il faut des bus" sets a condition.
 		if side == sideAgainst || !first && !granted || side == sideFor && demand {
@@ -254,16 +279,21 @@ func (r *Reader) Answered(text string, claims []string, same func(said, claim st
 
 // shared is the share of the smaller set of words that the other has too, at least two words.
 func shared(a, b map[string]bool) float64 {
+	n := common(a, b)
+	if n < 2 {
+		return 0
+	}
+	return float64(n) / float64(min(len(a), len(b)))
+}
+
+func common(a, b map[string]bool) int {
 	n := 0
 	for w := range a {
 		if b[w] {
 			n++
 		}
 	}
-	if n < 2 {
-		return 0
-	}
-	return float64(n) / float64(min(len(a), len(b)))
+	return n
 }
 
 // stems gives the words of a text that carry a meaning, cut to their start: a rough way to join

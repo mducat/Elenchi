@@ -54,3 +54,8 @@ Il faut fermer le centre aux voitures.	Oui, parce que le bruit empêche les rive
 Il faut fermer le centre aux voitures.	Non, parce qu'il n'y a pas assez de bus.	against	Il n'y a pas
 Il faut fermer le centre aux voitures.	Parce que la pollution y dépasse les seuils.	for	La pollution
 Il faut fermer le centre aux voitures.	Les bus sont pleins. Je suis contre. Parce que les artisans ont besoin de leur camion.	against / against	Les bus / Les artisans
+Les bus sont assez nombreux, même le dimanche.	Paul dit que « les bus sont assez nombreux ». Or les gens attendent une heure le soir.	against	Les gens attendent
+Les bus sont assez nombreux, même le dimanche.	Vous dites que les bus sont assez nombreux. C'est faux : les gens attendent une heure le soir.	against	Les gens attendent
+Les bus sont assez nombreux, même le dimanche.	Les gens attendent une heure le soir. Il est donc faux de dire que les bus sont assez nombreux.	against	Les gens attendent
+Il faut fermer le centre aux voitures.	Martin écrit que « fermer le centre aux voitures supprime l'essentiel du trafic ». Je n'y crois pas : le trafic se déplace.	?	
+Il faut fermer le centre aux voitures.	L'idée part d'un bon sentiment, mais les artisans ont besoin de leur camion. Je suis donc contre.	against	Les artisans

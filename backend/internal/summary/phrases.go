@@ -24,6 +24,7 @@ type phrases struct {
 	contradicts                         string
 	objectionAwaitsReview, thisIs       string
 	openQuestionAbout, answerTo         string
+	openQuestionOn, inSupportOf         string
 	awaitsAssessment, isDisputed        string
 	unsourced                           func(n int) string
 	headClaims, headAnswers             func(n int) string
@@ -73,6 +74,8 @@ var english = phrases{
 	objectionAwaitsReview: ". This objection awaits review.",
 	thisIs:                ". This is %s.",
 	openQuestionAbout:     "Open question about ",
+	openQuestionOn:        "Open question on the argument ",
+	inSupportOf:           " in support of ",
 	answerTo:              "An answer to ",
 	awaitsAssessment:      " awaits assessment.",
 	isDisputed:            " is disputed.",
@@ -89,8 +92,8 @@ var english = phrases{
 	noObjectionYet: ", with no objection yet",
 	openQuestions:  func(n int) string { return pl(n, "; %d question remains open", "; %d questions remain open") },
 	nothingYet:     "Nothing has been argued yet.",
-	caveat: "Generated from the debate's own statements; standings use the cautious (grounded) semantics " +
-		"and describe the current state of the discussion, not the truth of the claims.",
+	caveat: "Generated from the debate's own statements. “Stands” means that the objections made so far have been " +
+		"answered, not that the claim is true.",
 
 	holds: " currently stands.", doesNotHold: " does not currently stand.", isUndecided: " is undecided for now.",
 	unargued:    " has no reviewed argument yet.",
@@ -133,6 +136,8 @@ var french = phrases{
 	objectionAwaitsReview: ". Cette objection attend d’être relue.",
 	thisIs:                ". Il s’agit %s.",
 	openQuestionAbout:     "Question ouverte sur ",
+	openQuestionOn:        "Question ouverte sur l’argument ",
+	inSupportOf:           " en faveur de ",
 	answerTo:              "Une réponse à ",
 	awaitsAssessment:      " attend d’être évaluée.",
 	isDisputed:            " est contestée.",
@@ -153,8 +158,8 @@ var french = phrases{
 		return plFR(n, " ; %d question reste ouverte", " ; %d questions restent ouvertes")
 	},
 	nothingYet: "Rien n’a encore été argumenté.",
-	caveat: "Généré à partir des énoncés du débat lui-même ; les statuts utilisent la sémantique prudente (fondée) " +
-		"et décrivent l’état actuel de la discussion, pas la vérité des thèses.",
+	caveat: "Généré à partir des énoncés du débat lui-même. « Tient » veut dire que les objections faites jusqu’ici " +
+		"ont reçu une réponse, pas que c’est vrai.",
 
 	holds: " tient pour l’instant.", doesNotHold: " ne tient pas pour l’instant.", isUndecided: " reste indécis pour l’instant.",
 	unargued:    " n’a pas encore d’argument relu.",

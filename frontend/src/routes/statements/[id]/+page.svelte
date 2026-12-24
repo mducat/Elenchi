@@ -263,7 +263,6 @@
 						</li>
 					{/each}
 				</ol>
-				<p class="muted tiny">{t('stmt.layer', { g: statusLabel(s.granularity) })}</p>
 			</section>
 			<section>
 				<h2 class="label">{t('stmt.similar')}</h2>

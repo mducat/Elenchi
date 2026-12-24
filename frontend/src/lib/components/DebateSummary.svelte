@@ -5,7 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { inOrder, isObjection, typeOf, type Point, type Reading } from '$lib/argumentTree';
 	import type { AnswerMove, DebateAnswers as Answers, DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
-	import { i18n, t } from '$lib/i18n.svelte';
+	import { i18n, t, tOr } from '$lib/i18n.svelte';
 	import { writer } from '$lib/writing.svelte';
 	import AddLine from './AddLine.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
@@ -84,6 +84,15 @@
 			side(t('summary.against'), p.children.filter(isObjection), 2, { label: t('answers.addObjection'), field: t('answers.objectionText'), side: 'AGAINST' })
 		];
 	}
+	/** What the colours and shapes on the page mean: only those it shows. */
+	const legend = $derived.by(() => {
+		const shown = theses.slice(0, MANY).flatMap((p) => sides(p).flatMap((s) => s.points.slice(0, s.show).map(({ c }) => c)));
+		const agreed = (section('agreed')?.items ?? []).slice(0, 5).flatMap((it) => points.get(quoted(it)[0]?.ref?.id ?? '') ?? []);
+		return {
+			types: [...new Set([...shown, ...agreed].filter((c) => !isObjection(c)).map(typeOf))].filter((type) => type),
+			objections: shown.some(isObjection)
+		};
+	});
 	async function propose(text: string) {
 		await api.addAnswer(debateId, { text });
 		onchange();
@@ -136,11 +145,11 @@
 		{:else}{s.text}{/if}
 	{/each}
 {/snippet}
-{#snippet row(p: Point | undefined, id: string, words: string, note = '')}
+{#snippet row(p: Point | undefined, id: string, words: string, note = '', context = '')}
 	<li>
 		<a class="point" href={href(id)} onclick={(e) => follow(e, id)}>
 			<PointDot type={p ? typeOf(p) : ''} square={!!p && isObjection(p)} read />
-			<span>{words}{#if note}{' '}<small>{note}</small>{/if}</span>
+			<span>{words}{#if note}{' '}<small>{note}</small>{/if}{#if context}<span class="context">{context}</span>{/if}</span>
 		</a>
 	</li>
 {/snippet}
@@ -189,6 +198,13 @@
 					</li>
 				{/each}
 			</ul>
+			{#if legend.types.length || legend.objections}
+				<ul class="legend" aria-label={t('summary.legend')}>
+					{#if legend.types.length}<li aria-hidden="true">{t('summary.legend')}</li>{/if}
+					{#each legend.types as type}<li><PointDot {type} read />{tOr(`scheme.${type}`, type)}</li>{/each}
+					{#if legend.objections}<li><PointDot type="objection" square read />{t('summary.legendObjection')}</li>{/if}
+				</ul>
+			{/if}
 			{#if theses.length > MANY}<button class="open all" onclick={() => onpoint(theses[MANY].id)}>{t('summary.moreTheses', { n: theses.length - MANY })}</button>{/if}
 		{/if}
 		{#if answers && listed.size}<DebateAnswers {debateId} {answers} {onchange} />{/if}
@@ -217,7 +233,7 @@
 							{#each section('agreed')!.items.slice(0, 5) as it}
 								{@const s = quoted(it)[0]}
 								{@const p = points.get(s?.ref?.id ?? '')}
-								{#if s}{@render row(p, s.ref!.id, text(s), p?.kind === 'FACT' && !p.sources ? t('summary.unsourced') : '')}{/if}
+								{#if s}{@render row(p, s.ref!.id, text(s), p?.kind === 'FACT' && !p.sources ? t('summary.unsourced') : '', p?.parent ? t('summary.backs', { x: p.parent.text }) : '')}{/if}
 							{/each}
 						</ul>
 					</div>
@@ -288,6 +304,10 @@
 	.point:hover { background: var(--paper); }
 	.point > :global(.dot) { width: 16px; height: 16px; margin-top: 3px; }
 	small { margin-left: .25rem; font-size: .88rem; color: var(--warn); white-space: nowrap; }
+	.context { display: block; font-size: .95rem; color: var(--ink-3); }
+	.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .95rem; color: var(--ink-3); }
+	.legend li { display: flex; align-items: center; gap: 8px; }
+	.legend :global(.dot) { width: 14px; height: 14px; }
 	.rest { margin: 4px 0 0 28px; color: var(--ink-3); }
 	.open { display: inline-flex; align-items: center; min-height: 44px; margin-top: auto; padding: 0 18px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
 	.all { justify-self: start; }

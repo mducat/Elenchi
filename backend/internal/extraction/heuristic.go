@@ -66,7 +66,7 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 		ref[i] = fmt.Sprintf("s%d", len(out.Spans)+1)
 		start, end := c.Start, c.End
 		out.Spans = append(out.Spans, Span{
-			Ref: ref[i], Start: &start, End: &end, Quote: string(runes[start:end]), Kind: classify(c.Text), Reported: c.Reported,
+			Ref: ref[i], Start: &start, End: &end, Quote: string(runes[start:end]), Kind: Classify(c.Text), Reported: c.Reported,
 			Confidence: 0.35, CanonicalText: c.Text, MissingInformation: missingInfo(c.Text),
 		})
 	}
@@ -84,7 +84,7 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 		if l.Kind == argument.Support {
 			if len(out.Inferences) < maxInferences {
 				scheme := "consequences"
-				if causalWords.MatchString(b.Claims[l.To].Text) {
+				if SaysCause(b.Claims[l.To].Text) {
 					scheme = "causal_reasoning"
 				}
 				out.Inferences = append(out.Inferences, Inference{
@@ -115,7 +115,8 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 
 func runeLen(s string) int { return len([]rune(s)) }
 
-func classify(s string) string {
+// Classify guesses the kind of a claim from its words.
+func Classify(s string) string {
 	switch {
 	case qualWords.MatchString(s):
 		return "QUAL"
@@ -129,6 +130,9 @@ func classify(s string) string {
 		return "FACT"
 	}
 }
+
+// SaysCause reports whether a claim states that something brings something else about.
+func SaysCause(s string) bool { return causalWords.MatchString(s) }
 
 var numberRe = regexp.MustCompile(`\d`)
 var yearRe = regexp.MustCompile(`\b(1[89]|20)\d\d\b`)

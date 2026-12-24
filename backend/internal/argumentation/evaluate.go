@@ -10,7 +10,7 @@ import (
 )
 
 // EngineVersion is recorded with every evaluation (App. E #8).
-const EngineVersion = "argeng-0.1.0"
+const EngineVersion = "argeng-0.1.1"
 
 // Semantics names an acceptability semantics; the API never says "accepted" alone (§7.2).
 type Semantics string
@@ -140,26 +140,9 @@ func inferenceArg(inf string) string { return "I:" + inf }
 func Build(s *snapshot.Snapshot) *Mapping {
 	m := &Mapping{Arguments: map[string]Argument{}, argsByConclusion: map[string][]string{}}
 
-	// Collapse confirmed duplicates.
-	canon := map[string]string{}
-	for _, r := range s.Relations {
-		if r.Kind == "DUPLICATE_OF" {
-			canon[r.FromID] = r.ToID
-		}
-	}
-	resolve := func(id string) string {
-		seen := map[string]bool{}
-		for {
-			next, ok := canon[id]
-			if !ok || seen[id] {
-				return id
-			}
-			seen[id] = true
-			id = next
-		}
-	}
-	if len(canon) > 0 {
-		m.Notes = append(m.Notes, fmt.Sprintf("%d confirmed duplicate(s) collapsed before construction", len(canon)))
+	resolve, merged := resolver(s)
+	if merged > 0 {
+		m.Notes = append(m.Notes, fmt.Sprintf("%d confirmed duplicate(s) collapsed before construction", merged))
 	}
 
 	concluded := map[string]bool{}
@@ -268,6 +251,52 @@ func Build(s *snapshot.Snapshot) *Mapping {
 		}
 	}
 	return m
+}
+
+// resolver maps a statement to the one that stands for all its confirmed duplicates, and
+// counts those replaced. When they repeat a claim that only another debate has, the one with
+// the lowest id stands for them, so that none is left without an argument.
+func resolver(s *snapshot.Snapshot) (resolve func(id string) string, merged int) {
+	canon := map[string]string{}
+	for _, r := range s.Relations {
+		if r.Kind == "DUPLICATE_OF" {
+			canon[r.FromID] = r.ToID
+		}
+	}
+	follow := func(id string) string {
+		seen := map[string]bool{}
+		for {
+			next, ok := canon[id]
+			if !ok || seen[id] {
+				return id
+			}
+			seen[id] = true
+			id = next
+		}
+	}
+	known := map[string]bool{}
+	for _, st := range s.Statements {
+		known[st.ID] = true
+	}
+	here := map[string]string{} // claim of another debate -> the statement of this one that stands for it
+	for _, st := range s.Statements {
+		if c := follow(st.ID); !known[c] && (here[c] == "" || st.ID < here[c]) {
+			here[c] = st.ID
+		}
+	}
+	resolve = func(id string) string {
+		id = follow(id)
+		if st := here[id]; st != "" {
+			return st
+		}
+		return id
+	}
+	for _, st := range s.Statements {
+		if resolve(st.ID) != st.ID {
+			merged++
+		}
+	}
+	return resolve, merged
 }
 
 // Framework returns the abstract framework for a mapping, restricted to the given defeats.

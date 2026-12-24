@@ -21,6 +21,7 @@ tags:
   - name: critical-questions
   - name: vocabulary
   - name: deductions
+  - name: answers
   - name: tasks
   - name: evaluations
   - name: catalog
@@ -209,6 +210,27 @@ paths:
               schema: {$ref: '#/components/schemas/AnalysisPreview'}
         default: {$ref: '#/components/responses/Error'}
 
+  /analysis/answers:
+    post:
+      operationId: readAnswers
+      tags: [answers]
+      description: |
+        Reads the possible answers in a question: "Should we close the centre?" gives "We should
+        close the centre". Empty when the question names none. Nothing is kept. Open to visitors,
+        and counted as a write by the rate limit. Do not send an idempotency key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuestionToRead'}
+      responses:
+        '200':
+          description: The answers the question names
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AnswersRead'}
+        default: {$ref: '#/components/responses/Error'}
+
   /vocabulary/graph:
     get:
       operationId: getVocabularyGraph
@@ -334,6 +356,81 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DeductionReviewResult'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/answers:
+    get:
+      operationId: listDebateAnswers
+      tags: [answers]
+      description: |
+        The possible answers to the question of the debate, with what is said for and against
+        each, then the claims that bear on none of them.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The debate read from its answers
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateAnswers'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addDebateAnswer
+      tags: [answers]
+      description: |
+        Makes a claim of the debate, or a new one, a possible answer to its question. A text
+        already said in the debate uses the claim that says it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DebateAnswerCreate'}
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateAnswerLink'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/answers/{statementId}:
+    delete:
+      operationId: removeDebateAnswer
+      tags: [answers]
+      description: |
+        Takes an answer off the list (the person who added it, who opened the debate, a reviewer
+        or a group moderator). The claim stays in the debate, with its arguments.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/answers/{statementId}/claims:
+    post:
+      operationId: linkClaimToAnswer
+      tags: [answers]
+      description: |
+        Says what a claim of the debate, or a new one, does to an answer: a reason for it is
+        published as an argument, one against it as an objection. Others then review it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AnswerClaimCreate'}
+      responses:
+        '201':
+          description: Linked (PROPOSED until validated by another participant)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateAnswerLink'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/tasks:
@@ -1409,6 +1506,11 @@ components:
         question: {type: string, minLength: 3, maxLength: 1000}
         kind: {$ref: '#/components/schemas/QuestionKind'}
         language: {type: string, default: en}
+        answers:
+          type: array
+          maxItems: 12
+          items: {type: string, minLength: 3, maxLength: 500}
+          description: The possible answers to the question, in order
         group_id: {type: string, format: uuid, description: Create the debate inside one of your groups}
         visibility:
           type: string
@@ -1620,6 +1722,101 @@ components:
       properties:
         statement_id: {type: string, format: uuid}
         inference_id: {type: string, format: uuid}
+    DebateAnswers:
+      type: object
+      required: [answers, unlinked, suggested]
+      properties:
+        answers:
+          type: array
+          items: {$ref: '#/components/schemas/DebateAnswer'}
+        unlinked:
+          type: array
+          description: Claims that bear on no answer, those that bring the most others with them first
+          items: {$ref: '#/components/schemas/UnlinkedClaim'}
+        suggested:
+          type: array
+          description: |
+            While the debate lists no answer: those its question names, then the claims it argues for.
+          items: {$ref: '#/components/schemas/SuggestedAnswer'}
+    DebateAnswer:
+      type: object
+      required: [statement_id, text, kind, standing, reasons, objections, removable]
+      properties:
+        statement_id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        author: {type: string}
+        standing:
+          type: string
+          enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]
+          description: UNARGUED has no reviewed argument and no objection that holds
+        reasons: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
+        objections: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
+        removable: {type: boolean, description: The caller may take it off the list}
+    AnswerMove:
+      type: object
+      required: [id, claims, state]
+      properties:
+        id: {type: string, format: uuid, description: 'The argument (reasons) or the objection'}
+        claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
+        author: {type: string}
+        state:
+          type: string
+          enum: [HOLDS, UNDECIDED, PENDING, DEFEATED]
+          description: PENDING awaits review and does not count yet
+    ClaimRef:
+      type: object
+      required: [id, text]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+    UnlinkedClaim:
+      type: object
+      required: [statement_id, text, kind, with]
+      properties:
+        statement_id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        author: {type: string}
+        with: {type: integer, description: Other claims that would follow it}
+    SuggestedAnswer:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string}
+        statement_id: {type: string, format: uuid, description: The claim of the debate that already says it}
+    DebateAnswerCreate:
+      type: object
+      description: One of text and statement_id
+      properties:
+        text: {type: string, minLength: 3, maxLength: 500}
+        statement_id: {type: string, format: uuid}
+    AnswerClaimCreate:
+      type: object
+      required: [side]
+      description: One of text and statement_id
+      properties:
+        side: {type: string, enum: [FOR, AGAINST]}
+        text: {type: string, minLength: 3, maxLength: 1000}
+        statement_id: {type: string, format: uuid}
+    DebateAnswerLink:
+      type: object
+      required: [statement_id]
+      properties:
+        statement_id: {type: string, format: uuid}
+        inference_id: {type: string, format: uuid}
+        conflict_id: {type: string, format: uuid}
+    QuestionToRead:
+      type: object
+      required: [question]
+      properties:
+        question: {type: string, minLength: 1, maxLength: 1000}
+        language: {type: string, default: fr}
+    AnswersRead:
+      type: object
+      required: [answers]
+      properties:
+        answers: {type: array, items: {type: string}}
     VocabularyCreate:
       type: object
       required: [label, relation]
@@ -2101,8 +2298,9 @@ components:
           items: {$ref: '#/components/schemas/SummarySection'}
         counts:
           type: object
-          required: [claims, arguments, arguments_pending, objections, objections_pending, open_questions, settled_questions, unsourced_facts]
+          required: [answers, claims, arguments, arguments_pending, objections, objections_pending, open_questions, settled_questions, unsourced_facts]
           properties:
+            answers: {type: integer}
             claims: {type: integer}
             arguments: {type: integer}
             arguments_pending: {type: integer}
@@ -2235,8 +2433,12 @@ components:
       type: object
       required: [statuses, main_claims]
       properties:
-        statuses: {type: object, additionalProperties: {type: string}, description: 'Statement id → ACCEPTED, REJECTED, UNDECIDED or NOT_EVALUATED'}
-        main_claims: {type: array, items: {type: string, format: uuid}}
+        statuses: {type: object, additionalProperties: {type: string}, description: 'Statement id → ACCEPTED, REJECTED, UNDECIDED or NOT_EVALUATED (among others, an answer nobody has backed nor disputed yet)'}
+        main_claims:
+          type: array
+          items: {type: string, format: uuid}
+          description: The possible answers of the debate in order or, when it lists none, the claims nothing else rests on
+        answers: {type: boolean, description: True when main_claims are the possible answers of the debate}
     WhatIfChange:
       type: object
       required: [type]

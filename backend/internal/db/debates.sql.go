@@ -77,28 +77,30 @@ func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
 }
 
 const listDebateAuthorship = `-- name: ListDebateAuthorship :many
-SELECT 'STATEMENT'::text AS kind, s.id, u.handle
+SELECT 'STATEMENT'::text AS kind, s.id, u.handle, s.created_at
 FROM statement s
 JOIN debate_statement ds ON ds.statement_id = s.id
 JOIN app_user u ON u.id = s.created_by
 WHERE ds.debate_id = $1
 UNION ALL
-SELECT 'INFERENCE'::text, i.id, u.handle
+SELECT 'INFERENCE'::text, i.id, u.handle, i.created_at
 FROM inference i JOIN app_user u ON u.id = i.created_by
 WHERE i.debate_id = $1
 UNION ALL
-SELECT 'CONFLICT'::text, c.id, u.handle
+SELECT 'CONFLICT'::text, c.id, u.handle, c.created_at
 FROM conflict c JOIN app_user u ON u.id = c.created_by
 WHERE c.debate_id = $1
+ORDER BY created_at, id
 `
 
 type ListDebateAuthorshipRow struct {
-	Kind   string    `json:"kind"`
-	ID     uuid.UUID `json:"id"`
-	Handle string    `json:"handle"`
+	Kind      string             `json:"kind"`
+	ID        uuid.UUID          `json:"id"`
+	Handle    string             `json:"handle"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
-// Who proposed each statement, inference and objection (for plain-language summaries).
+// Who proposed each statement, inference and objection (for plain-language summaries), oldest first.
 func (q *Queries) ListDebateAuthorship(ctx context.Context, debateID uuid.UUID) ([]ListDebateAuthorshipRow, error) {
 	rows, err := q.db.Query(ctx, listDebateAuthorship, debateID)
 	if err != nil {
@@ -108,7 +110,12 @@ func (q *Queries) ListDebateAuthorship(ctx context.Context, debateID uuid.UUID) 
 	items := []ListDebateAuthorshipRow{}
 	for rows.Next() {
 		var i ListDebateAuthorshipRow
-		if err := rows.Scan(&i.Kind, &i.ID, &i.Handle); err != nil {
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Handle,
+			&i.CreatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -30,22 +30,18 @@ func CrucialQuestions(ctx context.Context, s *snapshot.Snapshot) ([]Crucial, err
 
 	infs := map[string]snapshot.Inference{}
 	usedBy := map[string][]snapshot.Inference{} // statement -> live inferences using it as a premise
-	premise := map[string]bool{}
 	for _, inf := range s.Inferences {
-		if inf.Status == "REJECTED" || inf.Status == "RETRACTED" {
+		if !live(inf.Status) {
 			continue
 		}
 		infs[inf.ID] = inf
 		for _, p := range inf.Premises {
 			usedBy[p] = append(usedBy[p], inf)
-			premise[p] = true
 		}
 	}
-	main := map[string]bool{} // conclusions not used as a premise: the debate's main claims
-	for _, inf := range infs {
-		if !premise[inf.ConclusionID] {
-			main[inf.ConclusionID] = true
-		}
+	main := map[string]bool{}
+	for _, id := range MainClaims(s) {
+		main[id] = true
 	}
 
 	out := []Crucial{}
@@ -120,29 +116,51 @@ func dependents(conclusion string, usedBy map[string][]snapshot.Inference) int {
 // (a question's weight should not depend on whose priorities are selected).
 func groundedStatuses(s *snapshot.Snapshot) map[string]string {
 	m := Build(s)
-	raw := make([]Attack, 0, len(m.Attacks))
-	for _, a := range m.Attacks {
-		raw = append(raw, Attack{From: a.From, To: a.To})
-	}
-	f := m.framework(raw)
+	return m.statuses(s, m.grounded())
+}
+
+func (m *Mapping) statuses(s *snapshot.Snapshot, grounded map[string]Label) map[string]string {
 	out := map[string]string{}
-	for _, r := range statementStatuses(s, m, f.Grounded(), nil, SemGrounded, true) {
+	for _, r := range statementStatuses(s, m, grounded, nil, SemGrounded, true) {
 		out[r.StatementID] = r.Status
 	}
 	return out
 }
 
-// GroundedStatuses is the statement-level grounded status of a snapshot, without value
-// preferences: the reference reading shown while people work on a debate.
-func GroundedStatuses(s *snapshot.Snapshot) map[string]string { return groundedStatuses(s) }
+// grounded labels the arguments with every attack succeeding.
+func (m *Mapping) grounded() map[string]Label {
+	raw := make([]Attack, 0, len(m.Attacks))
+	for _, a := range m.Attacks {
+		raw = append(raw, Attack{From: a.From, To: a.To})
+	}
+	return m.framework(raw).Grounded()
+}
 
-// MainClaims are the conclusions of live arguments that no live argument uses as a
-// premise: what the debate is ultimately about.
+// GroundedStatuses is the statement-level grounded status of a snapshot, without value
+// preferences: the reference reading shown while people work on a debate. An answer that is
+// Unargued is NOT_EVALUATED.
+func GroundedStatuses(s *snapshot.Snapshot) map[string]string {
+	m := Build(s)
+	out := m.statuses(s, m.grounded())
+	for _, id := range AnswerIDs(s) {
+		if m.unargued(id, out[id]) {
+			out[id] = "NOT_EVALUATED"
+		}
+	}
+	return out
+}
+
+// MainClaims are what the debate is ultimately about: the possible answers to its question
+// when it lists some, in order, otherwise the conclusions of live arguments that no live
+// argument uses as a premise.
 func MainClaims(s *snapshot.Snapshot) []string {
+	if ids := AnswerIDs(s); len(ids) > 0 {
+		return ids
+	}
 	premise := map[string]bool{}
 	concl := map[string]bool{}
 	for _, inf := range s.Inferences {
-		if inf.Status == "REJECTED" || inf.Status == "RETRACTED" {
+		if !live(inf.Status) {
 			continue
 		}
 		concl[inf.ConclusionID] = true

@@ -82,9 +82,13 @@ type Snapshot struct {
 	Relations         []Relation         `json:"relations"` // validated relations only
 	Sources           []SourceLink       `json:"sources"`
 	SchemeCatalog     string             `json:"scheme_catalog_version"`
+	// Answers are the possible answers to the debate's question: statement ids, in order.
+	// Left out when there are none, so that such a debate keeps its hash.
+	Answers []string `json:"answers,omitempty"`
 }
 
-// Normalize sorts every collection so that equal graphs hash identically.
+// Normalize sorts every collection so that equal graphs hash identically. Only the answers
+// keep their order, which people chose.
 func (s *Snapshot) Normalize() {
 	s.SchemaVersion = SchemaVersion
 	sort.Slice(s.Statements, func(i, j int) bool { return s.Statements[i].ID < s.Statements[j].ID })

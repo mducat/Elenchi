@@ -12,17 +12,20 @@ import (
 	"elenchi/analysis/frame"
 	"elenchi/analysis/lexicon"
 	"elenchi/analysis/match"
+	"elenchi/analysis/question"
 )
 
 // Analyzer is safe for concurrent use.
 type Analyzer struct {
-	graph  *concept.Graph
-	parser *frame.Parser
+	graph     *concept.Graph
+	parser    *frame.Parser
+	questions *question.Reader
 }
 
 // New builds an analyzer from a word lexicon and a concept graph.
 func New(lex *lexicon.Lexicon, g *concept.Graph) *Analyzer {
-	return &Analyzer{graph: g, parser: frame.NewParser(lex, g)}
+	p := frame.NewParser(lex, g)
+	return &Analyzer{graph: g, parser: p, questions: question.French(lex, p.HasVerb)}
 }
 
 // French uses the embedded dictionaries, plus optional extra vocabulary such as that of a debate.
@@ -64,6 +67,10 @@ func (a *Analyzer) Read(text string) argument.Breakdown {
 	}
 	return b.Merge(func(i, j int) bool { return match.Compare(a.graph, frames[i], frames[j]).Verdict == match.Same })
 }
+
+// Answers lists the answers a question names: "Faut-il fermer le centre ?" gives "Il faut
+// fermer le centre".
+func (a *Analyzer) Answers(q string) []string { return a.questions.Answers(q) }
 
 // Compare links two sentences. With several clauses, the strongest link wins.
 func (a *Analyzer) Compare(s, t string) match.Result {

@@ -238,3 +238,15 @@ export interface IntegritySignal {
 
 /** `answers`: the main claims are the answers to the question that the debate lists, in order. */
 export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[]; answers?: boolean }
+
+/** An argument for an answer, or an objection to it. A pending one waits for a review and does not count yet. */
+export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; state: 'HOLDS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED' }
+/** A possible answer to the question of a debate. Unargued: no reviewed argument yet, nor an objection that holds. */
+export interface DebateAnswer {
+	statement_id: UUID; text: string; kind: StatementKind; author?: string; standing: 'UNARGUED' | 'ACCEPTED' | 'REJECTED' | 'UNDECIDED';
+	reasons: AnswerMove[]; objections: AnswerMove[]; removable: boolean;
+}
+/** A claim that bears on no answer. `with`: how many others would follow it. */
+export interface UnlinkedClaim { statement_id: UUID; text: string; kind: StatementKind; author?: string; with: number }
+/** `suggested`: only while the debate lists no answer. */
+export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClaim[]; suggested: { text: string; statement_id?: UUID }[] }

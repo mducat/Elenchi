@@ -5,6 +5,7 @@
 	import { session } from '$lib/session.svelte';
 	import { t, tOr, ago, i18n } from '$lib/i18n.svelte';
 	import type { GroupDetail, GroupRole } from '$lib/types';
+	import AnswerFields from '$lib/components/AnswerFields.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	const id = $derived(page.params.id as string);
@@ -15,6 +16,7 @@
 	// New debate in this group.
 	let title = $state('');
 	let question = $state('');
+	let answers = $state<string[]>([]);
 	let kind = $state<'INQUIRY' | 'DELIBERATION'>('DELIBERATION');
 	let visibility = $state<'PUBLIC' | 'PRIVATE'>('PRIVATE');
 
@@ -80,7 +82,7 @@
 		e.preventDefault();
 		error = '';
 		try {
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, group_id: id, visibility });
+			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), group_id: id, visibility });
 			goto(`/debates/${d.id}`);
 		} catch (err) {
 			error = errorMessage(err);
@@ -123,6 +125,11 @@
 				<h2>{t('groups.newDebate')}</h2>
 				<div><label for="dt">{t('common.title')}</label><input id="dt" bind:value={title} required minlength="3" maxlength="200" /></div>
 				<div><label for="dq">{t('home.question')}</label><textarea id="dq" bind:value={question} required minlength="3" maxlength="1000" rows="2"></textarea></div>
+				<fieldset>
+					<legend>{t('answers.title')}</legend>
+					<p class="small muted">{t('answers.hint')}</p>
+					<AnswerFields bind:answers {question} />
+				</fieldset>
 				<div class="row">
 					<select aria-label={t('common.type')} bind:value={kind} style="width:auto">
 						<option value="DELIBERATION">{t('home.deliberation')}</option>
@@ -187,6 +194,7 @@
 	.layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2rem; margin-top: 1.5rem; }
 	@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 	.label { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 .6rem; }
+	fieldset { border: none; padding: 0; margin: .6rem 0 0; }
 	.deb { margin-bottom: .7rem; }
 	.deb h3 { margin: 0 0 .2rem; }
 	.deb p { margin: .2rem 0; }

@@ -37,6 +37,8 @@ const (
 	ModerationReportCreated     = "ModerationReportCreated"
 	ModerationActionRecorded    = "ModerationActionRecorded"
 	DebateCreated               = "DebateCreated"
+	DebateAnswerAdded           = "DebateAnswerAdded"
+	DebateAnswerRemoved         = "DebateAnswerRemoved"
 	UserExportRequested         = "UserExportRequested"
 	UserDeletionRequested       = "UserDeletionRequested"
 )

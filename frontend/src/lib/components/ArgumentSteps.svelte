@@ -105,7 +105,7 @@
 
 	const types = $derived([...new Set(all.map(typeOf).filter(Boolean))]);
 	const typeName = (type: string) => (type === 'objection' ? t('steps.objection') : tOr(`scheme.${type}`, type));
-	const role = (p: Point) => (typeOf(p) ? typeName(typeOf(p)) : p.link ? '' : p.children.length ? t('steps.thesis') : t('steps.loose'));
+	const role = (p: Point) => (typeOf(p) ? typeName(typeOf(p)) : p.link ? '' : p.answer ? t('steps.possibleAnswer') : p.children.length ? t('steps.thesis') : t('steps.loose'));
 	const MARK: Record<string, 'mark.stands' | 'mark.fails' | 'mark.undecided'> = {
 		ACCEPTED: 'mark.stands', REJECTED: 'mark.fails', UNDECIDED: 'mark.undecided'
 	};

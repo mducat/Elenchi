@@ -1247,6 +1247,14 @@ type Debate struct {
 	GroupID    uuid.NullUUID      `json:"group_id"`
 }
 
+type DebateAnswer struct {
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	Position    int32              `json:"position"`
+	CreatedBy   uuid.NullUUID      `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type DebateGroup struct {
 	ID          uuid.UUID          `json:"id"`
 	Name        string             `json:"name"`

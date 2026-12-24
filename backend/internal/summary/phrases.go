@@ -10,7 +10,7 @@ type phrases struct {
 	someone     string
 	placeholder string // a statement without text
 
-	titleClaims, titleAgreed, titleDisputed, titleMissing string
+	titleClaims, titleOtherClaims, titleAgreed, titleDisputed, titleMissing string
 
 	argues, because, and, comma            string
 	awaitsReview, stands, fails, undecided string
@@ -26,13 +26,17 @@ type phrases struct {
 	openQuestionAbout, answerTo         string
 	awaitsAssessment, isDisputed        string
 	unsourced                           func(n int) string
-	headClaims                          func(n int) string
+	headClaims, headAnswers             func(n int) string
 	facing                              func(n int) string
 	awaiting                            func(n int) string
 	noObjectionYet                      string
 	openQuestions                       func(n int) string
 	nothingYet                          string
 	caveat                              string
+
+	// Which answers hold: after the quoted answer, or about all of them.
+	holds, doesNotHold, isUndecided, unargued string
+	severalHold, noneHolds, noneArgued        string
 }
 
 func pl(n int, one, other string) string {
@@ -45,7 +49,7 @@ func pl(n int, one, other string) string {
 var english = phrases{
 	open: "“", close: "”", colon: ": ", someone: "Someone", placeholder: "(statement)",
 
-	titleClaims: "Main claims", titleAgreed: "Common ground", titleDisputed: "Where it is disputed", titleMissing: "What is missing",
+	titleClaims: "Main claims", titleOtherClaims: "Other claims", titleAgreed: "Common ground", titleDisputed: "Where it is disputed", titleMissing: "What is missing",
 
 	argues: " argues that ", because: ", because ", and: " and ", comma: ", ",
 	awaitsReview: ". This argument still awaits review.",
@@ -76,7 +80,10 @@ var english = phrases{
 		return pl(n, "%d factual statement used in arguments has no source yet, for example ",
 			"%d factual statements used in arguments have no source yet, for example ")
 	},
-	headClaims:     func(n int) string { return pl(n, "%d main claim is on the table", "%d main claims are on the table") },
+	headClaims: func(n int) string { return pl(n, "%d main claim is on the table", "%d main claims are on the table") },
+	headAnswers: func(n int) string {
+		return pl(n, "%d possible answer is on the table", "%d possible answers are on the table")
+	},
 	facing:         func(n int) string { return pl(n, ", facing %d objection", ", facing %d objections") },
 	awaiting:       func(n int) string { return fmt.Sprintf(" (%d awaiting review)", n) },
 	noObjectionYet: ", with no objection yet",
@@ -84,6 +91,11 @@ var english = phrases{
 	nothingYet:     "Nothing has been argued yet.",
 	caveat: "Generated from the debate's own statements; standings use the cautious (grounded) semantics " +
 		"and describe the current state of the discussion, not the truth of the claims.",
+
+	holds: " currently stands.", doesNotHold: " does not currently stand.", isUndecided: " is undecided for now.",
+	unargued:    " has no reviewed argument yet.",
+	severalHold: "%d of them currently stand.", noneHolds: "None of them currently stands.",
+	noneArgued: "None of them has a reviewed argument yet.",
 }
 
 // French counts follow French plural rules: 0 and 1 take the singular.
@@ -97,7 +109,7 @@ func plFR(n int, one, other string) string {
 var french = phrases{
 	open: "« ", close: " »", colon: " : ", someone: "Quelqu’un", placeholder: "(énoncé)",
 
-	titleClaims: "Thèses principales", titleAgreed: "Points d’accord", titleDisputed: "Points de désaccord", titleMissing: "Ce qui manque",
+	titleClaims: "Thèses principales", titleOtherClaims: "Autres thèses", titleAgreed: "Points d’accord", titleDisputed: "Points de désaccord", titleMissing: "Ce qui manque",
 
 	argues: " soutient que ", because: ", car ", and: " et ", comma: ", ",
 	awaitsReview: ". Cet argument attend encore d’être relu.",
@@ -131,6 +143,9 @@ var french = phrases{
 	headClaims: func(n int) string {
 		return plFR(n, "%d thèse principale est sur la table", "%d thèses principales sont sur la table")
 	},
+	headAnswers: func(n int) string {
+		return plFR(n, "%d réponse possible est sur la table", "%d réponses possibles sont sur la table")
+	},
 	facing:         func(n int) string { return plFR(n, ", face à %d objection", ", face à %d objections") },
 	awaiting:       func(n int) string { return plFR(n, " (%d en attente de relecture)", " (%d en attente de relecture)") },
 	noObjectionYet: ", sans objection pour l’instant",
@@ -140,6 +155,11 @@ var french = phrases{
 	nothingYet: "Rien n’a encore été argumenté.",
 	caveat: "Généré à partir des énoncés du débat lui-même ; les statuts utilisent la sémantique prudente (fondée) " +
 		"et décrivent l’état actuel de la discussion, pas la vérité des thèses.",
+
+	holds: " tient pour l’instant.", doesNotHold: " ne tient pas pour l’instant.", isUndecided: " reste indécis pour l’instant.",
+	unargued:    " n’a pas encore d’argument relu.",
+	severalHold: "%d d’entre elles tiennent pour l’instant.", noneHolds: "Aucune ne tient pour l’instant.",
+	noneArgued: "Aucune n’a encore d’argument relu.",
 }
 
 func phrasesFor(lang string) phrases {

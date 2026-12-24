@@ -15,6 +15,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | File | Content |
 |---|---|
 | `handlers_debates.go`, `handlers_statements.go`, `handlers_arguments.go` | Core graph: debates, statements, inferences, conflicts, questions |
+| `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `handlers_suggestions.go` | Reviewing extraction output |
 | `handlers_discovery.go` | Search, discovery, what-if, profiles, signals |
 | `handlers_groups.go`, `handlers_moderation.go`, `handlers_interop.go` | Groups, moderation, export/import |

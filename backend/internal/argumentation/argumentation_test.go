@@ -265,6 +265,21 @@ func TestDuplicatesAreCollapsed(t *testing.T) {
 	}
 }
 
+func TestDuplicatesOfAnotherDebate(t *testing.T) {
+	// Both claims repeat one that only another debate has: they count here, as one.
+	s := &snapshot.Snapshot{
+		Statements: []snapshot.Statement{{ID: "close", Kind: "NORM"}, {ID: "shops2", Kind: "FACT"}, {ID: "shops1", Kind: "FACT"}},
+		Relations:  []snapshot.Relation{{Kind: "DUPLICATE_OF", FromID: "shops1", ToID: "elsewhere"}, {Kind: "DUPLICATE_OF", FromID: "shops2", ToID: "elsewhere"}},
+		Conflicts:  []snapshot.Conflict{{ID: "c", Kind: "REBUT", SourceStatementID: "shops2", TargetStatementID: "close", Status: "VALIDATED"}},
+	}
+	if m := Build(s); len(m.Arguments) != 2 || m.Arguments["P:shops1"].ID == "" || len(m.Notes) != 1 {
+		t.Errorf("arguments = %v, notes = %v", m.Arguments, m.Notes)
+	}
+	if got := GroundedStatuses(s); got["close"] != "REJECTED" || got["shops1"] != "ACCEPTED" {
+		t.Errorf("the objection does not count: %v", got)
+	}
+}
+
 func TestSettledQuestionsAreCountedSeparately(t *testing.T) {
 	s := swedish("VALIDATED")
 	s.CriticalQuestions = []snapshot.CriticalQuestion{

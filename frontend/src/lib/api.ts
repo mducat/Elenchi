@@ -7,7 +7,7 @@ import type {
 	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, StatementKind, SourceLink, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
@@ -41,12 +41,20 @@ async function send<T>(method: string, path: string, body?: unknown, keep = true
 
 export const api = {
 	listDebates: () => request<{ items: Debate[] }>('GET', '/debates'),
-	createDebate: (b: { title: string; question: string; kind: string; language?: string; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
+	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
 		request<Debate>('POST', '/debates', b),
 	previewAnalysis: (text: string, language: string) => request<AnalysisPreview>('POST', '/analysis/preview', { text, language }, false),
 	exportDebate: (id: string, format: 'aif' | 'jsonld') => request<Record<string, unknown>>('GET', `/debates/${id}/export?format=${format}`),
 	importClaimReview: (id: string, doc: unknown) => request<ClaimReviewImportResult>('POST', `/debates/${id}/import/claimreview`, doc),
 
+	/** The answers a question names. */
+	readAnswers: (question: string, language: string) => request<{ answers: string[] }>('POST', '/analysis/answers', { question, language }, false),
+	answers: (debateId: string) => request<DebateAnswers>('GET', `/debates/${debateId}/answers`),
+	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
+	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),
+	/** Published as an argument or an objection that someone else reviews. */
+	linkToAnswer: (debateId: string, answer: string, side: 'FOR' | 'AGAINST', claim: { text: string } | { statement_id: string }) =>
+		request<{ statement_id: string }>('POST', `/debates/${debateId}/answers/${answer}/claims`, { side, ...claim }),
 	standing: (debateId: string) => request<Standing>('GET', `/debates/${debateId}/standing`),
 	whatIf: (debateId: string, statement: string, o: { semantics?: Semantics; profile?: string; max?: number } = {}) => {
 		const p = new URLSearchParams({ statement });

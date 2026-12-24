@@ -135,6 +135,9 @@ func TestNotifications(t *testing.T) {
 			t.Fatal("people are never notified of their own actions")
 		}
 	}
+	if n.AwaitingReview == nil || len(n.AwaitingReview) > 0 {
+		t.Errorf("nothing awaits their review: %+v, want an empty list", n.AwaitingReview)
+	}
 
 	// Someone taking part in the debate sees the objection awaiting review.
 	call(t, h, watcher, "POST", "/api/v1/debates/"+d+"/statements", `{"text":"I live in the area","kind":"FACT","language":"en"}`, 201, nil)

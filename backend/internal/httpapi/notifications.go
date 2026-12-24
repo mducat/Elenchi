@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -48,7 +49,7 @@ func (s *Server) ListNotifications(ctx context.Context, _ api.ListNotificationsR
 		return nil, err
 	}
 	out := api.ListNotifications200JSONResponse{Items: []api.Notification{}, Unread: int(unread)}
-	out.AwaitingReview = out.AwaitingReview[:0]
+	out.AwaitingReview = slices.Grow(out.AwaitingReview, 1) // [] rather than null when nothing awaits
 	for _, n := range rows {
 		item := api.Notification{Id: n.ID, Type: api.NotificationType(n.Type), SubjectType: n.SubjectType, SubjectId: n.SubjectID,
 			DebateId: pg.UUIDOrNil(n.DebateID), CreatedAt: ts(n.CreatedAt), Read: n.ReadAt.Valid, ActorHandle: pg.StrPtr(n.ActorHandle)}
@@ -73,9 +74,6 @@ func (s *Server) ListNotifications(ctx context.Context, _ api.ListNotificationsR
 				Title    string    `json:"title"`
 			}{Count: int(d.Awaiting), DebateId: d.ID, Title: d.Title})
 		}
-	}
-	if out.AwaitingReview == nil {
-		out.AwaitingReview = out.AwaitingReview[:0:0]
 	}
 	return out, nil
 }

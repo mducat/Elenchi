@@ -60,6 +60,9 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	var refs []uuid.UUID
 	for _, i := range infs {
 		refs = append(refs, i.ConclusionID)
+		if i.WarrantID.Valid {
+			refs = append(refs, i.WarrantID.UUID)
+		}
 	}
 	for _, p := range prems {
 		refs = append(refs, p.StatementID)
@@ -72,8 +75,16 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 			refs = append(refs, c.TargetStatementID.UUID)
 		}
 	}
+	for _, c := range cqs {
+		if c.AnswerStatementID.Valid {
+			refs = append(refs, c.AnswerStatementID.UUID)
+		}
+	}
 	for _, r := range rels {
 		refs = append(refs, r.FromID, r.ToID)
+	}
+	for _, l := range links {
+		refs = append(refs, l.StatementID)
 	}
 	current := map[uuid.UUID]uuid.UUID{}
 	if len(refs) > 0 {

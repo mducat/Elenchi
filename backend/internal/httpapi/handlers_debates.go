@@ -517,7 +517,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		claims[id] = api.ClaimRef{Id: st.ID, Text: st.Text}
 		if st.Status == db.EditorialStatusRETRACTED {
 			gone[id] = true
-			g.Withdrawn = append(g.Withdrawn, api.WithdrawnItem{Id: st.ID, Kind: api.CLAIM, Claims: []api.ClaimRef{claims[id]},
+			g.Withdrawn = append(g.Withdrawn, api.WithdrawnItem{Id: st.ID, Kind: api.WithdrawnItemKindCLAIM, Claims: []api.ClaimRef{claims[id]},
 				WithdrawnBy: pg.UUIDOrNil(st.CreatedBy), WithdrawnAt: ts(st.CreatedAt)})
 			continue
 		}
@@ -538,7 +538,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 		if i.WithdrawnAt.Valid {
 			gone[id] = true
-			w := api.WithdrawnItem{Id: i.ID, Kind: api.ARGUMENT, WithdrawnBy: pg.UUIDOrNil(i.CreatedBy), WithdrawnAt: ts(i.WithdrawnAt), About: &about}
+			w := api.WithdrawnItem{Id: i.ID, Kind: api.WithdrawnItemKindARGUMENT, WithdrawnBy: pg.UUIDOrNil(i.CreatedBy), WithdrawnAt: ts(i.WithdrawnAt), About: &about}
 			for _, p := range premisesOf[i.ID] {
 				w.Claims = append(w.Claims, claims[p])
 			}
@@ -584,7 +584,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 		if c.WithdrawnAt.Valid {
 			if about := claims[to]; !gone[from] && !gone[to] {
-				g.Withdrawn = append(g.Withdrawn, api.WithdrawnItem{Id: c.ID, Kind: api.OBJECTION, Claims: []api.ClaimRef{claims[from]}, About: &about,
+				g.Withdrawn = append(g.Withdrawn, api.WithdrawnItem{Id: c.ID, Kind: api.WithdrawnItemKindOBJECTION, Claims: []api.ClaimRef{claims[from]}, About: &about,
 					WithdrawnBy: pg.UUIDOrNil(c.CreatedBy), WithdrawnAt: ts(c.WithdrawnAt)})
 			}
 			continue

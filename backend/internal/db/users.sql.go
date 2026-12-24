@@ -45,6 +45,35 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (AppUser, error) {
 	return i, err
 }
 
+const listHandles = `-- name: ListHandles :many
+SELECT id, handle FROM app_user WHERE id = ANY($1::uuid[])
+`
+
+type ListHandlesRow struct {
+	ID     uuid.UUID `json:"id"`
+	Handle string    `json:"handle"`
+}
+
+func (q *Queries) ListHandles(ctx context.Context, ids []uuid.UUID) ([]ListHandlesRow, error) {
+	rows, err := q.db.Query(ctx, listHandles, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHandlesRow{}
+	for rows.Next() {
+		var i ListHandlesRow
+		if err := rows.Scan(&i.ID, &i.Handle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertUserByHandle = `-- name: UpsertUserByHandle :one
 INSERT INTO app_user (id, handle)
 VALUES ($1, $2)

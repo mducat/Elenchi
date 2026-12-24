@@ -82,89 +82,131 @@ func Finder(s *snapshot.Snapshot) func(string) string {
 
 func live(reviewStatus string) bool { return reviewStatus != "REJECTED" && reviewStatus != "RETRACTED" }
 
+// reading is a debate with what the engine says of its moves.
+type reading struct {
+	*snapshot.Snapshot
+	find       func(string) string
+	m          *Mapping
+	labels     map[string]Label
+	conclusion map[string]string           // of each argument
+	alone      map[string]map[string]Label // by claim: the labels if nothing objected to it directly
+}
+
+func read(s *snapshot.Snapshot) *reading {
+	r := &reading{Snapshot: s, find: Finder(s), m: Build(s), conclusion: map[string]string{}, alone: map[string]map[string]Label{}}
+	r.labels = r.m.grounded()
+	for _, inf := range s.Inferences {
+		r.conclusion[inf.ID] = r.find(inf.ConclusionID)
+	}
+	return r
+}
+
+// reason reads an argument as a move for its conclusion.
+func (r *reading) reason(inf snapshot.Inference) Move {
+	mv := Move{ID: inf.ID, State: Pending}
+	for _, p := range inf.Premises {
+		if p = r.find(p); p != "" {
+			mv.Claims = append(mv.Claims, p)
+		}
+	}
+	if inf.Status == "VALIDATED" {
+		c := r.conclusion[inf.ID]
+		if r.alone[c] == nil {
+			r.alone[c] = unopposed(r.Snapshot, r.labels, r.find, c)
+		}
+		mv.State = moveState(r.alone[c], []string{inferenceArg(inf.ID)})
+	}
+	return mv
+}
+
+// objection reads a conflict as a move of the claim that objects. It has no claim when the
+// debate does not have it any more.
+func (r *reading) objection(cf snapshot.Conflict) Move {
+	from := r.find(cf.SourceStatementID)
+	attackers := r.m.argsByConclusion[from]
+	if cf.SourceInferenceID != "" {
+		from, attackers = r.conclusion[cf.SourceInferenceID], nil
+		if a := inferenceArg(cf.SourceInferenceID); r.m.Arguments[a].ID != "" {
+			attackers = []string{a}
+		}
+	}
+	mv := Move{ID: cf.ID, State: Pending}
+	if from != "" {
+		mv.Claims = []string{from}
+	}
+	if cf.Status == "VALIDATED" {
+		mv.State = moveState(r.labels, attackers)
+	}
+	return mv
+}
+
+// bearings tells which claims speak for others or against them, reviewed or not.
+func (r *reading) bearings() bearings {
+	b := bearings{}
+	for _, inf := range r.Inferences {
+		if live(inf.Status) {
+			for _, p := range inf.Premises {
+				b.add(r.find(p), r.conclusion[inf.ID])
+			}
+		}
+	}
+	for _, cf := range r.Conflicts {
+		if !live(cf.Status) {
+			continue
+		}
+		to := r.find(cf.TargetStatementID) // or the claim that the reasoning objected to leads to
+		if cf.TargetInferenceID != "" {
+			to = r.conclusion[cf.TargetInferenceID]
+		}
+		for _, from := range r.objection(cf).Claims {
+			b.add(from, to)
+		}
+	}
+	for _, q := range r.CriticalQuestions {
+		if q.AnswerStatementID != "" { // defends the argument in question
+			b.add(r.find(q.AnswerStatementID), r.conclusion[q.InferenceID])
+		}
+	}
+	for _, rel := range r.Relations {
+		if rel.Kind == "REFINES" {
+			b.add(r.find(rel.FromID), r.find(rel.ToID))
+			b.add(r.find(rel.ToID), r.find(rel.FromID))
+		}
+	}
+	return b
+}
+
 // ReadAnswers reads a debate from its possible answers: what is said of each, then the claims
 // linked to none, those that bring the most others with them first. Links count as soon as they
 // are proposed, standings only once they are reviewed.
 func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
-	find := Finder(s)
-	m := Build(s)
-	labels := m.grounded()
-	status := m.statuses(s, labels)
+	r := read(s)
+	find, status := r.find, r.m.statuses(s, r.labels)
 	ids := AnswerIDs(s)
 	answers := make([]Answer, len(ids))
 	at := map[string]int{}
 	for i, id := range ids {
 		at[id] = i
 		answers[i] = Answer{ID: id, Standing: status[id]}
-		if m.unargued(id, status[id]) {
+		if r.m.unargued(id, status[id]) {
 			answers[i].Standing = Unargued
 		}
 	}
 
-	bearing := bearings{} // what bears on each claim
-	conclusion := map[string]string{}
-	alone := map[string]map[string]Label{} // by answer
 	for _, inf := range s.Inferences {
-		conclusion[inf.ID] = inf.ConclusionID
-		if !live(inf.Status) {
-			continue
-		}
-		c := find(inf.ConclusionID)
-		var premises []string
-		for _, p := range inf.Premises {
-			if p = find(p); p != "" {
-				premises = append(premises, p)
-				bearing.add(p, c)
-			}
-		}
-		if i, ok := at[c]; ok {
-			mv := Move{ID: inf.ID, Claims: premises, State: Pending}
-			if inf.Status == "VALIDATED" {
-				if alone[c] == nil {
-					alone[c] = unopposed(s, labels, find, c)
-				}
-				mv.State = moveState(alone[c], []string{inferenceArg(inf.ID)})
-			}
-			answers[i].Reasons = append(answers[i].Reasons, mv)
+		if i, ok := at[r.conclusion[inf.ID]]; ok && live(inf.Status) {
+			answers[i].Reasons = append(answers[i].Reasons, r.reason(inf))
 		}
 	}
 	for _, cf := range s.Conflicts {
-		if !live(cf.Status) {
-			continue
-		}
-		from := find(cf.SourceStatementID)
-		attackers := m.argsByConclusion[from]
-		if cf.SourceInferenceID != "" {
-			from, attackers = find(conclusion[cf.SourceInferenceID]), nil
-			if a := inferenceArg(cf.SourceInferenceID); m.Arguments[a].ID != "" {
-				attackers = []string{a}
+		if i, ok := at[find(cf.TargetStatementID)]; ok && live(cf.Status) && cf.TargetInferenceID == "" {
+			if mv := r.objection(cf); len(mv.Claims) > 0 {
+				answers[i].Objections = append(answers[i].Objections, mv)
 			}
-		}
-		to := find(cf.TargetStatementID) // or the claim that the reasoning objected to leads to
-		if cf.TargetInferenceID != "" {
-			to = find(conclusion[cf.TargetInferenceID])
-		}
-		bearing.add(from, to)
-		if i, ok := at[to]; ok && cf.TargetInferenceID == "" && from != "" {
-			mv := Move{ID: cf.ID, Claims: []string{from}, State: Pending}
-			if cf.Status == "VALIDATED" {
-				mv.State = moveState(labels, attackers)
-			}
-			answers[i].Objections = append(answers[i].Objections, mv)
-		}
-	}
-	for _, q := range s.CriticalQuestions {
-		if q.AnswerStatementID != "" { // defends the argument in question
-			bearing.add(find(q.AnswerStatementID), find(conclusion[q.InferenceID]))
-		}
-	}
-	for _, r := range s.Relations {
-		if r.Kind == "REFINES" {
-			bearing.add(find(r.FromID), find(r.ToID))
-			bearing.add(find(r.ToID), find(r.FromID))
 		}
 	}
 
+	bearing := r.bearings()
 	linked := map[string]bool{}
 	for i := range answers {
 		a := &answers[i]
@@ -213,6 +255,38 @@ func moveState(labels map[string]Label, args []string) MoveState {
 
 func moveRank(m MoveState) int {
 	return slices.Index([]MoveState{Holds, Undecided, Pending, Defeated}, m)
+}
+
+// Positions are what a debate comes down to: the possible answers to its question when it lists
+// some, otherwise the main claims, or failing any the claims objected to, that are not there
+// only to speak for another of them or against it.
+func Positions(s *snapshot.Snapshot) []string {
+	if ids := AnswerIDs(s); len(ids) > 0 {
+		return ids
+	}
+	r := read(s)
+	among := map[string]bool{}
+	for _, id := range MainClaims(s) {
+		among[r.find(id)] = true
+	}
+	if len(among) == 0 {
+		for _, cf := range s.Conflicts {
+			if live(cf.Status) {
+				among[r.find(cf.TargetStatementID)] = true
+			}
+		}
+	}
+	var ids []string
+	bearing, on := r.bearings(), map[string]map[string]bool{}
+	for _, st := range s.Statements {
+		if among[st.ID] && st.Kind != "DEF" {
+			ids = append(ids, st.ID)
+			on[st.ID] = bearing.on(st.ID)
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
+		return slices.ContainsFunc(ids, func(other string) bool { return on[other][id] && !on[id][other] })
+	})
 }
 
 // bearings lists, for each claim, those that speak for it or against it.

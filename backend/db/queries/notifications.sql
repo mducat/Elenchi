@@ -42,5 +42,6 @@ WITH mine AS (
 )
 SELECT d.id, d.title, count(*)::int AS awaiting
 FROM pending p JOIN mine USING (debate_id) JOIN debate d ON d.id = p.debate_id
+WHERE d.concluded_at IS NULL
 GROUP BY d.id, d.title
 ORDER BY awaiting DESC;

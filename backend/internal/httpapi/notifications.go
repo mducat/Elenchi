@@ -164,6 +164,12 @@ func (s *Server) describeSubject(ctx context.Context, typ string, id uuid.UUID) 
 			return "", uuid.Nil
 		}
 		return truncate(s.maskContribution(ctx, c), 140), uuid.Nil
+	case "debate":
+		d, err := q.GetDebate(ctx, id)
+		if err != nil {
+			return "", uuid.Nil
+		}
+		return truncate(d.Title, 140), uuid.Nil
 	case "moderation_action":
 		a, err := q.GetModerationAction(ctx, id)
 		if err != nil {

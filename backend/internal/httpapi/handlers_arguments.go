@@ -205,7 +205,7 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 		return nil, err
 	}
 	b := req.Body
-	if _, err := s.readableDebate(ctx, b.DebateId); err != nil {
+	if _, err := s.openDebate(ctx, b.DebateId); err != nil {
 		return nil, err
 	}
 	switch b.Kind {

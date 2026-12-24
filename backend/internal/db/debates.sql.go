@@ -15,7 +15,7 @@ import (
 const createDebate = `-- name: CreateDebate :one
 INSERT INTO debate (id, title, question, kind, language, visibility, created_by, group_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id
+RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at
 `
 
 type CreateDebateParams struct {
@@ -51,12 +51,13 @@ func (q *Queries) CreateDebate(ctx context.Context, arg CreateDebateParams) (Deb
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.GroupID,
+		&i.ConcludedAt,
 	)
 	return i, err
 }
 
 const getDebate = `-- name: GetDebate :one
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id FROM debate WHERE id = $1
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at FROM debate WHERE id = $1
 `
 
 func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
@@ -72,6 +73,7 @@ func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.GroupID,
+		&i.ConcludedAt,
 	)
 	return i, err
 }
@@ -127,7 +129,7 @@ func (q *Queries) ListDebateAuthorship(ctx context.Context, debateID uuid.UUID) 
 }
 
 const listDebates = `-- name: ListDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id FROM debate
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at FROM debate
 WHERE visibility = 'PUBLIC'
   AND ($2::timestamptz IS NULL OR created_at < $2)
 ORDER BY created_at DESC
@@ -158,6 +160,7 @@ func (q *Queries) ListDebates(ctx context.Context, arg ListDebatesParams) ([]Deb
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.GroupID,
+			&i.ConcludedAt,
 		); err != nil {
 			return nil, err
 		}

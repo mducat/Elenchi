@@ -14,3 +14,6 @@ SET handle = 'deleted-' || substr(id::text, 1, 8),
     settings = '{}'::jsonb,
     deleted_at = now()
 WHERE id = $1;
+
+-- name: ListHandles :many
+SELECT id, handle FROM app_user WHERE id = ANY(sqlc.arg('ids')::uuid[]);

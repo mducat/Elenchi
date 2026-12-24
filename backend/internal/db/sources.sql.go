@@ -141,3 +141,54 @@ func (q *Queries) ListSourcesForStatements(ctx context.Context, statementIds []u
 	}
 	return items, nil
 }
+
+const listSourcesOfClaims = `-- name: ListSourcesOfClaims :many
+SELECT v.id AS claim_id, ss.role, source.id, source.source_type, source.hierarchy_level, source.title, source.publisher, source.uri, source.published_at, source.retrieved_at, source.citation, source.correction_status, source.created_by, source.created_at
+FROM statement v JOIN statement w ON w.canonical_id = v.canonical_id
+JOIN statement_source ss ON ss.statement_id = w.id
+JOIN source ON source.id = ss.source_id
+WHERE v.id = ANY($1::uuid[])
+ORDER BY ss.created_at, source.id
+`
+
+type ListSourcesOfClaimsRow struct {
+	ClaimID uuid.UUID `json:"claim_id"`
+	Role    string    `json:"role"`
+	Source  Source    `json:"source"`
+}
+
+// The sources given for some claims in any of their wordings.
+func (q *Queries) ListSourcesOfClaims(ctx context.Context, claims []uuid.UUID) ([]ListSourcesOfClaimsRow, error) {
+	rows, err := q.db.Query(ctx, listSourcesOfClaims, claims)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSourcesOfClaimsRow{}
+	for rows.Next() {
+		var i ListSourcesOfClaimsRow
+		if err := rows.Scan(
+			&i.ClaimID,
+			&i.Role,
+			&i.Source.ID,
+			&i.Source.SourceType,
+			&i.Source.HierarchyLevel,
+			&i.Source.Title,
+			&i.Source.Publisher,
+			&i.Source.Uri,
+			&i.Source.PublishedAt,
+			&i.Source.RetrievedAt,
+			&i.Source.Citation,
+			&i.Source.CorrectionStatus,
+			&i.Source.CreatedBy,
+			&i.Source.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

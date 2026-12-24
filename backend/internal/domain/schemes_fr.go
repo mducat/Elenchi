@@ -24,8 +24,8 @@ var questionsFR = map[string]string{
 
 	"cc_real":      "Y a-t-il vraiment une corrélation, mesurée de façon cohérente sur la période indiquée ?",
 	"cc_chance":    "La corrélation pourrait-elle être due au hasard ou à un biais de sélection ?",
-	"cc_third":     "Un troisième facteur pourrait-il causer les deux ?",
-	"cc_direction": "Et si c’était l’inverse : l’effet causerait-il la cause ?",
+	"cc_third":     "Un troisième facteur pourrait-il causer les deux ?",
+	"cc_direction": "Et si c’était l’inverse : l’effet causerait-il la cause ?",
 
 	"co_likely":       "Quelle est la probabilité des conséquences annoncées ?",
 	"co_evidence":     "Quelles preuves appuient l’idée que ces conséquences se produiront ?",
@@ -37,16 +37,16 @@ var questionsFR = map[string]string{
 	"pr_circumstances": "Les circonstances indiquées sont-elles vraies ?",
 	"pr_value":         "La valeur est-elle réellement promue, et est-elle partagée ?",
 
-	"ex_expertise":  "L’expert cité est-il crédible ?",
-	"ex_field":      "L’expert est-il compétent dans le domaine de cette affirmation ?",
-	"ex_said":       "Qu’a dit exactement l’expert (citation exacte) ?",
-	"ex_reliable":   "L’expert est-il fiable et sans conflit d’intérêts ?",
-	"ex_consistent": "D’autres experts sont-ils d’accord ?",
-	"ex_evidence":   "La déclaration de l’expert repose-t-elle sur des preuves ?",
+	"ex_expertise":  "L’expert cité est-il crédible ?",
+	"ex_field":      "L’expert est-il compétent dans le domaine de cette affirmation ?",
+	"ex_said":       "Qu’a dit exactement l’expert (citation exacte) ?",
+	"ex_reliable":   "L’expert est-il fiable et sans conflit d’intérêts ?",
+	"ex_consistent": "D’autres experts sont-ils d’accord ?",
+	"ex_evidence":   "La déclaration de l’expert repose-t-elle sur des preuves ?",
 
 	"an_differences": "Y a-t-il des différences pertinentes entre les deux cas ?",
-	"an_holds":       "Est-ce vraiment vrai dans le cas pris pour comparaison ?",
-	"an_counter":     "Existe-t-il un cas semblable où cela ne se vérifie pas ?",
+	"an_holds":       "Est-ce vraiment vrai dans le cas pris pour comparaison ?",
+	"an_counter":     "Existe-t-il un cas semblable où cela ne se vérifie pas ?",
 
 	"si_strength": "Quelle est la force du lien entre l’indice et ce qu’il signale ?",
 	"si_other":    "D’autres événements expliqueraient-ils l’indice de façon plus fiable ?",

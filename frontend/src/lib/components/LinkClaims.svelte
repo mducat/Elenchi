@@ -3,9 +3,9 @@
 	// speak for or against?
 	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { DebateAnswer, UnlinkedClaim } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 
 	let { debateId, claims, answers, onchange }: {
 		debateId: string; claims: UnlinkedClaim[]; answers: DebateAnswer[];
@@ -38,14 +38,14 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 <ul bind:this={list}>
 	{#each everything ? claims : claims.slice(0, FEW) as c (c.statement_id)}
-		{@const open = !!session.handle && c.statement_id === opened}
+		{@const open = !!writer.handle && c.statement_id === opened}
 		<li class:open>
 			<div class="line">
 				<p id={`claim-${c.statement_id}`}>
 					<a href={`/debates/${debateId}?tab=arguments&point=${c.statement_id}`}>{c.text}</a>
 					{#if c.with}<small>{t('answers.with', { n: c.with })}</small>{/if}
 				</p>
-				{#if session.handle}
+				{#if writer.handle}
 					<button aria-expanded={open} aria-describedby={`claim-${c.statement_id}`} onclick={() => (chosen = open ? '' : c.statement_id)}>
 						{open ? t('common.close') : t('answers.link')}
 					</button>

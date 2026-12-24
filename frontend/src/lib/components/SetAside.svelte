@@ -6,7 +6,7 @@
 	import type { SetAside } from '$lib/argumentTree';
 	import { ago, t } from '$lib/i18n.svelte';
 	import { contestable } from '$lib/reviews';
-	import { session } from '$lib/session.svelte';
+	import { writer } from '$lib/writing.svelte';
 	import ReviewHistory from './ReviewHistory.svelte';
 	import SayWhy from './SayWhy.svelte';
 
@@ -21,7 +21,7 @@
 		d.kind === 'claim' ? t('aside.claim')
 		: d.kind === 'argument' ? t(d.why === 'refused' ? 'aside.argument.refused' : 'aside.argument.withdrawn', { x: d.on!.text })
 		: t(`aside.objection.${d.why}`, { x: d.on!.text });
-	const mine = (d: SetAside) => !!session.user && session.user.id === d.by;
+	const mine = (d: SetAside) => !!writer.user && writer.user.id === d.by;
 
 	let answering = $state(''); // the refusal its author answers
 	let error = $state<{ on: string; text: string } | null>(null);

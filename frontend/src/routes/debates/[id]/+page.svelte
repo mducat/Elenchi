@@ -3,13 +3,14 @@
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
-	import { i18n, t, type MessageKey } from '$lib/i18n.svelte';
+	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
 	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
+	import QuestionTitle from '$lib/components/QuestionTitle.svelte';
 	import ReviewQueue from '$lib/components/ReviewQueue.svelte';
 	import CriticalQuestions from '$lib/components/CriticalQuestions.svelte';
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
@@ -18,6 +19,7 @@
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
+	import { readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
 	const TABS = ['overview', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
@@ -29,6 +31,7 @@
 	afterNavigate(({ to }) => (tab = tabOf(to?.url)));
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
+	readOnlyWhen(() => !!debate?.concluded_at);
 	let feed = $state<Feed | null>(null);
 	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false });
 	let standing = $state<Standing | null>(null); // what holds for now
@@ -124,12 +127,10 @@
 {#if debate}
 	<header class="head">
 		<a class="crumb" href="/">{t('debate.all')}</a>
-		<h1 class:long={debate.question.length > 80}>
-			{#each debate.question.split(' ') as word}{#if word.includes('-') && word.length < 20}<span class="whole">{word}</span>{:else}{word}{/if}{' '}{/each}
-		</h1>
+		<QuestionTitle question={debate.question} />
 		<div class="under">
 			<p class="summary">
-				{debate.title}
+				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong> · {/if}{debate.title}
 				{#if debate.group_id}
 					<a class="group-badge" class:private={debate.visibility === 'PRIVATE'} href={`/groups/${debate.group_id}`}
 						title={debate.visibility === 'PRIVATE' ? t('groups.privateHint') : t('groups.publicHint')}>
@@ -141,10 +142,14 @@
 				{#if liveState.connected}<span class="live" title={t('live.hint')}><span class="dot" aria-hidden="true"></span>{t('live.on')}</span>{/if}
 			</p>
 			<div class="actions">
-				<button class="primary" onclick={contribute} disabled={!session.handle} title={session.handle ? '' : t('debate.needIdentity')}>{t('debate.contribute')}</button>
-				<a class="btn" href={`/debates/${id}/focus`}>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>{t('focus.enter')}
-				</a>
+				{#if debate.concluded_at}
+					<a class="btn primary" href={`/debates/${id}/synthesis`}>{t('synthesis.open')}</a>
+				{:else}
+					<button class="primary" onclick={contribute} disabled={!session.handle} title={session.handle ? '' : t('debate.needIdentity')}>{t('debate.contribute')}</button>
+					<a class="btn" href={`/debates/${id}/focus`}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>{t('focus.enter')}
+					</a>
+				{/if}
 				<a class="btn" href={`/debates/${id}/graph`}>{t('debate.graphView')}</a>
 				<DebateTools debateId={id} title={debate.title} onimported={refresh} />
 			</div>
@@ -154,7 +159,7 @@
 	<div class="tabs" role="tablist" aria-label={t('debate.sections')} bind:this={tabs}>
 		{#each TABS as key}
 			<button role="tab" aria-selected={tab === key} onclick={() => go(key)}>
-				{t(`tab.${key}`)}{#if counts[key]}<span class="count" class:alert={key === 'review'}>{counts[key]}</span>{/if}
+				{t(`tab.${key}`)}{#if counts[key]}<span class="count" class:alert={key === 'review' && !debate.concluded_at}>{counts[key]}</span>{/if}
 			</button>
 		{/each}
 	</div>
@@ -163,13 +168,19 @@
 		{#if tab === 'overview'}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
+			{#if !debate.concluded_at && stats.args + stats.objections}
+				<div class="card synthesis">
+					<p>{t('synthesis.what')}{#if debate.can_conclude}{' '}{t('conclude.fromThere')}{/if}</p>
+					<a class="btn" href={`/debates/${id}/synthesis`}>{t('synthesis.openDraft')}</a>
+				</div>
+			{/if}
 		{:else if tab === 'arguments'}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			<div class="more">
 				{#if building}
 					<div class="panel-head"><h2>{t('debate.buildByHand')}</h2><button onclick={() => (building = false)}>{t('common.close')}</button></div>
 					<ArgumentBuilder debateId={id} {graph} {questions} onchange={refresh} />
-				{:else if session.handle}
+				{:else if writer.handle}
 					<button onclick={() => (building = true)}>{t('debate.buildButton')}</button>
 				{/if}
 			</div>
@@ -204,9 +215,7 @@
 	.head { display: grid; gap: 18px; padding-top: 4px; }
 	.crumb { justify-self: start; text-decoration: none; color: var(--ink-3); }
 	.crumb:hover { color: var(--ink); }
-	h1 { margin: 0; font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.06; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
 	.whole { white-space: nowrap; }
-	h1.long { font-size: clamp(1.7rem, 2.9vw, 2.35rem); line-height: 1.14; letter-spacing: -.028em; }
 	.under { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
 	.summary { margin: 0; flex: 1 1 320px; color: var(--ink-3); }
 	.group-badge { display: inline-flex; align-items: center; gap: .25rem; margin: 0 .2rem; padding: .1rem .6rem; border-radius: 999px;
@@ -220,7 +229,7 @@
 
 	.actions { display: flex; flex-wrap: wrap; gap: 8px; }
 	.actions > .btn, .actions > button, .actions :global(.more) { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 16px; font-size: 1rem; font-weight: 600; }
-	.actions > .btn, .actions :global(.more) { border-color: var(--field); background: transparent; }
+	.actions > .btn:not(.primary), .actions :global(.more) { border-color: var(--field); background: transparent; }
 	.actions > .btn svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 
 	.sk-tabs { display: flex; gap: 1.6rem; margin: 0 0 1.4rem; padding-bottom: .9rem; border-bottom: 1px solid var(--rule); }
@@ -230,6 +239,10 @@
 	.tabs .count.alert { padding: .05rem .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; background: var(--warn); color: var(--surface); }
 
 	.panel :global(.card) { padding: clamp(18px, 2.4vw, 28px); border: none; border-radius: 14px; }
+
+	.panel > .synthesis { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; margin: 20px 0 0; }
+	.synthesis p { flex: 1 1 320px; margin: 0; }
+	.synthesis .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
 
 	.more { margin-top: 16px; }
 	.more > button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }

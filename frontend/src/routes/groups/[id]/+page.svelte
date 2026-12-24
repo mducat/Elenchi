@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
-	import { t, tOr, ago, i18n } from '$lib/i18n.svelte';
+	import { ago, day, i18n, t, tOr } from '$lib/i18n.svelte';
 	import type { GroupDetail, GroupRole } from '$lib/types';
 	import AnswerFields from '$lib/components/AnswerFields.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -115,6 +115,7 @@
 						<p class="small muted">
 							<span class="vis" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? t('groups.private') : t('groups.public')}</span>
 							· {ago(d.created_at)}
+							{#if d.concluded_at}· <a href={`/debates/${d.id}/synthesis`}>{t('conclude.since', { date: day(d.concluded_at) })}</a>{/if}
 						</p>
 					</article>
 				{:else}

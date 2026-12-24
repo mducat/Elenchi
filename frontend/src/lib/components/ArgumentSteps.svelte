@@ -8,6 +8,7 @@
 	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
+	import { writer } from '$lib/writing.svelte';
 	import type { Standing } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from './AcceptButton.svelte';
@@ -133,7 +134,7 @@
 	// ---- A point can be given another type than its argument, for every reader: by who proposed
 	// the argument and by those who may review it.
 	const canType = (p: Point) =>
-		p.link === 'supports' && !!session.user && (session.user.id === p.argument!.by || (session.user.capabilities?.review ?? true));
+		p.link === 'supports' && !!writer.user && (writer.user.id === p.argument!.by || (writer.user.capabilities?.review ?? true));
 	let failed = $state('');
 	async function setType(p: Point, list: HTMLSelectElement) {
 		failed = '';
@@ -168,7 +169,7 @@
 	}
 	onMount(() => {
 		if (!asked.searchParams.has('reply')) return;
-		if (session.handle && points.has(at)) start({ do: 'reply' });
+		if (writer.handle && points.has(at)) start({ do: 'reply' });
 		asked.searchParams.delete('reply');
 		history.replaceState(history.state, '', asked);
 	});
@@ -195,7 +196,7 @@
 
 	// ---- Correcting oneself: a claim is reworded or withdrawn by who made it, and an argument or
 	// an objection withdrawn by who proposed it, from the point that makes it.
-	const mine = (by?: string) => !!session.user && session.user.id === by;
+	const mine = (by?: string) => !!writer.user && writer.user.id === by;
 	const link = (p: Point) => (p.link === 'supports' ? p.argument : p.objection);
 	const short = (s: string) => (s.length > 90 ? s.slice(0, 89).trimEnd() + '…' : s);
 	function withdrawals(p: Point): Withdrawal[] {
@@ -290,7 +291,7 @@
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
 								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{:else if link(p)?.toCheck}<span class="pending">{t('map.toCheck')}</span>{/if}
-								{#if session.handle && task?.on !== p.first}
+								{#if writer.handle && task?.on !== p.first}
 									<button class="linkish" onclick={() => start({ do: 'reply' })}>{t('reply.button')}</button>
 									{#if mine(p.by)}<button class="linkish" onclick={() => start({ do: 'reword' })}>{t('revise.button')}</button>{/if}
 									{#if mine(p.by) || mine(link(p)?.by)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}

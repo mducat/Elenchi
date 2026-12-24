@@ -3,9 +3,9 @@
 	// Accepting publishes it as a statement and an argument, which others then review.
 	import { untrack } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { Deduction, DeductionSource } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 	import Skeleton from './Skeleton.svelte';
 
 	let { debateId, onchange }: { debateId: string; onchange: () => void } = $props();
@@ -87,7 +87,7 @@
 				</details>
 				{@render statements(t('ded.against'), d.against)}
 				{@render statements(t('ded.proposals'), d.proposals)}
-				{#if session.handle}
+				{#if writer.handle}
 					<label class="small">{t('ded.wording')}
 						<textarea rows="2" maxlength="2000" bind:value={d.wording}></textarea>
 					</label>

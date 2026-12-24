@@ -6,7 +6,7 @@
 	import { inOrder, isObjection, typeOf, type Point, type Reading } from '$lib/argumentTree';
 	import type { AnswerMove, DebateAnswers as Answers, DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
 	import { i18n, t } from '$lib/i18n.svelte';
-	import { session } from '$lib/session.svelte';
+	import { writer } from '$lib/writing.svelte';
 	import AddLine from './AddLine.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import DebateAnswers from './DebateAnswers.svelte';
@@ -73,7 +73,7 @@
 			(c.link === 'supports' ? answer?.reasons.find((m) => m.id === c.argument!.id) : answer?.objections.find((m) => m.claims[0].id === c.id))?.state ??
 			(c.pending ? 'PENDING' : 'HOLDS');
 		const side = (title: string, points: Point[], show: number, add?: { label: string; field: string; side: 'FOR' | 'AGAINST' }) => ({
-			title, show, add: answer && session.handle ? add : undefined,
+			title, show, add: answer && writer.handle ? add : undefined,
 			points: points.map((c) => ({ c, state: state(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
 		});
 		return [
@@ -157,7 +157,7 @@
 			{#if listed.size}
 				<div class="title">
 					<h2>{t('answers.title')}</h2>
-					{#if session.handle}<AddLine label={t('answers.propose')} field={t('answers.text')} maxlength={500} onadd={propose} />{/if}
+					{#if writer.handle}<AddLine label={t('answers.propose')} field={t('answers.text')} maxlength={500} onadd={propose} />{/if}
 				</div>
 			{/if}
 			<ul class="theses">
@@ -181,7 +181,7 @@
 						{/each}
 						<div class="foot">
 							{#if p.children.length}<a class="btn open" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.readOn')}</a>{/if}
-							{#if listed.get(p.id)?.removable}<button class="quiet" title={t('answers.removeHint')} onclick={() => remove(p.id)}>{t('answers.remove')}</button>{/if}
+							{#if writer.handle && listed.get(p.id)?.removable}<button class="quiet" title={t('answers.removeHint')} onclick={() => remove(p.id)}>{t('answers.remove')}</button>{/if}
 						</div>
 					</li>
 				{/each}

@@ -85,3 +85,5 @@ export function ago(iso: string): string {
 	if (s < 86400) return rtf.format(-Math.floor(s / 3600), 'hour');
 	return new Date(iso).toLocaleDateString(i18n.locale);
 }
+/** "24 December 2026", "24 décembre 2026". */
+export const day = (iso: string) => new Date(iso).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'long', year: 'numeric' });

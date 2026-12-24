@@ -6,6 +6,7 @@
 	import { ago, t, tOr } from '$lib/i18n.svelte';
 	import { hue } from '$lib/avatar';
 	import { session } from '$lib/session.svelte';
+	import { writer } from '$lib/writing.svelte';
 	import type { ClaimRef, ContributionVersion, Feed, FeedItem } from '$lib/types';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
@@ -61,7 +62,7 @@
 		const id = location.hash.match(/^#c-([0-9a-f-]{36})$/)?.[1];
 		const item = id && items.get(id);
 		if (!item || untrack(() => flashed)) return;
-		if (mine(item) && item.pending) start({ post: id, do: 'check' });
+		if (writer.handle && mine(item) && item.pending) start({ post: id, do: 'check' });
 		show(id);
 	});
 
@@ -154,21 +155,21 @@
 						{#each item.claims as x (x.id)}
 							<li>
 								<a href={`/debates/${debateId}?tab=arguments&point=${x.id}`}>{x.text}</a>
-								{#if session.handle}<button class="reply" aria-label={t('reply.toThis', { x: x.text })} onclick={() => start({ post: c.id, do: 'reply', claim: x })}>{t('reply.button')}</button>{/if}
+								{#if writer.handle}<button class="reply" aria-label={t('reply.toThis', { x: x.text })} onclick={() => start({ post: c.id, do: 'reply', claim: x })}>{t('reply.button')}</button>{/if}
 							</li>
 						{/each}
 					</ul>
 				</details>
 			{/if}
 			<p class="meta">
-				{#if session.handle && !c.redacted && !c.withdrawn_at}<button class="reply" onclick={() => start({ post: c.id, do: 'reply' })}>{@render replyIcon()}{t('reply.button')}</button>{/if}
-				{#if mine(item) && item.pending && (task?.post !== c.id || task.do !== 'check')}
+				{#if writer.handle && !c.redacted && !c.withdrawn_at}<button class="reply" onclick={() => start({ post: c.id, do: 'reply' })}>{@render replyIcon()}{t('reply.button')}</button>{/if}
+				{#if writer.handle && mine(item) && item.pending && (task?.post !== c.id || task.do !== 'check')}
 					<button class="reply" onclick={() => start({ post: c.id, do: 'check' })}>{t('debate.checkBreakdown', { n: item.pending })}</button>
 				{/if}
 				{#each item.signals as s}<span class="chip">{tOr(`signal.${s}`, s.toLowerCase())}</span>{/each}
 				{#if !mine(item)}<ReportButton targetType="contribution" targetId={c.id} />
-				{:else if c.withdrawn_at}<button class="reply" onclick={() => putBack(c.id)}>{t('withdraw.undo')}</button>
-				{:else}
+				{:else if writer.handle && c.withdrawn_at}<button class="reply" onclick={() => putBack(c.id)}>{t('withdraw.undo')}</button>
+				{:else if writer.handle}
 					<button class="reply" onclick={() => start({ post: c.id, do: 'edit' })}>{t('post.edit')}</button>
 					<button class="reply" onclick={() => start({ post: c.id, do: 'withdraw' })}>{t('withdraw.button')}</button>
 				{/if}
@@ -199,9 +200,9 @@
 {/snippet}
 
 <div class="discussion">
-	{#if writing}
+	{#if writing && writer.handle}
 		<ContributionEditor {debateId} onposted={posted} onclose={() => (writing = false)} />
-	{:else if session.handle}
+	{:else if writer.handle}
 		<button class="composer-prompt" onclick={() => start(null)}>{t('debate.sharePrompt')}</button>
 	{/if}
 

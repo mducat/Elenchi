@@ -2604,6 +2604,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
+        concluded_at: {type: string, format: date-time, description: 'With the details of a claim: since when nothing changes in the debate'}
 
     Source:
       type: object

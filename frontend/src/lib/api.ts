@@ -7,7 +7,7 @@ import type {
 	ContributionVersion, Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
@@ -82,6 +82,11 @@ export const api = {
 	feed: (id: string, cursor = '') => request<Feed>('GET', `/debates/${id}/feed${cursor && `?cursor=${encodeURIComponent(cursor)}`}`),
 	graph: (id: string) => request<Graph>('GET', `/debates/${id}/graph`),
 	summary: (id: string) => request<DebateSummary>('GET', `/debates/${id}/summary`),
+	/** Of a concluded debate, the one it was concluded on; `number` for an earlier one. */
+	synthesis: (id: string, number?: number) => request<Synthesis>('GET', `/debates/${id}/synthesis${number ? `?number=${number}` : ''}`),
+	/** `hash`: of the synthesis that was read. */
+	conclude: (id: string, hash: string) => request<{ number: number }>('POST', `/debates/${id}/conclusions`, { snapshot_hash: hash }),
+	reopen: (id: string, reason: string) => request<void>('POST', `/debates/${id}/reopening`, { reason }),
 	statements: (id: string) => request<Statement[]>('GET', `/debates/${id}/statements`),
 	criticalQuestions: (id: string) => request<CriticalQuestion[]>('GET', `/debates/${id}/critical-questions`),
 	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),

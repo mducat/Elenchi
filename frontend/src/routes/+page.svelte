@@ -5,12 +5,14 @@
 	import type { Debate, Group } from '$lib/types';
 	import { keepDraft } from '$lib/draft';
 	import { session } from '$lib/session.svelte';
-	import { i18n, t } from '$lib/i18n.svelte';
+	import { day, i18n, t } from '$lib/i18n.svelte';
 	import AnswerFields from '$lib/components/AnswerFields.svelte';
 	import TextWorkshop from '$lib/components/TextWorkshop.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	let debates = $state<Debate[]>([]);
+	const open = $derived(debates.filter((d) => !d.concluded_at));
+	const concluded = $derived(debates.filter((d) => d.concluded_at));
 	let loaded = $state(false);
 	let error = $state('');
 	let title = $state('');
@@ -101,21 +103,33 @@
 
 		{#if !loaded}
 			<Skeleton variant="cards" count={3} />
-		{:else if debates.length}
-			<ul class="debates">
-				{#each debates as d (d.id)}
-					<li>
-						<a class="question" href={`/debates/${d.id}`}>{d.question}</a>
-						{#if d.group_name}<span class="badge group" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? '🔒 ' : ''}{d.group_name}</span>{/if}
-						<a class="open" href={`/debates/${d.id}/graph`}>{t('home.openGraph')}<span class="visually-hidden"> : {d.question}</span></a>
-					</li>
-				{/each}
-			</ul>
-		{:else}
+		{:else if open.length}
+			{@render cards(open)}
+		{:else if !concluded.length}
 			<p class="muted">{t('home.none')}</p>
 		{/if}
 	</section>
+	{#if concluded.length}
+		<section aria-labelledby="concluded-h">
+			<div class="head"><h2 id="concluded-h">{t('home.concluded')}</h2></div>
+			{@render cards(concluded)}
+		</section>
+	{/if}
 </div>
+
+{#snippet cards(list: Debate[])}
+	<ul class="debates">
+		{#each list as d (d.id)}
+			{@const synthesis = d.concluded_at && `/debates/${d.id}/synthesis`}
+			<li>
+				<a class="question" href={synthesis || `/debates/${d.id}`}>{d.question}</a>
+				{#if d.group_name}<span class="badge group" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? '🔒 ' : ''}{d.group_name}</span>{/if}
+				{#if synthesis}<a class="open" href={synthesis}>{t('synthesis.dated', { date: day(d.concluded_at!) })}<span class="visually-hidden"> : {d.question}</span></a>
+				{:else}<a class="open" href={`/debates/${d.id}/graph`}>{t('home.openGraph')}<span class="visually-hidden"> : {d.question}</span></a>{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
 
 <style>
 	.home { display: flex; flex-direction: column; gap: 28px; padding-top: 12px; }

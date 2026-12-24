@@ -6,6 +6,7 @@
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
+	import { onScreen, readOnlyWhen, writer } from '$lib/writing.svelte';
 	import type { Graph, StatementDetail } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from '$lib/components/AcceptButton.svelte';
@@ -87,8 +88,8 @@
 	}
 
 	// A claim is corrected by who made it (a reviewer can reword it too). Each time, it gets a new version.
-	const mine = $derived(!!session.user && session.user.id === d?.author);
-	const canReword = $derived(mine || ['REVIEWER', 'MODERATOR', 'ADMIN'].includes(session.user?.role ?? ''));
+	const mine = $derived(!!writer.user && writer.user.id === d?.author);
+	const canReword = $derived(mine || ['REVIEWER', 'MODERATOR', 'ADMIN'].includes(writer.user?.role ?? ''));
 	const latest = async () => goto(`/statements/${(await api.statement(id)).versions.at(-1)!.id}`);
 	async function withdraw() {
 		await api.withdraw('statements', id);
@@ -115,6 +116,8 @@
 		return n;
 	});
 	const firstDebate = $derived(graphs[0] ?? d?.debates?.[0]);
+	const openDebate = $derived(d?.debates.find((x) => !x.concluded_at));
+	readOnlyWhen(() => !!d?.debates.length && !openDebate);
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -139,6 +142,13 @@
 		</p>
 	{/if}
 
+	{#if onScreen.concluded}
+		<p class="superseded small" role="note">
+			{t('err.debate_concluded')}
+			{#each d.debates as x (x.id)}{' '}<a href={`/debates/${x.id}/synthesis`}>{t('synthesis.of', { x: x.title })}</a>{/each}
+		</p>
+	{/if}
+
 	<header class={`hero kind-${s.kind}`}>
 		<p class="kind">{tOr(`kindName.${s.kind}`, s.kind)}</p>
 		<h1 class="text" lang={s.language}>{s.text}</h1>
@@ -156,8 +166,8 @@
 		{#if session.handle && !withdrawn && !s.superseded}<div class="accept"><AcceptButton kind="statements" id={s.id} first={s.canonical_id} /></div>{/if}
 		{#if session.handle}
 			<div class="actions">
-				{#if !withdrawn}
-					{#if firstDebate && !s.superseded}<a class="btn" href={`/debates/${firstDebate.id}?tab=arguments&point=${headId}&reply=1`}>{t('reply.button')}</a>{/if}
+				{#if writer.handle && !withdrawn}
+					{#if openDebate && !s.superseded}<a class="btn" href={`/debates/${openDebate.id}?tab=arguments&point=${headId}&reply=1`}>{t('reply.button')}</a>{/if}
 					<button class:on={open === 'source'} aria-expanded={open === 'source'} onclick={() => toggle('source')}>{t('stmt.attachToggle')}</button>
 					{#if canReword && !s.superseded}
 						<button class:on={open === 'reword'} aria-expanded={open === 'reword'} onclick={() => toggle('reword')}>{t('revise.button')}</button>

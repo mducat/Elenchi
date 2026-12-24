@@ -3,8 +3,8 @@
 	// part can end it or take it up again.
 	import { api, errorMessage } from '$lib/api';
 	import { ago, t } from '$lib/i18n.svelte';
-	import { session } from '$lib/session.svelte';
 	import type { ResearchTask } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 	import SayWhy from './SayWhy.svelte';
 
 	let { task, onchange }: { task: ResearchTask; onchange: () => void } = $props();
@@ -45,7 +45,7 @@
 			<SayWhy label={t(found ? 'research.found' : 'research.why')} hint={t(found ? 'research.foundHint' : 'research.whyHint')}
 				submit={t(found ? 'research.end' : 'research.giveUp')} onsay={end} onclose={() => (ending = '')} />
 		{/key}
-	{:else if session.user}
+	{:else if writer.user}
 		<div class="actions">
 			{#if over}
 				<button onclick={resume}>{t('research.resume')}</button>

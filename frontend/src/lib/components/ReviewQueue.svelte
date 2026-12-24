@@ -4,7 +4,7 @@
 	import { barred, toCheck } from '$lib/reviews';
 	import type { Graph, GraphEdge, GraphNode } from '$lib/types';
 	import { t, tOr } from '$lib/i18n.svelte';
-	import { session } from '$lib/session.svelte';
+	import { onScreen, writer } from '$lib/writing.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import ReviewHistory from './ReviewHistory.svelte';
 	import SayWhy from './SayWhy.svelte';
@@ -37,8 +37,8 @@
 		await onchange();
 	}
 	// The API enforces the review policy; this only explains it up front.
-	const caps = $derived(session.user?.capabilities);
-	const canReview = $derived(!caps || caps.review);
+	const caps = $derived(writer.user?.capabilities);
+	const canReview = $derived(!onScreen.concluded && (!caps || caps.review));
 	const premisesOf = (id: string) => graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id);
 	const conclusionOf = (id: string) => nodes.get(graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === id)?.target ?? '');
 
@@ -49,7 +49,7 @@
 </script>
 
 {#snippet verdict(x: GraphNode | GraphEdge, yes: string, no: string, review: (d: 'VALIDATE' | 'REJECT', reason?: string) => Promise<unknown>)}
-	{@const why = barred(x, session.user?.id)}
+	{@const why = barred(x, writer.user?.id)}
 	{#if x.reviews?.length}<div class="past"><ReviewHistory reviews={x.reviews} /></div>{/if}
 	{#if why}<p class="note">{t(`rq.barred.${why}`)}</p>
 	{:else if canReview && refusing === x.id}
@@ -66,8 +66,9 @@
 {/snippet}
 
 <section class="queue">
-	<p class="intro">{t('rq.intro')}</p>
-	{#if !canReview}<p class="notice">{t('rq.cannotReview', { reason: caps?.review_reason ?? '' })}</p>{/if}
+	{#if onScreen.concluded}<p class="notice">{t('err.debate_concluded')}</p>
+	{:else}<p class="intro">{t('rq.intro')}</p>{/if}
+	{#if !canReview && caps}<p class="notice">{t('rq.cannotReview', { reason: caps?.review_reason ?? '' })}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#each groups as g (g.title)}

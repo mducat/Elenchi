@@ -2,8 +2,8 @@
 	// The gaps left in each argument: the argument in boxes, then the questions still open on it.
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t, kindLabel } from '$lib/i18n.svelte';
-	import { session } from '$lib/session.svelte';
 	import type { CriticalQuestion, CrucialQuestion, Graph, GraphEdge, ResearchTask, StatementKind, Verdict } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import Research from './Research.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -83,7 +83,7 @@
 		({ text: label(id) ?? '—', type: own ?? type, own: !!own, href: `/debates/${debateId}?tab=arguments&point=${id}` });
 	const about = (q: CriticalQuestion) => label(graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === q.inference_id)?.target);
 	const canAssess = (q: CriticalQuestion) =>
-		!!session.user && session.user.id !== q.answered_by && (session.user.capabilities?.review ?? true);
+		!!writer.user && writer.user.id !== q.answered_by && (writer.user.capabilities?.review ?? true);
 </script>
 
 <section class="questions">
@@ -108,7 +108,7 @@
 						<li>
 							<div class="line">
 								<p class="prompt" id={`q-${q.id}`}>{q.prompt}</p>
-								{#if session.user}
+								{#if writer.user}
 									<button aria-expanded={opened === q.id} aria-describedby={`q-${q.id}`} onclick={() => toggle(q.id)}>{opened === q.id ? t('common.close') : t('cq.answer')}</button>
 								{/if}
 							</div>
@@ -175,7 +175,7 @@
 								onclick={() => act(() => api.assessAnswer(q.id, v))}>{t(`verdict.${v}`)}</button>
 						{/each}
 					</div>
-				{:else if session.user}
+				{:else if writer.user}
 					<p class="muted">{t('cq.youAnswered')}</p>
 				{/if}
 			</article>

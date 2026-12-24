@@ -2,9 +2,9 @@
 	// What it takes to read a debate from its question: a first list of possible answers, then
 	// what each claim does to them. The answers themselves are in DebateSummary.
 	import { api, errorMessage, HttpError } from '$lib/api';
-	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { DebateAnswers } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 	import AnswerFields from './AnswerFields.svelte';
 	import LinkClaims from './LinkClaims.svelte';
 
@@ -35,11 +35,11 @@
 	{#if answers.unlinked.length}
 		<section class="card" aria-labelledby="unlinked-h">
 			<h3 id="unlinked-h">{t('answers.unlinked')}</h3>
-			{#if session.handle}<p class="muted">{t('answers.unlinkedHint')}</p>{/if}
+			{#if writer.handle}<p class="muted">{t('answers.unlinkedHint')}</p>{/if}
 			<LinkClaims {debateId} claims={answers.unlinked} answers={answers.answers} {onchange} />
 		</section>
 	{/if}
-{:else if session.handle}
+{:else if writer.handle}
 	<form class="card" onsubmit={start} aria-labelledby="which-h">
 		<h3 id="which-h">{t('answers.which')}</h3>
 		<p class="muted">{t('answers.whichHint')}</p>

@@ -198,13 +198,13 @@ func (s *Server) GetDiscoveryFeed(ctx context.Context, req apigen.GetDiscoveryFe
 			if r.MainClaim {
 				reasons = append(reasons, "MAIN_CLAIM")
 			}
-			detail := domain.CQPrompt(r.CatalogID.String, lang, r.Prompt)
+			detail := ""
 			if r.AnswerText.Valid && r.AnswerStatementID.Valid {
 				detail = s.maskStatement(ctx, r.AnswerStatementID.UUID, r.AnswerText.String)
 			}
 			items = append(items, apigen.DiscoveryItem{Id: "cq:" + r.ID.String(), Kind: apigen.DiscoveryKindQUESTIONANSWERED,
 				Debate: apigen.DebateRef{Id: r.DebateID, Title: r.DebateTitle}, StatementId: r.ConclusionID, Text: r.Text,
-				Detail: str(detail), At: r.UpdatedAt.Time, ActorHandle: str(r.ActorHandle), Reasons: reasons})
+				Question: str(domain.CQPrompt(r.CatalogID.String, lang, r.Prompt)), Detail: str(detail), At: r.UpdatedAt.Time, ActorHandle: str(r.ActorHandle), Reasons: reasons})
 		}
 	}
 	if want(apigen.DiscoveryKindCENTRALOBJECTION) {

@@ -25,8 +25,9 @@
 
 	// ---- One dot per point, at x and y.
 	interface Dot extends Placed { x: number; y: number }
+	let titleHeight = $state(30); // it takes two lines on a phone
 	const inLine = $derived(Math.max(1, Math.floor((width - 2 * PAD) / 34) + 1));
-	const looseRow = $derived(drawing.rows ? drawing.rows + 1.4 : 0.7); // leaves room for its title
+	const looseRow = $derived(drawing.rows ? drawing.rows + (titleHeight + 12) / ROW : 0.7); // leaves room for its title
 	const dots = $derived<Dot[]>([
 		...drawing.placed.map((d) => ({ ...d, x: PAD + d.point.depth * step, y: PAD + d.row * ROW })),
 		...loose.map((point, i) => ({
@@ -107,7 +108,7 @@
 				</button>
 			{/each}
 		</div>
-		{#if loose.length && drawing.rows}<p class="title" style:top={`${PAD + (looseRow - 1.2) * ROW}px`}>{t('map.other')} <span>{t('map.otherNote')}</span></p>{/if}
+		{#if loose.length && drawing.rows}<p class="title" style:top={`${PAD + (drawing.rows - .1) * ROW}px`} bind:offsetHeight={titleHeight}>{t('map.other')} <span>{t('map.otherNote')}</span></p>{/if}
 		{#if shown && bubble}
 			<div class="bubble" aria-hidden="true" style:width={`${bubble.w}px`} style:left={`${bubble.left}px`}
 				style:top={bubble.top === undefined ? undefined : `${bubble.top}px`} style:bottom={bubble.bottom === undefined ? undefined : `${bubble.bottom}px`}>

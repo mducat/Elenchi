@@ -114,10 +114,19 @@ WITH mine AS (
   UNION SELECT debate_id FROM inference WHERE created_by = $1
   UNION SELECT debate_id FROM conflict WHERE created_by = $1
   UNION SELECT ds.debate_id FROM debate_statement ds JOIN statement s ON s.id = ds.statement_id WHERE s.created_by = $1
+), refused AS ( -- by this user: their authors asked for somebody else's opinion
+  SELECT inference_id, conflict_id FROM review WHERE reviewer_id = $1 AND reply IS NOT NULL AND outdated_at IS NULL
 ), pending AS (
-  SELECT debate_id FROM inference WHERE review_status = 'PROPOSED' AND created_by IS DISTINCT FROM $1
+  SELECT i.debate_id FROM inference i
+  WHERE i.debate_id IN (SELECT debate_id FROM mine) AND i.review_status = 'PROPOSED' AND i.created_by IS DISTINCT FROM $1
+    AND NOT argument_withdrawn(i.id)
+    AND NOT EXISTS (SELECT 1 FROM refused r WHERE r.inference_id = i.id)
   UNION ALL
-  SELECT debate_id FROM conflict WHERE review_status = 'PROPOSED' AND created_by IS DISTINCT FROM $1
+  SELECT k.debate_id FROM conflict k
+  WHERE k.debate_id IN (SELECT debate_id FROM mine) AND k.review_status = 'PROPOSED' AND k.created_by IS DISTINCT FROM $1
+    AND NOT claim_withdrawn(k.source_statement_id) AND NOT claim_withdrawn(k.target_statement_id)
+    AND NOT argument_withdrawn(k.source_inference_id) AND NOT argument_withdrawn(k.target_inference_id)
+    AND NOT EXISTS (SELECT 1 FROM refused r WHERE r.conflict_id = k.id)
 )
 SELECT d.id, d.title, count(*)::int AS awaiting
 FROM pending p JOIN mine USING (debate_id) JOIN debate d ON d.id = p.debate_id

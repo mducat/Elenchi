@@ -109,7 +109,7 @@ status, err = call("POST", f"/inferences/{INF}/review", "martin", {"decision": "
 print("self-validation:", status, err["code"])
 
 # 4-5. Dubois validates that the inference is well-formed (not that it is true).
-call("POST", f"/inferences/{INF}/review", "dubois", {"decision": "VALIDATE", "note": "well-formed causal claim"}, expect=200)
+call("POST", f"/inferences/{INF}/review", "dubois", {"decision": "VALIDATE", "reason": "well-formed causal claim"}, expect=200)
 _, cqs = call("GET", f"/debates/{D}/critical-questions", "dubois", expect=200)
 print(f"{len(cqs)} open critical questions, e.g.: {cqs[0]['prompt']}")
 

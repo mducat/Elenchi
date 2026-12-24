@@ -48,9 +48,10 @@ func (q *Queries) AppealModerationAction(ctx context.Context, arg AppealModerati
 }
 
 const countUserStatements = `-- name: CountUserStatements :one
-SELECT count(*)::int FROM statement WHERE created_by = $1
+SELECT count(*)::int FROM statement WHERE created_by = $1 AND supersedes IS NULL
 `
 
+// The claims a participant made. Revising one, or withdrawing it, does not make another.
 func (q *Queries) CountUserStatements(ctx context.Context, createdBy uuid.NullUUID) (int32, error) {
 	row := q.db.QueryRow(ctx, countUserStatements, createdBy)
 	var column_1 int32
@@ -506,9 +507,10 @@ func (q *Queries) ResolveReportsOnTarget(ctx context.Context, arg ResolveReports
 }
 
 const retractConflict = `-- name: RetractConflict :exec
-UPDATE conflict SET review_status = 'RETRACTED' WHERE id = $1
+UPDATE conflict SET review_status = 'RETRACTED', withdrawn_at = NULL WHERE id = $1
 `
 
+// Its author, who may have withdrawn it before, can no longer put it back.
 func (q *Queries) RetractConflict(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, retractConflict, id)
 	return err

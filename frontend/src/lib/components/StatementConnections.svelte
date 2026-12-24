@@ -15,6 +15,7 @@
 		prefix?: string; // e.g. "the argument for"
 		via?: string; // reasoning pattern
 		context?: { label: string; ref?: Ref }; // e.g. which argument is being undercut
+		why?: string; // for an objection, in the words of its author
 		status?: string;
 		attack?: boolean;
 		question?: boolean;
@@ -67,24 +68,24 @@
 
 		const against: Item[] = [];
 		for (const e of edges.filter((e) => ATTACKS.has(e.type) && e.target === me)) {
-			against.push({ key: e.id, verb: tOr(`attack.${e.type}`, t('attack.other')), ...side(e.source), status: e.status, attack: true });
+			against.push({ key: e.id, verb: tOr(`attack.${e.type}`, t('attack.other')), ...side(e.source), status: e.status, attack: true, why: e.rationale });
 		}
 		for (const inf of asConclusion) {
 			for (const e of edges.filter((e) => e.type === 'UNDERCUT' && e.target === inf)) {
-				against.push({ key: e.id, verb: t('conn.reasoningForThis'), ...side(e.source), status: e.status, attack: true });
+				against.push({ key: e.id, verb: t('conn.reasoningForThis'), ...side(e.source), status: e.status, attack: true, why: e.rationale });
 			}
 		}
 		for (const inf of asPremise) {
 			const c = ref(conclusionOf(inf));
 			for (const e of edges.filter((e) => e.type === 'UNDERCUT' && e.target === inf)) {
-				against.push({ key: e.id, verb: t('conn.reasoningFromThis'), ...side(e.source), status: e.status, attack: true,
+				against.push({ key: e.id, verb: t('conn.reasoningFromThis'), ...side(e.source), status: e.status, attack: true, why: e.rationale,
 					context: c ? { label: t('conn.towards'), ref: c } : undefined });
 			}
 		}
 
 		const objects: Item[] = [];
 		for (const e of edges.filter((e) => ATTACKS.has(e.type) && mine.has(e.source))) {
-			objects.push({ key: e.id, verb: tOr(`conn.${e.type}`, e.type), ...side(e.target), status: e.status, attack: true,
+			objects.push({ key: e.id, verb: tOr(`conn.${e.type}`, e.type), ...side(e.target), status: e.status, attack: true, why: e.rationale,
 				context: e.source !== me ? { label: t('conn.throughArgument') } : undefined });
 		}
 
@@ -144,6 +145,7 @@
 						{#if it.context.ref}<a href={`/statements/${it.context.ref.id}`}>{it.context.ref.text}</a>{/if}
 					</span>
 				{/if}
+				{#if it.why}<span class="context muted">{t('steps.why', { x: it.why })}</span>{/if}
 				{#if it.via || shownStatus(it.status)}
 					<span class="meta">
 						{#if it.via}<span class="via" title={t('map.pattern')}>{it.via}</span>{/if}

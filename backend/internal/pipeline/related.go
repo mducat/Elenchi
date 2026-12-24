@@ -45,7 +45,7 @@ func (e *Extractor) reader(ctx context.Context, c db.Contribution) debateReader 
 	r := debateReader{analyzer: a, kinds: map[string]db.StatementKind{}, links: map[string][]analysis.Link{}}
 	var statements []analysis.Statement
 	for _, s := range rows {
-		if !vocabulary.Supports(s.Language) {
+		if !vocabulary.Supports(s.Language) || s.Status == db.EditorialStatusRETRACTED {
 			continue
 		}
 		id := s.ID.String()

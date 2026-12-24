@@ -13,7 +13,7 @@ What a run through a whole debate showed to be missing first.
 |---|---|---|
 | ✅ | **Start from the question** | A debate lists its possible answers. Every claim is linked to one of them, for or against, and the overview and the main claims start there. |
 | ✅ | **Replying** | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
-| ⬜ | Correcting oneself | Edit or withdraw one's post, argument or objection, with its history; a refusal gives its reason and can be reviewed. |
+| 🚧 | Correcting oneself | Done: reword or withdraw one's claim, argument or objection, with its history; a refusal gives its reason and can be reviewed by somebody else. Left: the same for one's post. |
 | ⬜ | A trial with three to five people | On a real subject, to see where they get stuck before anything is added. |
 | ⬜ | Concluding | Close a debate on a dated synthesis: what is agreed, disputed, missing. |
 
@@ -66,6 +66,7 @@ What a run through a whole debate showed to be missing first.
 |---|---|---|---|
 | ✅ | **Anomaly signals** | M | Five review signals for platform moderators, dismissable with a reason; nothing automatic (§10.5). |
 | ⬜ | Cross-viewpoint validation | L | Community-Notes-style weighting across groups that usually disagree (§10.3). |
+| ⬜ | Reporting any text | S | Posts and claims are reported from the interface. The reason of an objection is so only through the API, and that of a refusal not at all. |
 
 ## Platform
 

@@ -71,6 +71,24 @@ Idempotency-Key: {{$random.uuid}}
 ### Statement detail: versions, sources, occurrences, similar statements
 GET {{base}}/statements/{{statement}}
 
+### Reword a claim: a new version, whose id later requests use
+POST {{base}}/statements/{{statement}}/revisions
+Content-Type: application/json
+X-Elenchi-User: {{reviewer}}
+Idempotency-Key: {{$random.uuid}}
+
+{ "text": "Hydropower and nuclear power were not ruled out as causes of the fall", "reason": "Says what they would explain" }
+
+> {% client.global.set("statement", response.body.id); %}
+
+### Withdraw a claim, for its author
+PUT {{base}}/statements/{{statement}}/withdrawal
+X-Elenchi-User: {{reviewer}}
+
+### Put it back
+DELETE {{base}}/statements/{{statement}}/withdrawal
+X-Elenchi-User: {{reviewer}}
+
 ### Attach a source
 POST {{base}}/statements/{{statement}}/sources
 Content-Type: application/json

@@ -16,7 +16,7 @@ const createConflict = `-- name: CreateConflict :one
 INSERT INTO conflict (id, debate_id, kind, source_inference_id, source_statement_id,
                       target_statement_id, target_inference_id, rationale, critical_question_id, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at
+RETURNING id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at, withdrawn_at
 `
 
 type CreateConflictParams struct {
@@ -61,12 +61,13 @@ func (q *Queries) CreateConflict(ctx context.Context, arg CreateConflictParams) 
 		&i.ReviewedBy,
 		&i.CreatedAt,
 		&i.ReviewedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
 }
 
 const getConflict = `-- name: GetConflict :one
-SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at FROM conflict WHERE id = $1
+SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at, withdrawn_at FROM conflict WHERE id = $1
 `
 
 func (q *Queries) GetConflict(ctx context.Context, id uuid.UUID) (Conflict, error) {
@@ -87,12 +88,13 @@ func (q *Queries) GetConflict(ctx context.Context, id uuid.UUID) (Conflict, erro
 		&i.ReviewedBy,
 		&i.CreatedAt,
 		&i.ReviewedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
 }
 
 const listDebateConflicts = `-- name: ListDebateConflicts :many
-SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at FROM conflict WHERE debate_id = $1 ORDER BY created_at LIMIT $2
+SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at, withdrawn_at FROM conflict WHERE debate_id = $1 ORDER BY created_at LIMIT $2
 `
 
 type ListDebateConflictsParams struct {
@@ -124,6 +126,7 @@ func (q *Queries) ListDebateConflicts(ctx context.Context, arg ListDebateConflic
 			&i.ReviewedBy,
 			&i.CreatedAt,
 			&i.ReviewedAt,
+			&i.WithdrawnAt,
 		); err != nil {
 			return nil, err
 		}
@@ -135,20 +138,12 @@ func (q *Queries) ListDebateConflicts(ctx context.Context, arg ListDebateConflic
 	return items, nil
 }
 
-const reviewConflict = `-- name: ReviewConflict :one
-UPDATE conflict SET review_status = $2, reviewed_by = $3, reviewed_at = now()
-WHERE id = $1 AND review_status = 'PROPOSED'
-RETURNING id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at
+const lockConflict = `-- name: LockConflict :one
+SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at, withdrawn_at FROM conflict WHERE id = $1 FOR UPDATE
 `
 
-type ReviewConflictParams struct {
-	ID           uuid.UUID     `json:"id"`
-	ReviewStatus ReviewStatus  `json:"review_status"`
-	ReviewedBy   uuid.NullUUID `json:"reviewed_by"`
-}
-
-func (q *Queries) ReviewConflict(ctx context.Context, arg ReviewConflictParams) (Conflict, error) {
-	row := q.db.QueryRow(ctx, reviewConflict, arg.ID, arg.ReviewStatus, arg.ReviewedBy)
+func (q *Queries) LockConflict(ctx context.Context, id uuid.UUID) (Conflict, error) {
+	row := q.db.QueryRow(ctx, lockConflict, id)
 	var i Conflict
 	err := row.Scan(
 		&i.ID,
@@ -165,6 +160,48 @@ func (q *Queries) ReviewConflict(ctx context.Context, arg ReviewConflictParams) 
 		&i.ReviewedBy,
 		&i.CreatedAt,
 		&i.ReviewedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
+}
+
+const settleConflict = `-- name: SettleConflict :one
+UPDATE conflict k SET withdrawn_at = NULL, review_status = COALESCE(r.decision, 'PROPOSED'::review_status), reviewed_by = r.reviewer_id, reviewed_at = r.created_at
+FROM (SELECT $1::uuid AS id) x
+LEFT JOIN LATERAL (SELECT id, debate_id, inference_id, conflict_id, reviewer_id, decision, reason, created_at, reply, outdated_at FROM review WHERE conflict_id = x.id ORDER BY created_at DESC LIMIT 1) r ON r.reply IS NULL
+WHERE k.id = x.id
+RETURNING k.id, k.debate_id, k.kind, k.source_inference_id, k.source_statement_id, k.target_statement_id, k.target_inference_id, k.review_status, k.rationale, k.critical_question_id, k.created_by, k.reviewed_by, k.created_at, k.reviewed_at, k.withdrawn_at
+`
+
+// Where an objection stands, once put back or reviewed: the last decision on it, unless its author answered it.
+func (q *Queries) SettleConflict(ctx context.Context, id uuid.UUID) (Conflict, error) {
+	row := q.db.QueryRow(ctx, settleConflict, id)
+	var i Conflict
+	err := row.Scan(
+		&i.ID,
+		&i.DebateID,
+		&i.Kind,
+		&i.SourceInferenceID,
+		&i.SourceStatementID,
+		&i.TargetStatementID,
+		&i.TargetInferenceID,
+		&i.ReviewStatus,
+		&i.Rationale,
+		&i.CriticalQuestionID,
+		&i.CreatedBy,
+		&i.ReviewedBy,
+		&i.CreatedAt,
+		&i.ReviewedAt,
+		&i.WithdrawnAt,
+	)
+	return i, err
+}
+
+const withdrawConflict = `-- name: WithdrawConflict :exec
+UPDATE conflict SET review_status = 'RETRACTED', reviewed_by = NULL, reviewed_at = NULL, withdrawn_at = now() WHERE id = $1
+`
+
+func (q *Queries) WithdrawConflict(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, withdrawConflict, id)
+	return err
 }

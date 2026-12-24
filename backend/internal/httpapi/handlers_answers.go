@@ -231,6 +231,18 @@ func (s *Server) removableAnswers(ctx context.Context, d db.Debate, snap *snapsh
 	return out, nil
 }
 
+// claimIn gives a claim of a debate in its current version, for someone who does something with it.
+func claimIn(ctx context.Context, q *db.Queries, debate, id uuid.UUID) (db.Statement, error) {
+	st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: id, DebateID: debate})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
+	}
+	if err == nil && st.Status == db.EditorialStatusRETRACTED {
+		err = errClaimWithdrawn()
+	}
+	return st, err
+}
+
 // claimOf gives the claim a request names: one of the debate, by its id or because it already
 // says the text, or else a new one.
 func claimOf(ctx context.Context, q *db.Queries, d db.Debate, actor uuid.UUID, id *uuid.UUID, text *string, kind string) (db.Statement, error) {
@@ -238,11 +250,7 @@ func claimOf(ctx context.Context, q *db.Queries, d db.Debate, actor uuid.UUID, i
 		return db.Statement{}, errBadRequest("text_or_statement", "give either a text or a statement_id")
 	}
 	if id != nil {
-		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: *id, DebateID: d.ID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
-		}
-		return st, err
+		return claimIn(ctx, q, d.ID, *id)
 	}
 	st, err := q.FindDebateStatementByText(ctx, db.FindDebateStatementByTextParams{DebateID: d.ID, Text: *text})
 	if !errors.Is(err, pgx.ErrNoRows) {

@@ -32,6 +32,8 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/Discussion.svelte`, `ContributionEditor.svelte` | The posts, each under the one it answers, and writing one |
 | `breakdown.ts`, `components/BreakdownReview.svelte` | What was read in a post: its author corrects it, then publishes it in one go |
 | `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis. The type of a point is changed there |
+| `reviews.ts`, `components/ReviewQueue.svelte`, `ReviewHistory.svelte`, `SayWhy.svelte` | Reviewing: who may, what was decided before, and the reason of a refusal |
+| `components/ReviseClaim.svelte`, `WithdrawPanel.svelte`, `SetAside.svelte` | Correcting oneself: rewording, withdrawing, and the list of what is out of the debate |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
 | `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`) |
 | `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |
@@ -49,6 +51,8 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   fails the type-check.
 - A debate reloads whenever somebody writes in it. What a person is filling in must be read once,
   with `onMount`: an `$effect` that reads a prop runs again at each reload.
+- A claim gets another id when it is reworded, maybe while somebody answers it. Its `canonical_id`
+  stays: key what shows it on that (`first` in `argumentTree.ts`), or an open form is lost.
 - A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both
   language files so that it reads as words.
 - When the API contract changes, update `types.ts` as well.

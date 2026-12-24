@@ -17,7 +17,7 @@ UPDATE critical_question
 SET status = $2, answer_statement_id = $3, answered_by = $4,
     answer_assessment = 'UNASSESSED', updated_at = now()
 WHERE id = $1
-RETURNING id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at
+RETURNING id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at, withdrawn_answer_id
 `
 
 type AnswerCriticalQuestionParams struct {
@@ -48,14 +48,31 @@ func (q *Queries) AnswerCriticalQuestion(ctx context.Context, arg AnswerCritical
 		&i.TaskID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WithdrawnAnswerID,
 	)
 	return i, err
+}
+
+const answerQuestionAgain = `-- name: AnswerQuestionAgain :exec
+UPDATE critical_question SET answer_statement_id = withdrawn_answer_id, withdrawn_answer_id = NULL, answer_assessment = $2, status = $3
+WHERE id = $1
+`
+
+type AnswerQuestionAgainParams struct {
+	ID               uuid.UUID `json:"id"`
+	AnswerAssessment string    `json:"answer_assessment"`
+	Status           QcStatus  `json:"status"`
+}
+
+func (q *Queries) AnswerQuestionAgain(ctx context.Context, arg AnswerQuestionAgainParams) error {
+	_, err := q.db.Exec(ctx, answerQuestionAgain, arg.ID, arg.AnswerAssessment, arg.Status)
+	return err
 }
 
 const createCriticalQuestion = `-- name: CreateCriticalQuestion :one
 INSERT INTO critical_question (id, inference_id, scheme, catalog_id, prompt)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at
+RETURNING id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at, withdrawn_answer_id
 `
 
 type CreateCriticalQuestionParams struct {
@@ -88,12 +105,13 @@ func (q *Queries) CreateCriticalQuestion(ctx context.Context, arg CreateCritical
 		&i.TaskID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WithdrawnAnswerID,
 	)
 	return i, err
 }
 
 const getCriticalQuestion = `-- name: GetCriticalQuestion :one
-SELECT id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at FROM critical_question WHERE id = $1
+SELECT id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at, withdrawn_answer_id FROM critical_question WHERE id = $1
 `
 
 func (q *Queries) GetCriticalQuestion(ctx context.Context, id uuid.UUID) (CriticalQuestion, error) {
@@ -112,6 +130,7 @@ func (q *Queries) GetCriticalQuestion(ctx context.Context, id uuid.UUID) (Critic
 		&i.TaskID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WithdrawnAnswerID,
 	)
 	return i, err
 }
@@ -197,12 +216,13 @@ func (q *Queries) ListDebateAssessmentCounts(ctx context.Context, debateID uuid.
 }
 
 const listDebateCriticalQuestions = `-- name: ListDebateCriticalQuestions :many
-SELECT cq.id, cq.inference_id, cq.scheme, cq.catalog_id, cq.prompt, cq.status, cq.answer_statement_id, cq.answered_by, cq.answer_assessment, cq.task_id, cq.created_at, cq.updated_at FROM critical_question cq
+SELECT cq.id, cq.inference_id, cq.scheme, cq.catalog_id, cq.prompt, cq.status, cq.answer_statement_id, cq.answered_by, cq.answer_assessment, cq.task_id, cq.created_at, cq.updated_at, cq.withdrawn_answer_id FROM critical_question cq
 JOIN inference i ON i.id = cq.inference_id
-WHERE i.debate_id = $1
+WHERE i.debate_id = $1 AND NOT argument_withdrawn(i.id)
 ORDER BY cq.created_at
 `
 
+// An argument that was withdrawn raises no question.
 func (q *Queries) ListDebateCriticalQuestions(ctx context.Context, debateID uuid.UUID) ([]CriticalQuestion, error) {
 	rows, err := q.db.Query(ctx, listDebateCriticalQuestions, debateID)
 	if err != nil {
@@ -225,6 +245,7 @@ func (q *Queries) ListDebateCriticalQuestions(ctx context.Context, debateID uuid
 			&i.TaskID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.WithdrawnAnswerID,
 		); err != nil {
 			return nil, err
 		}
@@ -274,10 +295,63 @@ func (q *Queries) ListMyDebateVerdicts(ctx context.Context, arg ListMyDebateVerd
 	return items, nil
 }
 
+const listQuestionsAnsweredBefore = `-- name: ListQuestionsAnsweredBefore :many
+SELECT id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at, withdrawn_answer_id FROM critical_question
+WHERE status = 'OPEN' AND answer_statement_id IS NULL
+  AND withdrawn_answer_id IN (SELECT s.id FROM statement s WHERE s.canonical_id = $1)
+`
+
+// The questions that a claim answered before it was withdrawn, and that nothing answers since.
+func (q *Queries) ListQuestionsAnsweredBefore(ctx context.Context, canonicalID uuid.NullUUID) ([]CriticalQuestion, error) {
+	rows, err := q.db.Query(ctx, listQuestionsAnsweredBefore, canonicalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CriticalQuestion{}
+	for rows.Next() {
+		var i CriticalQuestion
+		if err := rows.Scan(
+			&i.ID,
+			&i.InferenceID,
+			&i.Scheme,
+			&i.CatalogID,
+			&i.Prompt,
+			&i.Status,
+			&i.AnswerStatementID,
+			&i.AnsweredBy,
+			&i.AnswerAssessment,
+			&i.TaskID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.WithdrawnAnswerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reopenQuestionsAnsweredBy = `-- name: ReopenQuestionsAnsweredBy :exec
+UPDATE critical_question
+SET status = 'OPEN', withdrawn_answer_id = answer_statement_id, answer_statement_id = NULL, answer_assessment = 'UNASSESSED'
+WHERE answer_statement_id IN (SELECT s.id FROM statement s WHERE s.canonical_id = $1)
+`
+
+// The claim that answered these questions was withdrawn. Who gave it stays known.
+func (q *Queries) ReopenQuestionsAnsweredBy(ctx context.Context, canonicalID uuid.NullUUID) error {
+	_, err := q.db.Exec(ctx, reopenQuestionsAnsweredBy, canonicalID)
+	return err
+}
+
 const setCriticalQuestionAssessment = `-- name: SetCriticalQuestionAssessment :one
 UPDATE critical_question SET answer_assessment = $2, status = $3, updated_at = now()
 WHERE id = $1
-RETURNING id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at
+RETURNING id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at, withdrawn_answer_id
 `
 
 type SetCriticalQuestionAssessmentParams struct {
@@ -302,6 +376,7 @@ func (q *Queries) SetCriticalQuestionAssessment(ctx context.Context, arg SetCrit
 		&i.TaskID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.WithdrawnAnswerID,
 	)
 	return i, err
 }

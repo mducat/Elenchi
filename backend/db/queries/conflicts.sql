@@ -7,10 +7,19 @@ RETURNING *;
 -- name: GetConflict :one
 SELECT * FROM conflict WHERE id = $1;
 
--- name: ReviewConflict :one
-UPDATE conflict SET review_status = $2, reviewed_by = $3, reviewed_at = now()
-WHERE id = $1 AND review_status = 'PROPOSED'
-RETURNING *;
+-- name: LockConflict :one
+SELECT * FROM conflict WHERE id = $1 FOR UPDATE;
+
+-- name: SettleConflict :one
+-- Where an objection stands, once put back or reviewed: the last decision on it, unless its author answered it.
+UPDATE conflict k SET withdrawn_at = NULL, review_status = COALESCE(r.decision, 'PROPOSED'::review_status), reviewed_by = r.reviewer_id, reviewed_at = r.created_at
+FROM (SELECT sqlc.arg('id')::uuid AS id) x
+LEFT JOIN LATERAL (SELECT * FROM review WHERE conflict_id = x.id ORDER BY created_at DESC LIMIT 1) r ON r.reply IS NULL
+WHERE k.id = x.id
+RETURNING k.*;
+
+-- name: WithdrawConflict :exec
+UPDATE conflict SET review_status = 'RETRACTED', reviewed_by = NULL, reviewed_at = NULL, withdrawn_at = now() WHERE id = $1;
 
 -- name: ListDebateConflicts :many
 SELECT * FROM conflict WHERE debate_id = $1 ORDER BY created_at LIMIT $2;

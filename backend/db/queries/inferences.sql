@@ -18,10 +18,19 @@ WHERE p.inference_id = sqlc.arg('inference_id') AND s.id = p.statement_id
 -- name: GetInference :one
 SELECT * FROM inference WHERE id = $1;
 
--- name: ReviewInference :one
-UPDATE inference SET review_status = $2, reviewed_by = $3
-WHERE id = $1 AND review_status = 'PROPOSED'
-RETURNING *;
+-- name: LockInference :one
+SELECT * FROM inference WHERE id = $1 FOR UPDATE;
+
+-- name: SettleInference :one
+-- Where an argument stands, once put back or reviewed: the last decision on it, unless its author answered it.
+UPDATE inference i SET withdrawn_at = NULL, review_status = COALESCE(r.decision, 'PROPOSED'::review_status), reviewed_by = r.reviewer_id
+FROM (SELECT sqlc.arg('id')::uuid AS id) x
+LEFT JOIN LATERAL (SELECT * FROM review WHERE inference_id = x.id ORDER BY created_at DESC LIMIT 1) r ON r.reply IS NULL
+WHERE i.id = x.id
+RETURNING i.*;
+
+-- name: WithdrawInference :exec
+UPDATE inference SET review_status = 'RETRACTED', reviewed_by = NULL, withdrawn_at = now() WHERE id = $1;
 
 -- name: ListDebateInferences :many
 SELECT * FROM inference WHERE debate_id = $1 ORDER BY created_at LIMIT $2;

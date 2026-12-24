@@ -10,6 +10,7 @@ type Status = 'VALIDATED' | 'PROPOSED' | 'REJECTED';
 function graph(statements: string, args: [string, string, Status?][] = [], objections: [string, string, Status?][] = []): Graph {
 	return {
 		truncated: false,
+		withdrawn: [],
 		nodes: [
 			...statements.split(' ').map((id) => ({ id, type: 'STATEMENT' as const, label: id, kind: id === id.toUpperCase() ? 'NORM' : 'FACT' })),
 			...args.map(([, , status = 'VALIDATED'], i) => ({ id: `arg${i}`, type: 'INFERENCE' as const, label: 'consequences', status }))
@@ -47,7 +48,7 @@ test('a debate reads as trees, whatever its loops', () => {
 test('what the review refused and what is not linked yet are kept apart', () => {
 	const r = readDebate(graph('T a b o l N', [['a', 'T'], ['b', 'T', 'REJECTED']], [['o', 'T', 'REJECTED']]));
 	expect(line(r.theses)).toBe('T(a)');
-	expect(r.discarded.map((d) => [d.kind, d.points.map((p) => p.id).join(' '), d.on.id])).toEqual([['argument', 'b', 'T'], ['objection', 'o', 'T']]);
+	expect(r.aside.map((d) => [d.kind, d.points.map((p) => p.id).join(' '), d.on?.id])).toEqual([['argument', 'b', 'T'], ['objection', 'o', 'T']]);
 	expect(line(r.loose)).toBe('N l');
 	expect(readDebate(graph('T a', [['a', 'T', 'PROPOSED']])).theses[0].children[0].pending).toBe(true);
 });
@@ -90,7 +91,7 @@ test('the arguments are read one point at a time', async ({ browser, request }) 
 	await object(b, await st(OBJECTION), thesis);
 	await st('Few people cycle here in winter');
 	const refused = await argue('consequences', await st('Everyone likes bicycles'), thesis);
-	await api(request, b, 'POST', `/inferences/${refused}/review`, { decision: 'REJECT' });
+	await api(request, b, 'POST', `/inferences/${refused}/review`, { decision: 'REJECT', reason: 'Popularity proves nothing here' });
 
 	// From the overview: the thesis, what is said for and against it, then the reading.
 	const page = await pageAs(browser, a);
@@ -149,8 +150,9 @@ test('the arguments are read one point at a time', async ({ browser, request }) 
 	await expect(now).toHaveCSS('background-color', original);
 
 	// What the review refused is still there to read.
-	await page.getByText('Set aside by review (1)').click();
+	await page.getByText('Set aside and withdrawn (1)').click();
 	await expect(page.getByRole('link', { name: 'Everyone likes bicycles' })).toBeVisible();
+	await expect(page.getByText('Popularity proves nothing here')).toBeVisible();
 });
 
 test('each point can have another type than its argument', async ({ browser, request }) => {

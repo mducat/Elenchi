@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -15,7 +16,8 @@ const MaxSnapshotStatements = 5000
 
 // LoadSnapshot assembles the immutable computation input for a debate. References to
 // superseded statement versions are resolved to the current head of their chain so a
-// revision never silently detaches an inference.
+// revision never silently detaches an inference. A claim that was withdrawn is left out, and
+// the links it has a part in are withdrawn with it.
 func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snapshot.Snapshot, error) {
 	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: debateID, Limit: MaxSnapshotStatements})
 	if err != nil {
@@ -91,7 +93,18 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	}
 
 	s := &snapshot.Snapshot{DebateID: debateID.String(), SchemeCatalog: domain.CatalogVersion}
+	withdrawn := map[string]bool{} // claims, then arguments
+	status := func(review db.ReviewStatus, ends ...string) string {
+		if slices.ContainsFunc(ends, func(id string) bool { return withdrawn[id] }) {
+			return string(db.ReviewStatusRETRACTED)
+		}
+		return string(review)
+	}
 	for _, st := range stmts {
+		if st.Status == db.EditorialStatusRETRACTED {
+			withdrawn[st.ID.String()] = true
+			continue
+		}
 		canon := st.ID.String()
 		if st.CanonicalID.Valid {
 			canon = st.CanonicalID.UUID.String()
@@ -120,15 +133,16 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		si := snapshot.Inference{
 			ID: i.ID.String(), Scheme: i.Scheme, SchemeVersion: i.SchemeVersion,
 			Premises: premisesOf[i.ID], ConclusionID: cur(i.ConclusionID),
-			Status: string(i.ReviewStatus), Values: valuesOf[i.ID], PremiseSchemes: schemesOf[i.ID],
+			Status: status(i.ReviewStatus, append(premisesOf[i.ID], cur(i.ConclusionID))...), Values: valuesOf[i.ID], PremiseSchemes: schemesOf[i.ID],
 		}
 		if i.WarrantID.Valid {
 			si.WarrantID = cur(i.WarrantID.UUID)
 		}
+		withdrawn[si.ID] = si.Status == string(db.ReviewStatusRETRACTED)
 		s.Inferences = append(s.Inferences, si)
 	}
 	for _, c := range confs {
-		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind), Status: string(c.ReviewStatus)}
+		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind)}
 		if c.SourceInferenceID.Valid {
 			sc.SourceInferenceID = c.SourceInferenceID.UUID.String()
 		}
@@ -141,6 +155,7 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		if c.TargetInferenceID.Valid {
 			sc.TargetInferenceID = c.TargetInferenceID.UUID.String()
 		}
+		sc.Status = status(c.ReviewStatus, sc.SourceStatementID, sc.SourceInferenceID, sc.TargetStatementID, sc.TargetInferenceID)
 		s.Conflicts = append(s.Conflicts, sc)
 	}
 	for _, c := range cqs {
@@ -154,7 +169,7 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		s.CriticalQuestions = append(s.CriticalQuestions, sq)
 	}
 	for _, r := range rels {
-		if r.ReviewStatus != db.ReviewStatusVALIDATED {
+		if r.ReviewStatus != db.ReviewStatusVALIDATED || withdrawn[cur(r.FromID)] || withdrawn[cur(r.ToID)] {
 			continue
 		}
 		s.Relations = append(s.Relations, snapshot.Relation{Kind: string(r.Kind), FromID: cur(r.FromID), ToID: cur(r.ToID)})

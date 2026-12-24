@@ -3,11 +3,9 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/db"
@@ -53,10 +51,7 @@ func createInference(ctx context.Context, q *db.Queries, ni newInference) (db.In
 	}
 	// Canonical statements may be reused across debates; attach them to this one.
 	for _, id := range append(append([]uuid.UUID{}, premises...), ni.Conclusion) {
-		if _, err := q.GetStatement(ctx, id); err != nil {
-			return db.Inference{}, nil, err
-		}
-		if err := q.AddDebateStatement(ctx, db.AddDebateStatementParams{DebateID: ni.DebateID, StatementID: id}); err != nil {
+		if err := inDebate(ctx, q, ni.DebateID, id); err != nil {
 			return db.Inference{}, nil, err
 		}
 	}
@@ -120,72 +115,6 @@ func (s *Server) CreateInference(ctx context.Context, req api.CreateInferenceReq
 	return api.CreateInference201JSONResponse(toInference(inf, premises, ni.Values)), nil
 }
 
-func reviewOutcome(st db.ReviewStatus) string {
-	if st == db.ReviewStatusVALIDATED {
-		return notify.ProposalValidated
-	}
-	return notify.ProposalRejected
-}
-
-func reviewStatus(d api.ReviewDecisionDecision) db.ReviewStatus {
-	if d == api.VALIDATE {
-		return db.ReviewStatusVALIDATED
-	}
-	return db.ReviewStatusREJECTED
-}
-
-func (s *Server) ReviewInference(ctx context.Context, req api.ReviewInferenceRequestObject) (api.ReviewInferenceResponseObject, error) {
-	u, err := requireUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var inf db.Inference
-	var premises, values []uuid.UUID
-	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		cur, err := q.GetInference(ctx, req.InferenceId)
-		if err != nil {
-			return err
-		}
-		if err := s.checkReview(ctx, u, cur.CreatedBy); err != nil {
-			return err
-		}
-		inf, err = q.ReviewInference(ctx, db.ReviewInferenceParams{ID: cur.ID, ReviewStatus: reviewStatus(req.Body.Decision), ReviewedBy: pg.UUID(u.ID)})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errConflict("already_reviewed", "this inference is no longer PROPOSED")
-		} else if err != nil {
-			return err
-		}
-		ps, err := q.ListDebatePremises(ctx, inf.DebateID)
-		if err != nil {
-			return err
-		}
-		for _, p := range ps {
-			if p.InferenceID == inf.ID {
-				premises = append(premises, p.StatementID)
-			}
-		}
-		vs, err := q.ListDebateInferenceValues(ctx, inf.DebateID)
-		if err != nil {
-			return err
-		}
-		for _, v := range vs {
-			if v.InferenceID == inf.ID {
-				values = append(values, v.ValueID)
-			}
-		}
-		if err := notify.Send(ctx, q, notify.Notification{To: inf.CreatedBy, Type: reviewOutcome(inf.ReviewStatus), DebateID: inf.DebateID,
-			SubjectType: "inference", SubjectID: inf.ID, Actor: pg.UUID(u.ID)}); err != nil {
-			return err
-		}
-		return events.Append(ctx, q, service, events.Event{Type: events.InferenceReviewed, AggregateType: "inference",
-			AggregateID: inf.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"decision": inf.ReviewStatus}})
-	})
-	if err != nil {
-		return nil, err
-	}
-	return api.ReviewInference200JSONResponse(toInference(inf, premises, values)), nil
-}
-
 // SetPremiseScheme gives one premise its own type, or back the type of its argument. It changes
 // how the premise is read and nothing that is computed, so it needs no review; but every reader
 // sees it, so it is for the author of the argument and for those who may review.
@@ -230,9 +159,34 @@ func (s *Server) SetPremiseScheme(ctx context.Context, req api.SetPremiseSchemeR
 	return api.SetPremiseScheme204Response{}, nil
 }
 
+func errClaimWithdrawn() error {
+	return errConflict("claim_withdrawn", "its author withdrew it")
+}
+
+// inDebate brings a claim into a debate to link it there. One that was withdrawn stays out: only
+// its author can put it back.
+func inDebate(ctx context.Context, q *db.Queries, debate, claim uuid.UUID) error {
+	if _, err := q.GetStatement(ctx, claim); err != nil {
+		return err
+	}
+	if withdrawn, err := q.ClaimWithdrawn(ctx, claim); err != nil {
+		return err
+	} else if withdrawn {
+		return errClaimWithdrawn()
+	}
+	return q.AddDebateStatement(ctx, db.AddDebateStatementParams{DebateID: debate, StatementID: claim})
+}
+
 // createConflict publishes an objection as PROPOSED and tells the author of what it targets.
 // Must run in a tx.
 func createConflict(ctx context.Context, q *db.Queries, p db.CreateConflictParams) (db.Conflict, error) {
+	for _, id := range []uuid.NullUUID{p.SourceStatementID, p.TargetStatementID} {
+		if id.Valid {
+			if err := inDebate(ctx, q, p.DebateID, id.UUID); err != nil {
+				return db.Conflict{}, err
+			}
+		}
+	}
 	c, err := q.CreateConflict(ctx, p)
 	if err != nil {
 		return c, err
@@ -271,7 +225,7 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 	if b.Rationale != nil {
 		rationale = strings.TrimSpace(*b.Rationale)
 	}
-	if len([]rune(rationale)) < 10 && b.CriticalQuestionId == nil {
+	if len([]rune(rationale)) < minReason && b.CriticalQuestionId == nil {
 		return nil, errUnprocessable("rationale_required", "explain the objection (≥ 10 characters) or reference a critical question")
 	}
 	var c db.Conflict
@@ -287,16 +241,8 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 			if inf.DebateID != b.DebateId {
 				return errUnprocessable("debate_mismatch", "inference belongs to another debate")
 			}
-		}
-		for _, id := range []*uuid.UUID{b.SourceStatementId, b.TargetStatementId} {
-			if id == nil {
-				continue
-			}
-			if _, err := q.GetStatement(ctx, *id); err != nil {
-				return err
-			}
-			if err := q.AddDebateStatement(ctx, db.AddDebateStatementParams{DebateID: b.DebateId, StatementID: *id}); err != nil {
-				return err
+			if inf.WithdrawnAt.Valid {
+				return errClaimWithdrawn()
 			}
 		}
 		if b.CriticalQuestionId != nil {
@@ -317,42 +263,6 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 		return nil, err
 	}
 	return api.CreateConflict201JSONResponse(toConflict(c)), nil
-}
-
-func (s *Server) ReviewConflict(ctx context.Context, req api.ReviewConflictRequestObject) (api.ReviewConflictResponseObject, error) {
-	u, err := requireUser(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var c db.Conflict
-	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		cur, err := q.GetConflict(ctx, req.ConflictId)
-		if err != nil {
-			return err
-		}
-		if err := s.checkReview(ctx, u, cur.CreatedBy); err != nil {
-			return err
-		}
-		c, err = q.ReviewConflict(ctx, db.ReviewConflictParams{ID: cur.ID, ReviewStatus: reviewStatus(req.Body.Decision), ReviewedBy: pg.UUID(u.ID)})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errConflict("already_reviewed", "this conflict is no longer PROPOSED")
-		} else if err != nil {
-			return err
-		}
-		if err := notify.Send(ctx, q, notify.Notification{To: c.CreatedBy, Type: reviewOutcome(c.ReviewStatus), DebateID: c.DebateID,
-			SubjectType: "conflict", SubjectID: c.ID, Actor: pg.UUID(u.ID)}); err != nil {
-			return err
-		}
-		typ := events.ConflictRejected
-		if c.ReviewStatus == db.ReviewStatusVALIDATED {
-			typ = events.ConflictValidated
-		}
-		return events.Append(ctx, q, service, events.Event{Type: typ, AggregateType: "conflict", AggregateID: c.ID, Actor: pg.UUID(u.ID)})
-	})
-	if err != nil {
-		return nil, err
-	}
-	return api.ReviewConflict200JSONResponse(toConflict(c)), nil
 }
 
 func (s *Server) ListDebateCriticalQuestions(ctx context.Context, req api.ListDebateCriticalQuestionsRequestObject) (api.ListDebateCriticalQuestionsResponseObject, error) {
@@ -408,11 +318,8 @@ func (s *Server) AnswerCriticalQuestion(ctx context.Context, req api.AnswerCriti
 			var answerID uuid.UUID
 			switch {
 			case b.AnswerStatementId != nil:
-				if _, err := q.GetStatement(ctx, *b.AnswerStatementId); err != nil {
-					return err
-				}
 				answerID = *b.AnswerStatementId
-				if err := q.AddDebateStatement(ctx, db.AddDebateStatementParams{DebateID: inf.DebateID, StatementID: answerID}); err != nil {
+				if err := inDebate(ctx, q, inf.DebateID, answerID); err != nil {
 					return err
 				}
 			case b.Answer != nil:
@@ -511,6 +418,17 @@ func (s *Server) ListDebateTasks(ctx context.Context, req api.ListDebateTasksReq
 	return api.ListDebateTasks200JSONResponse(out), nil
 }
 
+// assessment is what the verdicts on an answer to a question amount to, and where they leave it.
+func assessment(ctx context.Context, q *db.Queries, question, answer uuid.UUID) (string, db.QcStatus, error) {
+	verdicts, err := q.ListAnswerVerdicts(ctx, db.ListAnswerVerdictsParams{CriticalQuestionID: question, AnswerStatementID: answer})
+	vs := make([]string, len(verdicts))
+	for i, v := range verdicts {
+		vs[i] = string(v)
+	}
+	agg := domain.AggregateVerdicts(vs)
+	return agg, db.QcStatus(domain.StatusForAssessment(agg)), err
+}
+
 // AssessAnswer records one participant's verdict on the current answer of a critical
 // question and recomputes the aggregate (agreement, not volume — see domain.AggregateVerdicts).
 func (s *Server) AssessAnswer(ctx context.Context, req api.AssessAnswerRequestObject) (api.AssessAnswerResponseObject, error) {
@@ -546,16 +464,10 @@ func (s *Server) AssessAnswer(ctx context.Context, req api.AssessAnswerRequestOb
 		}); err != nil {
 			return err
 		}
-		verdicts, err := q.ListAnswerVerdicts(ctx, db.ListAnswerVerdictsParams{CriticalQuestionID: cq.ID, AnswerStatementID: cq.AnswerStatementID.UUID})
+		agg, status, err := assessment(ctx, q, cq.ID, cq.AnswerStatementID.UUID)
 		if err != nil {
 			return err
 		}
-		vs := make([]string, len(verdicts))
-		for i, v := range verdicts {
-			vs[i] = string(v)
-		}
-		agg := domain.AggregateVerdicts(vs)
-		status := db.QcStatus(domain.StatusForAssessment(agg))
 		out, err = q.SetCriticalQuestionAssessment(ctx, db.SetCriticalQuestionAssessmentParams{ID: cq.ID, AnswerAssessment: agg, Status: status})
 		if err != nil {
 			return err

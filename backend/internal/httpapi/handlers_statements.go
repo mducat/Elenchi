@@ -6,7 +6,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -179,7 +181,11 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 	}
 	ids := make([]uuid.UUID, 0, len(versions))
 	st.Text = s.maskStatement(ctx, st.ID, st.Text)
-	detail := api.StatementDetail{Statement: toStatement(st, superseded), Versions: []api.Statement{},
+	author, err := authorOf(ctx, q, st)
+	if err != nil {
+		return nil, err
+	}
+	detail := api.StatementDetail{Statement: toStatement(st, superseded), Author: pg.UUIDOrNil(author), Versions: []api.Statement{},
 		Sources: []api.SourceLink{}, Occurrences: []api.Occurrence{}, Relations: []api.StatementRelation{}, Similar: []api.SimilarStatement{},
 		Debates: []api.DebateRef{}}
 	for i, v := range versions {
@@ -265,9 +271,23 @@ func (s *Server) ReviseStatement(ctx context.Context, req api.ReviseStatementReq
 		if err != nil {
 			return err
 		}
-		if !old.CreatedBy.Valid || (old.CreatedBy.UUID != u.ID && !isReviewer(u)) {
-			// Others propose competing formulations instead of overwriting (§5.5).
-			return errForbidden("not_author", "only the author or a reviewer can revise; propose a new statement and a REFINES/DUPLICATE_OF relation instead")
+		author, err := authorOf(ctx, q, old)
+		if err != nil {
+			return err
+		}
+		if !isReviewer(u) {
+			if author != pg.UUID(u.ID) {
+				// Others propose competing formulations instead of overwriting (§5.5).
+				return errForbidden("not_author", "only the author or a reviewer can revise; propose a new statement and a REFINES/DUPLICATE_OF relation instead")
+			}
+			if old.Status == db.EditorialStatusRETRACTED {
+				return errClaimWithdrawn() // to be put back first
+			}
+			if b.Status != nil && *b.Status == api.EditorialStatusRETRACTED {
+				if err := onlyTheirs(ctx, q, old, u); err != nil {
+					return err
+				}
+			}
 		}
 		sup, err := q.IsSuperseded(ctx, pg.UUID(old.ID))
 		if err != nil {
@@ -301,7 +321,18 @@ func (s *Server) ReviseStatement(ctx context.Context, req api.ReviseStatementReq
 	return api.ReviseStatement201JSONResponse(toStatement(st, false)), nil
 }
 
-// revise publishes a new version of a claim. What was linked to the old one is linked to it.
+// authorOf gives who made a claim, whoever revised it since.
+func authorOf(ctx context.Context, q *db.Queries, st db.Statement) (uuid.NullUUID, error) {
+	if !st.CanonicalID.Valid || st.CanonicalID.UUID == st.ID {
+		return st.CreatedBy, nil
+	}
+	first, err := q.GetStatement(ctx, st.CanonicalID.UUID)
+	return first.CreatedBy, err
+}
+
+// revise publishes a new version of a claim. What was linked to the old one is linked to it; once
+// the words change, what was decided about them is to be checked. Withdrawing a claim and putting
+// it back are versions too.
 func revise(ctx context.Context, q *db.Queries, old db.Statement, actor uuid.UUID, reason string, change func(*db.CreateStatementParams)) (db.Statement, error) {
 	p := db.CreateStatementParams{
 		ID: uuid.New(), CanonicalID: old.CanonicalID, Text: old.Text, Kind: old.Kind, Language: old.Language,
@@ -322,8 +353,145 @@ func revise(ctx context.Context, q *db.Queries, old db.Statement, actor uuid.UUI
 	if err := q.CopyDebateMembership(ctx, db.CopyDebateMembershipParams{NewID: st.ID, OldID: old.ID}); err != nil {
 		return st, err
 	}
+	if st.Kind != old.Kind || !sameWords(st.Text, old.Text) {
+		if err := q.OutdateReviewsOfClaim(ctx, st.CanonicalID); err != nil {
+			return st, err
+		}
+	}
+	switch gone := db.EditorialStatusRETRACTED; {
+	case st.Status == gone && old.Status != gone:
+		err = q.ReopenQuestionsAnsweredBy(ctx, st.CanonicalID)
+	case st.Status != gone && old.Status == gone:
+		err = answerAgain(ctx, q, st)
+	}
+	if err != nil {
+		return st, err
+	}
 	return st, events.Append(ctx, q, service, events.Event{Type: events.StatementRevised, AggregateType: "statement",
 		AggregateID: st.ID, Actor: pg.UUID(actor), Payload: map[string]any{"supersedes": old.ID, "version": st.Version, "status": st.Status}})
+}
+
+// sameWords reports whether two texts say the same thing whatever a reader makes of it: they only
+// differ by case, spaces and punctuation. A decimal point or a minus sign is not punctuation.
+func sameWords(a, b string) bool {
+	return slices.Equal(wordsOf(a), wordsOf(b))
+}
+
+func wordsOf(text string) []string {
+	runes := []rune(text)
+	digit := func(i int) bool { return i >= 0 && i < len(runes) && unicode.IsDigit(runes[i]) }
+	letter := func(i int) bool { return i >= 0 && i < len(runes) && unicode.IsLetter(runes[i]) }
+	for i, r := range runes {
+		switch {
+		case unicode.IsLetter(r):
+			runes[i] = unicode.ToLower(r)
+		case unicode.IsDigit(r), unicode.IsSymbol(r), r == '%', r == '/':
+		case (r == '.' || r == ',') && digit(i-1) && digit(i+1):
+			runes[i] = '.'
+		case r == '-' && digit(i+1) && !digit(i-1) && !letter(i-1):
+		default:
+			runes[i] = ' '
+		}
+	}
+	return strings.Fields(string(runes))
+}
+
+// WithdrawStatement takes a claim out of the debate for its author, with the links it has a part
+// in. It stays when somebody else makes it too or rests on it.
+func (s *Server) WithdrawStatement(ctx context.Context, req api.WithdrawStatementRequestObject) (api.WithdrawStatementResponseObject, error) {
+	return api.WithdrawStatement204Response{}, s.changeClaim(ctx, req.StatementId, func(ctx context.Context, q *db.Queries, u db.AppUser, st db.Statement) error {
+		if st.Status == db.EditorialStatusRETRACTED {
+			return nil
+		}
+		if err := onlyTheirs(ctx, q, st, u); err != nil {
+			return err
+		}
+		return withdrawClaim(ctx, q, st, u.ID, "withdrawn")
+	})
+}
+
+// PutBackStatement puts a claim back in the debate for the author who withdrew it.
+func (s *Server) PutBackStatement(ctx context.Context, req api.PutBackStatementRequestObject) (api.PutBackStatementResponseObject, error) {
+	return api.PutBackStatement204Response{}, s.changeClaim(ctx, req.StatementId, func(ctx context.Context, q *db.Queries, u db.AppUser, st db.Statement) error {
+		if st.Status != db.EditorialStatusRETRACTED {
+			return nil
+		}
+		if st.CreatedBy != pg.UUID(u.ID) {
+			return errConflict("retracted", "a reviewer retracted this claim")
+		}
+		_, err := putClaimBack(ctx, q, st, u.ID)
+		return err
+	})
+}
+
+// onlyTheirs refuses to withdraw a claim that is not only its author's.
+func onlyTheirs(ctx context.Context, q *db.Queries, st db.Statement, author db.AppUser) error {
+	held, err := q.ClaimHeldByOthers(ctx, db.ClaimHeldByOthersParams{CanonicalID: st.CanonicalID.UUID, Author: author.ID})
+	if err == nil && held {
+		err = errConflict("claim_in_use", "somebody else makes this claim too, or rests on it")
+	}
+	return err
+}
+
+// changeClaim lets the author of a claim change its current version.
+func (s *Server) changeClaim(ctx context.Context, id uuid.UUID, do func(context.Context, *db.Queries, db.AppUser, db.Statement) error) error {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return err
+	}
+	return s.Store.InTx(ctx, func(q *db.Queries) error {
+		st, err := q.GetCurrentStatement(ctx, id)
+		if err != nil {
+			return err
+		}
+		author, err := authorOf(ctx, q, st)
+		if err != nil {
+			return err
+		}
+		if author != pg.UUID(u.ID) {
+			return errForbidden("not_author", "only the author of this claim can do that")
+		}
+		return do(ctx, q, u, st)
+	})
+}
+
+// withdrawClaim records that a claim is withdrawn, and why.
+func withdrawClaim(ctx context.Context, q *db.Queries, st db.Statement, actor uuid.UUID, why string) error {
+	_, err := revise(ctx, q, st, actor, decided(st.Language, why), func(n *db.CreateStatementParams) { n.Status = db.EditorialStatusRETRACTED })
+	return err
+}
+
+// putClaimBack gives a claim the status it had before it was withdrawn.
+func putClaimBack(ctx context.Context, q *db.Queries, st db.Statement, actor uuid.UUID) (db.Statement, error) {
+	versions, err := q.ListStatementVersions(ctx, st.CanonicalID)
+	if err != nil {
+		return st, err
+	}
+	was := db.EditorialStatusUNVERIFIED
+	for _, v := range versions {
+		if v.Status != db.EditorialStatusRETRACTED {
+			was = v.Status
+		}
+	}
+	return revise(ctx, q, st, actor, decided(st.Language, "put back"), func(n *db.CreateStatementParams) { n.Status = was })
+}
+
+// answerAgain gives a claim that is back to the questions it answered, with the verdicts on it.
+func answerAgain(ctx context.Context, q *db.Queries, st db.Statement) error {
+	questions, err := q.ListQuestionsAnsweredBefore(ctx, st.CanonicalID)
+	if err != nil {
+		return err
+	}
+	for _, cq := range questions {
+		agg, status, err := assessment(ctx, q, cq.ID, cq.WithdrawnAnswerID.UUID)
+		if err != nil {
+			return err
+		}
+		if err := q.AnswerQuestionAgain(ctx, db.AnswerQuestionAgainParams{ID: cq.ID, AnswerAssessment: agg, Status: status}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) AttachSource(ctx context.Context, req api.AttachSourceRequestObject) (api.AttachSourceResponseObject, error) {

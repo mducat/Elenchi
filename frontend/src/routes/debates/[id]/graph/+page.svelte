@@ -226,7 +226,7 @@
 	});
 	// Review state of a link, only when it is not simply accepted.
 	const linkState = (status?: string) =>
-		status === 'PROPOSED' ? ` · ${t('graph.linkPending')}` : status === 'REJECTED' ? ` · ${t('graph.linkRejected')}` : '';
+		status === 'PROPOSED' ? ` · ${t('graph.linkPending')}` : status === 'REJECTED' || status === 'RETRACTED' ? ` · ${t('graph.linkRejected')}` : '';
 
 	// Relation name seen from the selected node: as the source ("rebuts") or the target ("rebutted by").
 	const relation = (type: string, out: boolean, inference?: GraphNode) =>

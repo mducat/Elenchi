@@ -18,6 +18,7 @@ JOIN LATERAL (SELECT d.* FROM debate_statement ds JOIN debate d ON d.id = ds.deb
 LEFT JOIN app_user u ON u.id = ss.created_by
 WHERE ss.created_at >= sqlc.arg('since') AND ss.role <> 'CONTEXT' AND src.correction_status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
+  AND NOT claim_withdrawn(s.id)
   AND (ss.independence_group IS NULL OR NOT EXISTS (
         SELECT 1 FROM statement_source o WHERE o.statement_id = ss.statement_id AND o.created_at < ss.created_at
           AND o.independence_group = ss.independence_group))
@@ -41,6 +42,7 @@ JOIN statement c ON c.id = i.conclusion_id
 LEFT JOIN statement a ON a.id = q.answer_statement_id
 LEFT JOIN app_user u ON u.id = q.answered_by
 WHERE q.status = 'ANSWERED' AND q.updated_at >= sqlc.arg('since')
+  AND NOT argument_withdrawn(i.id)
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (c.id, q.answer_statement_id))
 ORDER BY q.updated_at DESC
@@ -64,6 +66,8 @@ JOIN statement t ON t.id = COALESCE(k.target_statement_id, ti.conclusion_id)
 JOIN statement src ON src.id = COALESCE(k.source_statement_id, si.conclusion_id)
 LEFT JOIN app_user u ON u.id = k.created_by
 WHERE k.review_status = 'VALIDATED' AND COALESCE(k.reviewed_at, k.created_at) >= sqlc.arg('since')
+  AND NOT claim_withdrawn(t.id) AND NOT claim_withdrawn(src.id)
+  AND NOT argument_withdrawn(k.source_inference_id) AND NOT argument_withdrawn(k.target_inference_id)
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (t.id, src.id))
   AND (k.target_inference_id IS NOT NULL
@@ -74,7 +78,8 @@ ORDER BY at DESC
 LIMIT sqlc.arg('max_results');
 
 -- name: FeedClarifications :many
--- Claims revised since a date (scope or wording clarified), and new definitions.
+-- Claims revised since a date (scope or wording clarified), and new definitions. Withdrawing a
+-- claim or putting it back clarifies nothing.
 SELECT s.id, s.text, s.kind::text AS kind, s.created_at, COALESCE(s.revision_reason, '')::text AS reason,
        (s.supersedes IS NOT NULL)::bool AS revised,
        d.id AS debate_id, d.title AS debate_title, COALESCE(u.handle, '')::text AS actor_handle
@@ -85,6 +90,7 @@ JOIN LATERAL (SELECT d.* FROM debate_statement ds JOIN debate d ON d.id = ds.deb
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = s.created_by
 WHERE s.created_at >= sqlc.arg('since') AND (s.supersedes IS NOT NULL OR s.kind = 'DEF')
+  AND s.status <> 'RETRACTED' AND NOT EXISTS (SELECT 1 FROM statement o WHERE o.id = s.supersedes AND o.status = 'RETRACTED')
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
 ORDER BY s.created_at DESC
@@ -117,13 +123,15 @@ WITH vis AS (
 ), items AS (
   SELECT 'ARGUMENTS' AS task, c.kind::text AS skind,
          (i.review_status = 'VALIDATED' AND i.reviewed_by IS DISTINCT FROM i.created_by) AS ok,
-         (i.review_status = 'REJECTED' AND i.reviewed_by IS DISTINCT FROM i.created_by) AS ko
+         (i.review_status = 'REJECTED' AND i.reviewed_by IS DISTINCT FROM i.created_by
+          AND NOT EXISTS (SELECT 1 FROM review r WHERE r.inference_id = i.id AND r.decision = 'VALIDATED')) AS ko
   FROM inference i JOIN statement c ON c.id = i.conclusion_id
   WHERE i.created_by = sqlc.arg('author') AND i.debate_id IN (SELECT id FROM vis) AND i.review_status <> 'RETRACTED'
   UNION ALL
   SELECT 'OBJECTIONS', t.kind::text,
          (k.review_status = 'VALIDATED' AND k.reviewed_by IS DISTINCT FROM k.created_by),
-         (k.review_status = 'REJECTED' AND k.reviewed_by IS DISTINCT FROM k.created_by)
+         (k.review_status = 'REJECTED' AND k.reviewed_by IS DISTINCT FROM k.created_by -- not one that led to a correction
+          AND NOT EXISTS (SELECT 1 FROM review r WHERE r.conflict_id = k.id AND r.decision = 'VALIDATED'))
   FROM conflict k LEFT JOIN inference ti ON ti.id = k.target_inference_id
   JOIN statement t ON t.id = COALESCE(k.target_statement_id, ti.conclusion_id)
   WHERE k.created_by = sqlc.arg('author') AND k.debate_id IN (SELECT id FROM vis) AND k.review_status <> 'RETRACTED'
@@ -139,14 +147,12 @@ WITH vis AS (
   WHERE ss.created_by = sqlc.arg('author')
     AND EXISTS (SELECT 1 FROM debate_statement ds WHERE ds.statement_id = s.id AND ds.debate_id IN (SELECT id FROM vis))
   UNION ALL
-  SELECT 'REVIEWS', c.kind::text, true, false
-  FROM inference i JOIN statement c ON c.id = i.conclusion_id
-  WHERE i.reviewed_by = sqlc.arg('author') AND i.created_by IS DISTINCT FROM i.reviewed_by AND i.debate_id IN (SELECT id FROM vis)
-  UNION ALL
   SELECT 'REVIEWS', t.kind::text, true, false
-  FROM conflict k LEFT JOIN inference ti ON ti.id = k.target_inference_id
-  JOIN statement t ON t.id = COALESCE(k.target_statement_id, ti.conclusion_id)
-  WHERE k.reviewed_by = sqlc.arg('author') AND k.created_by IS DISTINCT FROM k.reviewed_by AND k.debate_id IN (SELECT id FROM vis)
+  FROM review r
+  LEFT JOIN conflict k ON k.id = r.conflict_id
+  LEFT JOIN inference i ON i.id = COALESCE(r.inference_id, k.target_inference_id)
+  JOIN statement t ON t.id = COALESCE(k.target_statement_id, i.conclusion_id)
+  WHERE r.reviewer_id = sqlc.arg('author') AND r.debate_id IN (SELECT id FROM vis)
 )
 SELECT task::text AS task,
        (CASE skind WHEN 'FACT' THEN 'EMPIRICAL' WHEN 'NORM' THEN 'NORMATIVE' WHEN 'DEF' THEN 'CONCEPTUAL' ELSE 'OTHER' END)::text AS domain,

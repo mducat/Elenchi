@@ -2,7 +2,8 @@
 // down. The graph is not a tree (a point can serve several arguments, two claims can object
 // to each other), so each point is developed once, where it is closest to the thesis; any
 // other place only refers to it.
-import type { Graph, GraphEdge, GraphNode } from './types';
+import { toCheck } from './reviews';
+import type { ClaimRef, Graph, GraphEdge, GraphNode, Review } from './types';
 
 export interface Argument {
 	id: string;
@@ -12,19 +13,33 @@ export interface Argument {
 	/** How many points support the claim together. */
 	size: number;
 	pending: boolean;
+	/** Validated, then reworded. */
+	toCheck: boolean;
 	openQuestions: number;
+}
+
+export interface Objection {
+	id: string;
+	/** Who made it, and why. */
+	by?: string;
+	reason?: string;
+	toCheck: boolean;
 }
 
 /** How a point bears on the one above it. `opposes`: each objects to the other. */
 export type Link = 'supports' | 'objects' | 'opposes' | 'undercuts' | 'answers' | 'refines' | 'repeats';
 
 export interface Point {
-	/** Its place in the tree. */
+	/** Its place in the tree: rewording a claim leaves it there. */
 	key: string;
-	/** The statement. */
+	/** The statement, in its current version. */
 	id: string;
+	/** Its first version. */
+	first: string;
 	text: string;
 	kind: string;
+	/** Who made the claim. */
+	by?: string;
 	sources: number;
 	depth: number;
 	parent: Point | null;
@@ -34,6 +49,8 @@ export interface Point {
 	answer: boolean;
 	/** The argument it belongs to, contests, or answers a question about. */
 	argument?: Argument;
+	/** The objection it makes. */
+	objection?: Objection;
 	/** Its type, when it is not that of its argument. */
 	scheme?: string;
 	/** The question it answers. */
@@ -45,12 +62,22 @@ export interface Point {
 	children: Point[];
 }
 
-/** An argument or an objection that did not pass the review. */
-export interface Discarded {
+/** What is out of the debate: refused by a review, removed by moderation or withdrawn by its author. */
+export interface SetAside {
 	id: string;
-	kind: 'argument' | 'objection';
-	points: GraphNode[];
-	on: GraphNode;
+	kind: 'claim' | 'argument' | 'objection';
+	why: 'refused' | 'moderated' | 'withdrawn';
+	/** The claim itself, the reasons of the argument, or the claim that objects. */
+	points: ClaimRef[];
+	/** The claim that the argument supports or that the objection is about. */
+	on?: ClaimRef;
+	by?: string;
+	/** The reason its author gave for an objection. */
+	reason?: string;
+	/** Decisions on it, oldest first. */
+	reviews: Review[];
+	/** When it was withdrawn. */
+	at?: string;
 }
 
 export interface Reading {
@@ -58,7 +85,7 @@ export interface Reading {
 	theses: Point[];
 	/** Statements linked to nothing yet, proposals first. */
 	loose: Point[];
-	discarded: Discarded[];
+	aside: SetAside[];
 }
 
 const ATTACKS = new Set(['REBUT', 'UNDERCUT', 'UNDERMINE']);
@@ -69,7 +96,7 @@ export const isObjection = (p: Point) => OBJECTIONS.has(p.link);
 /** What gives a point its colour: its own type or that of its argument, or being an objection. */
 export const typeOf = (p: Point): string => (p.link === 'supports' ? (p.scheme ?? p.argument!.scheme) : isObjection(p) ? 'objection' : '');
 
-interface Incoming { from: string; link: Link; argument?: Argument; scheme?: string; question?: string; pending: boolean }
+interface Incoming { from: string; link: Link; argument?: Argument; objection?: Objection; scheme?: string; question?: string; pending: boolean }
 
 /** `answers`: the claims put forward as answers to the question, when the debate lists them. */
 export function readDebate(graph: Graph, answers: string[] = []): Reading {
@@ -100,9 +127,16 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const bear = (on: string, x: Incoming) => {
 		if (x.from !== on && !incoming.get(on)?.some((y) => y.from === x.from && y.argument?.id === x.argument?.id)) push(incoming, on, x);
 	};
-	const discarded: Discarded[] = [];
-	const discard = (id: string, kind: Discarded['kind'], points: (string | undefined)[], on: string) =>
-		discarded.push({ id, kind, points: points.map((p) => nodes.get(p ?? '')).filter((n) => n !== undefined), on: nodes.get(on)! });
+	const objection = (e: GraphEdge): Objection => ({ id: e.id.replace('x:', ''), by: e.created_by, reason: e.rationale, toCheck: toCheck(e) });
+	const ref = (id: string): ClaimRef => ({ id, text: nodes.get(id)?.label ?? '' });
+	const refused: SetAside[] = [];
+	const refuse = (x: GraphNode | GraphEdge, points: (string | undefined)[], on: string) => {
+		const o = 'source' in x ? objection(x) : undefined;
+		refused.push({
+			id: o?.id ?? x.id, kind: o ? 'objection' : 'argument', why: x.status === 'REJECTED' ? 'refused' : 'moderated', reason: o?.reason,
+			points: points.filter((p) => p !== undefined).map(ref), on: ref(on), by: x.created_by, reviews: x.reviews ?? []
+		});
+	};
 
 	const claims = new Set<string>(); // conclusions of live arguments…
 	const used = new Set<string>(); // …and what they rest on
@@ -112,12 +146,12 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 		if (n.type !== 'INFERENCE' || !claim) continue;
 		const premises = premisesOf.get(n.id) ?? [];
 		if (!live(n.status)) {
-			discard(n.id, 'argument', premises.map((e) => e.source), claim);
+			refuse(n, premises.map((e) => e.source), claim);
 			continue;
 		}
 		const questions = questionsOf.get(n.id) ?? [];
 		const argument: Argument = {
-			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED',
+			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED', toCheck: toCheck(n),
 			openQuestions: questions.filter((q) => q.status === 'OPEN').length
 		};
 		claims.add(claim);
@@ -127,8 +161,8 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 		}
 		for (const e of attacksOn.get(n.id) ?? []) {
 			const from = speaker(e.source);
-			if (!live(e.status)) discard(e.id, 'objection', [from], claim);
-			else if (from) bear(claim, { from, link: 'undercuts', argument, pending: e.status === 'PROPOSED' });
+			if (!live(e.status)) refuse(e, [from], claim);
+			else if (from) bear(claim, { from, link: 'undercuts', argument, objection: objection(e), pending: e.status === 'PROPOSED' });
 		}
 		for (const q of questions) {
 			for (const from of answersTo.get(q.id) ?? []) bear(claim, { from, link: 'answers', argument, question: q.label, pending: false });
@@ -138,8 +172,8 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	for (const n of statements) {
 		for (const e of attacksOn.get(n.id) ?? []) {
 			const from = speaker(e.source);
-			if (!live(e.status)) discard(e.id, 'objection', [from], n.id);
-			else if (from) bear(n.id, { from, link: objectsTo(n.id, from) ? 'opposes' : 'objects', pending: e.status === 'PROPOSED' });
+			if (!live(e.status)) refuse(e, [from], n.id);
+			else if (from) bear(n.id, { from, link: objectsTo(n.id, from) ? 'opposes' : 'objects', objection: objection(e), pending: e.status === 'PROPOSED' });
 		}
 	}
 	for (const e of related) bear(e.target, { from: e.source, link: e.type === 'REFINES' ? 'refines' : 'repeats', pending: e.status === 'PROPOSED' });
@@ -176,12 +210,17 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 		.forEach((n) => !covered.has(n.id) && start(n.id));
 
 	// ---- The trees, breadth first, so that the first place found is the closest to a thesis.
-	const point = (id: string, parent: Point | null, x?: Incoming): Point => ({
-		key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${id}` : id,
-		id, text: nodes.get(id)?.label ?? '', kind: nodes.get(id)?.kind ?? '', sources: sources.get(id) ?? 0,
-		depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id), argument: x?.argument, scheme: x?.scheme, question: x?.question,
-		pending: x?.pending ?? false, elsewhere: false, children: []
-	});
+	const point = (id: string, parent: Point | null, x?: Incoming): Point => {
+		const n = nodes.get(id);
+		const first = n?.canonical_id ?? id;
+		return {
+			key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${first}` : first,
+			id, first, text: n?.label ?? '', kind: n?.kind ?? '', by: n?.created_by, sources: sources.get(id) ?? 0,
+			depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id),
+			argument: x?.argument, objection: x?.objection, scheme: x?.scheme, question: x?.question,
+			pending: x?.pending ?? false, elsewhere: false, children: []
+		};
+	};
 	const theses = starts.map((id) => point(id, null));
 	const placed = new Set(starts);
 	const queue = [...theses];
@@ -196,12 +235,15 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 			queue.push(child);
 		}
 	}
-	const inDiscarded = new Set(discarded.flatMap((d) => [d.on, ...d.points]).map((n) => n.id));
+	const inRefused = new Set(refused.flatMap((d) => [d.on!, ...d.points]).map((c) => c.id));
 	const loose = statements
-		.filter((n) => !covered.has(n.id) && !inDiscarded.has(n.id))
+		.filter((n) => !covered.has(n.id) && !inRefused.has(n.id))
 		.sort((a, b) => Number(b.kind === 'NORM') - Number(a.kind === 'NORM'))
 		.map((n) => point(n.id, null));
-	return { theses, loose, discarded };
+	const withdrawn = graph.withdrawn.map((w): SetAside => ({
+		id: w.id, kind: w.kind.toLowerCase() as SetAside['kind'], why: 'withdrawn', points: w.claims, on: w.about, by: w.withdrawn_by, reviews: [], at: w.withdrawn_at
+	}));
+	return { theses, loose, aside: [...refused, ...withdrawn] };
 }
 
 /** Every point, each followed by what is under it. */

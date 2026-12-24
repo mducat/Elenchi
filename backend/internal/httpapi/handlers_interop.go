@@ -453,7 +453,7 @@ func (s *Server) ImportClaimReview(ctx context.Context, req api.ImportClaimRevie
 		}
 		want := normalizeClaim(claim)
 		for _, r := range rows {
-			if normalizeClaim(r.Text) == want {
+			if normalizeClaim(r.Text) == want && r.Status != db.EditorialStatusRETRACTED {
 				stmtID = r.ID
 				break
 			}

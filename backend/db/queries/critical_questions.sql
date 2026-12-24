@@ -13,13 +13,30 @@ SET status = $2, answer_statement_id = $3, answered_by = $4,
 WHERE id = $1
 RETURNING *;
 
+-- name: ReopenQuestionsAnsweredBy :exec
+-- The claim that answered these questions was withdrawn. Who gave it stays known.
+UPDATE critical_question
+SET status = 'OPEN', withdrawn_answer_id = answer_statement_id, answer_statement_id = NULL, answer_assessment = 'UNASSESSED'
+WHERE answer_statement_id IN (SELECT s.id FROM statement s WHERE s.canonical_id = $1);
+
+-- name: ListQuestionsAnsweredBefore :many
+-- The questions that a claim answered before it was withdrawn, and that nothing answers since.
+SELECT * FROM critical_question
+WHERE status = 'OPEN' AND answer_statement_id IS NULL
+  AND withdrawn_answer_id IN (SELECT s.id FROM statement s WHERE s.canonical_id = $1);
+
+-- name: AnswerQuestionAgain :exec
+UPDATE critical_question SET answer_statement_id = withdrawn_answer_id, withdrawn_answer_id = NULL, answer_assessment = $2, status = $3
+WHERE id = $1;
+
 -- name: LinkCriticalQuestionTask :exec
 UPDATE critical_question SET task_id = $2, updated_at = now() WHERE id = $1;
 
 -- name: ListDebateCriticalQuestions :many
+-- An argument that was withdrawn raises no question.
 SELECT cq.* FROM critical_question cq
 JOIN inference i ON i.id = cq.inference_id
-WHERE i.debate_id = $1
+WHERE i.debate_id = $1 AND NOT argument_withdrawn(i.id)
 ORDER BY cq.created_at;
 
 -- name: UpsertAssessment :one

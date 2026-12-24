@@ -1194,6 +1194,7 @@ type Conflict struct {
 	ReviewedBy         uuid.NullUUID      `json:"reviewed_by"`
 	CreatedAt          pgtype.Timestamptz `json:"created_at"`
 	ReviewedAt         pgtype.Timestamptz `json:"reviewed_at"`
+	WithdrawnAt        pgtype.Timestamptz `json:"withdrawn_at"`
 }
 
 type Contribution struct {
@@ -1235,6 +1236,7 @@ type CriticalQuestion struct {
 	TaskID            uuid.NullUUID      `json:"task_id"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	WithdrawnAnswerID uuid.NullUUID      `json:"withdrawn_answer_id"`
 }
 
 type Debate struct {
@@ -1352,6 +1354,7 @@ type Inference struct {
 	ReviewedBy     uuid.NullUUID      `json:"reviewed_by"`
 	Version        int32              `json:"version"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	WithdrawnAt    pgtype.Timestamptz `json:"withdrawn_at"`
 }
 
 type InferencePremise struct {
@@ -1476,6 +1479,19 @@ type ResearchTask struct {
 	CreatedBy       uuid.UUID          `json:"created_by"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type Review struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	InferenceID uuid.NullUUID      `json:"inference_id"`
+	ConflictID  uuid.NullUUID      `json:"conflict_id"`
+	ReviewerID  uuid.UUID          `json:"reviewer_id"`
+	Decision    ReviewStatus       `json:"decision"`
+	Reason      pgtype.Text        `json:"reason"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	Reply       pgtype.Text        `json:"reply"`
+	OutdatedAt  pgtype.Timestamptz `json:"outdated_at"`
 }
 
 type Snapshot struct {

@@ -58,6 +58,8 @@
 			case 'QUESTION_ANSWERED':
 			case 'ANSWER_ASSESSED':
 				return `/debates/${n.debate_id}?tab=questions`;
+			case 'PROPOSAL_REJECTED': // where its author can answer
+				return `/debates/${n.debate_id}?tab=arguments&aside=${n.subject_id}`;
 			default:
 				return n.statement_id ? `/statements/${n.statement_id}` : `/debates/${n.debate_id}`;
 		}
@@ -110,6 +112,7 @@
 								<span class="body">
 									<span class="what">{t(`notif.${n.type}`, { actor: n.actor_handle ?? t('notif.someone') })}</span>
 									{#if n.text}<span class="excerpt">{t('notif.quote', { x: n.text })}</span>{/if}
+									{#if n.reason}<span class="excerpt">{t('notif.reason', { x: n.reason })}</span>{/if}
 									<span class="when">{ago(n.created_at)}</span>
 								</span>
 							</a>

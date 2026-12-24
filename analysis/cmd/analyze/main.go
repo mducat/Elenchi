@@ -4,6 +4,7 @@
 //	analyze read    "Le trafic baisse, donc l’air est meilleur"
 //	analyze compare "Le trafic a baissé" "La circulation a diminué"
 //	analyze find    statements.json "Un texte…"     # [{"id": "…", "text": "…"}]
+//	analyze deduce  statements.json                 # what follows from them
 //
 // -vocab adds a JSON concept dictionary; -json prints the full result.
 package main
@@ -30,7 +31,7 @@ func run() error {
 	vocab := flag.String("vocab", "", "extra concept dictionary (JSON)")
 	asJSON := flag.Bool("json", false, "print JSON")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT")
+		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT | deduce STATEMENTS.json")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -91,6 +92,28 @@ func run() error {
 			}
 		}
 		out = links
+	case len(args) == 2 && args[0] == "deduce":
+		var st []analysis.Statement
+		if err := readJSON(args[1], &st); err != nil {
+			return err
+		}
+		cs := a.Deduce(st)
+		for _, c := range cs {
+			fmt.Fprintf(&text, "%s\n  %s, from %s\n", c.Text, c.Strength, strings.Join(c.From, ", "))
+			for _, s := range c.Steps {
+				fmt.Fprintf(&text, "  - %s\n", s)
+			}
+			if len(c.Proposals) > 0 {
+				fmt.Fprintf(&text, "  brought about by %s\n", strings.Join(c.Proposals, ", "))
+			}
+			for _, x := range c.Against {
+				fmt.Fprintf(&text, "  %s %s: %s\n", x.Verdict, x.ID, strings.Join(x.Reasons, " ; "))
+			}
+			for _, x := range c.Disputed {
+				fmt.Fprintf(&text, "  rests on a claim disputed by %s\n", x.ID)
+			}
+		}
+		out = cs
 	default:
 		flag.Usage()
 		os.Exit(2)

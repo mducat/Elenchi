@@ -119,6 +119,16 @@ func (s *Server) resolveTarget(ctx context.Context, q *db.Queries, typ string, i
 		if c.Rationale.Valid && c.Rationale.String != "" {
 			t.text = strings.TrimSpace(t.text + " — " + c.Rationale.String)
 		}
+	case "claim_set":
+		t.hidden = s.hiddenSet(ctx, "claim_set", []uuid.UUID{id})[id]
+		c, err := q.GetShownClaimSet(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) { // private again, or deleted: the report can still be closed
+			t.text = "—"
+			return t, nil
+		} else if err != nil {
+			return t, err
+		}
+		t.text, t.author, t.debateID = c.Name, pg.UUID(c.UserID), pg.UUID(c.DebateID)
 	case "user":
 		u, err := q.GetUser(ctx, id)
 		if err != nil {
@@ -185,6 +195,7 @@ func (s *Server) ListModerationReports(ctx context.Context, req api.ListModerati
 var allowedActions = map[string][]string{
 	"contribution": {"HIDE", "RESTORE", "WARN", "SUSPEND", "REINSTATE", "DISMISS"},
 	"statement":    {"HIDE", "RESTORE", "WARN", "SUSPEND", "REINSTATE", "DISMISS"},
+	"claim_set":    {"HIDE", "RESTORE", "WARN", "SUSPEND", "REINSTATE", "DISMISS"},
 	"conflict":     {"RETRACT", "WARN", "SUSPEND", "REINSTATE", "DISMISS"},
 	"user":         {"WARN", "SUSPEND", "REINSTATE", "DISMISS"},
 }

@@ -99,8 +99,26 @@ func (q *Queries) FillClaimSet(ctx context.Context, arg FillClaimSetParams) (int
 	return result.RowsAffected(), nil
 }
 
+const getShownClaimSet = `-- name: GetShownClaimSet :one
+SELECT id, user_id, debate_id, name, created_at, shown_at FROM claim_set WHERE id = $1 AND shown_at IS NOT NULL
+`
+
+func (q *Queries) GetShownClaimSet(ctx context.Context, id uuid.UUID) (ClaimSet, error) {
+	row := q.db.QueryRow(ctx, getShownClaimSet, id)
+	var i ClaimSet
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.DebateID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ShownAt,
+	)
+	return i, err
+}
+
 const listClaimSets = `-- name: ListClaimSets :many
-SELECT c.id, c.debate_id, c.name, c.created_at, h.id AS claim_id, h.canonical_id::uuid AS canonical_id, h.text
+SELECT c.id, c.debate_id, c.name, c.shown_at, c.created_at, h.id AS claim_id, h.canonical_id::uuid AS canonical_id, h.text
 FROM claim_set c
 JOIN claim_set_member m ON m.set_id = c.id
 JOIN statement h ON h.canonical_id = m.statement_id AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
@@ -112,6 +130,7 @@ type ListClaimSetsRow struct {
 	ID          uuid.UUID          `json:"id"`
 	DebateID    uuid.UUID          `json:"debate_id"`
 	Name        string             `json:"name"`
+	ShownAt     pgtype.Timestamptz `json:"shown_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	ClaimID     uuid.UUID          `json:"claim_id"`
 	CanonicalID uuid.UUID          `json:"canonical_id"`
@@ -132,6 +151,7 @@ func (q *Queries) ListClaimSets(ctx context.Context, userID uuid.UUID) ([]ListCl
 			&i.ID,
 			&i.DebateID,
 			&i.Name,
+			&i.ShownAt,
 			&i.CreatedAt,
 			&i.ClaimID,
 			&i.CanonicalID,
@@ -186,8 +206,80 @@ func (q *Queries) ListReconciled(ctx context.Context, arg ListReconciledParams) 
 	return items, nil
 }
 
+const listShownClaimSets = `-- name: ListShownClaimSets :many
+SELECT c.id, c.name, c.user_id, u.handle, c.shown_at, h.id AS claim_id, h.text, w.text AS accepted_text
+FROM (
+  SELECT x.id, x.user_id, x.debate_id, x.name, x.created_at, x.shown_at FROM claim_set x JOIN debate d ON d.id = x.debate_id
+  WHERE x.debate_id = $1 AND x.shown_at IS NOT NULL
+    AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member g WHERE g.group_id = d.group_id AND g.user_id = x.user_id))
+    AND NOT EXISTS (SELECT 1 FROM moderation_hidden m WHERE m.target_type = 'claim_set' AND m.target_id = x.id)
+  ORDER BY x.shown_at DESC, x.id LIMIT $2
+) c
+JOIN app_user u ON u.id = c.user_id
+JOIN claim_set_member m ON m.set_id = c.id
+JOIN statement h ON h.canonical_id = m.statement_id AND h.status <> 'RETRACTED'
+  AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
+JOIN LATERAL (
+  SELECT max(a.accepted_at) AS at FROM acceptance a
+  WHERE a.user_id = c.user_id
+    AND (a.statement_id = m.statement_id
+         OR a.inference_id IN (
+           SELECT i.id FROM inference i JOIN statement s ON s.id = i.conclusion_id WHERE s.canonical_id = m.statement_id
+           UNION ALL SELECT p.inference_id FROM inference_premise p JOIN statement s ON s.id = p.statement_id WHERE s.canonical_id = m.statement_id))
+) a ON a.at IS NOT NULL
+JOIN statement w ON w.id = (SELECT v.id FROM statement v WHERE v.canonical_id = m.statement_id AND v.created_at <= a.at ORDER BY v.version DESC LIMIT 1)
+ORDER BY c.shown_at DESC, c.id, h.created_at, h.id
+`
+
+type ListShownClaimSetsParams struct {
+	DebateID   uuid.UUID `json:"debate_id"`
+	MaxResults int32     `json:"max_results"`
+}
+
+type ListShownClaimSetsRow struct {
+	ID           uuid.UUID          `json:"id"`
+	Name         string             `json:"name"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Handle       string             `json:"handle"`
+	ShownAt      pgtype.Timestamptz `json:"shown_at"`
+	ClaimID      uuid.UUID          `json:"claim_id"`
+	Text         string             `json:"text"`
+	AcceptedText string             `json:"accepted_text"`
+}
+
+// The latest that people who can read the debate chose to show there, except those that moderation
+// hides. One row for each claim that its author still accepts: as it is now, and as they accepted it.
+func (q *Queries) ListShownClaimSets(ctx context.Context, arg ListShownClaimSetsParams) ([]ListShownClaimSetsRow, error) {
+	rows, err := q.db.Query(ctx, listShownClaimSets, arg.DebateID, arg.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListShownClaimSetsRow{}
+	for rows.Next() {
+		var i ListShownClaimSetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.UserID,
+			&i.Handle,
+			&i.ShownAt,
+			&i.ClaimID,
+			&i.Text,
+			&i.AcceptedText,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockClaimSet = `-- name: LockClaimSet :one
-SELECT id, user_id, debate_id, name, created_at FROM claim_set WHERE id = $1 AND user_id = $2 FOR UPDATE
+SELECT id, user_id, debate_id, name, created_at, shown_at FROM claim_set WHERE id = $1 AND user_id = $2 FOR UPDATE
 `
 
 type LockClaimSetParams struct {
@@ -204,6 +296,7 @@ func (q *Queries) LockClaimSet(ctx context.Context, arg LockClaimSetParams) (Cla
 		&i.DebateID,
 		&i.Name,
 		&i.CreatedAt,
+		&i.ShownAt,
 	)
 	return i, err
 }
@@ -234,6 +327,20 @@ type RenameClaimSetParams struct {
 
 func (q *Queries) RenameClaimSet(ctx context.Context, arg RenameClaimSetParams) error {
 	_, err := q.db.Exec(ctx, renameClaimSet, arg.ID, arg.Name)
+	return err
+}
+
+const showClaimSet = `-- name: ShowClaimSet :exec
+UPDATE claim_set SET shown_at = CASE WHEN $1::bool THEN COALESCE(shown_at, now()) END WHERE id = $2
+`
+
+type ShowClaimSetParams struct {
+	Shown bool      `json:"shown"`
+	ID    uuid.UUID `json:"id"`
+}
+
+func (q *Queries) ShowClaimSet(ctx context.Context, arg ShowClaimSetParams) error {
+	_, err := q.db.Exec(ctx, showClaimSet, arg.Shown, arg.ID)
 	return err
 }
 

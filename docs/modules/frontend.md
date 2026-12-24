@@ -39,7 +39,8 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `reviews.ts`, `components/ReviewQueue.svelte`, `ReviewHistory.svelte`, `SayWhy.svelte` | Reviewing: who may, what was decided before, and the reason of a refusal |
 | `components/ReviseClaim.svelte`, `WithdrawPanel.svelte`, `SetAside.svelte` | Correcting oneself: rewording, withdrawing, and the list of what is out of the debate |
 | `acceptances.svelte.ts`, `components/AcceptButton.svelte` | What the reader accepts: claims, and arguments with their claims |
-| `components/Position.svelte` | On `/accepted`: starting points, oppositions to settle, coherent groups to name |
+| `components/Position.svelte` | On `/accepted`: starting points, oppositions to settle, coherent groups to name and to show |
+| `routes/debates/[id]/positions` | The groups that people show in a debate, against what the reader accepts |
 | `components/CriticalQuestions.svelte`, `Research.svelte` | The questions each argument leaves open, and what is being looked for to answer them |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
 | `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`) |

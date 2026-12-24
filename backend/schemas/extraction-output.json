@@ -19,7 +19,7 @@
         "properties": {
           "ref": {"type": "string", "pattern": "^s[0-9]{1,3}$"},
           "implicit": {"type": "boolean", "description": "reconstructed implicit premise/conclusion; never a literal quotation"},
-          "answered": {"type": "boolean", "description": "the claim the post answers (s0), known before it was read"},
+          "answered": {"type": "boolean", "description": "the claim the post answers (s0), known before it was read; it is implicit unless the post says it too"},
           "start": {"type": "integer", "minimum": 0, "description": "Unicode code point offset, inclusive"},
           "end": {"type": "integer", "minimum": 1, "description": "Unicode code point offset, exclusive"},
           "quote": {"type": "string"},

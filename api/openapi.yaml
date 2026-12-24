@@ -1903,7 +1903,7 @@ components:
       type: object
       required: [ref]
       properties:
-        ref: {type: string, description: "That of the SPAN proposal. The claim answered, s0, is published in its author's words."}
+        ref: {type: string, description: "That of the SPAN proposal. The claim answered, s0, is listed when the post says it too. With another text, kind or statement, that passage makes another claim."}
         text: {type: string, minLength: 1, maxLength: 1000, description: Another wording than the one proposed}
         kind: {$ref: '#/components/schemas/StatementKind'}
         statement_id: {type: string, format: uuid, description: The claim of the debate that already says it}

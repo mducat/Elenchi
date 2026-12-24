@@ -63,11 +63,15 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 		Relations: []Relation{}, Warnings: []string{"heuristic segmentation: low confidence, review carefully"},
 		Unprocessed: []Unprocessed{},
 	}
-	ref, own := map[int]string{}, 0
+	ref, own, said := map[int]string{}, 0, false
 	for i, c := range b.Claims {
 		if c.Answered {
-			ref[i] = AnsweredRef
-			out.Spans = append(out.Spans, Span{Ref: AnsweredRef, Implicit: true, Answered: true, Kind: Classify(c.Text), Confidence: 1, CanonicalText: c.Text})
+			ref[i], said = AnsweredRef, c.End > 0
+			s := Span{Ref: AnsweredRef, Implicit: !said, Answered: true, Kind: Classify(c.Text), Confidence: 1, CanonicalText: c.Text}
+			if said {
+				s.Start, s.End, s.Quote = &c.Start, &c.End, string(runes[c.Start:c.End])
+			}
+			out.Spans = append(out.Spans, s)
 			continue
 		}
 		if len(out.Spans) == maxSpans {
@@ -121,7 +125,7 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 			out.Relations = append(out.Relations, r)
 		}
 	}
-	out.Abstained = own == 0
+	out.Abstained = own == 0 && !said
 	return json.Marshal(out)
 }
 

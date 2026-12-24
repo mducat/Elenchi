@@ -16,8 +16,8 @@ export interface ReadClaim {
 	reported: boolean;
 	/** In the debate already: decided on before, or answered by someone since. */
 	published?: 'decided' | 'answered';
-	/** Claims of the debate that say the same, or nearly. */
-	known: (ClaimRef & { same: boolean })[];
+	/** Claims of the debate, or of another one, that say the same, or nearly. */
+	known: (ClaimRef & { same: boolean; elsewhere: boolean })[];
 	/** The one published instead of it. */
 	as: string;
 	was: { text: string; kind: StatementKind };
@@ -28,6 +28,7 @@ export interface ReadLink { side: Side; from: string[]; to: string }
 export interface Breakdown {
 	/** What the post answers, if anything: a ref or the id of a claim of the debate. */
 	about: string;
+	/** What the rules took for it. It is among the claims too when the post says it itself. */
 	answered?: ClaimRef;
 	claims: ReadClaim[];
 	links: ReadLink[];
@@ -44,11 +45,12 @@ export function readBreakdown(items: Suggestion[]): Breakdown {
 		if (s.status === 'REJECTED') continue;
 		if (s.kind === 'SPAN' && s.ref === ANSWERED) {
 			out.about = ANSWERED;
-			out.answered = { id: s.result_id ?? '', text: p.canonical_text };
-		} else if (s.kind === 'SPAN') {
+			out.answered = { id: s.result_id ?? p.statement_id ?? '', text: p.canonical_text };
+		}
+		if (s.kind === 'SPAN' && (s.ref !== ANSWERED || (!p.implicit && waiting(s)))) {
 			const known = items
 				.filter((d) => d.kind === 'DUPLICATE' && d.payload.span_ref === s.ref && waiting(d))
-				.map((d) => ({ id: d.payload.candidate_statement_id, text: d.payload.candidate_text, same: d.payload.verdict === 'same' }))
+				.map((d) => ({ id: d.payload.candidate_statement_id, text: d.payload.candidate_text, same: d.payload.verdict === 'same', elsewhere: !!d.payload.elsewhere }))
 				.sort((a, b) => Number(b.same) - Number(a.same));
 			out.claims.push({
 				ref: s.ref, text: p.canonical_text, kind: p.kind, quote: p.quote ?? '', kept: true, reported: !!p.reported,
@@ -67,10 +69,14 @@ export function readBreakdown(items: Suggestion[]): Breakdown {
 	return out;
 }
 
+/** What the post answers, when it says it itself. */
+const said = (b: Breakdown) => b.claims.find((c) => c.ref === b.about);
+export const saysIt = (b: Breakdown) => !!said(b)?.kept;
+
 /** The claims its author makes that serve no other: on these, the side of the post is theirs. */
 export function heads(b: Breakdown): ReadClaim[] {
 	const disputed = (ref: string) => b.links.some((l) => l.side === 'AGAINST' && l.to === ref);
-	const own = b.claims.filter((c) => c.kept && !c.reported && !disputed(c.ref));
+	const own = b.claims.filter((c) => c.kept && !c.reported && c.ref !== b.about && !disputed(c.ref));
 	const serves = (c: ReadClaim) => b.links.some((l) => l.side === 'FOR' && l.from.includes(c.ref) && own.some((o) => o.ref === l.to));
 	return own.filter((c) => !serves(c));
 }
@@ -78,22 +84,32 @@ export function heads(b: Breakdown): ReadClaim[] {
 /** The side the post takes on what it answers, when its claims all take the same. */
 export function sideOf(b: Breakdown): Side | 'BOTH' | '' {
 	const sides = new Set(b.links.filter((l) => l.to === b.about).map((l) => l.side));
+	if (saysIt(b)) sides.add('FOR');
 	return sides.size > 1 ? 'BOTH' : ([...sides][0] ?? '');
 }
 
 /** Puts the whole post on one side of what it answers, or on none. */
 export function takeSide(b: Breakdown, side: Side | '') {
 	const direct = b.links.filter((l) => l.to === b.about);
+	const own = said(b);
+	if (own) own.kept = side === 'FOR';
 	if (!side) b.links = b.links.filter((l) => l.to !== b.about);
 	else if (direct.length) for (const l of direct) l.side = side;
 	else b.links.push(...heads(b).map((c) => ({ side, from: [c.ref], to: b.about })));
 }
 
-/** Changes what the post answers: what was said of the former claim is said of the new one. */
+/**
+ * Changes what the post answers: what was said of the former claim is said of the new one,
+ * unless the post makes that claim itself.
+ */
 export function changeAbout(b: Breakdown, to: string) {
-	if (to) for (const l of b.links) if (l.to === b.about) l.to = to;
-	if (!to) takeSide(b, '');
+	if (!saysIt(b)) {
+		if (to) for (const l of b.links) if (l.to === b.about) l.to = to;
+		if (!to) takeSide(b, '');
+	}
 	b.about = to;
+	for (const l of b.links) l.from = l.from.filter((f) => f !== l.to);
+	b.links = b.links.filter((l) => l.from.length);
 }
 
 /** The links a claim is at the start of, or takes part in. */
@@ -110,7 +126,7 @@ export function relink(b: Breakdown, ref: string, link: ReadLink | undefined, si
 
 /** What is left once the claims dropped are gone, ready to publish. */
 export function toPublish(b: Breakdown): BreakdownReview {
-	const gone = new Set(b.claims.filter((c) => !c.kept).map((c) => c.ref));
+	const gone = new Set(b.claims.filter((c) => !c.kept && c.ref !== b.about).map((c) => c.ref));
 	return {
 		claims: b.claims
 			.filter((c) => c.kept && c.published !== 'decided')

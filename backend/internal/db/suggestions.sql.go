@@ -15,7 +15,8 @@ import (
 
 const countPendingClaims = `-- name: CountPendingClaims :many
 SELECT contribution_id, count(*)::int AS n FROM suggestion
-WHERE contribution_id = ANY($1::uuid[]) AND kind = 'SPAN' AND ref <> 's0' AND status IN ('PENDING','DEFERRED')
+WHERE contribution_id = ANY($1::uuid[]) AND kind = 'SPAN' AND (ref <> 's0' OR payload->>'implicit' = 'false')
+  AND status IN ('PENDING','DEFERRED')
 GROUP BY contribution_id
 `
 
@@ -24,7 +25,8 @@ type CountPendingClaimsRow struct {
 	N              int32     `json:"n"`
 }
 
-// Claims read in posts that their author has not decided on yet.
+// Claims read in posts that their author has not decided on yet. The one a post answers, s0,
+// counts when the post says it too.
 func (q *Queries) CountPendingClaims(ctx context.Context, ids []uuid.UUID) ([]CountPendingClaimsRow, error) {
 	rows, err := q.db.Query(ctx, countPendingClaims, ids)
 	if err != nil {

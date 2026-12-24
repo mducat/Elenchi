@@ -147,8 +147,8 @@ func ParseAndValidate(raw []byte, text string) (*Output, error) {
 			fail("duplicate ref %s", s.Ref)
 		}
 		refs[s.Ref] = "span"
-		if s.Answered != (s.Ref == AnsweredRef) || s.Answered && !s.Implicit {
-			fail("span %s: the claim answered is %s, and not a passage of the post", s.Ref, AnsweredRef)
+		if s.Answered != (s.Ref == AnsweredRef) {
+			fail("span %s: the claim answered is %s", s.Ref, AnsweredRef)
 		}
 		if s.Implicit {
 			if s.Start != nil || s.End != nil || s.Quote != "" {

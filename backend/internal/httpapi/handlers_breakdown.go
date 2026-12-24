@@ -25,9 +25,7 @@ import (
 // readClaim is a claim read in a post, as the worker stores it.
 type readClaim struct {
 	extraction.Span
-	// Source is set for the claim the post answers, when another post makes it and its author
-	// has not published it.
-	Source *pipeline.Source `json:"source"`
+	pipeline.Origin // of the claim the post answers
 }
 
 func (r readClaim) passage(post uuid.UUID) *occurrenceRef {
@@ -163,6 +161,14 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 	if !ok {
 		return errUnprocessable("unknown_ref", "no claim "+b.Ref+" was read in this post")
 	}
+	var r readClaim
+	if err := json.Unmarshal(sg.Payload, &r); err != nil {
+		return err
+	}
+	changed := b.Text != nil || b.Kind != nil || b.StatementId != nil
+	if r.Answered && r.Implicit && changed {
+		return errUnprocessable("not_yours", "the claim answered belongs to its author: the post only answers it")
+	}
 	if !p.waiting[sg.ID] {
 		if !sg.ResultID.Valid {
 			return errConflict("already_reviewed", "claim "+b.Ref+" was rejected before")
@@ -170,12 +176,12 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 		p.out.Claims[b.Ref] = sg.ResultID.UUID // published before
 		return nil
 	}
-	var r readClaim
-	if err := json.Unmarshal(sg.Payload, &r); err != nil {
+	if r.Answered && !changed {
+		id, err := p.answered(ctx, sg, r)
+		if where := r.passage(p.post.ID); err == nil && where != nil { // the post says it too
+			err = linkOccurrence(ctx, p.q, p.post.DebateID, id, *where, p.actor.ID)
+		}
 		return err
-	}
-	if r.Answered {
-		return p.answered(ctx, sg, r)
 	}
 	text, kind, status := r.CanonicalText, r.Kind, db.SuggestionStatusACCEPTED
 	if b.Text != nil && *b.Text != text {
@@ -223,50 +229,60 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 	return p.decide(ctx, sg, status, pg.UUID(st.ID))
 }
 
-// answered publishes the claim the post answers, which another post makes and whose author has
-// not decided on it yet. It stays theirs: their words, under their name, to keep, reword or
-// withdraw when they come to it.
-func (p *publication) answered(ctx context.Context, sg db.Suggestion, r readClaim) error {
+// answered gives the claim the post answers, and publishes it if it is not yet.
+func (p *publication) answered(ctx context.Context, sg db.Suggestion, r readClaim) (uuid.UUID, error) {
+	id := r.Statement.UUID
+	if !r.Statement.Valid {
+		st, err := p.publishAnswered(ctx, sg, r)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		id = st.ID
+	}
+	p.out.Claims[sg.Ref] = id
+	return id, p.decide(ctx, sg, db.SuggestionStatusACCEPTED, pg.UUID(id))
+}
+
+// publishAnswered publishes the claim the post answers, which another post makes and whose
+// author has not decided on it yet. It stays theirs: their words, under their name, to keep,
+// reword or withdraw when they come to it.
+func (p *publication) publishAnswered(ctx context.Context, sg db.Suggestion, r readClaim) (db.Statement, error) {
+	var none db.Statement
 	c, err := p.q.LockContribution(ctx, r.Source.ContributionID)
 	if err != nil {
-		return err
+		return none, err
 	}
 	if err := answerable(ctx, p.q, c); err != nil {
-		return err
+		return none, err
 	}
 	own, err := p.q.GetSuggestion(ctx, r.Source.SuggestionID)
 	if err != nil {
-		return err
+		return none, err
 	}
-	var st db.Statement
 	if own.ResultID.Valid {
-		st, err = p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: own.ResultID.UUID, DebateID: c.DebateID})
-	} else {
-		ns := newStatement{DebateID: c.DebateID, Text: r.CanonicalText, Kind: r.Kind, Language: c.Language, Structured: r.Structured,
-			Actor: p.actor.ID, Trace: map[string]any{"suggestion_id": sg.ID, "job_id": sg.JobID}}
-		if own.Status != db.SuggestionStatusREJECTED { // or else its author does not say that
-			var there readClaim
-			if err := json.Unmarshal(own.Payload, &there); err != nil {
-				return err
-			}
-			ns.Author, ns.Occurrence = c.AuthorID, there.passage(c.ID)
-		}
-		st, err = p.q.FindDebateStatementByText(ctx, db.FindDebateStatementByTextParams{DebateID: c.DebateID, Text: ns.Text})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			st, err = createStatement(ctx, p.q, ns)
-		case err == nil && ns.Occurrence != nil:
-			err = linkOccurrence(ctx, p.q, c.DebateID, st.ID, *ns.Occurrence, p.actor.ID)
-		}
-		if err == nil && own.Status != db.SuggestionStatusREJECTED {
-			err = p.q.SetSuggestionResult(ctx, db.SetSuggestionResultParams{ID: own.ID, ResultID: pg.UUID(st.ID)})
-		}
+		return p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: own.ResultID.UUID, DebateID: c.DebateID})
 	}
-	if err != nil {
-		return err
+	ns := newStatement{DebateID: c.DebateID, Text: r.CanonicalText, Kind: r.Kind, Language: c.Language, Structured: r.Structured,
+		Actor: p.actor.ID, Trace: map[string]any{"suggestion_id": sg.ID, "job_id": sg.JobID}}
+	said := own.Status != db.SuggestionStatusREJECTED // or else its author does not say that
+	if said {
+		var there readClaim
+		if err := json.Unmarshal(own.Payload, &there); err != nil {
+			return none, err
+		}
+		ns.Author, ns.Occurrence = c.AuthorID, there.passage(c.ID)
 	}
-	p.out.Claims[sg.Ref] = st.ID
-	return p.decide(ctx, sg, db.SuggestionStatusACCEPTED, pg.UUID(st.ID))
+	st, err := p.q.FindDebateStatementByText(ctx, db.FindDebateStatementByTextParams{DebateID: c.DebateID, Text: ns.Text})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		st, err = createStatement(ctx, p.q, ns)
+	case err == nil && ns.Occurrence != nil:
+		err = linkOccurrence(ctx, p.q, c.DebateID, st.ID, *ns.Occurrence, p.actor.ID)
+	}
+	if err != nil || !said {
+		return st, err
+	}
+	return st, p.q.SetSuggestionResult(ctx, db.SetSuggestionResultParams{ID: own.ID, ResultID: pg.UUID(st.ID)})
 }
 
 // merge records that a claim is the same as another one of the debate.
@@ -336,9 +352,11 @@ func (p *publication) end(ctx context.Context, x string) (uuid.UUID, error) {
 		if x != extraction.AnsweredRef {
 			return uuid.Nil, errUnprocessable("claim_left_out", "a link needs claim "+x+", which is not among those kept")
 		}
-		// What the post answers is not published yet: it is now, in its author's words.
-		err := p.claim(ctx, api.BreakdownClaim{Ref: x})
-		return p.out.Claims[x], err
+		var r readClaim
+		if err := json.Unmarshal(sg.Payload, &r); err != nil {
+			return uuid.Nil, err
+		}
+		return p.answered(ctx, sg, r)
 	}
 	id, err := uuid.Parse(x)
 	if err != nil {

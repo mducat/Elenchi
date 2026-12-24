@@ -143,12 +143,13 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			if s.Answered {
 				sg, err := insert(db.SuggestionKindSPAN, s.Ref, struct {
 					extraction.Span
-					Source *Source `json:"source,omitempty"`
-				}{s, answered.Source}, nil)
+					Origin
+				}{s, answered.Origin}, nil)
 				if err != nil {
 					return err
 				}
-				if answered.Statement.Valid && sg.Status == db.SuggestionStatusPENDING { // nothing to decide on it
+				// Nothing to decide on it, unless the post says it too.
+				if answered.Statement.Valid && s.Implicit && sg.Status == db.SuggestionStatusPENDING {
 					if _, err := q.ReviewSuggestion(ctx, db.ReviewSuggestionParams{ID: sg.ID, Status: db.SuggestionStatusACCEPTED,
 						ResultID: answered.Statement, ReviewNote: pg.Text("the claim the post answers")}); err != nil {
 						return err
@@ -196,15 +197,15 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			if err != nil {
 				return err
 			}
-			sims := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global))
+			sims, here := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global)), map[uuid.UUID]bool{}
 			for _, r := range local {
+				here[r.ID] = true
 				if !seen[r.ID] {
-					seen[r.ID] = true
 					sims = append(sims, db.FindSimilarStatementsRow(r))
 				}
 			}
 			for _, r := range global {
-				if !seen[r.ID] {
+				if !seen[r.ID] && !here[r.ID] {
 					sims = append(sims, r)
 				}
 			}
@@ -216,7 +217,7 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 				score := sim.Score
 				payload := map[string]any{
 					"span_ref": s.Ref, "candidate_statement_id": sim.ID, "candidate_text": sim.Text,
-					"candidate_kind": sim.Kind, "score": sim.Score, "method": "lexical-trgm",
+					"candidate_kind": sim.Kind, "score": sim.Score, "method": "lexical-trgm", "elsewhere": !here[sim.ID],
 					"note": "lexical similarity only; check scope, period, quantifiers and negation",
 				}
 				if err := add(db.SuggestionKindDUPLICATE, fmt.Sprintf("d%s_%d", s.Ref, i), payload, &score); err != nil {

@@ -11,9 +11,11 @@ SELECT * FROM suggestion WHERE contribution_id = $1 ORDER BY kind, length(ref), 
 SELECT * FROM suggestion WHERE id = $1;
 
 -- name: CountPendingClaims :many
--- Claims read in posts that their author has not decided on yet.
+-- Claims read in posts that their author has not decided on yet. The one a post answers, s0,
+-- counts when the post says it too.
 SELECT contribution_id, count(*)::int AS n FROM suggestion
-WHERE contribution_id = ANY(sqlc.arg('ids')::uuid[]) AND kind = 'SPAN' AND ref <> 's0' AND status IN ('PENDING','DEFERRED')
+WHERE contribution_id = ANY(sqlc.arg('ids')::uuid[]) AND kind = 'SPAN' AND (ref <> 's0' OR payload->>'implicit' = 'false')
+  AND status IN ('PENDING','DEFERRED')
 GROUP BY contribution_id;
 
 -- name: SetSuggestionResult :exec

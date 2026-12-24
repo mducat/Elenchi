@@ -17,9 +17,14 @@ import (
 
 // answeredClaim is the claim a post answers, empty when nothing tells which.
 type answeredClaim struct {
-	Text      string
-	Statement uuid.NullUUID // when it is published
-	Source    *Source       // or else what it was read as in the post of its author
+	Text string
+	Origin
+}
+
+// Origin is where the claim a post answers comes from. Its proposal keeps it.
+type Origin struct {
+	Statement uuid.NullUUID `json:"statement_id"`     // when it is published
+	Source    *Source       `json:"source,omitempty"` // or else what it was read as in the post of its author
 }
 
 // Source is a claim proposed in another post.
@@ -43,7 +48,7 @@ func (e *Extractor) answered(ctx context.Context, c db.Contribution, r debateRea
 	if c.ReplyToStatementID.Valid {
 		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: c.ReplyToStatementID.UUID, DebateID: c.DebateID})
 		if err == nil {
-			return answeredClaim{Text: st.Text, Statement: pg.UUID(st.ID)}, nil
+			return answeredClaim{Text: st.Text, Origin: Origin{Statement: pg.UUID(st.ID)}}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return answeredClaim{}, err
@@ -103,7 +108,7 @@ func visibleAnswers(ctx context.Context, q *db.Queries, debate uuid.UUID) ([]can
 	var out []candidate
 	for _, a := range rows {
 		if !slices.Contains(hidden, a.CurrentID) {
-			out = append(out, candidate{answeredClaim: answeredClaim{Text: a.Text, Statement: pg.UUID(a.CurrentID)}})
+			out = append(out, candidate{answeredClaim: answeredClaim{Text: a.Text, Origin: Origin{Statement: pg.UUID(a.CurrentID)}}})
 		}
 	}
 	return out, nil
@@ -117,7 +122,7 @@ func publishedClaims(ctx context.Context, q *db.Queries, debate, post uuid.UUID)
 	}
 	out, at := make([]candidate, len(rows)), map[string]int{}
 	for i, r := range rows {
-		out[i] = candidate{answeredClaim: answeredClaim{Text: r.Text, Statement: pg.UUID(r.StatementID)}, kind: string(r.Kind)}
+		out[i] = candidate{answeredClaim: answeredClaim{Text: r.Text, Origin: Origin{Statement: pg.UUID(r.StatementID)}}, kind: string(r.Kind)}
 		at[r.StatementID.String()] = i
 	}
 	snap, err := store.LoadSnapshot(ctx, q, debate)
@@ -159,13 +164,15 @@ func proposedClaims(ctx context.Context, q *db.Queries, post uuid.UUID) ([]candi
 		return nil, err
 	}
 	var out []candidate
-	at, premises, denied := map[string]int{}, []string{}, []string{}
+	at, denied := map[string]int{}, []string{}
+	reasons := map[string][]string{} // by the claim they support
 	for _, r := range rows {
 		if r.Status != db.SuggestionStatusPENDING && r.Status != db.SuggestionStatusDEFERRED {
 			continue
 		}
 		var p struct {
 			extraction.Span
+			Origin
 			PremiseRefs   []string `json:"premise_refs"`
 			ConclusionRef string   `json:"conclusion_ref"`
 			ToRef         string   `json:"to_ref"`
@@ -175,18 +182,26 @@ func proposedClaims(ctx context.Context, q *db.Queries, post uuid.UUID) ([]candi
 		}
 		switch {
 		case r.Kind == db.SuggestionKindSPAN && !p.Implicit:
+			from := p.Origin // of the claim this post answers and says too
+			if !p.Answered {
+				from = Origin{Source: &Source{post, r.ID}}
+			}
 			at[r.Ref] = len(out)
-			out = append(out, candidate{answeredClaim: answeredClaim{Text: p.CanonicalText, Source: &Source{post, r.ID}},
-				kind: p.Kind, denied: p.Reported})
-		case r.Kind == db.SuggestionKindINFERENCE && p.ConclusionRef != extraction.AnsweredRef:
-			premises = append(premises, p.PremiseRefs...)
+			out = append(out, candidate{answeredClaim: answeredClaim{Text: p.CanonicalText, Origin: from}, kind: p.Kind, denied: p.Reported})
+		case r.Kind == db.SuggestionKindINFERENCE:
+			reasons[p.ConclusionRef] = append(reasons[p.ConclusionRef], p.PremiseRefs...)
 		case r.Kind == db.SuggestionKindRELATION:
 			denied = append(denied, p.ToRef)
 		}
 	}
-	for _, ref := range premises {
-		if i, ok := at[ref]; ok {
-			out[i].premise = true
+	for conclusion, refs := range reasons {
+		if _, ok := at[conclusion]; !ok { // the claim answered, which the post does not say
+			continue
+		}
+		for _, ref := range refs {
+			if i, ok := at[ref]; ok {
+				out[i].premise = true
+			}
 		}
 	}
 	for _, ref := range denied {

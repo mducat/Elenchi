@@ -37,7 +37,9 @@ type proposalView struct {
 	ResultID          string `json:"result_id"`
 	Payload           struct {
 		Text           string   `json:"canonical_text"`
+		Quote          string   `json:"quote"`
 		Answered       bool     `json:"answered"`
+		StatementID    string   `json:"statement_id"`
 		SpanRef        string   `json:"span_ref"`
 		Candidate      string   `json:"candidate_statement_id"`
 		CandidateText  string   `json:"candidate_text"`
@@ -359,6 +361,56 @@ func TestBreakdown(t *testing.T) {
 	again := d.post(ben, "Oui. Le bruit des voitures empêche de dormir.", nil)
 	if got := d.publish(ben, again, keep("s1"), linkOf("FOR", "s0", "s1")); got.Claims["s1"] != out.Claims["s1"] || got.Inferences[0] != out.Inferences[0] {
 		t.Errorf("published again = %+v, want %+v", got, out)
+	}
+}
+
+// A post that says the claim it answers is one of those who say it: whoever replies to it
+// answers that claim, not one of its reasons.
+func TestPostThatSaysTheAnswer(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	d := newDiscussion(t, ana, map[string]any{"question": "Faut-il fermer le centre aux voitures ?", "answers": []string{"Il faut fermer le centre aux voitures"}})
+	text := "On doit fermer le centre aux voitures, car la pollution dépasse les seuils."
+	post := d.post(ana, text, nil)
+	p := d.proposals(ana, post)
+	answer := p["s0"].Payload.StatementID
+	if s := p["s0"]; s.Status != "PENDING" || answer == "" || s.Payload.Quote != "On doit fermer le centre aux voitures" || p["i1"].Payload.ConclusionRef != "s0" {
+		t.Fatalf("proposals = %+v", p)
+	}
+	if n := d.feed(ana).Items[0].Pending; n != 2 {
+		t.Errorf("claims awaiting their author = %d", n)
+	}
+	to := map[string]string{"contribution_id": post}
+	mainClaim := func(when string) {
+		t.Helper()
+		if s := d.proposals(ben, d.post(ben, "Je ne suis pas d’accord.", to))["s0"]; s.Status != "ACCEPTED" || s.ResultID != answer {
+			t.Errorf("%s, a reply is about %+v", when, s)
+		}
+	}
+	mainClaim("before its author decided")
+	d.publish(ana, post, keep("s0", "s1"), linkOf("FOR", "s0", "s1"))
+	mainClaim("after")
+	items := d.feed(ana).Items
+	if c := items[len(items)-1].Claims; len(c) != 2 || c[0].ID != answer {
+		t.Errorf("claims of the post = %+v", c)
+	}
+
+	// Its author can say that it does not, or says something else there.
+	other := d.post(ana, text, nil)
+	if out := d.publish(ana, other, keep("s1"), linkOf("AGAINST", "s0", "s1")); out.Claims["s0"] != answer {
+		t.Errorf("published = %+v", out)
+	}
+	if c := d.feed(ana).Items[0].Claims; len(c) != 1 || c[0].ID == answer {
+		t.Errorf("claims of a post that does not say the answer = %+v", c)
+	}
+	third := d.post(ana, text, nil)
+	out := d.publish(ana, third, []map[string]any{{"ref": "s0", "text": "On doit fermer le centre le samedi"}})
+	if id := out.Claims["s0"]; id == "" || id == answer {
+		t.Errorf("published = %+v", out)
+	}
+	reply := d.post(ben, "Non, les livraisons deviendraient impossibles.", to)
+	if code, e := status(t, d.h, ben, "POST", "/api/v1/contributions/"+reply+"/breakdown", breakdownOf([]map[string]any{{"ref": "s0", "text": "Autre chose"}})); code != 422 || e != "not_yours" {
+		t.Errorf("another wording for the claim of someone else: %d %s", code, e)
 	}
 }
 

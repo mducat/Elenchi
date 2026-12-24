@@ -3,7 +3,7 @@
 	// what is wrong is touched.
 	import { tick, untrack } from 'svelte';
 	import { api, errorMessage, waitForJob } from '$lib/api';
-	import { ANSWERED, changeAbout, heads, linksFrom, readBreakdown, relink, sideOf, takeSide, toPublish, type Breakdown, type ReadClaim, type ReadLink } from '$lib/breakdown';
+	import { ANSWERED, changeAbout, heads, linksFrom, readBreakdown, relink, saysIt, sideOf, takeSide, toPublish, type Breakdown, type ReadClaim, type ReadLink } from '$lib/breakdown';
 	import { t, tOr } from '$lib/i18n.svelte';
 	import type { ClaimRef, Side, StatementKind } from '$lib/types';
 	import PointDot from './PointDot.svelte';
@@ -47,9 +47,9 @@
 	]);
 
 	function text(end: string): string {
-		if (end === ANSWERED) return b!.answered!.text;
 		const own = b!.claims.find((c) => c.ref === end);
 		if (own) return own.as ? own.known.find((k) => k.id === own.as)!.text : own.text;
+		if (end === ANSWERED) return b!.answered!.text;
 		return [...choices, ...b!.clashes.map((c) => c.to)].find((c) => c.id === end)?.text ?? '';
 	}
 	const short = (s: string) => (s.length > 90 ? s.slice(0, 89).trimEnd() + '…' : s);
@@ -66,7 +66,7 @@
 
 	/** What a claim can be linked to, the claim answered first. */
 	function targets(c: ReadClaim): string[] {
-		const own = b!.claims.filter((x) => x.kept && x.ref !== c.ref).map((x) => x.ref);
+		const own = b!.claims.filter((x) => x.kept && x.ref !== c.ref && x.ref !== b!.about).map((x) => x.ref);
 		return [...(b!.about ? [b!.about] : []), ...own, ...others.map((x) => x.id)];
 	}
 	function setLink(c: ReadClaim, l: ReadLink | undefined, s: string, to = l?.to ?? targets(c)[0]) {
@@ -95,8 +95,9 @@
 		try {
 			const out = await api.publishBreakdown(contributionId, toPublish(b!));
 			// The claim it speaks about shows the new ones under it.
-			const linked = b!.links.some((l) => l.to === b!.about);
-			onpublished((linked && (out.claims[b!.about] ?? (b!.answered?.id || b!.about))) || out.claims[b!.claims.find((c) => c.kept)?.ref ?? '']);
+			const linked = saysIt(b!) || b!.links.some((l) => l.to === b!.about);
+			const about = b!.about === ANSWERED ? (out.claims[ANSWERED] ?? b!.answered!.id) : b!.about;
+			onpublished((linked && about) || out.claims[b!.claims.find((c) => c.kept)?.ref ?? '']);
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -119,6 +120,7 @@
 				<p class="on"><span class="muted">{t('bd.about')}</span> <strong>{text(b.about)}</strong>
 					{#if others.length}<button class="linkish" aria-expanded={choosing} onclick={() => (choosing = !choosing)}>{t(choosing ? 'common.close' : 'bd.change')}</button>{/if}
 				</p>
+				{#if saysIt(b)}<p class="muted">{t('bd.says')}</p>{/if}
 				<div class="sides" class:unsaid role="group" aria-label={t('bd.side')} bind:this={sides}>
 					<span>{t('bd.side')}</span>
 					{#each ['FOR', 'AGAINST', 'NEITHER'] as const as s}
@@ -138,7 +140,7 @@
 		{/if}
 
 		<ul bind:this={list}>
-			{#each b.claims as c (c.ref)}
+			{#each b.claims.filter((c) => c.ref !== b!.about) as c (c.ref)}
 				<li data-ref={c.ref} class:gone={!c.kept}>
 					<PointDot type={dot(c) === 'AGAINST' ? 'objection' : ''} square={dot(c) === 'AGAINST'} read={!!dot(c)} />
 					<div class="what">
@@ -185,7 +187,7 @@
 									<p class="muted">{t('bd.known', { x: short(text(c.ref)) })} <button class="linkish" onclick={() => (c.as = '')}>{t('bd.keepMine')}</button></p>
 								{:else}
 									{#each c.known.slice(0, 2) as k (k.id)}
-										<p class="muted">{t('bd.near', { x: short(k.text) })} <button class="linkish" onclick={() => (c.as = k.id)}>{t('bd.isSame')}</button></p>
+										<p class="muted">{t(k.elsewhere ? 'bd.nearElsewhere' : 'bd.near', { x: short(k.text) })} <button class="linkish" onclick={() => (c.as = k.id)}>{t('bd.isSame')}</button></p>
 									{/each}
 								{/if}
 								{#each clashesOf(c) as x (x.to.id)}

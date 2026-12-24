@@ -146,6 +146,12 @@ func TestHeuristicReply(t *testing.T) {
 	if len(out.Relations) == 0 || out.Relations[0].FromRef != "s1" || out.Relations[0].ToRef != AnsweredRef {
 		t.Errorf("relations = %+v", out.Relations)
 	}
+	// It says the claim answered: its passage is known, and that alone is something to publish.
+	raw, _ = Heuristic{}.Extract(Request{Text: "Oui, il faut fermer le centre !", Language: "fr", Answered: "Il faut fermer le centre"})
+	if out, err := ParseAndValidate(raw, "Oui, il faut fermer le centre !"); err != nil || out.Abstained || len(out.Spans) != 1 ||
+		out.Spans[0].Implicit || out.Spans[0].Quote != "il faut fermer le centre" {
+		t.Errorf("%v %+v", err, out)
+	}
 	// "Oui" claims nothing.
 	raw, _ = Heuristic{}.Extract(Request{Text: "Oui !", Language: "fr", Answered: "Il faut fermer le centre"})
 	if out, err := ParseAndValidate(raw, "Oui !"); err != nil || !out.Abstained || len(out.Spans) != 1 {

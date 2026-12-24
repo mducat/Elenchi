@@ -116,8 +116,12 @@ func dependents(conclusion string, usedBy map[string][]snapshot.Inference) int {
 // (a question's weight should not depend on whose priorities are selected).
 func groundedStatuses(s *snapshot.Snapshot) map[string]string {
 	m := Build(s)
+	return m.statuses(s, m.grounded())
+}
+
+func (m *Mapping) statuses(s *snapshot.Snapshot, grounded map[string]Label) map[string]string {
 	out := map[string]string{}
-	for _, r := range statementStatuses(s, m, m.grounded(), nil, SemGrounded, true) {
+	for _, r := range statementStatuses(s, m, grounded, nil, SemGrounded, true) {
 		out[r.StatementID] = r.Status
 	}
 	return out
@@ -133,8 +137,18 @@ func (m *Mapping) grounded() map[string]Label {
 }
 
 // GroundedStatuses is the statement-level grounded status of a snapshot, without value
-// preferences: the reference reading shown while people work on a debate.
-func GroundedStatuses(s *snapshot.Snapshot) map[string]string { return groundedStatuses(s) }
+// preferences: the reference reading shown while people work on a debate. An answer that is
+// Unargued is NOT_EVALUATED.
+func GroundedStatuses(s *snapshot.Snapshot) map[string]string {
+	m := Build(s)
+	out := m.statuses(s, m.grounded())
+	for _, id := range AnswerIDs(s) {
+		if m.unargued(id, out[id]) {
+			out[id] = "NOT_EVALUATED"
+		}
+	}
+	return out
+}
 
 // MainClaims are what the debate is ultimately about: the possible answers to its question
 // when it lists some, in order, otherwise the conclusions of live arguments that no live

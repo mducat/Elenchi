@@ -39,7 +39,7 @@ func cityCentre() *snapshot.Snapshot {
 func TestReadAnswers(t *testing.T) {
 	answers, unlinked := ReadAnswers(cityCentre())
 	want := []Answer{
-		{ID: "close", Standing: "ACCEPTED", For: 3, Against: 1, // the survey answers the objection about shops
+		{ID: "close", Standing: "ACCEPTED", // the survey answers the objection about shops
 			Reasons:    []Move{{ID: "i-health", Claims: []string{"health"}, State: Holds}},
 			Objections: []Move{{ID: "c-shops", Claims: []string{"shops"}, State: Defeated}}},
 		{ID: "charge", Standing: Unargued},
@@ -59,7 +59,7 @@ func TestAnswerStandings(t *testing.T) {
 		snapshot.Conflict{ID: "c-fines", Kind: "REBUT", SourceStatementID: "fines", TargetStatementID: "charge", Status: "VALIDATED"},
 		snapshot.Conflict{ID: "c-buses", Kind: "UNDERCUT", SourceStatementID: "buses", TargetInferenceID: "i-health", Status: "VALIDATED"})
 	answers, unlinked := ReadAnswers(s)
-	if a := answers[0]; a.Standing != "REJECTED" || a.Reasons[0].State != Defeated || a.Against != 3 {
+	if a := answers[0]; a.Standing != "REJECTED" || a.Reasons[0].State != Defeated {
 		t.Errorf("an objection to its only reasoning goes against the answer: %+v", a)
 	}
 	if a := answers[1]; a.Standing != "REJECTED" || len(a.Reasons) != 0 || a.Objections[0].State != Holds {
@@ -79,9 +79,21 @@ func TestAnswerStandings(t *testing.T) {
 
 	s = cityCentre()
 	s.Inferences[0].Status = "PROPOSED"
-	answers, _ = ReadAnswers(s)
-	if a := answers[0]; a.Standing != Unargued || a.Reasons[0].State != Pending || a.For != 3 {
+	answers, unlinked = ReadAnswers(s)
+	if a := answers[0]; a.Standing != Unargued || a.Reasons[0].State != Pending || len(unlinked) != 2 {
 		t.Errorf("a proposed argument links its claims and does not count yet: %+v", a)
+	}
+}
+
+func TestStatusesOfAnswers(t *testing.T) {
+	s := cityCentre()
+	got := GroundedStatuses(s)
+	if got["close"] != "ACCEPTED" || got["charge"] != "NOT_EVALUATED" || got["buses"] != "ACCEPTED" {
+		t.Errorf("an answer without arguments must not read as a result: %v", got)
+	}
+	s.Conflicts = append(s.Conflicts, snapshot.Conflict{ID: "c-buses", Kind: "REBUT", SourceStatementID: "buses", TargetStatementID: "charge", Status: "VALIDATED"})
+	if got := GroundedStatuses(s); got["charge"] != "REJECTED" {
+		t.Errorf("an answer with an objection that holds: %v", got)
 	}
 }
 
@@ -96,7 +108,7 @@ func TestAnswersFollowDuplicatesAndCircles(t *testing.T) {
 		t.Errorf("answers = %v", got)
 	}
 	answers, unlinked := ReadAnswers(s)
-	if answers[1].For != 2 || len(unlinked) != 0 {
+	if len(answers) != 2 || len(unlinked) != 0 {
 		t.Errorf("a refined claim is linked like the one it refines: %+v, unlinked %+v", answers[1], unlinked)
 	}
 	s.Answers = nil

@@ -85,6 +85,24 @@ func TestFrenchAnswers(t *testing.T) {
 		"Doit-on passer à PostgreSQL ou rester sur MySQL ?": "On doit passer à PostgreSQL|On doit rester sur MySQL",
 		"Doit-on choisir Notre-Dame-des-Landes ou Nantes ?": "On doit choisir Notre-Dame-des-Landes|On doit choisir Nantes",
 
+		// More than two.
+		"Doit-on repeindre la salle en bleu, en vert ou en blanc ?": "On doit repeindre la salle en bleu|On doit repeindre la salle en vert|" +
+			"On doit repeindre la salle en blanc",
+		"Peut-on se réunir à Lyon, Paris ou Lille ?":                        "On peut se réunir à Lyon|On peut se réunir à Paris|On peut se réunir à Lille",
+		"Faut-il choisir le bus, le train ou l’avion ?":                     "Il faut choisir le bus|Il faut choisir le train|Il faut choisir l’avion",
+		"Le logo doit-il être rouge, bleu ou vert ?":                        "Le logo doit être rouge|Le logo doit être bleu|Le logo doit être vert",
+		"Faut-il vendre, louer ou garder la maison ?":                       "Il faut vendre la maison|Il faut louer la maison|Il faut garder la maison",
+		"Faut-il fermer le centre, comme à Gand, aux bus ou aux vélos ?":    "Il faut fermer le centre, comme à Gand, aux bus|Il faut fermer le centre, comme à Gand, aux vélos",
+		"Faut-il confier l’eau à la commune, à la région ou au privé ?":     "Il faut confier l’eau à la commune|Il faut confier l’eau à la région|Il faut confier l’eau au privé",
+		"Faut-il ouvrir la bibliothèque le dimanche, le soir ou les deux ?": "Il faut ouvrir la bibliothèque le dimanche|Il faut ouvrir la bibliothèque le soir",
+		"Doit-on, en ville, réserver des voies aux bus ou aux taxis ?":      "On doit, en ville, réserver des voies aux bus|On doit, en ville, réserver des voies aux taxis",
+		"Faut-il interdire, faire payer ou laisser entrer les voitures ?":   "Il faut interdire les voitures|Il faut faire payer les voitures|Il faut laisser entrer les voitures",
+
+		// The last one keeps its own words.
+		"Faut-il agir ou ne rien faire ?":                 "Il faut agir|Il ne faut rien faire",
+		"Faut-il voter ou s’abstenir ?":                   "Il faut voter|Il faut s’abstenir",
+		"Faut-il réguler ou au contraire laisser faire ?": "Il faut réguler|Il faut laisser faire",
+
 		// Without a verb of its own.
 		"L’IA : chance ou menace ?":                                    "Chance|Menace",
 		"Télétravail ou présentiel ?":                                  "Télétravail|Présentiel",

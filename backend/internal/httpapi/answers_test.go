@@ -23,7 +23,6 @@ type answersView struct {
 		StatementID          string `json:"statement_id"`
 		Text, Kind, Standing string
 		Reasons, Objections  []moveView
-		For, Against         int
 		Removable            bool
 	}
 	Unlinked []struct {
@@ -89,7 +88,7 @@ func TestAnswers(t *testing.T) {
 	}
 	v = read(ben)
 	a := v.Answers[0]
-	if len(v.Unlinked) != 0 || a.For != 1 || a.Against != 1 || a.Standing != "UNARGUED" || len(a.Reasons) != 1 || a.Reasons[0].State != "PENDING" ||
+	if len(v.Unlinked) != 0 || len(a.Objections) != 1 || a.Standing != "UNARGUED" || len(a.Reasons) != 1 || a.Reasons[0].State != "PENDING" ||
 		a.Reasons[0].Author != ben || a.Reasons[0].Claims[0].Text != "Le trafic pollue l'air" || a.Objections[0].ID != objection.ConflictID || a.Removable {
 		t.Fatalf("after linking: %+v", v)
 	}
@@ -114,11 +113,13 @@ func TestAnswers(t *testing.T) {
 		t.Errorf("summary: %+v", sum)
 	}
 	var standing struct {
+		Statuses   map[string]string
 		MainClaims []string `json:"main_claims"`
 		Answers    bool
 	}
 	call(t, h, ben, "GET", base+"/standing", "", 200, &standing)
-	if !standing.Answers || !slices.Equal(standing.MainClaims, []string{first, second}) {
+	if !standing.Answers || !slices.Equal(standing.MainClaims, []string{first, second}) ||
+		standing.Statuses[first] != "REJECTED" || standing.Statuses[second] != "NOT_EVALUATED" {
 		t.Errorf("standing: %+v", standing)
 	}
 
@@ -243,5 +244,23 @@ func TestSuggestedAnswers(t *testing.T) {
 	call(t, h, ana, "GET", base+"/answers", "", 200, &v)
 	if len(v.Answers) != 1 || len(v.Suggested) != 0 {
 		t.Fatalf("once it lists answers: %+v", v)
+	}
+
+	// As many proposals argued for as the question names answers, in words of their own: they
+	// are its answers, even if they compete.
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Usines","question":"Faut-il nationaliser les usines ou les laisser au marché ?","kind":"DELIBERATION","language":"fr"}`, 201, &d)
+	base = "/api/v1/debates/" + d.ID
+	add("La grande industrie devrait appartenir au public", "NORM", &norm)
+	add("La production doit rester privée", "NORM", &other)
+	for _, x := range []struct{ reason, claim string }{{"La richesse se concentre", norm.ID}, {"Les prix coordonnent la production", other.ID}} {
+		add(x.reason, "FACT", &fact)
+		call(t, h, ana, "POST", base+"/inferences", `{"scheme":"consequences","premise_ids":["`+fact.ID+`"],"conclusion_id":"`+x.claim+`"}`, 201, &inf)
+	}
+	for _, x := range [][2]string{{norm.ID, other.ID}, {other.ID, norm.ID}} {
+		call(t, h, ana, "POST", "/api/v1/conflicts", `{"debate_id":"`+d.ID+`","kind":"REBUT","source_statement_id":"`+x[0]+`","target_statement_id":"`+x[1]+`","rationale":"Les deux ne vont pas ensemble"}`, 201, nil)
+	}
+	call(t, h, ana, "GET", base+"/answers", "", 200, &v)
+	if len(v.Suggested) != 2 || v.Suggested[0].StatementID != norm.ID || v.Suggested[1].StatementID != other.ID {
+		t.Fatalf("rivals: %+v", v.Suggested)
 	}
 }

@@ -1740,7 +1740,7 @@ components:
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
     DebateAnswer:
       type: object
-      required: [statement_id, text, kind, standing, reasons, objections, for, against, removable]
+      required: [statement_id, text, kind, standing, reasons, objections, removable]
       properties:
         statement_id: {type: string, format: uuid}
         text: {type: string}
@@ -1752,8 +1752,6 @@ components:
           description: UNARGUED has no reviewed argument and no objection that holds
         reasons: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
         objections: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
-        for: {type: integer, description: 'Claims that speak for it, directly or through others'}
-        against: {type: integer, description: 'Claims that speak against it; a claim may do both'}
         removable: {type: boolean, description: The caller may take it off the list}
     AnswerMove:
       type: object
@@ -2435,7 +2433,7 @@ components:
       type: object
       required: [statuses, main_claims]
       properties:
-        statuses: {type: object, additionalProperties: {type: string}, description: 'Statement id → ACCEPTED, REJECTED, UNDECIDED or NOT_EVALUATED'}
+        statuses: {type: object, additionalProperties: {type: string}, description: 'Statement id → ACCEPTED, REJECTED, UNDECIDED or NOT_EVALUATED (among others, an answer nobody has backed nor disputed yet)'}
         main_claims:
           type: array
           items: {type: string, format: uuid}

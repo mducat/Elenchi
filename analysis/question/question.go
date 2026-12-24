@@ -51,6 +51,8 @@ var (
 	leadingFR  = regexp.MustCompile(`(?i)^(?:(?:et|mais|alors|donc|or|finalement|au fond),? )+`)
 	yesOrNoFR  = regexp.MustCompile(`(?i),? (?:oui )?ou (?:non|pas)$`)
 	insertedFR = regexp.MustCompile(`(?i) ou (?:non|pas) `) // "faut-il ou non fermer"
+	// Not an answer of its own: "le train, l'avion ou les deux".
+	neitherFR = regexp.MustCompile(`(?i),? ou (?:les deux|les trois|aucune?(?: des (?:deux|trois))?|autre chose|un autre|une autre)$`)
 )
 
 // asked is the question of a text, without its question mark: its first sentence that has one,
@@ -105,10 +107,20 @@ var (
 	elides   = "aàâeéèêiîoôuûyhœ"
 )
 
-// filler words may follow "ou" without changing the alternative: "ou, au contraire,".
-func filler(w string) bool { return fillers[w] || w == "," }
+var fillers = set("bien plutôt alors encore simplement seulement ,")
 
-var fillers = set("bien plutôt alors encore simplement seulement au contraire")
+// past skips the words that may follow "ou" without changing the alternative, from the one at
+// i: "ou, au contraire,".
+func past(ws []word, i int) int {
+	for ; i < len(ws)-1; i++ {
+		if ws[i].low == "au" && ws[i+1].low == "contraire" {
+			i++
+		} else if !fillers[ws[i].low] {
+			break
+		}
+	}
+	return i
+}
 
 func (r *Reader) is(w string, tag lexicon.Tag) bool {
 	return slices.ContainsFunc(r.lex.Lookup(w), func(x lexicon.Reading) bool { return x.Tag == tag })
@@ -122,6 +134,12 @@ func asks(ws []word) bool {
 // trim removes what a question adds to what it asks: "Et…", "…, oui ou non".
 func trim(q string) string {
 	q = leadingFR.ReplaceAllString(strings.Trim(q, " ,;"), "")
+	if rest := neitherFR.ReplaceAllString(q, ""); rest != q {
+		q = rest
+		if i := strings.LastIndex(q, ","); i >= 0 && !strings.Contains(q, " ou ") {
+			q = q[:i] + " ou" + q[i+1:]
+		}
+	}
 	return insertedFR.ReplaceAllString(yesOrNoFR.ReplaceAllString(q, ""), " ")
 }
 
@@ -183,8 +201,8 @@ func (r *Reader) questions(q string, ws []word) []string {
 		if w.low != "ou" {
 			continue
 		}
-		next := i + 1
-		for next < len(ws) && (filler(ws[next].low) || clitics[ws[next].low]) {
+		next := past(ws, i+1)
+		for next < len(ws) && clitics[ws[next].low] {
 			next++
 		}
 		if _, ok := r.inverted(q, ws, next); ok {
@@ -333,7 +351,10 @@ func (r *Reader) uninvert(q string, ws []word, i, j int, subject string) clause 
 	default:
 		predicate = before + " " + join(pronoun, predicate)
 	}
-	return clause{text: predicate + " " + rest, from: len(predicate) + 1, subject: subject}
+	if !strings.HasPrefix(rest, ",") { // "doit-on, en ville, …"
+		predicate += " "
+	}
+	return clause{text: predicate + rest, from: len(predicate), subject: subject}
 }
 
 // declared is the sentence after "est-ce que", with what comes before it.
@@ -442,15 +463,22 @@ func (r *Reader) alternatives(c clause) []string {
 	if or < 0 {
 		return []string{fixNegation(c.text, c.from)}
 	}
-	start := func(i int) int { // of the alternative after the word at i
-		for i++; i < len(ws)-1 && filler(ws[i].low); i++ {
-		}
-		return i
-	}
+	start := func(i int) int { return past(ws, i+1) } // of the alternative after the word at i
 	k := r.kindAt(c.text, ws, start(or))
 	at := r.parallel(c.text, ws, first, or, start(or), k)
 	if at < 0 {
 		return nil
+	}
+	list := at // "en bleu, en vert ou en blanc"
+	for list > first && ws[list-1].low == "," {
+		i := r.parallel(c.text, ws, first, list-1, start(or), k)
+		if i < 0 {
+			break
+		}
+		list = i
+	}
+	if !slices.ContainsFunc(ws[first:list], func(w word) bool { return w.low == "," }) { // no aside, as in "le centre, comme à Gand, aux bus ou aux vélos"
+		at = list
 	}
 	// The alternatives start at `at`, then after each comma or "ou" followed by the same kind.
 	starts, ends := []int{at}, []int{}
@@ -461,14 +489,26 @@ func (r *Reader) alternatives(c clause) []string {
 	}
 	ends = append(ends, len(ws)-1)
 	head, last := c.text[:ws[at].start], starts[len(starts)-1]
+	single := func(from, to int) bool { // "interdire", "laisser circuler", "16"
+		for i := from; i <= to; i++ {
+			if k == infinitive && !r.is(ws[i].low, lexicon.Infinitive) || k != infinitive && i > from {
+				return false
+			}
+		}
+		return k == infinitive || k == number || k == adjective
+	}
+	shared := last // what the last one shares with the others: "interdire ou taxer les voitures"
+	for shared < len(ws) && single(last, shared) {
+		shared++
+	}
 	var out []string
 	for i, s := range starts {
 		if ends[i] < s {
 			continue
 		}
 		piece := c.text[ws[s].start:ws[ends[i]].end]
-		if ends[i] == s && s != last && last+1 < len(ws) && (k == infinitive || k == number || k == adjective) {
-			piece += c.text[ws[last].end:] // "interdire ou taxer les voitures"
+		if s != last && last < shared && shared < len(ws) && single(s, ends[i]) {
+			piece += c.text[ws[shared-1].end:]
 		}
 		out = append(out, fixNegation(head+piece, len(head)))
 	}

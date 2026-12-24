@@ -112,7 +112,7 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 	for _, a := range answers {
 		out.Answers = append(out.Answers, api.DebateAnswer{StatementId: uuid.MustParse(a.ID), Text: statements[a.ID].Text,
 			Kind: api.StatementKind(statements[a.ID].Kind), Author: author[a.ID], Standing: api.DebateAnswerStanding(a.Standing),
-			Reasons: moves(a.Reasons), Objections: moves(a.Objections), For: a.For, Against: a.Against, Removable: removable[a.ID]})
+			Reasons: moves(a.Reasons), Objections: moves(a.Objections), Removable: removable[a.ID]})
 	}
 	for _, u := range unlinked {
 		out.Unlinked = append(out.Unlinked, api.UnlinkedClaim{StatementId: uuid.MustParse(u.ID), Text: statements[u.ID].Text,
@@ -133,7 +133,32 @@ func suggestAnswers(ctx context.Context, q *db.Queries, d db.Debate, snap *snaps
 	if err != nil {
 		return nil, err
 	}
+	said, err := claimsSaying(ctx, q, d, snap, named)
+	if err != nil {
+		return nil, err
+	}
 	statements := snap.StatementByID()
+	// Those that bring the most others with them first, then those that compete with them.
+	argued := argumentation.MainClaims(snap)
+	var theses []string
+	for _, c := range claims {
+		if slices.Contains(argued, c.ID) {
+			theses = append(theses, c.ID)
+		}
+	}
+	for _, id := range argued {
+		if !slices.Contains(theses, id) {
+			theses = append(theses, id)
+		}
+	}
+	if d.Kind == db.QuestionKindDELIBERATION {
+		theses = slices.DeleteFunc(theses, func(id string) bool { return statements[id].Kind != "NORM" })
+		// As many proposals as the question names, none in its words: they are its answers.
+		if len(said) == 0 && len(theses) >= len(named) {
+			named = nil
+		}
+	}
+
 	out, taken := []api.SuggestedAnswer{}, map[string]bool{}
 	add := func(text, id string) {
 		if len(out) == maxSuggested || taken[id] {
@@ -147,31 +172,33 @@ func suggestAnswers(ctx context.Context, q *db.Queries, d db.Debate, snap *snaps
 		}
 		out = append(out, a)
 	}
-	var index *analysis.Index
-	if len(named) > 0 && vocabulary.Supports(d.Language) {
-		a, err := vocabulary.Analyzer(ctx, q, d.ID)
-		if err != nil {
-			return nil, err
-		}
-		var known []analysis.Statement
-		for _, st := range snap.Statements[:min(len(snap.Statements), maxDeducible)] {
-			known = append(known, analysis.Statement{ID: st.ID, Text: st.Text})
-		}
-		index = a.Index(known)
-	}
 	for _, text := range named {
-		id := ""
-		if index != nil {
-			if links := index.Find(text); len(links) > 0 && links[0].Verdict == match.Same {
-				id = links[0].Statement.ID
-			}
-		}
-		add(text, id)
+		add(text, said[text])
 	}
-	argued := argumentation.MainClaims(snap)
-	for _, c := range claims { // those that bring the most others with them first
-		if slices.Contains(argued, c.ID) && (d.Kind != db.QuestionKindDELIBERATION || statements[c.ID].Kind == "NORM") {
-			add("", c.ID)
+	for _, id := range theses {
+		add("", id)
+	}
+	return out, nil
+}
+
+// claimsSaying finds the claims of a debate that say the same as some texts, by text.
+func claimsSaying(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, texts []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(texts) == 0 || !vocabulary.Supports(d.Language) {
+		return out, nil
+	}
+	a, err := vocabulary.Analyzer(ctx, q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	var known []analysis.Statement
+	for _, st := range snap.Statements[:min(len(snap.Statements), maxDeducible)] {
+		known = append(known, analysis.Statement{ID: st.ID, Text: st.Text})
+	}
+	index := a.Index(known)
+	for _, text := range texts {
+		if links := index.Find(text); len(links) > 0 && links[0].Verdict == match.Same {
+			out[text] = links[0].Statement.ID
 		}
 	}
 	return out, nil

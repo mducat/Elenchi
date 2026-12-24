@@ -16,14 +16,17 @@ import (
 // argument: the engine accepts such a statement by default, which must not read as a result.
 const Unargued = "UNARGUED"
 
+func (m *Mapping) unargued(id, status string) bool {
+	_, byDefault := m.Arguments[premiseArg(id)]
+	return byDefault && status == "ACCEPTED"
+}
+
 // Answer is what a debate says of one possible answer to its question.
 type Answer struct {
 	ID         string
 	Standing   string // Unargued, or the grounded status: ACCEPTED, REJECTED, UNDECIDED
 	Reasons    []Move // the arguments that conclude it, whatever is said against it directly
 	Objections []Move // the objections that aim at it
-	For        int    // claims that speak for it, directly or through others
-	Against    int    // claims that speak against it; a claim may do both
 }
 
 // Move is an argument for an answer, or an objection to it.
@@ -70,10 +73,7 @@ func Finder(s *snapshot.Snapshot) func(string) string {
 		known[st.ID] = true
 	}
 	return func(id string) string {
-		if r := resolve(id); known[r] {
-			return r
-		}
-		if known[id] {
+		if id = resolve(id); known[id] {
 			return id
 		}
 		return ""
@@ -87,21 +87,16 @@ func live(reviewStatus string) bool { return reviewStatus != "REJECTED" && revie
 // are proposed, standings only once they are reviewed.
 func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 	find := Finder(s)
-	resolve, _ := resolver(s)
 	m := Build(s)
 	labels := m.grounded()
-	status := map[string]string{}
-	for _, r := range statementStatuses(s, m, labels, nil, SemGrounded, true) {
-		status[r.StatementID] = r.Status
-	}
+	status := m.statuses(s, labels)
 	ids := AnswerIDs(s)
 	answers := make([]Answer, len(ids))
 	at := map[string]int{}
 	for i, id := range ids {
 		at[id] = i
 		answers[i] = Answer{ID: id, Standing: status[id]}
-		if !slices.ContainsFunc(m.argsByConclusion[resolve(id)], func(a string) bool { return m.Arguments[a].Kind == "INFERENCE" }) &&
-			(status[id] == "ACCEPTED" || status[id] == "NOT_EVALUATED") {
+		if m.unargued(id, status[id]) {
 			answers[i].Standing = Unargued
 		}
 	}
@@ -119,7 +114,7 @@ func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 		for _, p := range inf.Premises {
 			if p = find(p); p != "" {
 				premises = append(premises, p)
-				bearing.add(p, c, false)
+				bearing.add(p, c)
 			}
 		}
 		if i, ok := at[c]; ok {
@@ -137,19 +132,19 @@ func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 		if !live(cf.Status) {
 			continue
 		}
-		from, attackers := find(cf.SourceStatementID), m.argsByConclusion[resolve(cf.SourceStatementID)]
+		from := find(cf.SourceStatementID)
+		attackers := m.argsByConclusion[from]
 		if cf.SourceInferenceID != "" {
 			from, attackers = find(conclusion[cf.SourceInferenceID]), nil
 			if a := inferenceArg(cf.SourceInferenceID); m.Arguments[a].ID != "" {
 				attackers = []string{a}
 			}
 		}
-		// An objection to the reasoning that leads to a claim goes against that claim.
-		to := find(cf.TargetStatementID)
+		to := find(cf.TargetStatementID) // or the claim that the reasoning objected to leads to
 		if cf.TargetInferenceID != "" {
 			to = find(conclusion[cf.TargetInferenceID])
 		}
-		bearing.add(from, to, true)
+		bearing.add(from, to)
 		if i, ok := at[to]; ok && cf.TargetInferenceID == "" && from != "" {
 			mv := Move{ID: cf.ID, Claims: []string{from}, State: Pending}
 			if cf.Status == "VALIDATED" {
@@ -160,13 +155,13 @@ func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 	}
 	for _, q := range s.CriticalQuestions {
 		if q.AnswerStatementID != "" { // defends the argument in question
-			bearing.add(find(q.AnswerStatementID), find(conclusion[q.InferenceID]), false)
+			bearing.add(find(q.AnswerStatementID), find(conclusion[q.InferenceID]))
 		}
 	}
 	for _, r := range s.Relations {
 		if r.Kind == "REFINES" {
-			bearing.add(find(r.FromID), find(r.ToID), false)
-			bearing.add(find(r.ToID), find(r.FromID), false)
+			bearing.add(find(r.FromID), find(r.ToID))
+			bearing.add(find(r.ToID), find(r.FromID))
 		}
 	}
 
@@ -177,16 +172,8 @@ func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 			sort.SliceStable(ms, func(i, j int) bool { return moveRank(ms[i].State) < moveRank(ms[j].State) })
 		}
 		linked[a.ID] = true
-		for side := range bearing.on(a.ID) {
-			linked[side.id] = true
-			if side.id == a.ID {
-				continue
-			}
-			if side.against {
-				a.Against++
-			} else {
-				a.For++
-			}
+		for id := range bearing.on(a.ID) {
+			linked[id] = true
 		}
 	}
 	return answers, bearing.unlinked(s, find, linked)
@@ -228,38 +215,30 @@ func moveRank(m MoveState) int {
 	return slices.Index([]MoveState{Holds, Undecided, Pending, Defeated}, m)
 }
 
-// side is a claim that speaks for another one, or against it.
-type side struct {
-	id      string
-	against bool
-}
+// bearings lists, for each claim, those that speak for it or against it.
+type bearings map[string][]string
 
-// bearings lists, for each claim, those given directly for it or against it.
-type bearings map[string][]side
-
-func (b bearings) add(from, to string, against bool) {
+func (b bearings) add(from, to string) {
 	if from != "" && to != "" && from != to {
-		b[to] = append(b[to], side{from, against})
+		b[to] = append(b[to], from)
 	}
 }
 
-// on gathers every claim that bears on one, through any number of others: what speaks
-// against an objection speaks for the claim it aims at.
-func (b bearings) on(id string) map[side]bool {
-	seen := map[side]bool{{id: id}: true}
-	queue := []side{{id: id}}
+// on gathers the claims that bear on one, through any number of others.
+func (b bearings) on(id string) map[string]bool {
+	seen := map[string]bool{id: true}
+	queue := []string{id}
 	for len(queue) > 0 {
-		x := queue[0]
+		next := b[queue[0]]
 		queue = queue[1:]
-		for _, y := range b[x.id] {
-			y.against = y.against != x.against
-			if !seen[y] {
-				seen[y] = true
-				queue = append(queue, y)
+		for _, x := range next {
+			if !seen[x] {
+				seen[x] = true
+				queue = append(queue, x)
 			}
 		}
 	}
-	delete(seen, side{id: id})
+	delete(seen, id)
 	return seen
 }
 
@@ -269,7 +248,7 @@ func (b bearings) unlinked(s *snapshot.Snapshot, find func(string) string, linke
 	bears := map[string]bool{}
 	for _, from := range b {
 		for _, x := range from {
-			bears[x.id] = true
+			bears[x] = true
 		}
 	}
 	covered := map[string]bool{}
@@ -281,8 +260,8 @@ func (b bearings) unlinked(s *snapshot.Snapshot, find func(string) string, linke
 		covered[st.ID] = true
 		u := Unlinked{ID: st.ID}
 		for x := range b.on(st.ID) {
-			if !covered[x.id] && !linked[x.id] {
-				covered[x.id] = true
+			if !covered[x] && !linked[x] {
+				covered[x] = true
 				u.With++
 			}
 		}

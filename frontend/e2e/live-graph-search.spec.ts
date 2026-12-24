@@ -31,6 +31,24 @@ test('the graph view draws the claims and opens a card on selection', async ({ b
 	await expect(page.getByText('Protected lanes reduce injuries').last()).toBeVisible();
 });
 
+test('a graph that cannot be drawn whole says so, and the arguments tab has everything', async ({ browser, request }) => {
+	const me = handle('big');
+	const debate = await newDebate(request, me, { answers: ['The city should build protected lanes'] });
+	const { answers } = await api(request, me, 'GET', `/debates/${debate.id}/answers`);
+	for (let i = 1; i <= 6; i++) {
+		const reason = await api<{ id: string }>(request, me, 'POST', `/debates/${debate.id}/statements`, { text: `Reason number ${i}`, kind: 'FACT', language: 'en' });
+		await api(request, me, 'POST', `/debates/${debate.id}/inferences`, { scheme: 'consequences', premise_ids: [reason.id], conclusion_id: answers[0].statement_id });
+	}
+	const page = await pageAs(browser, me);
+	await page.route(`**/debates/${debate.id}/graph`, (route) => route.continue({ url: `${route.request().url()}?max_nodes=9` }));
+	await page.goto(`/debates/${debate.id}/graph`);
+	const notice = page.getByText('4 of 6 arguments');
+	await expect(notice).toBeInViewport();
+	await notice.getByRole('link').click();
+	await expect(page.getByRole('tab', { name: /^Arguments/ })).toHaveText(/6$/);
+	await expect(page.getByText('Reason number 6').first()).toBeVisible();
+});
+
 test('search finds debates and claims, with Ctrl+K from anywhere', async ({ browser, request }) => {
 	const me = handle('srch');
 	// Random letters: trigram search would also surface earlier runs' near-identical words.

@@ -152,7 +152,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 		const questions = questionsOf.get(n.id) ?? [];
 		const argument: Argument = {
 			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED', toCheck: toCheck(n),
-			openQuestions: questions.filter((q) => q.status === 'OPEN').length
+			openQuestions: n.open_questions ?? 0
 		};
 		claims.add(claim);
 		for (const e of premises) {

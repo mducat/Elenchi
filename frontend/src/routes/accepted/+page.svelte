@@ -7,6 +7,7 @@
 	import { session } from '$lib/session.svelte';
 	import type { AcceptedArgument, AcceptedClaim } from '$lib/types';
 	import ArgumentFigure from '$lib/components/ArgumentFigure.svelte';
+	import Position from '$lib/components/Position.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	let error = $state('');
@@ -60,6 +61,8 @@
 	{#each debates as d (d.debate.id)}
 		<section>
 			<h2><a href={`/debates/${d.debate.id}?tab=arguments`}>{d.debate.title}</a></h2>
+			<Position debateId={d.debate.id} />
+			{#if d.arguments.length}<h3>{t('accept.arguments')}</h3>{/if}
 			{#each d.arguments as a (a.id)}
 				<article class="card">
 					<p class="scheme">{tOr(`scheme.${a.scheme}`, a.scheme)}</p>
@@ -71,7 +74,7 @@
 				</article>
 			{/each}
 			{#if d.alone.length}
-				{#if d.arguments.length}<h3>{t('accept.alone')}</h3>{/if}
+				<h3>{t('accept.alone')}</h3>
 				<ul>
 					{#each d.alone as c (c.canonical_id)}
 						<li class="card">

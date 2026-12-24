@@ -1186,6 +1186,19 @@ type AppUser struct {
 	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type ClaimSet struct {
+	ID        uuid.UUID          `json:"id"`
+	UserID    uuid.UUID          `json:"user_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type ClaimSetMember struct {
+	SetID       uuid.UUID `json:"set_id"`
+	StatementID uuid.UUID `json:"statement_id"`
+}
+
 type Conclusion struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	Number      int32              `json:"number"`
@@ -1488,6 +1501,12 @@ type Occurrence struct {
 	Quote          string             `json:"quote"`
 	CreatedBy      uuid.NullUUID      `json:"created_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type Reconciliation struct {
+	UserID     uuid.UUID          `json:"user_id"`
+	ConflictID uuid.UUID          `json:"conflict_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type Reputation struct {

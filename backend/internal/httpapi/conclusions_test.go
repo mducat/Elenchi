@@ -161,7 +161,9 @@ func TestConclusion(t *testing.T) {
 	if got := synthesisOf(t, h, "", d, "?number=1").text(claim); got != "[Hidden by moderation]" {
 		t.Errorf("a hidden claim reads %q", got)
 	}
-	var export struct{ Texts []struct{ Kind, About, Text string } }
+	var export struct {
+		Texts []struct{ Kind, About, Text string }
+	}
 	call(t, h, ben, "GET", "/api/v1/users/me/export", "", 200, &export)
 	if !slices.ContainsFunc(export.Texts, func(x struct{ Kind, About, Text string }) bool {
 		return x.Kind == "REOPENING" && x.About == d && x.Text == "Somebody found the figures"
@@ -203,7 +205,7 @@ func TestConcludedDebateStays(t *testing.T) {
 	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers acceptStatement unacceptStatement
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
-		dismissIntegritySignal deleteMe`)
+		dismissIntegritySignal deleteMe reconcile unreconcile nameClaims changeClaimSet deleteClaimSet`)
 	spec, err := api.GetSwagger()
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +225,10 @@ func TestConcludedDebateStays(t *testing.T) {
 		t.Errorf("only %d operations tried", tried)
 	}
 
-	call(t, h, ana, "PUT", "/api/v1/statements/"+claim+"/acceptance", "", 204, nil) // theirs alone
+	// What they make of it is theirs alone.
+	call(t, h, ana, "PUT", "/api/v1/statements/"+claim+"/acceptance", "", 204, nil)
+	call(t, h, ana, "PUT", "/api/v1/users/me/reconciliations/"+objection.ID, "", 204, nil)
+	call(t, h, ana, "POST", "/api/v1/users/me/claim-sets", js(map[string]any{"debate_id": d, "name": "Lessons", "claims": []string{claim}}), 201, nil)
 	// A claim that an open debate has too can change there.
 	e, _, _ := newArgument(t, h, ana)
 	call(t, h, ana, "POST", "/api/v1/debates/"+e+"/inferences", js(map[string]any{"scheme": "causal_reasoning", "premise_ids": []string{claim}, "conclusion_id": statementsOf(t, h, e)[0]}), 201, nil)

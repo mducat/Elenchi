@@ -60,6 +60,15 @@ export interface AcceptedArgument {
 }
 /** `claims`: those accepted on their own, even when an accepted argument has them too. */
 export interface AcceptedInDebate { debate: DebateRef; arguments: AcceptedArgument[]; claims: AcceptedClaim[] }
+/** An objection of the debate between two things that somebody accepts. `argument_id`: only its reasoning for `against` is contested. */
+export interface Opposition { conflict_ids: UUID[]; claim: ClaimRef; against: ClaimRef; argument_id?: UUID; pending: boolean; reconciled: boolean }
+/** Starting points that go together. `added`, `missing`: what changed since it was named. */
+export interface CoherentGroup { claims: UUID[]; named?: { id: UUID; name: string; added: ClaimRef[]; missing: ClaimRef[] } }
+/** What somebody accepts in a debate, as a whole. `former_sets`: names whose claims are in no group any more. */
+export interface Position {
+	starting_points: ClaimRef[]; oppositions: Opposition[]; groups: CoherentGroup[]; complete: boolean;
+	former_sets: { id: UUID; debate_id: UUID; name: string; claims: ClaimRef[] }[];
+}
 /** What a post answers. */
 export interface RepliedTo { contribution_id?: UUID; author_handle?: string; text?: string; claim?: ClaimRef }
 

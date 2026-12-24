@@ -7,7 +7,7 @@ import type {
 	ContributionVersion, Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
@@ -132,6 +132,13 @@ export const api = {
 	accept: (kind: 'statements' | 'inferences', id: string) => request<void>('PUT', `/${kind}/${id}/acceptance`),
 	/** A claim takes with it the accepted arguments it has a part in. */
 	unaccept: (kind: 'statements' | 'inferences', id: string) => request<void>('DELETE', `/${kind}/${id}/acceptance`),
+	/** What the caller accepts in a debate, as a whole. */
+	position: (debateId: string) => request<Position>('GET', `/debates/${debateId}/position`),
+	/** Holding together both sides of an objection. */
+	reconcile: (conflict: string, on: boolean) => request<void>(on ? 'PUT' : 'DELETE', `/users/me/reconciliations/${conflict}`),
+	nameClaims: (debate_id: string, name: string, claims: string[]) => request<{ id: string }>('POST', '/users/me/claim-sets', { debate_id, name, claims }),
+	changeClaimSet: (id: string, b: { name?: string; claims?: string[] }) => request<void>('PUT', `/users/me/claim-sets/${id}`, b),
+	deleteClaimSet: (id: string) => request<void>('DELETE', `/users/me/claim-sets/${id}`),
 	answerQuestion: (id: string, b: { mode: 'ANSWER' | 'CONCEDE'; answer?: { text: string; kind: StatementKind; language: string; occurrence?: { contribution_id: string; start: number; end: number } } }) =>
 		request<CriticalQuestion>('POST', `/critical-questions/${id}/answers`, b),
 	assessAnswer: (id: string, verdict: Verdict, note?: string) =>

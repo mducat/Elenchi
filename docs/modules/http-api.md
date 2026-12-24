@@ -18,6 +18,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `proposals.go` | Reviewing an argument or an objection, asking for another opinion, withdrawing and putting back |
 | `tasks.go` | What is looked for to answer a question: starting a research, ending it with what it came to, taking it up again |
 | `handlers_acceptances.go` | What the caller accepts, which only they can read |
+| `handlers_positions.go` | What the caller accepts read as a whole: starting points, oppositions, coherent groups and their names |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |

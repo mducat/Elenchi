@@ -197,15 +197,17 @@ func (e *Extractor) Handle(ctx context.Context, job db.Job) (any, error) {
 			if err != nil {
 				return err
 			}
-			sims, here := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global)), map[uuid.UUID]bool{}
+			sims := make([]db.FindSimilarStatementsRow, 0, len(local)+len(global))
+			here, worded := map[uuid.UUID]bool{}, map[string]bool{}
 			for _, r := range local {
-				here[r.ID] = true
+				here[r.ID], worded[strings.ToLower(r.Text)] = true, true
 				if !seen[r.ID] {
 					sims = append(sims, db.FindSimilarStatementsRow(r))
 				}
 			}
-			for _, r := range global {
-				if !seen[r.ID] && !here[r.ID] {
+			for _, r := range global { // a sentence found in several debates is proposed once
+				if words := strings.ToLower(r.Text); !seen[r.ID] && !here[r.ID] && !worded[words] {
+					worded[words] = true
 					sims = append(sims, r)
 				}
 			}

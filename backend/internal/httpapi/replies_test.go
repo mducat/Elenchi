@@ -457,3 +457,21 @@ func TestPrivateClaimsStayPrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestClaimOfSeveralDebatesIsProposedOnce(t *testing.T) {
+	ana := handles("ana")[0]
+	claim := "Le viaduc de Morlange sera refait en 2031 " + strings.ToLower(ana)
+	for range 2 {
+		other := newDiscussion(t, ana, nil)
+		call(t, other.h, ana, "POST", "/api/v1/debates/"+other.debate+"/statements", js(map[string]any{"text": claim, "kind": "FACT", "language": "fr"}), 201, nil)
+	}
+	d, found := newDiscussion(t, ana, nil), 0
+	for _, p := range d.proposals(ana, d.post(ana, claim+".", nil)) {
+		if p.Payload.CandidateText != "" {
+			found++
+		}
+	}
+	if found != 1 {
+		t.Errorf("proposed %d times", found)
+	}
+}

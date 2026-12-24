@@ -21,6 +21,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_positions.go` | What the caller accepts read as a whole: starting points, oppositions, coherent groups and their names. And the groups that others show |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `conclusions.go` | The synthesis of a debate, concluding on it and reopening; refusing what would change a concluded debate |
+| `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |
 | `handlers_discovery.go` | Search, discovery, what-if, profiles, signals |
@@ -50,6 +51,13 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   not a read; a handler that finds its debate in the body calls `openDebate`.
   `TestConcludedDebateStays` tries every operation of the contract, except those it lists because
   they change nothing in a debate: a new one is refused there too, or is added to that list.
+- Language models are outside the application, which calls none. `/llm/…` takes a key
+  (`Authorization: Bearer elk_…`) and ignores who is signed in; a key opens nothing else. Its owner is
+  not the current user there, so only public debates are readable: keep it so. A route added under
+  `/llm/` is described in `llm_guide.md`, which is all that a model knows.
+- A proposal of a model names a *gap* (`gapsOf`), worked out on each request. It is listed as long as
+  its gap has a place in the debate. Who accepts it becomes the author of the claim, whose page says
+  which model wrote it; the link is reviewed by somebody else, like any other.
 - `postText` is what others read of a post that was withdrawn, erased or hidden. Anything that shows
   the text of a post, or a quotation of it, goes through it or leaves the post out.
 - `ELENCHI_AUTH_MODE=dev` trusts a request header: local use only.

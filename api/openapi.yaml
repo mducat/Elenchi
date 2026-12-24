@@ -30,8 +30,173 @@ tags:
   - name: moderation
   - name: jobs
   - name: groups
+  - name: llm
+    description: |
+      For language models outside the application, with a key that somebody creates. The routes under
+      /llm take that key only (`Authorization: Bearer …`), and it opens nothing else.
 
 paths:
+  /llm/guide:
+    get:
+      operationId: getLLMGuide
+      tags: [llm]
+      description: How to use the routes under /llm, written for a model. Needs no key.
+      responses:
+        '200':
+          description: The guide, in Markdown
+          content:
+            text/plain:
+              schema: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/debates:
+    get:
+      operationId: listLLMDebates
+      tags: [llm]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: The public debates that are open, newest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMDebateList'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/debates/{debateId}:
+    get:
+      operationId: getLLMDebate
+      tags: [llm]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: What the debate says, and where something is missing in it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMDebate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/debates/{debateId}/proposals:
+    post:
+      operationId: proposeToDebate
+      tags: [llm]
+      description: |
+        Proposes a claim for one of the gaps of the debate. Nothing is published: somebody adds it to
+        the debate, in the words they choose, or does not.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LLMProposalCreate'}
+      responses:
+        '201':
+          description: Shown to the people of the debate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMAttempt'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/llm-proposals:
+    get:
+      operationId: listLLMProposals
+      tags: [llm]
+      description: |
+        What models propose for the gaps of the debate, oldest first. Leaves out what was added, what
+        the caller dismissed, and what no longer has its place because the debate changed.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Proposals
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LLMProposal'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/llm-proposals/{proposalId}/review:
+    post:
+      operationId: reviewLLMProposal
+      tags: [llm]
+      description: |
+        Accepting publishes the claim as the caller's, in the words given, with the link that its gap
+        calls for, which others then review. Dismissing hides it from the caller.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: proposalId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept]
+              properties:
+                accept: {type: boolean}
+                text: {type: string, minLength: 3, maxLength: 500, description: The wording to publish; that of the proposal by default}
+      responses:
+        '200':
+          description: What was published, if anything
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  statement_id: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/llm-keys:
+    get:
+      operationId: listLLMKeys
+      tags: [llm]
+      responses:
+        '200':
+          description: The keys of the caller that still work
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LLMKey'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: createLLMKey
+      tags: [llm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model: {type: string, minLength: 1, maxLength: 60, description: 'Name of the model, shown with what it proposes'}
+      responses:
+        '201':
+          description: Created. The secret is given this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, secret]
+                properties:
+                  key: {$ref: '#/components/schemas/LLMKey'}
+                  secret: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/llm-keys/{keyId}:
+    delete:
+      operationId: revokeLLMKey
+      tags: [llm]
+      description: The key stops working. What the model proposed stays.
+      parameters:
+        - {name: keyId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates:
     get:
       operationId: listDebates
@@ -2169,6 +2334,125 @@ components:
         text: {type: string}
         shared: {type: boolean, description: From the common dictionary rather than this debate}
         added_by: {type: string}
+    LLMKey:
+      type: object
+      required: [id, model, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        last_used_at: {type: string, format: date-time}
+    LLMGapKind:
+      type: string
+      enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY]
+      description: |
+        What is missing: ANSWER, a possible answer to the question of the debate; REASON, something for
+        a possible answer; OBJECTION, something against it; QUESTION, the reply to a critical question
+        about an argument; REPLY, something against a claim that objects to another.
+    LLMDebateItem:
+      type: object
+      required: [id, title, question, language, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        language: {type: string}
+        created_at: {type: string, format: date-time}
+    LLMClaim:
+      type: object
+      required: [id, text, kind]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+    LLMArgument:
+      type: object
+      required: [id, scheme, premises, conclusion, reviewed]
+      properties:
+        id: {type: string, format: uuid}
+        scheme: {type: string}
+        premises: {type: array, items: {type: string, format: uuid}}
+        conclusion: {type: string, format: uuid}
+        reviewed: {type: boolean, description: Somebody else than its author found it well formed}
+    LLMObjection:
+      type: object
+      required: [id, reviewed]
+      properties:
+        id: {type: string, format: uuid}
+        from_claim: {type: string, format: uuid}
+        from_argument: {type: string, format: uuid}
+        against_claim: {type: string, format: uuid}
+        against_argument: {type: string, format: uuid}
+        reviewed: {type: boolean}
+    LLMDebateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/LLMDebateItem'}
+        next_cursor: {type: string}
+    LLMDebate:
+      type: object
+      required: [id, title, question, kind, language, claims, answers, arguments, objections, gaps]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        kind: {$ref: '#/components/schemas/QuestionKind'}
+        language: {type: string}
+        claims:
+          type: array
+          items: {$ref: '#/components/schemas/LLMClaim'}
+        answers: {type: array, items: {type: string, format: uuid}, description: The claims that answer the question of the debate}
+        arguments:
+          type: array
+          items: {$ref: '#/components/schemas/LLMArgument'}
+        objections:
+          type: array
+          items: {$ref: '#/components/schemas/LLMObjection'}
+        gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
+    LLMGap:
+      type: object
+      required: [kind, attempts]
+      properties:
+        kind: {$ref: '#/components/schemas/LLMGapKind'}
+        target: {type: string, format: uuid, description: To send back with a proposal; none for ANSWER}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        question: {type: string, description: The critical question (QUESTION only)}
+        argument: {type: string, format: uuid, description: The argument that the question is about (QUESTION only)}
+        attempts:
+          type: array
+          description: What models already proposed there
+          items: {$ref: '#/components/schemas/LLMAttempt'}
+    LLMAttempt:
+      type: object
+      required: [id, text, status]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        status: {type: string, enum: [WAITING, DISMISSED, ADDED], description: 'DISMISSED: at least one person did not want it'}
+    LLMProposalCreate:
+      type: object
+      required: [kind, text]
+      properties:
+        kind: {$ref: '#/components/schemas/LLMGapKind'}
+        target: {type: string, format: uuid}
+        text: {type: string, minLength: 3, maxLength: 500, description: 'One claim, in the language of the debate'}
+        note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
+    LLMProposal:
+      type: object
+      required: [id, kind, text, model, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/LLMGapKind'}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        question: {type: string}
+        text: {type: string}
+        note: {type: string}
+        model: {type: string}
+        by: {type: string, description: Who gave the model its key}
+        created_at: {type: string, format: date-time}
     Deduction:
       type: object
       required: [key, text, kind, strength, steps, from, proposals, against]
@@ -2576,6 +2860,7 @@ components:
       properties:
         statement: {$ref: '#/components/schemas/Statement'}
         author: {type: string, format: uuid, description: 'Who made the claim, whoever revised it since. They can reword it, withdraw it and put it back.'}
+        llm: {type: string, description: 'The model that proposed the claim, which its author added to the debate. Empty when its name was erased.'}
         debates:
           type: array
           description: Readable debates the statement (any version of it) is part of; its arguments and objections are in their graphs.
@@ -3099,6 +3384,7 @@ components:
         status: {type: string}
         created_by: {type: string, format: uuid, description: Who made the claim or proposed the argument (STATEMENT and INFERENCE)}
         canonical_id: {type: string, format: uuid, description: 'What the claim keeps when it is reworded: the id of its first version (STATEMENT only)'}
+        llm: {type: string, description: 'The model that proposed the claim, like in StatementDetail (STATEMENT only)'}
         reviews:
           type: array
           description: The decisions on the argument, oldest first (INFERENCE only)

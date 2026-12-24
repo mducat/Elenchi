@@ -78,6 +78,8 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Graph database projection and benchmarks** | M | AGE projection kept fresh by the worker; SQL vs Cypher benchmark — SQL stays the engine (`docs/GRAPH_BENCHMARK.md`). |
 | ✅ | **Metrics and tracing** | M | Prometheus `/metrics` (API and worker), admin Metrics tab, W3C trace ids across API, jobs, worker and events. |
 | ✅ | **Export and interoperability** | S–M | AIF (AIFdb JSON) and JSON-LD export; ClaimReview import as a fact-check source. |
+| ✅ | **Access for language models** | M | A person gives a key to a model of theirs, on `/llm`. It reads the public debates and proposes claims for the gaps: answers, reasons, objections, replies, critical questions. People add them or not. The application itself still calls no model. |
+| ⬜ | Sources proposed by language models | S–M | Left out: they invent some. Needs a check that the document exists and says so. |
 | ✅ | **Private or group debates** | M | Groups with invitation codes, public or private debates, group moderators (open question 8). |
 | ✅ | Internationalisation | M | French UI done (interface, overview, scheme catalog and critical questions); next: per-language extraction quality (open question 7). |
 

@@ -160,6 +160,7 @@
 				<span class="chip warn">{t('stmt.unsourced')}</span>
 			{/if}
 			{#if objections}<span class="chip attack">{t('count.objections', { n: objections })}</span>{/if}
+			{#if d.llm !== undefined}<span class="chip">{t('llm.chip', { model: d.llm || t('llm.someModel') })}</span>{/if}
 			<span class="meta">{t('stmt.versionN', { v: s.version })} · {s.language}</span>
 			<ReportButton targetType="statement" targetId={s.id} />
 		</div>

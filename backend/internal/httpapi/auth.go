@@ -31,6 +31,14 @@ var handleRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,31}$`)
 // state call requireUser.
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isLLMRoute(r) {
+			s.authenticateLLM(w, r, next)
+			return
+		}
+		if strings.HasPrefix(bearer(r), llmKeyPrefix) {
+			writeError(w, http.StatusForbidden, "llm_key_elsewhere", "this key only opens "+llmRoutes)
+			return
+		}
 		var (
 			u   db.AppUser
 			ok  bool
@@ -98,7 +106,7 @@ func (s *Server) csrf(next http.Handler) http.Handler {
 		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.Cfg.AuthMode != "oidc" || r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+		if s.Cfg.AuthMode != "oidc" || isLLMRoute(r) /* no cookie counts there */ || r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
 			next.ServeHTTP(w, r)
 			return
 		}

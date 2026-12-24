@@ -74,7 +74,9 @@ This mode must never be exposed publicly. For real sign-in set `ELENCHI_AUTH_MOD
 (Keycloak, Google, Microsoft…): see [`docs/AUTH.md`](docs/AUTH.md), which also explains how
 to try it locally with the bundled Keycloak and test users.
 
-**Extraction** is done by rules, offline: no language model and no external service. In
+**Extraction** is done by rules, offline: no language model and no external service. (Models outside the
+application can propose claims through the API, with a key made on `/llm`: see its
+[guide](backend/internal/httpapi/llm_guide.md).) In
 French, the [analysis module](docs/modules/analysis.md) also recognises claims already made
 in the debate in other words.
 

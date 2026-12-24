@@ -4,7 +4,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing, LlmProposal } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
@@ -15,6 +15,7 @@
 	import CriticalQuestions from '$lib/components/CriticalQuestions.svelte';
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import LlmProposals from '$lib/components/LlmProposals.svelte';
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
@@ -38,6 +39,7 @@
 	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
+	let proposed = $state<LlmProposal[]>([]); // by language models
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
 	let error = $state('');
@@ -45,9 +47,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null)
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => [])
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -113,7 +115,7 @@
 		open: questions.filter((q) => q.status === 'OPEN').length,
 		review:
 			graph.nodes.filter((n) => n.type === 'INFERENCE' && n.status === 'PROPOSED').length +
-			graph.edges.filter((e) => isAttack(e.type) && e.status === 'PROPOSED').length,
+			graph.edges.filter((e) => isAttack(e.type) && e.status === 'PROPOSED').length + proposed.length,
 		posts: feed?.items.length ?? 0
 	});
 	const counts: Record<Tab, number> = $derived({
@@ -199,6 +201,7 @@
 		{:else if tab === 'questions'}
 			<CriticalQuestions debateId={id} {questions} {tasks} {graph} onchange={refresh} />
 		{:else if tab === 'review'}
+			{#key id}<LlmProposals debateId={id} items={proposed} onchange={refresh} />{/key}
 			<ReviewQueue {graph} onchange={refresh} />
 		{:else if tab === 'analysis'}
 			<EvaluationPanel debateId={id} {graph} whatif={page.url.searchParams.get('whatif') ?? ''} />

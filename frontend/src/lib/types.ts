@@ -131,6 +131,12 @@ export interface Deduction {
 	key: string; text: string; kind: 'FACT' | 'NORM'; strength: 'SURE' | 'LIKELY'; steps: string[];
 	from: DeductionSource[]; proposals: DeductionSource[]; against: DeductionSource[];
 }
+/** What a language model proposes for a gap of the debate (see /llm/guide). */
+export interface LlmProposal {
+	id: UUID; kind: 'ANSWER' | 'REASON' | 'OBJECTION' | 'QUESTION' | 'REPLY'; claim?: { id: UUID; text: string }; question?: string;
+	text: string; note?: string; model: string; by?: string; created_at: string;
+}
+export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
 export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }
 export interface VocabularyTerm {
 	key: string; kind: 'CONCEPT' | 'ACTION'; definition?: string; labels: VocabularyLabel[]; broader: string[]; part_of: string[];
@@ -155,6 +161,8 @@ export interface StatementDetail {
 	debates: DebateRef[];
 	/** Who made the claim, whoever revised it since. */
 	author?: UUID;
+	/** The model that proposed the claim, empty when its name was erased. */
+	llm?: string;
 	trust?: TrustIndicator;
 }
 
@@ -206,6 +214,8 @@ export interface Review {
 export interface GraphNode {
 	id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'SOURCE'; label: string; kind?: string; status?: string;
 	created_by?: UUID; canonical_id?: UUID; reviews?: Review[];
+	/** Of a claim: like in StatementDetail. */
+	llm?: string;
 }
 /** `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
 export interface GraphEdge {

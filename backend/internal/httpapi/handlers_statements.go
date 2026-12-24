@@ -190,6 +190,11 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 	detail := api.StatementDetail{Statement: toStatement(st, superseded), Author: pg.UUIDOrNil(author), Versions: []api.Statement{},
 		Sources: []api.SourceLink{}, Occurrences: []api.Occurrence{}, Relations: []api.StatementRelation{}, Similar: []api.SimilarStatement{},
 		Debates: []api.DebateRef{}}
+	written, err := llmClaims(ctx, q, []uuid.UUID{st.CanonicalID.UUID})
+	if err != nil {
+		return nil, err
+	}
+	detail.Llm = written[st.CanonicalID.UUID]
 	for i, v := range versions {
 		ids = append(ids, v.ID)
 		v.Text = s.maskStatement(ctx, v.ID, v.Text)

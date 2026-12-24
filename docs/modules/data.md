@@ -22,6 +22,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0015` | The type of one premise, when it is not that of its argument |
 | `0016` | What a post answers: another post, or one claim |
 | `0017` | Every review with its reason and the answer of the author; arguments and objections withdrawn |
+| `0018` | Posts edited or withdrawn, with what they said before; the post that each link comes from |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.
@@ -41,6 +42,8 @@ edit). `internal/store` adds transactions and snapshot loading.
   Withdrawing a claim (`RETRACTED`) and putting it back are versions too.
 - `review_status` is what the last review not answered says (`Settle…` queries). Read it, and write
   to `review`.
+- A post that is edited is read by another job. Only the suggestions of its `extraction_job_id`
+  await its author; the former ones tell what was decided before.
 - `0001` needs the `pg_trgm` extension.
 
 ## Changing the schema

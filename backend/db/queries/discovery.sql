@@ -101,7 +101,7 @@ LIMIT sqlc.arg('max_results');
 SELECT c.id, c.text, c.created_at, d.id AS debate_id, d.title AS debate_title
 FROM contribution c
 JOIN debate d ON d.id = c.debate_id
-WHERE c.author_id = sqlc.arg('author') AND c.redacted_at IS NULL
+WHERE c.author_id = sqlc.arg('author') AND c.redacted_at IS NULL AND c.withdrawn_at IS NULL
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'contribution' AND h.target_id = c.id)
 ORDER BY c.created_at DESC
@@ -111,7 +111,7 @@ LIMIT sqlc.arg('max_results');
 SELECT count(*)::int AS contributions, count(DISTINCT c.debate_id)::int AS debates
 FROM contribution c
 JOIN debate d ON d.id = c.debate_id
-WHERE c.author_id = sqlc.arg('author') AND c.redacted_at IS NULL
+WHERE c.author_id = sqlc.arg('author') AND c.redacted_at IS NULL AND c.withdrawn_at IS NULL
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')));
 
 -- name: ProfileReputation :many

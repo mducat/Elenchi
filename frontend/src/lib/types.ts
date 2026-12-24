@@ -47,7 +47,11 @@ export interface PlatformMetrics {
 export interface Contribution {
 	id: UUID; debate_id: UUID; author_id: UUID; author_handle?: string; text: string; language: string;
 	extraction_consent: boolean; extraction_job_id?: UUID; created_at: string; redacted: boolean; reply_to?: RepliedTo;
+	/** By its author; what it said before is in its versions. */
+	edited_at?: string; withdrawn_at?: string;
 }
+/** What a post said, and since when. */
+export interface ContributionVersion { text: string; language: string; since: string }
 export interface ClaimRef { id: UUID; text: string }
 /** What a post answers. */
 export interface RepliedTo { contribution_id?: UUID; author_handle?: string; text?: string; claim?: ClaimRef }
@@ -76,8 +80,13 @@ export interface Suggestion {
 export type Side = 'FOR' | 'AGAINST';
 /** What the author of a post keeps of its breakdown. Ends of links are refs of claims, or ids of claims of the debate. */
 export interface BreakdownReview {
-	claims: { ref: string; text?: string; kind?: StatementKind; statement_id?: UUID }[];
+	/** `apart`: a claim of its own, not other words for the one it was read as. */
+	claims: { ref: string; text?: string; kind?: StatementKind; statement_id?: UUID; apart?: boolean }[];
 	links: { side: Side; from: string[]; to: string; scheme?: string }[];
+	/** Links that the post makes already, to withdraw. */
+	unlinks?: UUID[];
+	/** The one that read what is decided on. */
+	job_id?: UUID;
 }
 export interface BreakdownResult { claims: Record<string, UUID>; inferences: UUID[]; conflicts: UUID[] }
 
@@ -223,7 +232,7 @@ export interface NotificationList { items: Notification[]; unread: number; await
 export type ModerationActionKind = 'HIDE' | 'RESTORE' | 'RETRACT' | 'WARN' | 'SUSPEND' | 'REINSTATE' | 'DISMISS';
 export interface ModerationReportView {
 	id: UUID; target_type: 'contribution' | 'statement' | 'conflict' | 'user'; target_id: UUID; reason: string; details?: string;
-	status: string; created_at: string; reporter_handle: string; reports_on_target: number; target_text: string;
+	status: string; created_at: string; reporter_handle: string; reports_on_target: number; target_text: string; edited_since?: boolean;
 	target_author?: string; target_hidden?: boolean; debate_id?: UUID;
 }
 export interface ModerationAction {

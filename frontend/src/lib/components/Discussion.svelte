@@ -1,14 +1,16 @@
 <script lang="ts">
 	// The posts of a debate, the replies under the post they answer. A post is answered as a
-	// whole or claim by claim, and its author checks there what was read in it.
+	// whole or claim by claim. Its author checks there what was read in it, edits it, and withdraws it.
 	import { tick, untrack } from 'svelte';
+	import { api, errorMessage } from '$lib/api';
 	import { ago, t, tOr } from '$lib/i18n.svelte';
 	import { hue } from '$lib/avatar';
 	import { session } from '$lib/session.svelte';
-	import type { ClaimRef, Feed, FeedItem } from '$lib/types';
+	import type { ClaimRef, ContributionVersion, Feed, FeedItem } from '$lib/types';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
 	import ReportButton from './ReportButton.svelte';
+	import WithdrawPanel from './WithdrawPanel.svelte';
 
 	let { debateId, feed, answers, writing = $bindable(false), onchange, onolder }: {
 		debateId: string; feed: Feed;
@@ -21,9 +23,11 @@
 		onolder: () => unknown;
 	} = $props();
 
-	let replying = $state<{ post: string; claim?: ClaimRef } | null>(null);
-	let reviewing = $state<{ post: string; job?: string } | null>(null);
-	let added = $state<{ post: string; point?: string } | null>(null);
+	/** Under a post: an answer to it or to one of its claims, the check of what was read (by `job`, while it runs), its new text, or its withdrawal. */
+	type Task = { post: string; do: 'reply' | 'check' | 'edit' | 'withdraw'; claim?: ClaimRef; job?: string };
+	let task = $state<Task | null>(null);
+	let told = $state<{ post: string; text: string; point?: string; failed?: boolean } | null>(null);
+	let past = $state<{ post: string; versions: ContributionVersion[] } | null>(null); // what a post said before
 	let flashed = $state('');
 
 	const items = $derived(new Map(feed.items.map((i) => [i.contribution.id, i])));
@@ -57,31 +61,54 @@
 		const id = location.hash.match(/^#c-([0-9a-f-]{36})$/)?.[1];
 		const item = id && items.get(id);
 		if (!item || untrack(() => flashed)) return;
-		if (mine(item) && item.pending) check(id);
+		if (mine(item) && item.pending) start({ post: id, do: 'check' });
 		show(id);
 	});
 
-	function write(to: { post: string; claim?: ClaimRef } | null) {
-		writing = !to;
-		replying = to;
-		reviewing = added = null;
+	/** Nothing: a post that answers nobody. */
+	function start(what: Task | null) {
+		if (what && what.post === task?.post && what.do === task.do && what.claim?.id === task.claim?.id) return; // it may be half written
+		writing = !what;
+		task = what;
+		told = null;
 	}
-	function check(post: string, job?: string) {
-		writing = false;
-		replying = added = null;
-		reviewing = { post, job };
-	}
-	async function posted(id: string, job?: string) {
-		write(null);
-		writing = false;
-		if (job) check(id, job);
+	async function posted(post: string, job?: string) {
+		const edited = task?.do === 'edit';
 		await onchange();
-		show(id);
+		writing = false;
+		task = job ? { post, do: 'check', job } : null;
+		told = edited && !job ? { post, text: t('post.saved') } : null;
+		past = null;
+		show(post);
 	}
-	async function published(post: string, point?: string) {
-		reviewing = null;
-		added = { post, point };
+	async function checked(post: string, text: string, point?: string) {
+		task = null;
+		told = { post, text, point };
 		await onchange();
+	}
+	async function withdraw(post: string) {
+		await api.withdraw('contributions', post);
+		await onchange();
+		task = past = null;
+		told = { post, text: t('withdraw.done') };
+	}
+	async function putBack(post: string) {
+		task = told = past = null;
+		try {
+			await api.putBack('contributions', post);
+			await onchange();
+		} catch (e) {
+			told = { post, text: errorMessage(e), failed: true };
+		}
+	}
+	async function readPast({ contribution: { id: post, withdrawn_at } }: FeedItem) {
+		if (past?.post === post) return (past = null);
+		try {
+			const all = await api.contributionVersions(post);
+			past = { post, versions: (withdrawn_at ? all : all.slice(0, -1)).reverse() };
+		} catch (e) {
+			told = { post, text: errorMessage(e), failed: true };
+		}
 	}
 
 	/** Claims the post may be about. */
@@ -101,7 +128,11 @@
 	<article class="post" id={`c-${c.id}`} class:flash={flashed === c.id}>
 		<div class="avatar" aria-hidden="true" style:--hue={hue(c.author_handle ?? '?')}>{(c.author_handle ?? '?').slice(0, 1).toUpperCase()}</div>
 		<div class="post-body">
-			<p class="meta">{#if c.author_handle}<a class="author" href={`/users/${c.author_handle}`}><strong>{c.author_handle}</strong></a>{:else}<strong>{t('debate.participant')}</strong>{/if} <span class="muted">· {ago(c.created_at)}</span></p>
+			<p class="meta">{#if c.author_handle}<a class="author" href={`/users/${c.author_handle}`}><strong>{c.author_handle}</strong></a>{:else}<strong>{t('debate.participant')}</strong>{/if} <span class="muted">· {ago(c.created_at)}</span>
+				{#if (c.edited_at || c.withdrawn_at) && !c.redacted}
+					<button class="when" aria-expanded={past?.post === c.id} title={t('post.history')} onclick={() => readPast(item)}>{t(c.withdrawn_at ? 'post.withdrawn' : 'post.edited', { when: ago(c.withdrawn_at ?? c.edited_at!) })}</button>
+				{/if}
+			</p>
 			{#if to?.claim}
 				<a class="to" href={`/debates/${debateId}?tab=arguments&point=${to.claim.id}`}>{@render replyIcon()}<span>{t('reply.toClaim')} <q>{short(to.claim.text)}</q></span></a>
 			{:else if to?.contribution_id && to.contribution_id !== root.contribution.id}
@@ -110,7 +141,12 @@
 			{#each item.answers ?? [] as a (a.question_id)}
 				<a class="to" href={`/debates/${debateId}/graph?select=${a.question_id}`}>{@render replyIcon()}<span>{t('debate.answersQ', { q: a.prompt, c: short(a.conclusion, 90) })}</span></a>
 			{/each}
-			<p class="text">{c.text}</p>
+			<p class="text" class:muted={c.withdrawn_at || c.redacted}>{c.text}</p>
+			{#if past?.post === c.id}
+				<ol class="past" aria-label={t('post.history')}>
+					{#each past.versions as v (v.since)}<li><span class="muted">{ago(v.since)}</span><p>{v.text}</p></li>{/each}
+				</ol>
+			{/if}
 			{#if item.claims?.length}
 				<details>
 					<summary>{t('debate.claims', { n: item.claims.length })}</summary>
@@ -118,39 +154,46 @@
 						{#each item.claims as x (x.id)}
 							<li>
 								<a href={`/debates/${debateId}?tab=arguments&point=${x.id}`}>{x.text}</a>
-								{#if session.handle}<button class="reply" aria-label={t('reply.toThis', { x: x.text })} onclick={() => write({ post: c.id, claim: x })}>{t('reply.button')}</button>{/if}
+								{#if session.handle}<button class="reply" aria-label={t('reply.toThis', { x: x.text })} onclick={() => start({ post: c.id, do: 'reply', claim: x })}>{t('reply.button')}</button>{/if}
 							</li>
 						{/each}
 					</ul>
 				</details>
 			{/if}
 			<p class="meta">
-				{#if session.handle && !c.redacted}<button class="reply" onclick={() => write({ post: c.id })}>{@render replyIcon()}{t('reply.button')}</button>{/if}
-				{#if mine(item) && item.pending && reviewing?.post !== c.id}
-					<button class="reply" onclick={() => check(c.id)}>{t('debate.checkBreakdown', { n: item.pending })}</button>
+				{#if session.handle && !c.redacted && !c.withdrawn_at}<button class="reply" onclick={() => start({ post: c.id, do: 'reply' })}>{@render replyIcon()}{t('reply.button')}</button>{/if}
+				{#if mine(item) && item.pending && (task?.post !== c.id || task.do !== 'check')}
+					<button class="reply" onclick={() => start({ post: c.id, do: 'check' })}>{t('debate.checkBreakdown', { n: item.pending })}</button>
 				{/if}
 				{#each item.signals as s}<span class="chip">{tOr(`signal.${s}`, s.toLowerCase())}</span>{/each}
-				{#if !mine(item)}<ReportButton targetType="contribution" targetId={c.id} />{/if}
+				{#if !mine(item)}<ReportButton targetType="contribution" targetId={c.id} />
+				{:else if c.withdrawn_at}<button class="reply" onclick={() => putBack(c.id)}>{t('withdraw.undo')}</button>
+				{:else}
+					<button class="reply" onclick={() => start({ post: c.id, do: 'edit' })}>{t('post.edit')}</button>
+					<button class="reply" onclick={() => start({ post: c.id, do: 'withdraw' })}>{t('withdraw.button')}</button>
+				{/if}
 			</p>
-			{#if added?.post === c.id}
-				<p class="added" role="status">
-					{t(added.point ? 'bd.published' : 'bd.nonePublished')}
-					{#if added.point}<a href={`/debates/${debateId}?tab=arguments&point=${added.point}`}>{t('bd.seeThere')}</a>{/if}
+			{#if told?.post === c.id}
+				<p class="told" class:error={told.failed} role={told.failed ? 'alert' : 'status'}>
+					{told.text}
+					{#if told.point}<a href={`/debates/${debateId}?tab=arguments&point=${told.point}`}>{t('bd.seeThere')}</a>{/if}
 				</p>
 			{/if}
 		</div>
 	</article>
-	{#if reviewing?.post === c.id}
-		{#key c.id}
-			<BreakdownReview contributionId={c.id} jobId={reviewing.job} choices={choices(item)}
-				onpublished={(point) => published(c.id, point)} onclose={() => { reviewing = null; onchange(); }} />
-		{/key}
-	{/if}
-	{#if replying?.post === c.id}
-		{#key replying}
-			<ContributionEditor {debateId} onposted={posted} onclose={() => (replying = null)}
-				to={replying.claim ? { contribution_id: c.id, statement_id: replying.claim.id, text: replying.claim.text }
-					: { contribution_id: c.id, author: c.author_handle, text: c.text }} />
+	{#if task?.post === c.id}
+		{#key task}
+			{#if task.do === 'check'}
+				<BreakdownReview contributionId={c.id} edited={!!c.edited_at} jobId={task.job} choices={choices(item)}
+					onpublished={(done, point) => checked(c.id, t(done), point)} onclose={() => { task = null; onchange(); }} />
+			{:else if task.do === 'withdraw'}
+				<WithdrawPanel choices={[{ label: t('post.withdraw'), effect: t('post.withdrawEffect'), act: () => withdraw(c.id) }]}
+					back={t('post.withdrawBack')} onclose={() => (task = null)} />
+			{:else}
+				<ContributionEditor {debateId} edited={task.do === 'edit' ? c : undefined} onposted={posted} onclose={() => (task = null)}
+					to={task.do === 'edit' ? undefined : task.claim ? { contribution_id: c.id, statement_id: task.claim.id, text: task.claim.text }
+						: { contribution_id: c.id, author: c.author_handle, text: c.text }} />
+			{/if}
 		{/key}
 	{/if}
 {/snippet}
@@ -159,7 +202,7 @@
 	{#if writing}
 		<ContributionEditor {debateId} onposted={posted} onclose={() => (writing = false)} />
 	{:else if session.handle}
-		<button class="composer-prompt" onclick={() => write(null)}>{t('debate.sharePrompt')}</button>
+		<button class="composer-prompt" onclick={() => start(null)}>{t('debate.sharePrompt')}</button>
 	{/if}
 
 	{#each threads as { root, replies } (root.contribution.id)}
@@ -209,6 +252,11 @@
 	.chip { padding: .05rem .6rem; border-radius: 999px; background: var(--paper); color: var(--ink-2); }
 	.reply { display: inline-flex; align-items: center; gap: .4rem; min-height: 32px; padding: 0; border: none; background: none; color: var(--accent); font-size: 1rem; font-weight: 600; }
 	.reply:hover { text-decoration: underline; text-underline-offset: 3px; }
+	.when { min-height: 24px; padding: 0; border: none; background: none; color: var(--ink-3); font-size: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+	.past { list-style: none; margin: 0 0 .6rem; padding: 0 0 0 14px; border-left: 3px solid var(--rule); font-size: 1rem; }
+	.past li { display: block; }
+	.past li:first-child { padding-top: 0; border-top: none; }
+	.past p { margin: 0; white-space: pre-wrap; }
 
 	details { margin: 0 0 .4rem; }
 	summary { width: fit-content; min-height: 28px; color: var(--ink-3); cursor: pointer; }
@@ -217,7 +265,8 @@
 	li a { min-width: 0; color: var(--ink); text-decoration: none; }
 	li a:hover { text-decoration: underline; text-underline-offset: 3px; }
 	li .reply { flex: none; }
-	.added { margin: .6rem 0 0; padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }
+	.told { margin: .6rem 0 0; }
+	.told:not(.error) { padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }
 	.empty { padding: 2rem 0; }
 	@media (max-width: 560px) {
 		.post { gap: 12px; padding: 16px; }

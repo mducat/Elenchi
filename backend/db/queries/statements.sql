@@ -26,30 +26,24 @@ JOIN statement s ON s.id = ds.statement_id
 JOIN statement root ON root.id = s.canonical_id
 WHERE ds.debate_id = $1;
 
--- name: ClaimHeldByOthers :one
--- Whether somebody else makes a claim too or rests on it: in a post, an argument, an objection,
--- an answer, or a claim that is the same. An objection to the claim does not hold it.
-WITH said AS (
-  SELECT id FROM statement WHERE canonical_id = sqlc.arg('canonical_id')
-)
-SELECT (EXISTS (SELECT 1 FROM occurrence o JOIN contribution c ON c.id = o.contribution_id
-                WHERE o.statement_id IN (SELECT id FROM said) AND c.author_id <> sqlc.arg('author') AND c.redacted_at IS NULL)
-     OR EXISTS (SELECT 1 FROM inference i
-                WHERE i.created_by IS DISTINCT FROM sqlc.arg('author')::uuid AND i.review_status NOT IN ('REJECTED', 'RETRACTED')
-                  AND (i.conclusion_id IN (SELECT id FROM said)
-                       OR EXISTS (SELECT 1 FROM inference_premise p WHERE p.inference_id = i.id AND p.statement_id IN (SELECT id FROM said))))
-     OR EXISTS (SELECT 1 FROM conflict k
-                WHERE k.created_by IS DISTINCT FROM sqlc.arg('author')::uuid AND k.review_status NOT IN ('REJECTED', 'RETRACTED')
-                  AND k.source_statement_id IN (SELECT id FROM said))
-     OR EXISTS (SELECT 1 FROM critical_question q
-                WHERE q.answered_by IS DISTINCT FROM sqlc.arg('author')::uuid AND q.answer_statement_id IN (SELECT id FROM said))
-     OR EXISTS (SELECT 1 FROM debate_answer a
-                WHERE a.created_by IS DISTINCT FROM sqlc.arg('author')::uuid AND a.statement_id = sqlc.arg('canonical_id'))
-     OR EXISTS (SELECT 1 FROM statement_relation r JOIN statement s ON s.id IN (r.from_id, r.to_id)
-                JOIN statement root ON root.id = s.canonical_id
-                WHERE r.kind = 'DUPLICATE_OF' AND r.review_status = 'VALIDATED'
-                  AND (r.from_id IN (SELECT id FROM said) OR r.to_id IN (SELECT id FROM said))
-                  AND root.created_by IS DISTINCT FROM sqlc.arg('author')::uuid AND NOT claim_withdrawn(s.id)))::bool AS held;
+-- name: ClaimHeld :one
+-- Whether a claim is not only its author's or, given a post of theirs, not only what it says.
+SELECT claim_held(sqlc.arg('claim')::uuid, sqlc.arg('author')::uuid, sqlc.narg('post')::uuid)::bool;
+
+-- name: ListClaimsForPost :many
+-- Claims given by any version, as they are now for the author of a post: whether they made them in
+-- it, whether something else holds them, and whether another post of theirs says them too.
+SELECT s.id AS version_id, sqlc.embed(h),
+       COALESCE(root.created_by = c.author_id AND root.created_at >= c.created_at, false)::bool AS own,
+       claim_held(root.id, c.author_id, c.id)::bool AS held,
+       EXISTS (SELECT 1 FROM occurrence o JOIN contribution x ON x.id = o.contribution_id JOIN statement v ON v.id = o.statement_id
+               WHERE v.canonical_id = root.id AND x.author_id = c.author_id AND x.id <> c.id
+                 AND x.redacted_at IS NULL AND x.withdrawn_at IS NULL)::bool AS repeated
+FROM statement s
+JOIN contribution c ON c.id = sqlc.arg('post')
+JOIN statement root ON root.id = s.canonical_id
+JOIN statement h ON h.canonical_id = root.id AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
+WHERE s.id = ANY(sqlc.arg('ids')::uuid[]);
 
 -- name: IsSuperseded :one
 SELECT EXISTS (SELECT 1 FROM statement WHERE supersedes = $1);
@@ -74,10 +68,24 @@ SELECT $1, $2, $3, $4, $5, $6, $7
 WHERE NOT EXISTS (SELECT 1 FROM occurrence WHERE contribution_id = $2 AND statement_id = $3 AND span_start = $4 AND span_end = $5);
 
 -- name: ListOccurrencesByStatement :many
+-- Where a claim is said, in the posts the viewer can read.
 SELECT o.*, c.debate_id, c.author_id
-FROM occurrence o JOIN contribution c ON c.id = o.contribution_id
+FROM occurrence o JOIN contribution c ON c.id = o.contribution_id JOIN debate d ON d.id = c.debate_id
 WHERE o.statement_id = ANY(sqlc.arg('statement_ids')::uuid[])
+  AND c.redacted_at IS NULL AND c.withdrawn_at IS NULL
+  AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'contribution' AND h.target_id = c.id)
 ORDER BY o.created_at;
+
+-- name: ListOccurrencesOfPost :many
+SELECT * FROM occurrence WHERE contribution_id = $1 ORDER BY span_start, created_at;
+
+-- name: MoveOccurrence :exec
+-- The post was edited: the claim is said there now.
+UPDATE occurrence SET span_start = $2, span_end = $3, quote = $4 WHERE id = $1;
+
+-- name: DeleteOccurrence :exec
+DELETE FROM occurrence WHERE id = $1;
 
 -- name: FindSimilarStatements :many
 -- Lexical recall only (pg_trgm); results are *candidates* for human review (§6.4), among the

@@ -37,9 +37,9 @@ func (q *Queries) AddPremise(ctx context.Context, arg AddPremiseParams) error {
 
 const createInference = `-- name: CreateInference :one
 INSERT INTO inference (id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id,
-                       created_by, assistant_trace, review_status, reviewed_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-RETURNING id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at
+                       created_by, assistant_trace, review_status, reviewed_by, contribution_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id
 `
 
 type CreateInferenceParams struct {
@@ -54,6 +54,7 @@ type CreateInferenceParams struct {
 	AssistantTrace json.RawMessage `json:"assistant_trace"`
 	ReviewStatus   ReviewStatus    `json:"review_status"`
 	ReviewedBy     uuid.NullUUID   `json:"reviewed_by"`
+	ContributionID uuid.NullUUID   `json:"contribution_id"`
 }
 
 func (q *Queries) CreateInference(ctx context.Context, arg CreateInferenceParams) (Inference, error) {
@@ -69,6 +70,7 @@ func (q *Queries) CreateInference(ctx context.Context, arg CreateInferenceParams
 		arg.AssistantTrace,
 		arg.ReviewStatus,
 		arg.ReviewedBy,
+		arg.ContributionID,
 	)
 	var i Inference
 	err := row.Scan(
@@ -86,12 +88,13 @@ func (q *Queries) CreateInference(ctx context.Context, arg CreateInferenceParams
 		&i.Version,
 		&i.CreatedAt,
 		&i.WithdrawnAt,
+		&i.ContributionID,
 	)
 	return i, err
 }
 
 const getInference = `-- name: GetInference :one
-SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at FROM inference WHERE id = $1
+SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id FROM inference WHERE id = $1
 `
 
 func (q *Queries) GetInference(ctx context.Context, id uuid.UUID) (Inference, error) {
@@ -112,12 +115,13 @@ func (q *Queries) GetInference(ctx context.Context, id uuid.UUID) (Inference, er
 		&i.Version,
 		&i.CreatedAt,
 		&i.WithdrawnAt,
+		&i.ContributionID,
 	)
 	return i, err
 }
 
 const listDebateInferences = `-- name: ListDebateInferences :many
-SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at FROM inference WHERE debate_id = $1 ORDER BY created_at LIMIT $2
+SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id FROM inference WHERE debate_id = $1 ORDER BY created_at LIMIT $2
 `
 
 type ListDebateInferencesParams struct {
@@ -149,6 +153,7 @@ func (q *Queries) ListDebateInferences(ctx context.Context, arg ListDebateInfere
 			&i.Version,
 			&i.CreatedAt,
 			&i.WithdrawnAt,
+			&i.ContributionID,
 		); err != nil {
 			return nil, err
 		}
@@ -194,7 +199,7 @@ func (q *Queries) ListDebatePremises(ctx context.Context, debateID uuid.UUID) ([
 }
 
 const lockInference = `-- name: LockInference :one
-SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at FROM inference WHERE id = $1 FOR UPDATE
+SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id FROM inference WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockInference(ctx context.Context, id uuid.UUID) (Inference, error) {
@@ -215,6 +220,7 @@ func (q *Queries) LockInference(ctx context.Context, id uuid.UUID) (Inference, e
 		&i.Version,
 		&i.CreatedAt,
 		&i.WithdrawnAt,
+		&i.ContributionID,
 	)
 	return i, err
 }
@@ -246,7 +252,7 @@ UPDATE inference i SET withdrawn_at = NULL, review_status = COALESCE(r.decision,
 FROM (SELECT $1::uuid AS id) x
 LEFT JOIN LATERAL (SELECT id, debate_id, inference_id, conflict_id, reviewer_id, decision, reason, created_at, reply, outdated_at FROM review WHERE inference_id = x.id ORDER BY created_at DESC LIMIT 1) r ON r.reply IS NULL
 WHERE i.id = x.id
-RETURNING i.id, i.debate_id, i.scheme, i.scheme_version, i.qualifier, i.warrant_id, i.conclusion_id, i.created_by, i.assistant_trace, i.review_status, i.reviewed_by, i.version, i.created_at, i.withdrawn_at
+RETURNING i.id, i.debate_id, i.scheme, i.scheme_version, i.qualifier, i.warrant_id, i.conclusion_id, i.created_by, i.assistant_trace, i.review_status, i.reviewed_by, i.version, i.created_at, i.withdrawn_at, i.contribution_id
 `
 
 // Where an argument stands, once put back or reviewed: the last decision on it, unless its author answered it.
@@ -268,6 +274,7 @@ func (q *Queries) SettleInference(ctx context.Context, id uuid.UUID) (Inference,
 		&i.Version,
 		&i.CreatedAt,
 		&i.WithdrawnAt,
+		&i.ContributionID,
 	)
 	return i, err
 }

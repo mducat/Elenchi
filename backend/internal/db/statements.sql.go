@@ -28,42 +28,22 @@ func (q *Queries) AddDebateStatement(ctx context.Context, arg AddDebateStatement
 	return err
 }
 
-const claimHeldByOthers = `-- name: ClaimHeldByOthers :one
-WITH said AS (
-  SELECT id FROM statement WHERE canonical_id = $2
-)
-SELECT (EXISTS (SELECT 1 FROM occurrence o JOIN contribution c ON c.id = o.contribution_id
-                WHERE o.statement_id IN (SELECT id FROM said) AND c.author_id <> $1 AND c.redacted_at IS NULL)
-     OR EXISTS (SELECT 1 FROM inference i
-                WHERE i.created_by IS DISTINCT FROM $1::uuid AND i.review_status NOT IN ('REJECTED', 'RETRACTED')
-                  AND (i.conclusion_id IN (SELECT id FROM said)
-                       OR EXISTS (SELECT 1 FROM inference_premise p WHERE p.inference_id = i.id AND p.statement_id IN (SELECT id FROM said))))
-     OR EXISTS (SELECT 1 FROM conflict k
-                WHERE k.created_by IS DISTINCT FROM $1::uuid AND k.review_status NOT IN ('REJECTED', 'RETRACTED')
-                  AND k.source_statement_id IN (SELECT id FROM said))
-     OR EXISTS (SELECT 1 FROM critical_question q
-                WHERE q.answered_by IS DISTINCT FROM $1::uuid AND q.answer_statement_id IN (SELECT id FROM said))
-     OR EXISTS (SELECT 1 FROM debate_answer a
-                WHERE a.created_by IS DISTINCT FROM $1::uuid AND a.statement_id = $2)
-     OR EXISTS (SELECT 1 FROM statement_relation r JOIN statement s ON s.id IN (r.from_id, r.to_id)
-                JOIN statement root ON root.id = s.canonical_id
-                WHERE r.kind = 'DUPLICATE_OF' AND r.review_status = 'VALIDATED'
-                  AND (r.from_id IN (SELECT id FROM said) OR r.to_id IN (SELECT id FROM said))
-                  AND root.created_by IS DISTINCT FROM $1::uuid AND NOT claim_withdrawn(s.id)))::bool AS held
+const claimHeld = `-- name: ClaimHeld :one
+SELECT claim_held($1::uuid, $2::uuid, $3::uuid)::bool
 `
 
-type ClaimHeldByOthersParams struct {
-	Author      uuid.UUID `json:"author"`
-	CanonicalID uuid.UUID `json:"canonical_id"`
+type ClaimHeldParams struct {
+	Claim  uuid.UUID     `json:"claim"`
+	Author uuid.UUID     `json:"author"`
+	Post   uuid.NullUUID `json:"post"`
 }
 
-// Whether somebody else makes a claim too or rests on it: in a post, an argument, an objection,
-// an answer, or a claim that is the same. An objection to the claim does not hold it.
-func (q *Queries) ClaimHeldByOthers(ctx context.Context, arg ClaimHeldByOthersParams) (bool, error) {
-	row := q.db.QueryRow(ctx, claimHeldByOthers, arg.Author, arg.CanonicalID)
-	var held bool
-	err := row.Scan(&held)
-	return held, err
+// Whether a claim is not only its author's or, given a post of theirs, not only what it says.
+func (q *Queries) ClaimHeld(ctx context.Context, arg ClaimHeldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, claimHeld, arg.Claim, arg.Author, arg.Post)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const claimWithdrawn = `-- name: ClaimWithdrawn :one
@@ -223,6 +203,15 @@ func (q *Queries) CreateStatementRelation(ctx context.Context, arg CreateStateme
 		&i.DecidedAt,
 	)
 	return i, err
+}
+
+const deleteOccurrence = `-- name: DeleteOccurrence :exec
+DELETE FROM occurrence WHERE id = $1
+`
+
+func (q *Queries) DeleteOccurrence(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOccurrence, id)
+	return err
 }
 
 const findSimilarStatements = `-- name: FindSimilarStatements :many
@@ -439,6 +428,75 @@ func (q *Queries) ListClaimAuthors(ctx context.Context, debateID uuid.UUID) ([]L
 	return items, nil
 }
 
+const listClaimsForPost = `-- name: ListClaimsForPost :many
+SELECT s.id AS version_id, h.id, h.canonical_id, h.text, h.kind, h.language, h.granularity, h.scope, h.valid_time, h.structured, h.status, h.version, h.revision_reason, h.created_by, h.created_at, h.supersedes,
+       COALESCE(root.created_by = c.author_id AND root.created_at >= c.created_at, false)::bool AS own,
+       claim_held(root.id, c.author_id, c.id)::bool AS held,
+       EXISTS (SELECT 1 FROM occurrence o JOIN contribution x ON x.id = o.contribution_id JOIN statement v ON v.id = o.statement_id
+               WHERE v.canonical_id = root.id AND x.author_id = c.author_id AND x.id <> c.id
+                 AND x.redacted_at IS NULL AND x.withdrawn_at IS NULL)::bool AS repeated
+FROM statement s
+JOIN contribution c ON c.id = $1
+JOIN statement root ON root.id = s.canonical_id
+JOIN statement h ON h.canonical_id = root.id AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
+WHERE s.id = ANY($2::uuid[])
+`
+
+type ListClaimsForPostParams struct {
+	Post uuid.UUID   `json:"post"`
+	Ids  []uuid.UUID `json:"ids"`
+}
+
+type ListClaimsForPostRow struct {
+	VersionID uuid.UUID `json:"version_id"`
+	Statement Statement `json:"statement"`
+	Own       bool      `json:"own"`
+	Held      bool      `json:"held"`
+	Repeated  bool      `json:"repeated"`
+}
+
+// Claims given by any version, as they are now for the author of a post: whether they made them in
+// it, whether something else holds them, and whether another post of theirs says them too.
+func (q *Queries) ListClaimsForPost(ctx context.Context, arg ListClaimsForPostParams) ([]ListClaimsForPostRow, error) {
+	rows, err := q.db.Query(ctx, listClaimsForPost, arg.Post, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClaimsForPostRow{}
+	for rows.Next() {
+		var i ListClaimsForPostRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.Statement.ID,
+			&i.Statement.CanonicalID,
+			&i.Statement.Text,
+			&i.Statement.Kind,
+			&i.Statement.Language,
+			&i.Statement.Granularity,
+			&i.Statement.Scope,
+			&i.Statement.ValidTime,
+			&i.Statement.Structured,
+			&i.Statement.Status,
+			&i.Statement.Version,
+			&i.Statement.RevisionReason,
+			&i.Statement.CreatedBy,
+			&i.Statement.CreatedAt,
+			&i.Statement.Supersedes,
+			&i.Own,
+			&i.Held,
+			&i.Repeated,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDebateSourceLinks = `-- name: ListDebateSourceLinks :many
 SELECT ss.statement_id, ss.source_id, ss.independence_group, src.hierarchy_level
 FROM statement_source ss
@@ -611,10 +669,18 @@ func (q *Queries) ListDebateStatements(ctx context.Context, arg ListDebateStatem
 
 const listOccurrencesByStatement = `-- name: ListOccurrencesByStatement :many
 SELECT o.id, o.contribution_id, o.statement_id, o.span_start, o.span_end, o.quote, o.created_by, o.created_at, c.debate_id, c.author_id
-FROM occurrence o JOIN contribution c ON c.id = o.contribution_id
+FROM occurrence o JOIN contribution c ON c.id = o.contribution_id JOIN debate d ON d.id = c.debate_id
 WHERE o.statement_id = ANY($1::uuid[])
+  AND c.redacted_at IS NULL AND c.withdrawn_at IS NULL
+  AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'contribution' AND h.target_id = c.id)
 ORDER BY o.created_at
 `
+
+type ListOccurrencesByStatementParams struct {
+	StatementIds []uuid.UUID   `json:"statement_ids"`
+	Viewer       uuid.NullUUID `json:"viewer"`
+}
 
 type ListOccurrencesByStatementRow struct {
 	ID             uuid.UUID          `json:"id"`
@@ -629,8 +695,9 @@ type ListOccurrencesByStatementRow struct {
 	AuthorID       uuid.UUID          `json:"author_id"`
 }
 
-func (q *Queries) ListOccurrencesByStatement(ctx context.Context, statementIds []uuid.UUID) ([]ListOccurrencesByStatementRow, error) {
-	rows, err := q.db.Query(ctx, listOccurrencesByStatement, statementIds)
+// Where a claim is said, in the posts the viewer can read.
+func (q *Queries) ListOccurrencesByStatement(ctx context.Context, arg ListOccurrencesByStatementParams) ([]ListOccurrencesByStatementRow, error) {
+	rows, err := q.db.Query(ctx, listOccurrencesByStatement, arg.StatementIds, arg.Viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -649,6 +716,39 @@ func (q *Queries) ListOccurrencesByStatement(ctx context.Context, statementIds [
 			&i.CreatedAt,
 			&i.DebateID,
 			&i.AuthorID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOccurrencesOfPost = `-- name: ListOccurrencesOfPost :many
+SELECT id, contribution_id, statement_id, span_start, span_end, quote, created_by, created_at FROM occurrence WHERE contribution_id = $1 ORDER BY span_start, created_at
+`
+
+func (q *Queries) ListOccurrencesOfPost(ctx context.Context, contributionID uuid.UUID) ([]Occurrence, error) {
+	rows, err := q.db.Query(ctx, listOccurrencesOfPost, contributionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Occurrence{}
+	for rows.Next() {
+		var i Occurrence
+		if err := rows.Scan(
+			&i.ID,
+			&i.ContributionID,
+			&i.StatementID,
+			&i.SpanStart,
+			&i.SpanEnd,
+			&i.Quote,
+			&i.CreatedBy,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -815,6 +915,28 @@ func (q *Queries) ListStatementVersions(ctx context.Context, canonicalID uuid.Nu
 		return nil, err
 	}
 	return items, nil
+}
+
+const moveOccurrence = `-- name: MoveOccurrence :exec
+UPDATE occurrence SET span_start = $2, span_end = $3, quote = $4 WHERE id = $1
+`
+
+type MoveOccurrenceParams struct {
+	ID        uuid.UUID `json:"id"`
+	SpanStart int32     `json:"span_start"`
+	SpanEnd   int32     `json:"span_end"`
+	Quote     string    `json:"quote"`
+}
+
+// The post was edited: the claim is said there now.
+func (q *Queries) MoveOccurrence(ctx context.Context, arg MoveOccurrenceParams) error {
+	_, err := q.db.Exec(ctx, moveOccurrence,
+		arg.ID,
+		arg.SpanStart,
+		arg.SpanEnd,
+		arg.Quote,
+	)
+	return err
 }
 
 const resolveCurrentVersions = `-- name: ResolveCurrentVersions :many

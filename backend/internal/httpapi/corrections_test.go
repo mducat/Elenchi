@@ -571,25 +571,3 @@ func TestSayingAWithdrawnClaim(t *testing.T) {
 		t.Errorf("withdrawn twice: %+v", detail.Versions)
 	}
 }
-
-func TestSameWords(t *testing.T) {
-	for _, c := range []struct {
-		a, b string
-		same bool
-	}{
-		{"Il faut fermer le centre.", "il faut fermer  le centre", true},
-		{"« Il faut » fermer, le centre !", "Il faut fermer le centre", true},
-		{"L’air est pollué", "L'air est pollué", true},
-		{"Le tram coûte 1,5 million", "Le tram coûte 1.5 million", true},
-		{"Le tram coûte 1,5 million", "Le tram coûte 15 millions", false},
-		{"Le tram coûte 1,5 million", "Le tram coûte 1 5 million", false},
-		{"Il fait -5 degrés", "Il fait 5 degrés", false},
-		{"Le centre-ville", "Le centre ville", true},
-		{"10 % des trajets", "10 € des trajets", false},
-		{"Il faut fermer le centre", "Il ne faut pas fermer le centre", false},
-	} {
-		if got := sameWords(c.a, c.b); got != c.same {
-			t.Errorf("sameWords(%q, %q) = %v", c.a, c.b, got)
-		}
-	}
-}

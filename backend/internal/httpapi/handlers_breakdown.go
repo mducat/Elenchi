@@ -20,13 +20,17 @@ import (
 	"elenchi/internal/pipeline"
 	"elenchi/internal/snapshot"
 	"elenchi/internal/store"
+	"elenchi/internal/words"
 )
 
 // readClaim is a claim read in a post, as the worker stores it.
 type readClaim struct {
-	extraction.Span
+	pipeline.Passage
 	pipeline.Origin // of the claim the post answers
 }
+
+// was reports what became, in the new text of a post, of the claim that this one comes from.
+func (r readClaim) was(change string) bool { return r.Former != nil && r.Former.Change == change }
 
 func (r readClaim) passage(post uuid.UUID) *occurrenceRef {
 	if r.Implicit || r.Start == nil || r.End == nil {
@@ -51,17 +55,33 @@ func (s *Server) PublishBreakdown(ctx context.Context, req api.PublishBreakdownR
 		if c.AuthorID != u.ID && !isReviewer(u) {
 			return errForbidden("not_author", "only the contribution author or a reviewer can review its suggestions")
 		}
+		if job := req.Body.JobId; job != nil && c.ExtractionJobID != pg.UUID(*job) {
+			return errConflict("edited", "this post was edited since: what it says now is read again")
+		}
+		if c.WithdrawnAt.Valid {
+			return errConflict("withdrawn", "put this post back first")
+		}
 		p, err := newPublication(ctx, q, c, u)
 		if err != nil {
 			return err
 		}
-		if len(p.waiting) == 0 {
+		if !slices.ContainsFunc(p.all, awaits) {
 			return errConflict("already_reviewed", "nothing read in this post awaits a decision")
 		}
 		for _, b := range req.Body.Claims {
 			if err := p.claim(ctx, b); err != nil {
 				return err
 			}
+		}
+		if req.Body.Unlinks != nil {
+			for _, id := range *req.Body.Unlinks {
+				if err := p.unlink(ctx, id); err != nil {
+					return err
+				}
+			}
+		}
+		if err := p.load(ctx); err != nil {
+			return err
 		}
 		for _, l := range req.Body.Links {
 			if err := p.link(ctx, l); err != nil {
@@ -84,28 +104,51 @@ type publication struct {
 	actor   db.AppUser
 	all     []db.Suggestion
 	waiting map[uuid.UUID]bool // proposals still to decide on
-	debate  *snapshot.Snapshot // with the links published here, to make none twice
+	left    []farewell         // claims that leave the post
+	debate  *snapshot.Snapshot // as its claims are now, with the links published here, to make none twice
 	find    func(string) string
+	made    map[uuid.UUID]string // the links that the post makes already, and their kind
+	said    map[uuid.UUID]bool   // those that it says now as before
 	out     api.BreakdownResult
 }
 
+// farewell is a claim of the debate that its author leaves out of the post.
+type farewell struct {
+	id       uuid.UUID
+	edited   bool // the post does not say it any more
+	approved bool // they published it before, or else somebody who answered it did
+}
+
 func newPublication(ctx context.Context, q *db.Queries, c db.Contribution, u db.AppUser) (*publication, error) {
-	p := &publication{q: q, post: c, actor: u, waiting: map[uuid.UUID]bool{},
+	p := &publication{q: q, post: c, actor: u, waiting: map[uuid.UUID]bool{}, made: map[uuid.UUID]string{}, said: map[uuid.UUID]bool{},
 		out: api.BreakdownResult{Claims: map[string]uuid.UUID{}, Inferences: []uuid.UUID{}, Conflicts: []uuid.UUID{}}}
 	var err error
 	if p.all, err = q.ListSuggestionsByContribution(ctx, c.ID); err != nil {
 		return nil, err
 	}
 	for _, sg := range p.all {
-		if sg.Status == db.SuggestionStatusPENDING || sg.Status == db.SuggestionStatusDEFERRED {
-			p.waiting[sg.ID] = true
+		p.waiting[sg.ID] = awaits(sg)
+		if sg.Kind != db.SuggestionKindSPAN && !awaits(sg) {
+			p.said[sg.ResultID.UUID] = true
 		}
 	}
-	if p.debate, err = store.LoadSnapshot(ctx, q, c.DebateID); err != nil {
-		return nil, err
+	links, err := q.ListLinksOfPost(ctx, c.ID)
+	for _, l := range links {
+		if kept(string(l.ReviewStatus)) {
+			p.made[l.ID] = l.Kind
+		}
+	}
+	return p, err
+}
+
+// load reads the debate once the claims are published: their new words are new versions.
+func (p *publication) load(ctx context.Context) error {
+	var err error
+	if p.debate, err = store.LoadSnapshot(ctx, p.q, p.post.DebateID); err != nil {
+		return err
 	}
 	p.find = argumentation.Finder(p.debate)
-	return p, nil
+	return nil
 }
 
 // same reports whether two ids stand for one claim.
@@ -134,26 +177,55 @@ func (p *publication) decide(ctx context.Context, sg db.Suggestion, status db.Su
 		AggregateID: sg.ID, Actor: pg.UUID(p.actor.ID), Payload: map[string]any{"decision": status, "kind": sg.Kind, "result_id": pg.UUIDOrNil(result)}})
 }
 
-// close rejects what the author left out. A claim somebody answered meanwhile is withdrawn.
+// close rejects what the author left out, and withdraws the claims that leave the debate with it.
 func (p *publication) close(ctx context.Context) error {
 	for _, sg := range p.all {
-		if p.waiting[sg.ID] && sg.ResultID.Valid {
-			st, err := p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: sg.ResultID.UUID, DebateID: p.post.DebateID})
-			if err != nil {
+		if p.waiting[sg.ID] && sg.Kind == db.SuggestionKindSPAN && sg.ResultID.Valid {
+			var r readClaim
+			if err := json.Unmarshal(sg.Payload, &r); err != nil {
 				return err
 			}
-			if st.Status != db.EditorialStatusRETRACTED { // or else its author withdrew it already
-				err = withdrawClaim(ctx, p.q, st, p.actor.ID, "left out")
-			}
-			if err != nil {
-				return err
-			}
+			p.left = append(p.left, farewell{sg.ResultID.UUID, r.Former != nil, r.Former != nil && r.Former.Approved})
 		}
 		if err := p.decide(ctx, sg, db.SuggestionStatusREJECTED, uuid.NullUUID{}); err != nil {
 			return err
 		}
 	}
+	published := map[uuid.UUID]bool{}
+	for _, id := range p.out.Claims {
+		published[id] = true
+	}
+	for _, x := range p.left {
+		st, err := p.current(ctx, x.id)
+		if err != nil {
+			return err
+		}
+		if published[st.ID] || st.Status == db.EditorialStatusRETRACTED { // or its author withdrew it already
+			continue
+		}
+		if x.approved {
+			held, err := p.q.ClaimHeld(ctx, db.ClaimHeldParams{Claim: st.CanonicalID.UUID, Author: p.post.AuthorID, Post: pg.UUID(p.post.ID)})
+			if err != nil {
+				return err
+			}
+			if held {
+				continue
+			}
+		}
+		why := "left out"
+		if x.edited {
+			why = "not said"
+		}
+		if err := withdrawClaim(ctx, p.q, st, p.actor.ID, why); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// current gives a claim of the debate as it is now.
+func (p *publication) current(ctx context.Context, id uuid.UUID) (db.Statement, error) {
+	return p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: id, DebateID: p.post.DebateID})
 }
 
 // claim publishes a claim of the post: a new statement, or one of the debate that says it.
@@ -174,8 +246,9 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 		if !sg.ResultID.Valid {
 			return errConflict("already_reviewed", "claim "+b.Ref+" was rejected before")
 		}
-		p.out.Claims[b.Ref] = sg.ResultID.UUID // published before
-		return nil
+		st, err := p.current(ctx, sg.ResultID.UUID)
+		p.out.Claims[b.Ref] = st.ID // published before
+		return err
 	}
 	if r.Answered && !changed {
 		id, err := p.answered(ctx, sg, r)
@@ -196,24 +269,34 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 	if err != nil {
 		return err
 	}
-	if sg.ResultID.Valid { // someone answered it before its author came to it
-		was, err := p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: sg.ResultID.UUID, DebateID: p.post.DebateID})
-		if err == nil && was.Status == db.EditorialStatusRETRACTED { // and its author withdrew it meanwhile
-			was, err = putClaimBack(ctx, p.q, was, p.actor.ID)
-		}
+	if sg.ResultID.Valid { // the debate has it: the post said it before, or somebody answered it already
+		was, err := p.current(ctx, sg.ResultID.UUID)
 		if err != nil {
 			return err
 		}
-		switch {
-		case !known && was.Text == text && string(was.Kind) == kind:
-			st, known = was, true
-		case !known:
-			st, err = revise(ctx, p.q, was, p.actor.ID, decided(p.post.Language, "reworded"), func(n *db.CreateStatementParams) {
-				n.Text, n.Kind, n.Structured = text, db.StatementKind(kind), r.Structured
-			})
-			known = true
-		case st.CanonicalID != was.CanonicalID:
+		other := known && st.CanonicalID != was.CanonicalID
+		switch reworded := r.was(pipeline.Reworded); {
+		case reworded && (other || !known && b.Apart != nil && *b.Apart):
+			p.left = append(p.left, farewell{was.ID, true, r.Former.Approved})
+		case other:
 			err = p.merge(ctx, sg, was.ID, st.ID)
+		default:
+			st, known = was, true
+			if st.Status == db.EditorialStatusRETRACTED { // by its author meanwhile
+				st, err = putClaimBack(ctx, p.q, st, p.actor.ID, "put back")
+			}
+			if err == nil && (st.Text != text || string(st.Kind) != kind) {
+				why := "reworded"
+				if reworded {
+					why = "edited"
+				}
+				st, err = revise(ctx, p.q, st, p.actor.ID, decided(p.post.Language, why), func(n *db.CreateStatementParams) {
+					if string(n.Kind) != kind {
+						n.Structured = r.Structured
+					}
+					n.Text, n.Kind, n.Language = text, db.StatementKind(kind), p.post.Language
+				})
+			}
 		}
 		if err != nil {
 			return err
@@ -235,16 +318,18 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 
 // answered gives the claim the post answers, and publishes it if it is not yet.
 func (p *publication) answered(ctx context.Context, sg db.Suggestion, r readClaim) (uuid.UUID, error) {
-	id := r.Statement.UUID
-	if !r.Statement.Valid {
-		st, err := p.publishAnswered(ctx, sg, r)
-		if err != nil {
-			return uuid.Nil, err
-		}
-		id = st.ID
+	var st db.Statement
+	var err error
+	if r.Statement.Valid {
+		st, err = p.current(ctx, r.Statement.UUID)
+	} else {
+		st, err = p.publishAnswered(ctx, sg, r)
 	}
-	p.out.Claims[sg.Ref] = id
-	return id, p.decide(ctx, sg, db.SuggestionStatusACCEPTED, pg.UUID(id))
+	if err != nil {
+		return uuid.Nil, err
+	}
+	p.out.Claims[sg.Ref] = st.ID
+	return st.ID, p.decide(ctx, sg, db.SuggestionStatusACCEPTED, pg.UUID(st.ID))
 }
 
 // publishAnswered publishes the claim the post answers, which another post makes and whose
@@ -259,16 +344,19 @@ func (p *publication) publishAnswered(ctx context.Context, sg db.Suggestion, r r
 	if err := answerable(ctx, p.q, c); err != nil {
 		return none, err
 	}
-	own, err := p.q.GetSuggestion(ctx, r.Source.SuggestionID)
+	own, said, err := p.asReadNow(ctx, c, r)
 	if err != nil {
 		return none, err
 	}
 	if own.ResultID.Valid {
-		return p.q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: own.ResultID.UUID, DebateID: c.DebateID})
+		st, err := p.current(ctx, own.ResultID.UUID)
+		if err != nil || st.Status != db.EditorialStatusRETRACTED {
+			return st, err
+		}
+		said = false // its author withdrew it since
 	}
 	ns := newStatement{DebateID: c.DebateID, Text: r.CanonicalText, Kind: r.Kind, Language: c.Language, Structured: r.Structured,
 		Actor: p.actor.ID, Trace: map[string]any{"suggestion_id": sg.ID, "job_id": sg.JobID}}
-	said := own.Status != db.SuggestionStatusREJECTED // or else its author does not say that
 	if said {
 		var there readClaim
 		if err := json.Unmarshal(own.Payload, &there); err != nil {
@@ -289,6 +377,23 @@ func (p *publication) publishAnswered(ctx context.Context, sg db.Suggestion, r r
 	return st, p.q.SetSuggestionResult(ctx, db.SetSuggestionResultParams{ID: own.ID, ResultID: pg.UUID(st.ID)})
 }
 
+// asReadNow gives the proposal of the claim answered in the post that makes it, and whether its
+// author says it: they can have left it out since, or edited the post.
+func (p *publication) asReadNow(ctx context.Context, c db.Contribution, r readClaim) (db.Suggestion, bool, error) {
+	own, err := p.q.GetSuggestion(ctx, r.Source.SuggestionID)
+	if err != nil || own.ResultID.Valid || c.ExtractionJobID == pg.UUID(own.JobID) {
+		return own, own.Status != db.SuggestionStatusREJECTED, err
+	}
+	now, err := p.q.ListSuggestionsByContribution(ctx, c.ID)
+	for _, sg := range now {
+		var x readClaim
+		if sg.Kind == db.SuggestionKindSPAN && json.Unmarshal(sg.Payload, &x) == nil && !x.Implicit && !x.Answered && words.Same(x.CanonicalText, r.CanonicalText) {
+			return sg, sg.Status != db.SuggestionStatusREJECTED, err
+		}
+	}
+	return db.Suggestion{}, false, err
+}
+
 // merge records that a claim is the same as another one of the debate.
 func (p *publication) merge(ctx context.Context, sg db.Suggestion, from, to uuid.UUID) error {
 	ev, _ := json.Marshal(map[string]any{"suggestion_id": sg.ID})
@@ -305,9 +410,13 @@ func (p *publication) merge(ctx context.Context, sg db.Suggestion, from, to uuid
 // first two are for a claim that was answered before its author came to it.
 func decided(language, what string) string {
 	fr := map[string]string{"reworded": "Corrigée par son auteur en relisant son message", "left out": "Écartée par son auteur en relisant son message",
-		"withdrawn": "Retirée par son auteur", "put back": "Remise par son auteur"}
+		"edited": "Corrigée par son auteur en modifiant son message", "not said": "Retirée par son auteur en modifiant son message",
+		"withdrawn": "Retirée par son auteur", "put back": "Remise par son auteur",
+		"post withdrawn": "Retirée avec le message de son auteur", "post put back": "Remise avec le message de son auteur"}
 	en := map[string]string{"reworded": "Corrected by its author when reviewing the post", "left out": "Left out by its author when reviewing the post",
-		"withdrawn": "Withdrawn by its author", "put back": "Put back by its author"}
+		"edited": "Corrected by its author when editing the post", "not said": "Withdrawn by its author when editing the post",
+		"withdrawn": "Withdrawn by its author", "put back": "Put back by its author",
+		"post withdrawn": "Withdrawn with its author's post", "post put back": "Put back with its author's post"}
 	if i18n.Parse(language) == i18n.FR {
 		return fr[what]
 	}
@@ -349,8 +458,9 @@ func (p *publication) end(ctx context.Context, x string) (uuid.UUID, error) {
 		return id, nil
 	}
 	if sg, ok := p.read(x); ok {
-		if sg.ResultID.Valid {
-			return sg.ResultID.UUID, nil
+		if sg.ResultID.Valid && !p.waiting[sg.ID] {
+			st, err := p.current(ctx, sg.ResultID.UUID)
+			return st.ID, err
 		}
 		if x != extraction.AnsweredRef {
 			return uuid.Nil, errUnprocessable("claim_left_out", "a link needs claim "+x+", which is not among those kept")
@@ -443,6 +553,7 @@ func (p *publication) support(ctx context.Context, l api.BreakdownLink, from []u
 		if l.Scheme != nil {
 			ni.Scheme = *l.Scheme
 		}
+		ni.Post = pg.UUID(p.post.ID)
 		inf, _, err := createInference(ctx, p.q, ni)
 		if err != nil {
 			return err
@@ -451,6 +562,9 @@ func (p *publication) support(ctx context.Context, l api.BreakdownLink, from []u
 		p.debate.Inferences = append(p.debate.Inferences, snapshot.Inference{ID: id.String(), Premises: reasons, ConclusionID: to.String()})
 	}
 	p.out.Inferences = append(p.out.Inferences, id)
+	if err := p.replace(ctx, id, "inference", reasons, to.String()); err != nil {
+		return err
+	}
 	if proposal == nil {
 		return nil
 	}
@@ -459,6 +573,46 @@ func (p *publication) support(ctx context.Context, l api.BreakdownLink, from []u
 		status = db.SuggestionStatusEDITED
 	}
 	return p.decide(ctx, *proposal, status, pg.UUID(id))
+}
+
+// unlink withdraws a link that the post makes. One that somebody else makes too stays theirs.
+func (p *publication) unlink(ctx context.Context, id uuid.UUID) error {
+	kind, ok := p.made[id]
+	if !ok {
+		return nil
+	}
+	delete(p.made, id)
+	return proposal{kind: kind, id: id}.leave(ctx, p.q, p.actor.ID)
+}
+
+// replace withdraws what the post said before it was edited of the same claims, and does not say
+// any more, or the contrary of what it says now.
+func (p *publication) replace(ctx context.Context, by uuid.UUID, kind string, from []string, to string) error {
+	delete(p.made, by)
+	between := func(a []string, b string) bool {
+		return slices.ContainsFunc(from, func(x string) bool {
+			return p.same(b, to) && slices.ContainsFunc(a, func(y string) bool { return p.same(x, y) }) ||
+				p.same(b, x) && slices.ContainsFunc(a, func(y string) bool { return p.same(to, y) })
+		})
+	}
+	var gone []uuid.UUID
+	add := func(id, other string, a []string, b string) {
+		if x := uuid.MustParse(id); p.made[x] != "" && (kind != other || !p.said[x]) && between(a, b) {
+			gone = append(gone, x)
+		}
+	}
+	for _, x := range p.debate.Inferences {
+		add(x.ID, "inference", x.Premises, x.ConclusionID)
+	}
+	for _, x := range p.debate.Conflicts {
+		add(x.ID, "conflict", []string{x.SourceStatementID}, x.TargetStatementID)
+	}
+	for _, id := range gone {
+		if err := p.unlink(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // proposedBy is the provenance of an argument read in a post (F-13).
@@ -497,7 +651,7 @@ func (p *publication) objection(ctx context.Context, fromRef, toRef string, from
 		id = uuid.MustParse(p.debate.Conflicts[i].ID)
 	} else {
 		cf, err := createConflict(ctx, p.q, db.CreateConflictParams{ID: uuid.New(), DebateID: p.post.DebateID, Kind: db.ConflictKindREBUT,
-			SourceStatementID: pg.UUID(from), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(p.actor.ID)})
+			SourceStatementID: pg.UUID(from), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(p.actor.ID), ContributionID: pg.UUID(p.post.ID)})
 		if err != nil {
 			return err
 		}
@@ -505,6 +659,9 @@ func (p *publication) objection(ctx context.Context, fromRef, toRef string, from
 		p.debate.Conflicts = append(p.debate.Conflicts, snapshot.Conflict{ID: id.String(), SourceStatementID: from.String(), TargetStatementID: to.String()})
 	}
 	p.out.Conflicts = append(p.out.Conflicts, id)
+	if err := p.replace(ctx, id, "conflict", []string{from.String()}, to.String()); err != nil {
+		return err
+	}
 	if proposal == nil {
 		return nil
 	}

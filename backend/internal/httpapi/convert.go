@@ -90,6 +90,7 @@ func toContribution(c db.Contribution, handle string) api.Contribution {
 		Id: c.ID, DebateId: c.DebateID, AuthorId: c.AuthorID, Text: c.Text, Language: c.Language,
 		Visibility: c.Visibility, ExtractionConsent: c.ExtractionConsent, CreatedAt: ts(c.CreatedAt),
 		Redacted: c.RedactedAt.Valid, ExtractionJobId: pg.UUIDOrNil(c.ExtractionJobID),
+		EditedAt: pg.TimePtr(c.EditedAt), WithdrawnAt: pg.TimePtr(c.WithdrawnAt),
 	}
 	if handle != "" {
 		out.AuthorHandle = &handle

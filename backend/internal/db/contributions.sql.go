@@ -12,23 +12,59 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimPostIsAbout = `-- name: ClaimPostIsAbout :one
+SELECT h.id, h.text FROM (
+  SELECT i.conclusion_id AS claim_id FROM inference i WHERE i.contribution_id = $1::uuid AND i.review_status <> 'RETRACTED'
+  UNION ALL
+  SELECT k.target_statement_id FROM conflict k WHERE k.contribution_id = $1::uuid AND k.review_status <> 'RETRACTED'
+) l
+JOIN contribution c ON c.id = $1
+JOIN statement s ON s.id = l.claim_id
+JOIN statement root ON root.id = s.canonical_id
+JOIN statement h ON h.canonical_id = s.canonical_id
+WHERE h.status <> 'RETRACTED' AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
+  AND (root.created_by IS DISTINCT FROM c.author_id OR root.created_at < c.created_at)
+  AND NOT EXISTS (SELECT 1 FROM moderation_hidden m WHERE m.target_type = 'statement' AND m.target_id = h.id)
+GROUP BY h.id
+ORDER BY count(*) DESC, h.created_at
+LIMIT 1
+`
+
+type ClaimPostIsAboutRow struct {
+	ID   uuid.UUID `json:"id"`
+	Text string    `json:"text"`
+}
+
+// What a post its author decided on is about: the claim its arguments and its objections bear on
+// most, among those it did not make.
+func (q *Queries) ClaimPostIsAbout(ctx context.Context, id uuid.UUID) (ClaimPostIsAboutRow, error) {
+	row := q.db.QueryRow(ctx, claimPostIsAbout, id)
+	var i ClaimPostIsAboutRow
+	err := row.Scan(&i.ID, &i.Text)
+	return i, err
+}
+
 const contributionAnswers = `-- name: ContributionAnswers :many
-SELECT o.contribution_id, cq.id AS question_id, cq.catalog_id, cq.prompt, i.conclusion_id, s.text AS conclusion_text
+SELECT DISTINCT o.contribution_id, cq.id AS question_id, cq.catalog_id, cq.prompt, i.conclusion_id, h.text AS conclusion_text, cq.created_at
 FROM occurrence o
-JOIN critical_question cq ON cq.answer_statement_id = o.statement_id
+JOIN statement said ON said.id = o.statement_id
+JOIN statement a ON a.canonical_id = said.canonical_id
+JOIN critical_question cq ON cq.answer_statement_id = a.id
 JOIN inference i ON i.id = cq.inference_id
 JOIN statement s ON s.id = i.conclusion_id
+JOIN statement h ON h.canonical_id = s.canonical_id AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
 WHERE o.contribution_id = ANY($1::uuid[])
 ORDER BY o.contribution_id, cq.created_at
 `
 
 type ContributionAnswersRow struct {
-	ContributionID uuid.UUID   `json:"contribution_id"`
-	QuestionID     uuid.UUID   `json:"question_id"`
-	CatalogID      pgtype.Text `json:"catalog_id"`
-	Prompt         string      `json:"prompt"`
-	ConclusionID   uuid.UUID   `json:"conclusion_id"`
-	ConclusionText string      `json:"conclusion_text"`
+	ContributionID uuid.UUID          `json:"contribution_id"`
+	QuestionID     uuid.UUID          `json:"question_id"`
+	CatalogID      pgtype.Text        `json:"catalog_id"`
+	Prompt         string             `json:"prompt"`
+	ConclusionID   uuid.UUID          `json:"conclusion_id"`
+	ConclusionText string             `json:"conclusion_text"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 // The critical questions a contribution answers (through the claims it states), with
@@ -49,6 +85,7 @@ func (q *Queries) ContributionAnswers(ctx context.Context, ids []uuid.UUID) ([]C
 			&i.Prompt,
 			&i.ConclusionID,
 			&i.ConclusionText,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -61,15 +98,17 @@ func (q *Queries) ContributionAnswers(ctx context.Context, ids []uuid.UUID) ([]C
 }
 
 const contributionSignals = `-- name: ContributionSignals :many
+WITH said AS (
+  SELECT o.contribution_id, v.id, v.kind, NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = v.id) AS current
+  FROM occurrence o JOIN statement s ON s.id = o.statement_id JOIN statement v ON v.canonical_id = s.canonical_id
+  WHERE o.contribution_id = ANY($1::uuid[]) AND NOT claim_withdrawn(s.id)
+)
 SELECT c.id,
-  EXISTS (SELECT 1 FROM occurrence o JOIN statement_source ss ON ss.statement_id = o.statement_id
-          WHERE o.contribution_id = c.id) AS sourced,
-  EXISTS (SELECT 1 FROM occurrence o JOIN critical_question cq ON cq.answer_statement_id = o.statement_id
-          WHERE o.contribution_id = c.id) AS answers_cq,
-  EXISTS (SELECT 1 FROM occurrence o JOIN conflict cf ON cf.source_statement_id = o.statement_id
-          WHERE o.contribution_id = c.id AND cf.review_status <> 'RETRACTED') AS objection,
-  EXISTS (SELECT 1 FROM occurrence o JOIN statement s ON s.id = o.statement_id
-          WHERE o.contribution_id = c.id AND s.kind IN ('DEF','QUAL')) AS clarification
+  EXISTS (SELECT 1 FROM said x JOIN statement_source ss ON ss.statement_id = x.id WHERE x.contribution_id = c.id) AS sourced,
+  EXISTS (SELECT 1 FROM said x JOIN critical_question cq ON cq.answer_statement_id = x.id WHERE x.contribution_id = c.id) AS answers_cq,
+  EXISTS (SELECT 1 FROM said x JOIN conflict cf ON cf.source_statement_id = x.id
+          WHERE x.contribution_id = c.id AND cf.review_status <> 'RETRACTED') AS objection,
+  EXISTS (SELECT 1 FROM said x WHERE x.contribution_id = c.id AND x.current AND x.kind IN ('DEF','QUAL')) AS clarification
 FROM contribution c
 WHERE c.id = ANY($1::uuid[])
 `
@@ -82,7 +121,8 @@ type ContributionSignalsRow struct {
 	Clarification bool      `json:"clarification"`
 }
 
-// Information-value signals per contribution (§12.5); shown separately, never scored.
+// Information-value signals per contribution (§12.5); shown separately, never scored. They follow
+// the claims of a post in all their wordings.
 func (q *Queries) ContributionSignals(ctx context.Context, ids []uuid.UUID) ([]ContributionSignalsRow, error) {
 	rows, err := q.db.Query(ctx, contributionSignals, ids)
 	if err != nil {
@@ -143,7 +183,7 @@ func (q *Queries) CountOccurrencesByContribution(ctx context.Context, ids []uuid
 const createContribution = `-- name: CreateContribution :one
 INSERT INTO contribution (id, debate_id, author_id, text, language, visibility, extraction_consent, reply_to_id, reply_to_statement_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id
+RETURNING id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id, edited_at, withdrawn_at
 `
 
 type CreateContributionParams struct {
@@ -184,17 +224,67 @@ func (q *Queries) CreateContribution(ctx context.Context, arg CreateContribution
 		&i.RedactedAt,
 		&i.ReplyToID,
 		&i.ReplyToStatementID,
+		&i.EditedAt,
+		&i.WithdrawnAt,
+	)
+	return i, err
+}
+
+const deleteFormerTextsByAuthor = `-- name: DeleteFormerTextsByAuthor :exec
+DELETE FROM contribution_version WHERE contribution_id IN (SELECT id FROM contribution WHERE author_id = $1)
+`
+
+func (q *Queries) DeleteFormerTextsByAuthor(ctx context.Context, authorID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteFormerTextsByAuthor, authorID)
+	return err
+}
+
+const editContribution = `-- name: EditContribution :one
+WITH former AS (
+  INSERT INTO contribution_version (contribution_id, since, text, language)
+  SELECT c.id, COALESCE(c.edited_at, c.created_at), c.text, c.language FROM contribution c WHERE c.id = $3
+)
+UPDATE contribution e SET text = $1, language = $2, edited_at = clock_timestamp()
+WHERE e.id = $3
+RETURNING e.id, e.debate_id, e.author_id, e.text, e.language, e.visibility, e.extraction_consent, e.extraction_job_id, e.created_at, e.redacted_at, e.reply_to_id, e.reply_to_statement_id, e.edited_at, e.withdrawn_at
+`
+
+type EditContributionParams struct {
+	Text     string    `json:"text"`
+	Language string    `json:"language"`
+	ID       uuid.UUID `json:"id"`
+}
+
+// What it said until now stays in its history.
+func (q *Queries) EditContribution(ctx context.Context, arg EditContributionParams) (Contribution, error) {
+	row := q.db.QueryRow(ctx, editContribution, arg.Text, arg.Language, arg.ID)
+	var i Contribution
+	err := row.Scan(
+		&i.ID,
+		&i.DebateID,
+		&i.AuthorID,
+		&i.Text,
+		&i.Language,
+		&i.Visibility,
+		&i.ExtractionConsent,
+		&i.ExtractionJobID,
+		&i.CreatedAt,
+		&i.RedactedAt,
+		&i.ReplyToID,
+		&i.ReplyToStatementID,
+		&i.EditedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
 }
 
 const firstContributionStating = `-- name: FirstContributionStating :one
-SELECT c.id, c.debate_id, c.author_id, c.text, c.language, c.visibility, c.extraction_consent, c.extraction_job_id, c.created_at, c.redacted_at, c.reply_to_id, c.reply_to_statement_id FROM contribution c
+SELECT c.id, c.debate_id, c.author_id, c.text, c.language, c.visibility, c.extraction_consent, c.extraction_job_id, c.created_at, c.redacted_at, c.reply_to_id, c.reply_to_statement_id, c.edited_at, c.withdrawn_at FROM contribution c
 JOIN occurrence o ON o.contribution_id = c.id
 JOIN statement s ON s.id = o.statement_id
 JOIN statement x ON x.canonical_id = s.canonical_id
 WHERE x.id = $1 AND c.debate_id = $2
-  AND c.redacted_at IS NULL
+  AND c.redacted_at IS NULL AND c.withdrawn_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'contribution' AND h.target_id = c.id)
 ORDER BY c.created_at
 LIMIT 1
@@ -222,12 +312,14 @@ func (q *Queries) FirstContributionStating(ctx context.Context, arg FirstContrib
 		&i.RedactedAt,
 		&i.ReplyToID,
 		&i.ReplyToStatementID,
+		&i.EditedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
 }
 
 const getContribution = `-- name: GetContribution :one
-SELECT id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id FROM contribution WHERE id = $1
+SELECT id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id, edited_at, withdrawn_at FROM contribution WHERE id = $1
 `
 
 func (q *Queries) GetContribution(ctx context.Context, id uuid.UUID) (Contribution, error) {
@@ -246,6 +338,8 @@ func (q *Queries) GetContribution(ctx context.Context, id uuid.UUID) (Contributi
 		&i.RedactedAt,
 		&i.ReplyToID,
 		&i.ReplyToStatementID,
+		&i.EditedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
 }
@@ -298,8 +392,42 @@ func (q *Queries) ListContributionClaims(ctx context.Context, ids []uuid.UUID) (
 	return items, nil
 }
 
+const listContributionVersions = `-- name: ListContributionVersions :many
+SELECT since, text, language FROM contribution_version WHERE contribution_id = $1
+UNION ALL
+SELECT COALESCE(edited_at, created_at)::timestamptz, text, language FROM contribution WHERE id = $1
+ORDER BY since
+`
+
+type ListContributionVersionsRow struct {
+	Since    pgtype.Timestamptz `json:"since"`
+	Text     string             `json:"text"`
+	Language string             `json:"language"`
+}
+
+// What a post said, oldest first, and says now.
+func (q *Queries) ListContributionVersions(ctx context.Context, id uuid.UUID) ([]ListContributionVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listContributionVersions, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListContributionVersionsRow{}
+	for rows.Next() {
+		var i ListContributionVersionsRow
+		if err := rows.Scan(&i.Since, &i.Text, &i.Language); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listContributionsByAuthor = `-- name: ListContributionsByAuthor :many
-SELECT id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id FROM contribution WHERE author_id = $1 ORDER BY created_at
+SELECT id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id, edited_at, withdrawn_at FROM contribution WHERE author_id = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListContributionsByAuthor(ctx context.Context, authorID uuid.UUID) ([]Contribution, error) {
@@ -324,6 +452,8 @@ func (q *Queries) ListContributionsByAuthor(ctx context.Context, authorID uuid.U
 			&i.RedactedAt,
 			&i.ReplyToID,
 			&i.ReplyToStatementID,
+			&i.EditedAt,
+			&i.WithdrawnAt,
 		); err != nil {
 			return nil, err
 		}
@@ -336,7 +466,7 @@ func (q *Queries) ListContributionsByAuthor(ctx context.Context, authorID uuid.U
 }
 
 const listContributionsByDebate = `-- name: ListContributionsByDebate :many
-SELECT c.id, c.debate_id, c.author_id, c.text, c.language, c.visibility, c.extraction_consent, c.extraction_job_id, c.created_at, c.redacted_at, c.reply_to_id, c.reply_to_statement_id, u.handle AS author_handle
+SELECT c.id, c.debate_id, c.author_id, c.text, c.language, c.visibility, c.extraction_consent, c.extraction_job_id, c.created_at, c.redacted_at, c.reply_to_id, c.reply_to_statement_id, c.edited_at, c.withdrawn_at, u.handle AS author_handle
 FROM contribution c JOIN app_user u ON u.id = c.author_id
 WHERE c.debate_id = $1
   AND c.visibility = 'PUBLIC'
@@ -364,6 +494,8 @@ type ListContributionsByDebateRow struct {
 	RedactedAt         pgtype.Timestamptz `json:"redacted_at"`
 	ReplyToID          uuid.NullUUID      `json:"reply_to_id"`
 	ReplyToStatementID uuid.NullUUID      `json:"reply_to_statement_id"`
+	EditedAt           pgtype.Timestamptz `json:"edited_at"`
+	WithdrawnAt        pgtype.Timestamptz `json:"withdrawn_at"`
 	AuthorHandle       string             `json:"author_handle"`
 }
 
@@ -389,6 +521,8 @@ func (q *Queries) ListContributionsByDebate(ctx context.Context, arg ListContrib
 			&i.RedactedAt,
 			&i.ReplyToID,
 			&i.ReplyToStatementID,
+			&i.EditedAt,
+			&i.WithdrawnAt,
 			&i.AuthorHandle,
 		); err != nil {
 			return nil, err
@@ -401,8 +535,47 @@ func (q *Queries) ListContributionsByDebate(ctx context.Context, arg ListContrib
 	return items, nil
 }
 
+const listLinksOfPost = `-- name: ListLinksOfPost :many
+SELECT i.id, 'inference'::text AS kind, i.review_status, i.withdrawn_at FROM inference i WHERE i.contribution_id = $1::uuid
+UNION ALL
+SELECT k.id, 'conflict', k.review_status, k.withdrawn_at FROM conflict k WHERE k.contribution_id = $1::uuid
+`
+
+type ListLinksOfPostRow struct {
+	ID           uuid.UUID          `json:"id"`
+	Kind         string             `json:"kind"`
+	ReviewStatus ReviewStatus       `json:"review_status"`
+	WithdrawnAt  pgtype.Timestamptz `json:"withdrawn_at"`
+}
+
+// The arguments and the objections that a post makes.
+func (q *Queries) ListLinksOfPost(ctx context.Context, id uuid.UUID) ([]ListLinksOfPostRow, error) {
+	rows, err := q.db.Query(ctx, listLinksOfPost, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLinksOfPostRow{}
+	for rows.Next() {
+		var i ListLinksOfPostRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ReviewStatus,
+			&i.WithdrawnAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRepliedTo = `-- name: ListRepliedTo :many
-SELECT c.id, c.reply_to_id, p.text, u.handle AS author_handle, h.id AS statement_id, h.text AS statement_text
+SELECT c.id, c.reply_to_id, p.text, p.redacted_at, p.withdrawn_at, u.handle AS author_handle, h.id AS statement_id, h.text AS statement_text
 FROM contribution c
 LEFT JOIN contribution p ON p.id = c.reply_to_id
 LEFT JOIN app_user u ON u.id = p.author_id
@@ -413,12 +586,14 @@ WHERE c.id = ANY($1::uuid[])
 `
 
 type ListRepliedToRow struct {
-	ID            uuid.UUID     `json:"id"`
-	ReplyToID     uuid.NullUUID `json:"reply_to_id"`
-	Text          pgtype.Text   `json:"text"`
-	AuthorHandle  pgtype.Text   `json:"author_handle"`
-	StatementID   uuid.NullUUID `json:"statement_id"`
-	StatementText pgtype.Text   `json:"statement_text"`
+	ID            uuid.UUID          `json:"id"`
+	ReplyToID     uuid.NullUUID      `json:"reply_to_id"`
+	Text          pgtype.Text        `json:"text"`
+	RedactedAt    pgtype.Timestamptz `json:"redacted_at"`
+	WithdrawnAt   pgtype.Timestamptz `json:"withdrawn_at"`
+	AuthorHandle  pgtype.Text        `json:"author_handle"`
+	StatementID   uuid.NullUUID      `json:"statement_id"`
+	StatementText pgtype.Text        `json:"statement_text"`
 }
 
 // What the replies among some posts answer: the post, and the claim if one was picked.
@@ -435,6 +610,8 @@ func (q *Queries) ListRepliedTo(ctx context.Context, ids []uuid.UUID) ([]ListRep
 			&i.ID,
 			&i.ReplyToID,
 			&i.Text,
+			&i.RedactedAt,
+			&i.WithdrawnAt,
 			&i.AuthorHandle,
 			&i.StatementID,
 			&i.StatementText,
@@ -449,8 +626,56 @@ func (q *Queries) ListRepliedTo(ctx context.Context, ids []uuid.UUID) ([]ListRep
 	return items, nil
 }
 
+const listTextsByAuthor = `-- name: ListTextsByAuthor :many
+SELECT x.kind, x.about, x.text, x.written_at FROM (
+  SELECT 'CLAIM'::text AS kind, s.id AS about, s.text, s.created_at AS written_at FROM statement s WHERE s.created_by = $1::uuid
+  UNION ALL SELECT 'FORMER_TEXT', v.contribution_id, v.text, v.since FROM contribution_version v JOIN contribution c ON c.id = v.contribution_id
+    WHERE c.author_id = $1
+  UNION ALL SELECT 'OBJECTION', k.id, k.rationale, k.created_at FROM conflict k WHERE k.created_by = $1 AND k.rationale IS NOT NULL
+  UNION ALL SELECT 'REVIEW', COALESCE(r.inference_id, r.conflict_id), r.reason, r.created_at FROM review r
+    WHERE r.reviewer_id = $1 AND r.reason IS NOT NULL
+  UNION ALL SELECT 'REPLY', COALESCE(r.inference_id, r.conflict_id), r.reply, r.created_at FROM review r
+    LEFT JOIN inference i ON i.id = r.inference_id LEFT JOIN conflict k ON k.id = r.conflict_id
+    WHERE r.reply IS NOT NULL AND $1 IN (i.created_by, k.created_by)
+) x
+ORDER BY x.written_at
+`
+
+type ListTextsByAuthorRow struct {
+	Kind      string             `json:"kind"`
+	About     uuid.UUID          `json:"about"`
+	Text      string             `json:"text"`
+	WrittenAt pgtype.Timestamptz `json:"written_at"`
+}
+
+// What somebody wrote besides their posts as they are now.
+func (q *Queries) ListTextsByAuthor(ctx context.Context, author uuid.UUID) ([]ListTextsByAuthorRow, error) {
+	rows, err := q.db.Query(ctx, listTextsByAuthor, author)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTextsByAuthorRow{}
+	for rows.Next() {
+		var i ListTextsByAuthorRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.About,
+			&i.Text,
+			&i.WrittenAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockContribution = `-- name: LockContribution :one
-SELECT id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id FROM contribution WHERE id = $1 FOR UPDATE
+SELECT id, debate_id, author_id, text, language, visibility, extraction_consent, extraction_job_id, created_at, redacted_at, reply_to_id, reply_to_statement_id, edited_at, withdrawn_at FROM contribution WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockContribution(ctx context.Context, id uuid.UUID) (Contribution, error) {
@@ -469,8 +694,19 @@ func (q *Queries) LockContribution(ctx context.Context, id uuid.UUID) (Contribut
 		&i.RedactedAt,
 		&i.ReplyToID,
 		&i.ReplyToStatementID,
+		&i.EditedAt,
+		&i.WithdrawnAt,
 	)
 	return i, err
+}
+
+const putBackContribution = `-- name: PutBackContribution :exec
+UPDATE contribution SET withdrawn_at = NULL WHERE id = $1
+`
+
+func (q *Queries) PutBackContribution(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, putBackContribution, id)
+	return err
 }
 
 const redactContributionsByAuthor = `-- name: RedactContributionsByAuthor :exec
@@ -483,16 +719,36 @@ func (q *Queries) RedactContributionsByAuthor(ctx context.Context, authorID uuid
 	return err
 }
 
-const setContributionJob = `-- name: SetContributionJob :exec
-UPDATE contribution SET extraction_job_id = $2 WHERE id = $1
+const redactQuotesByAuthor = `-- name: RedactQuotesByAuthor :exec
+UPDATE occurrence SET quote = '[redacted]' WHERE contribution_id IN (SELECT id FROM contribution WHERE author_id = $1)
 `
 
-type SetContributionJobParams struct {
-	ID              uuid.UUID     `json:"id"`
-	ExtractionJobID uuid.NullUUID `json:"extraction_job_id"`
+func (q *Queries) RedactQuotesByAuthor(ctx context.Context, authorID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, redactQuotesByAuthor, authorID)
+	return err
 }
 
-func (q *Queries) SetContributionJob(ctx context.Context, arg SetContributionJobParams) error {
-	_, err := q.db.Exec(ctx, setContributionJob, arg.ID, arg.ExtractionJobID)
+const setContributionReading = `-- name: SetContributionReading :exec
+UPDATE contribution SET extraction_consent = $2, extraction_job_id = $3 WHERE id = $1
+`
+
+type SetContributionReadingParams struct {
+	ID                uuid.UUID     `json:"id"`
+	ExtractionConsent bool          `json:"extraction_consent"`
+	ExtractionJobID   uuid.NullUUID `json:"extraction_job_id"`
+}
+
+// Whether a post may be read, and the job that does. What the jobs before it read no longer counts.
+func (q *Queries) SetContributionReading(ctx context.Context, arg SetContributionReadingParams) error {
+	_, err := q.db.Exec(ctx, setContributionReading, arg.ID, arg.ExtractionConsent, arg.ExtractionJobID)
+	return err
+}
+
+const withdrawContribution = `-- name: WithdrawContribution :exec
+UPDATE contribution SET withdrawn_at = now() WHERE id = $1
+`
+
+func (q *Queries) WithdrawContribution(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, withdrawContribution, id)
 	return err
 }

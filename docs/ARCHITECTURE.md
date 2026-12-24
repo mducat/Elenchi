@@ -1134,6 +1134,8 @@ Generated answers must point to relevant nodes and sources; the system does not 
 |`GET`|`/api/v1/debates/{id}`|Read metadata and question|
 |`GET`|`/api/v1/debates/{id}/feed`|Read feed ordered by information relevance|
 |`POST`|`/api/v1/debates/{id}/contributions`|Create occurrence and start extraction|
+|`PUT`|`/api/v1/contributions/{id}`|Edit one's post and read it again|
+|`GET`|`/api/v1/contributions/{id}/versions`|Read what a post said before|
 |`GET`|`/api/v1/jobs/{job_id}`|Read extraction or computation state|
 |`GET`|`/api/v1/contributions/{id}/suggestions`|Read atomization proposals|
 |`POST`|`/api/v1/contributions/{id}/breakdown`|Publish the claims and links its author keeps, reject the rest|
@@ -1142,7 +1144,7 @@ Generated answers must point to relevant nodes and sources; the system does not 
 |`POST`|`/api/v1/conflicts`|Propose attack relation|
 |`POST`|`/api/v1/{inferences,conflicts}/{id}/review`|Validate or refuse a proposal; a refusal says why|
 |`POST`|`/api/v1/{inferences,conflicts}/{id}/appeal`|Answer a refusal and ask for another opinion|
-|`PUT`, `DELETE`|`/api/v1/{statements,inferences,conflicts}/{id}/withdrawal`|Withdraw what one said, put it back|
+|`PUT`, `DELETE`|`/api/v1/{contributions,statements,inferences,conflicts}/{id}/withdrawal`|Withdraw what one said, put it back|
 |`POST`|`/api/v1/critical-questions/{id}/answers`|Answer a CQ|
 |`POST`|`/api/v1/tasks`|Create research task|
 |`POST`|`/api/v1/evaluations`|Compute argumentation view|
@@ -1407,7 +1409,8 @@ The diagram is conceptual; stored relations and calculation projections may diff
 
 Suggested append-only events include:
 
-* `ContributionCreated`
+* `ContributionCreated`, `ContributionEdited`
+* `ContributionWithdrawn`, `ContributionPutBack`
 * `ExtractionJobQueued`
 * `ExtractionProposalGenerated`
 * `ExtractionProposalReviewed`

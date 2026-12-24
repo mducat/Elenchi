@@ -19,8 +19,11 @@ import (
 type feedView struct {
 	Items []struct {
 		Contribution struct {
-			ID      string `json:"id"`
-			ReplyTo *struct {
+			ID          string `json:"id"`
+			Text        string
+			EditedAt    string `json:"edited_at"`
+			WithdrawnAt string `json:"withdrawn_at"`
+			ReplyTo     *struct {
 				ContributionID string `json:"contribution_id"`
 				AuthorHandle   string `json:"author_handle"`
 				Text           string
@@ -46,6 +49,7 @@ type proposalView struct {
 		PremiseRefs    []string `json:"premise_refs"`
 		ConclusionRef  string   `json:"conclusion_ref"`
 		FromRef, ToRef string
+		Former         *pipeline.Former
 	}
 }
 
@@ -60,6 +64,7 @@ type discussion struct {
 	s      *Server
 	h      http.Handler
 	debate string
+	author string
 }
 
 func newDiscussion(t *testing.T, author string, fields map[string]any) discussion {
@@ -75,7 +80,7 @@ func newDiscussion(t *testing.T, author string, fields map[string]any) discussio
 	}
 	var d idOnly
 	call(t, h, author, "POST", "/api/v1/debates", js(b), 201, &d)
-	return discussion{t, s, h, d.ID}
+	return discussion{t, s, h, d.ID, author}
 }
 
 func js(v any) string {
@@ -95,7 +100,14 @@ func (d discussion) post(author, text string, replyTo map[string]string) string 
 		JobID string `json:"job_id"`
 	}
 	call(d.t, d.h, author, "POST", "/api/v1/debates/"+d.debate+"/contributions", js(b), 202, &out)
-	job, err := d.s.Store.Q.GetJob(context.Background(), uuid.MustParse(out.JobID))
+	d.read(out.JobID)
+	return out.ID
+}
+
+// read has the worker run a job.
+func (d discussion) read(id string) {
+	d.t.Helper()
+	job, err := d.s.Store.Q.GetJob(context.Background(), uuid.MustParse(id))
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -103,7 +115,6 @@ func (d discussion) post(author, text string, replyTo map[string]string) string 
 	if _, err := e.Handle(context.Background(), job); err != nil {
 		d.t.Fatal(err)
 	}
-	return out.ID
 }
 
 func (d discussion) feed(user string) feedView {

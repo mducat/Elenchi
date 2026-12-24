@@ -143,6 +143,7 @@
 				<p class="small muted">
 					{#if r.target_author}{t('mod.author', { handle: r.target_author })}{/if}
 					{#if r.target_hidden} · {t('mod.currentlyHidden')}{/if}
+					{#if r.edited_since} · {t('mod.editedSince')}{/if}
 					{#if targetHref(r)} · <a href={targetHref(r)}>{t('mod.open')}</a>{/if}
 				</p>
 				<form class="row" onsubmit={(e) => { e.preventDefault(); act(r); }}>

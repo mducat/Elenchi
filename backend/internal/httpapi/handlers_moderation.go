@@ -55,11 +55,8 @@ func (s *Server) maskStatement(ctx context.Context, id uuid.UUID, text string) s
 	return text
 }
 
-func (s *Server) maskContribution(ctx context.Context, id uuid.UUID, text string) string {
-	if s.hiddenSet(ctx, "contribution", []uuid.UUID{id})[id] {
-		return hiddenText(ctx)
-	}
-	return text
+func (s *Server) maskContribution(ctx context.Context, c db.Contribution) string {
+	return postText(ctx, c.Text, s.hiddenSet(ctx, "contribution", []uuid.UUID{c.ID})[c.ID], c.WithdrawnAt, c.RedactedAt)
 }
 
 // maskSnapshot hides masked statement texts in a snapshot used for display (summary).
@@ -162,6 +159,13 @@ func (s *Server) ListModerationReports(ctx context.Context, req api.ListModerati
 			return nil, err
 		} else {
 			v.TargetText = t.text
+			if r.TargetType == "contribution" { // its author may have edited it since
+				if v.TargetText, err = s.Store.Q.ContributionTextAt(ctx, db.ContributionTextAtParams{ID: r.TargetID, At: r.CreatedAt}); err != nil {
+					return nil, err
+				}
+				edited := v.TargetText != t.text
+				v.EditedSince = &edited
+			}
 			v.TargetHidden = &t.hidden
 			v.DebateId = pg.UUIDOrNil(t.debateID)
 			if t.author.Valid {

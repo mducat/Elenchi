@@ -25,6 +25,7 @@ type newInference struct {
 	Qualifier  json.RawMessage
 	Values     []uuid.UUID
 	Actor      uuid.UUID
+	Post       uuid.NullUUID   // that makes it
 	Trace      json.RawMessage // assistant provenance when machine-suggested (F-13)
 }
 
@@ -61,7 +62,7 @@ func createInference(ctx context.Context, q *db.Queries, ni newInference) (db.In
 	inf, err := q.CreateInference(ctx, db.CreateInferenceParams{
 		ID: uuid.New(), DebateID: ni.DebateID, Scheme: sch.ID, SchemeVersion: sch.Version, Qualifier: ni.Qualifier,
 		WarrantID: pg.UUIDPtr(ni.Warrant), ConclusionID: ni.Conclusion, CreatedBy: pg.UUID(ni.Actor),
-		AssistantTrace: ni.Trace, ReviewStatus: db.ReviewStatusPROPOSED,
+		AssistantTrace: ni.Trace, ReviewStatus: db.ReviewStatusPROPOSED, ContributionID: ni.Post,
 	})
 	if err != nil {
 		return inf, nil, err

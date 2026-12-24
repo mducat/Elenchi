@@ -45,12 +45,21 @@ type candidate struct {
 // replies to, or one of the possible answers of the debate.
 func (e *Extractor) answered(ctx context.Context, c db.Contribution, r debateReader) (answeredClaim, error) {
 	q := e.Store.Q
-	if c.ReplyToStatementID.Valid {
-		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: c.ReplyToStatementID.UUID, DebateID: c.DebateID})
+	if c.EditedAt.Valid { // its author said it, whatever the new words tell
+		st, err := q.ClaimPostIsAbout(ctx, c.ID)
 		if err == nil {
 			return answeredClaim{Text: st.Text, Origin: Origin{Statement: pg.UUID(st.ID)}}, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
+			return answeredClaim{}, err
+		}
+	}
+	if c.ReplyToStatementID.Valid {
+		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: c.ReplyToStatementID.UUID, DebateID: c.DebateID})
+		if err == nil && st.Status != db.EditorialStatusRETRACTED {
+			return answeredClaim{Text: st.Text, Origin: Origin{Statement: pg.UUID(st.ID)}}, nil
+		}
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return answeredClaim{}, err
 		}
 	}
@@ -153,7 +162,7 @@ func publishedClaims(ctx context.Context, q *db.Queries, debate, post uuid.UUID)
 // proposedClaims are those read in a post whose author has not decided on them yet.
 func proposedClaims(ctx context.Context, q *db.Queries, post uuid.UUID) ([]candidate, error) {
 	c, err := q.GetContribution(ctx, post)
-	if err != nil || c.RedactedAt.Valid {
+	if err != nil || c.RedactedAt.Valid || c.WithdrawnAt.Valid {
 		return nil, err
 	}
 	if hidden, err := q.ListHidden(ctx, db.ListHiddenParams{TargetType: "contribution", Ids: []uuid.UUID{post}}); err != nil || len(hidden) > 0 {

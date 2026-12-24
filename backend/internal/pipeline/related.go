@@ -87,6 +87,27 @@ func (r debateReader) answered(c db.Contribution, claims []candidate) int {
 	return r.analyzer.Answered(c.Text, texts)
 }
 
+// alike tells how much a claim read in a post looks like one it made before, from 0 to 2: above
+// one half, it is likely the same in other words. The passages count as much as the claims, which
+// the rules complete in the same way: "trop cher" and "dangereux" would share their subject.
+func (r debateReader) alike(text, quote string, s extraction.Span) float64 {
+	rules := argument.English()
+	if r.analyzer != nil {
+		rules = argument.French(nil)
+	}
+	score := (rules.Alike(text, s.CanonicalText) + rules.Alike(quote, s.Quote)) / 2
+	if r.analyzer == nil {
+		return score
+	}
+	switch r.analyzer.Compare(text, s.CanonicalText).Verdict {
+	case match.Same, match.Refines:
+		return 1 + score
+	case match.Opposite:
+		return 0
+	}
+	return score
+}
+
 func (r debateReader) linked(claim string, verdicts ...match.Verdict) []analysis.Link {
 	if r.analyzer == nil {
 		return nil

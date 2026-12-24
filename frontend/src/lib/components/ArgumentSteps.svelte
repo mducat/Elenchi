@@ -298,7 +298,7 @@
 										<WithdrawPanel choices={withdrawals(p)} onclose={() => close()} />
 									{:else if task.do === 'check'}
 										<BreakdownReview contributionId={task.post} jobId={task.job} {choices} onclose={() => close()}
-											onpublished={(point) => done(t(point ? 'bd.published' : 'bd.nonePublished'))} />
+											onpublished={(what) => done(t(what))} />
 									{/if}
 								</div>
 							{:else if told}

@@ -4,13 +4,14 @@ import { track } from './pending';
 import type {
 	AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
-	Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	ContributionVersion, Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Standing, DebateAnswers, Deduction, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 
 const BASE = '/api/v1';
+type Withdrawable = 'contributions' | 'statements' | 'inferences' | 'conflicts';
 
 export class HttpError extends Error {
 	constructor(public status: number, public body: ApiError) {
@@ -98,6 +99,9 @@ export const api = {
 	/** `to`: the post it answers, or one claim. */
 	contribute: (id: string, text: string, language: string, consent: boolean, to?: { contribution_id?: string; statement_id?: string }) =>
 		request<ContributionAccepted>('POST', `/debates/${id}/contributions`, { text, language, extraction_consent: consent, reply_to: to }),
+	editContribution: (id: string, b: { text: string; language: string; extraction_consent: boolean }) => request<ContributionAccepted>('PUT', `/contributions/${id}`, b),
+	/** What it said, oldest first, and says now. */
+	contributionVersions: (id: string) => request<ContributionVersion[]>('GET', `/contributions/${id}/versions`),
 	job: (id: string) => request<Job>('GET', `/jobs/${id}`),
 	suggestions: (contributionId: string) => request<Suggestion[]>('GET', `/contributions/${contributionId}/suggestions`),
 	publishBreakdown: (contributionId: string, b: BreakdownReview) => request<BreakdownResult>('POST', `/contributions/${contributionId}/breakdown`, b),
@@ -120,9 +124,9 @@ export const api = {
 	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, reason }),
 	/** For the author of a refused argument or objection: asks for somebody else's opinion. */
 	contestReview: (kind: 'inferences' | 'conflicts', id: string, text: string) => request<void>('POST', `/${kind}/${id}/appeal`, { text }),
-	/** For its author: takes a claim, an argument or an objection out of the debate. */
-	withdraw: (kind: 'statements' | 'inferences' | 'conflicts', id: string) => request<void>('PUT', `/${kind}/${id}/withdrawal`),
-	putBack: (kind: 'statements' | 'inferences' | 'conflicts', id: string) => request<void>('DELETE', `/${kind}/${id}/withdrawal`),
+	/** For its author: takes a post, a claim, an argument or an objection out of the debate. */
+	withdraw: (kind: Withdrawable, id: string) => request<void>('PUT', `/${kind}/${id}/withdrawal`),
+	putBack: (kind: Withdrawable, id: string) => request<void>('DELETE', `/${kind}/${id}/withdrawal`),
 	answerQuestion: (id: string, b: { mode: 'ANSWER' | 'CONCEDE'; answer?: { text: string; kind: StatementKind; language: string; occurrence?: { contribution_id: string; start: number; end: number } } }) =>
 		request<CriticalQuestion>('POST', `/critical-questions/${id}/answers`, b),
 	assessAnswer: (id: string, verdict: Verdict, note?: string) =>

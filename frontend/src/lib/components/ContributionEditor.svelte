@@ -8,25 +8,44 @@
 	import { api, errorMessage } from '$lib/api';
 	import { takeDraft } from '$lib/draft';
 	import { i18n, t, LOCALES } from '$lib/i18n.svelte';
+	import type { Contribution } from '$lib/types';
 
-	let { debateId, to, onposted, onclose }: {
+	let { debateId, to, edited, onposted, onclose }: {
 		debateId: string; to?: ReplyTo;
+		/** One's own post, to give it another text. */
+		edited?: Contribution;
 		onposted: (contributionId: string, jobId?: string) => void;
 		onclose: () => void;
 	} = $props();
 	// svelte-ignore state_referenced_locally
-	let text = $state(to ? '' : takeDraft());
-	let language = $state<string>(i18n.locale);
-	let consent = $state(true);
+	let text = $state(to || edited ? '' : takeDraft());
+	// svelte-ignore state_referenced_locally
+	let language = $state<string>(edited?.language ?? i18n.locale);
+	// svelte-ignore state_referenced_locally
+	let consent = $state(edited?.extraction_consent ?? true);
 	let error = $state('');
 	let field = $state<HTMLTextAreaElement | null>(null);
-	onMount(() => field?.focus());
+	let was = $state('');
+	// svelte-ignore state_referenced_locally
+	let loading = $state(!!edited);
+	const same = $derived(!!edited && text === was && language === edited.language && consent === edited.extraction_consent);
+	onMount(async () => {
+		try { // moderation can hide it: only its history tells its author what it says
+			if (edited) text = was = (await api.contributionVersions(edited.id)).at(-1)!.text;
+			loading = false;
+		} catch (err) {
+			error = errorMessage(err);
+		}
+		field?.focus();
+	});
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
 		try {
-			const r = await api.contribute(debateId, text, language, consent, to && { contribution_id: to.contribution_id, statement_id: to.statement_id });
+			const r = edited
+				? await api.editContribution(edited.id, { text, language, extraction_consent: consent })
+				: await api.contribute(debateId, text, language, consent, to && { contribution_id: to.contribution_id, statement_id: to.statement_id });
 			onposted(r.contribution_id, r.job_id);
 		} catch (err) {
 			error = errorMessage(err);
@@ -34,11 +53,11 @@
 	}
 </script>
 
-<form class="card stack" onsubmit={submit} aria-label={t(to ? 'contrib.reply' : 'debate.contribute')}>
+<form class="card stack" onsubmit={submit} aria-label={t(edited ? 'contrib.edit' : to ? 'contrib.reply' : 'debate.contribute')}>
 	{#if to}
 		<p class="to">{to.author ? t('reply.toPost', { who: to.author }) : t('reply.toClaim')} <q>{to.text}</q></p>
 	{/if}
-	<textarea id="contrib-text" aria-label={t(to ? 'contrib.reply' : 'contrib.aria')} bind:value={text} bind:this={field} required maxlength="20000"
+	<textarea id="contrib-text" aria-label={t(edited ? 'contrib.edit' : to ? 'contrib.reply' : 'contrib.aria')} bind:value={text} bind:this={field} required readonly={loading} maxlength="20000"
 		class:short={!!to} placeholder={t(to ? 'contrib.replyPlaceholder' : 'contrib.placeholder')}></textarea>
 	<div class="row">
 		<label for="lang" class="small">{t('common.language')}</label>
@@ -50,9 +69,10 @@
 			{t('contrib.consent')}
 		</label>
 	</div>
+	{#if edited}<p class="small muted">{t('contrib.kept')}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<div class="row">
-		<button class="primary" type="submit" disabled={!text.trim()}>{t('contrib.post')}</button>
+		<button class="primary" type="submit" disabled={!text.trim() || same}>{t(edited ? 'contrib.save' : 'contrib.post')}</button>
 		<button class="cancel" type="button" onclick={onclose}>{t('home.cancel')}</button>
 	</div>
 </form>

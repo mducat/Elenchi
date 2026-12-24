@@ -63,7 +63,8 @@
 				<p class="kind"><span class={`dot d-${it.kind}`} aria-hidden="true"></span>{t(`discover.kind.${it.kind}`)}
 					{#each it.reasons as r}<span class="reason">{tOr(`discover.reason.${r}`, r)}</span>{/each}
 				</p>
-				<a class="claim" href={`/statements/${it.statement_id}`}>{it.text}</a>
+				<a class="claim" href={`/statements/${it.statement_id}`}>{it.question ?? it.text}</a>
+				{#if it.question}<p class="detail"><span class="muted">{t('discover.about')}</span> « {it.text} »</p>{/if}
 				{#if it.detail}
 					<p class="detail">
 						{#if it.kind === 'INDEPENDENT_SOURCE'}

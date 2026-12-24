@@ -304,7 +304,7 @@ export interface WhatIf {
 
 export type DiscoveryKind = 'INDEPENDENT_SOURCE' | 'QUESTION_ANSWERED' | 'CENTRAL_OBJECTION' | 'CLARIFICATION';
 export interface DiscoveryItem {
-	id: string; kind: DiscoveryKind; debate: { id: UUID; title: string }; statement_id: UUID; text: string; detail?: string;
+	id: string; kind: DiscoveryKind; debate: { id: UUID; title: string }; statement_id: UUID; text: string; detail?: string; question?: string;
 	role?: string; level?: number; at: string; actor_handle?: string; reasons: string[];
 }
 

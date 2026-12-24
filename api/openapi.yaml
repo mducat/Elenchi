@@ -3568,6 +3568,7 @@ components:
         statement_id: {type: string, format: uuid, description: The claim the item is about}
         text: {type: string, description: The claim's text}
         detail: {type: string, description: 'Source title, the answer, or the objecting claim'}
+        question: {type: string, description: 'QUESTION_ANSWERED: the question, about an argument for the claim'}
         role: {type: string, description: 'INDEPENDENT_SOURCE: SUPPORTS or CONTESTS'}
         level: {type: integer, description: 'INDEPENDENT_SOURCE: evidence hierarchy level'}
         at: {type: string, format: date-time}

@@ -80,7 +80,10 @@ export const api = {
 	platformMetrics: () => request<PlatformMetrics>('GET', '/admin/metrics'),
 	getDebate: (id: string) => request<Debate>('GET', `/debates/${id}`),
 	feed: (id: string, cursor = '') => request<Feed>('GET', `/debates/${id}/feed${cursor && `?cursor=${encodeURIComponent(cursor)}`}`),
-	graph: (id: string) => request<Graph>('GET', `/debates/${id}/graph`),
+	/** The whole debate, to be read. The questions that nobody answered are only counted. */
+	graph: (id: string) => request<Graph>('GET', `/debates/${id}/graph?max_nodes=20000&unanswered_questions=false`),
+	/** What can be drawn: a large debate is cut down to what is closest to its answers. */
+	drawnGraph: (id: string) => request<Graph>('GET', `/debates/${id}/graph`),
 	summary: (id: string) => request<DebateSummary>('GET', `/debates/${id}/summary`),
 	/** Of a concluded debate, the one it was concluded on; `number` for an earlier one. */
 	synthesis: (id: string, number?: number) => request<Synthesis>('GET', `/debates/${id}/synthesis${number ? `?number=${number}` : ''}`),

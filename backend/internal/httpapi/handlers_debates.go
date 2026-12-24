@@ -397,6 +397,9 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 	return api.GetDebateFeed200JSONResponse(feed), nil
 }
 
+// maxGraphRows bounds how many claims, arguments and objections of a debate are read for its graph.
+const maxGraphRows = 20_000
+
 func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphRequestObject) (api.GetDebateGraphResponseObject, error) {
 	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
 		return nil, err
@@ -406,11 +409,12 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		maxNodes = *req.Params.MaxNodes
 	}
 	q := s.Store.Q
-	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: req.DebateId, Limit: int32(maxNodes)})
+	unanswered := req.Params.UnansweredQuestions == nil || *req.Params.UnansweredQuestions
+	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: req.DebateId, Limit: maxGraphRows})
 	if err != nil {
 		return nil, err
 	}
-	infs, err := q.ListDebateInferences(ctx, db.ListDebateInferencesParams{DebateID: req.DebateId, Limit: int32(maxNodes)})
+	infs, err := q.ListDebateInferences(ctx, db.ListDebateInferencesParams{DebateID: req.DebateId, Limit: maxGraphRows})
 	if err != nil {
 		return nil, err
 	}
@@ -418,7 +422,11 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	if err != nil {
 		return nil, err
 	}
-	confs, err := q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: req.DebateId, Limit: int32(maxNodes)})
+	confs, err := q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: req.DebateId, Limit: maxGraphRows})
+	if err != nil {
+		return nil, err
+	}
+	answers, err := q.ListDebateAnswers(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
 	}
@@ -485,13 +493,10 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		return id.String()
 	}
 
-	g := api.Graph{Nodes: []api.GraphNode{}, Edges: []api.GraphEdge{}, Withdrawn: []api.WithdrawnItem{}}
+	g := api.Graph{Nodes: []api.GraphNode{}, Edges: []api.GraphEdge{}, Withdrawn: []api.WithdrawnItem{},
+		Truncated: max(len(stmts), len(infs), len(confs)) == maxGraphRows}
 	have := map[string]bool{}
 	addNode := func(n api.GraphNode) {
-		if len(g.Nodes) >= maxNodes {
-			g.Truncated = true
-			return
-		}
 		have[n.Id] = true
 		g.Nodes = append(g.Nodes, n)
 	}
@@ -532,6 +537,12 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	for _, p := range prems {
 		premisesOf[p.InferenceID] = append(premisesOf[p.InferenceID], cur(p.StatementID))
 	}
+	open := map[uuid.UUID]int{}
+	for _, c := range cqs {
+		if c.Status == db.QcStatusOPEN {
+			open[c.InferenceID.UUID]++
+		}
+	}
 	for _, i := range infs {
 		id, to := i.ID.String(), cur(i.ConclusionID)
 		about := claims[to]
@@ -550,7 +561,8 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 			continue
 		}
 		addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus)),
-			CreatedBy: pg.UUIDOrNil(i.CreatedBy), Reviews: reviews[i.ID]})
+			CreatedBy: pg.UUIDOrNil(i.CreatedBy), Reviews: reviews[i.ID], OpenQuestions: ptrInt(open[i.ID])})
+		g.TotalArguments++
 		addEdge(api.GraphEdge{Id: "c:" + id, Source: id, Target: to, Type: api.GraphEdgeTypeHASCONCLUSION})
 	}
 	for _, p := range prems {
@@ -558,6 +570,9 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 			Scheme: pg.StrPtr(p.Scheme)})
 	}
 	for _, c := range cqs {
+		if !unanswered && !c.AnswerStatementID.Valid {
+			continue
+		}
 		addNode(api.GraphNode{Id: c.ID.String(), Type: api.GraphNodeTypeCRITICALQUESTION, Label: cqPrompt(i18n.FromContext(ctx), c), Status: str(string(c.Status))})
 		if c.InferenceID.Valid {
 			addEdge(api.GraphEdge{Id: "q:" + c.ID.String(), Source: c.InferenceID.UUID.String(), Target: c.ID.String(), Type: api.GraphEdgeTypeHASQC})
@@ -602,6 +617,13 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	}
 	for _, r := range rels {
 		addEdge(api.GraphEdge{Id: "r:" + r.ID.String(), Source: cur(r.FromID), Target: cur(r.ToID), Type: api.GraphEdgeType(r.Kind), Status: str(string(r.ReviewStatus))})
+	}
+	if len(g.Nodes) > maxNodes {
+		var starts []string
+		for _, a := range answers {
+			starts = append(starts, a.CurrentID.String())
+		}
+		keepClosest(&g, starts, maxNodes)
 	}
 	return api.GetDebateGraph200JSONResponse(g), nil
 }

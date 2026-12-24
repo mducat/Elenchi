@@ -85,7 +85,7 @@
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => (toast = ''), 6000);
 		try {
-			graph = await api.graph(id);
+			graph = await api.drawnGraph(id);
 		} catch (e) {
 			error = errorMessage(e);
 			return;
@@ -116,7 +116,7 @@
 
 	async function load() {
 		try {
-			[debate, graph] = await Promise.all([api.getDebate(id), api.graph(id)]);
+			[debate, graph] = await Promise.all([api.getDebate(id), api.drawnGraph(id)]);
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -138,7 +138,7 @@
 			clearTimeout(timer);
 			timer = setTimeout(async () => {
 				try {
-					const [d, g] = await Promise.all([api.getDebate(id), api.graph(id)]);
+					const [d, g] = await Promise.all([api.getDebate(id), api.drawnGraph(id)]);
 					debate = d;
 					incoming = signature(g) === signature(graph) ? null : g;
 				} catch {
@@ -182,6 +182,8 @@
 	$effect(() => {
 		if (selected && prefs.hideOpenQuestions && unanswered.has(selected.id)) selected = null;
 	});
+	// A debate too large to be drawn: the reader is told what is missing.
+	const drawn = $derived(graph?.nodes.filter((n) => n.type === 'INFERENCE').length ?? 0);
 	const nodes = $derived(Object.fromEntries((graph?.nodes ?? []).map((n) => [n.id, n])));
 	const links = $derived(
 		selected && graph
@@ -448,7 +450,12 @@
 		</div>
 	{/if}
 
-	{#if showHint && graph?.nodes.length}
+	{#if graph?.truncated && !toast && !incoming}
+		<p class="float partial" role="status">
+			{#if drawn < graph.total_arguments}{t('graph.partial', { n: drawn, total: graph.total_arguments })}{' '}<a href={`/debates/${id}?tab=arguments`}>{t('graph.partialAll')}</a>
+			{:else}{t('graph.partialQuestions')}{/if}
+		</p>
+	{:else if showHint && graph?.nodes.length}
 		<div class="float hint" role="status">{t('graph.hint')}</div>
 	{/if}
 </div>
@@ -551,6 +558,7 @@
 	.review.r-PROPOSED { background: color-mix(in srgb, var(--warn) 10%, transparent); }
 	.review.r-REJECTED { background: color-mix(in srgb, var(--attack) 9%, transparent); }
 	.toast { bottom: 20px; left: 50%; transform: translateX(-50%); padding: .55rem 1rem; font-size: .875rem; max-width: min(36rem, calc(100vw - 32px)); z-index: 3; }
+	.partial { bottom: 20px; left: 12px; margin: 0; padding: .55rem 1rem; max-width: min(34rem, calc(100vw - 84px)); font-size: .9rem; }
 	.hint { bottom: 20px; left: 50%; transform: translateX(-50%); padding: .5rem 1rem; font-size: .875rem; color: var(--ink-2); white-space: nowrap; }
 
 	.legend { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }

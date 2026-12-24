@@ -708,12 +708,18 @@ paths:
     get:
       operationId: getDebateGraph
       tags: [debates]
-      description: Authorized, bounded subgraph of the debate (§12.2).
+      description: |
+        Authorized, bounded subgraph of the debate (§12.2). When the debate has more than max_nodes, what is
+        closest to its answers is kept, and an argument only comes whole: with its reasons and what it supports.
       parameters:
         - $ref: '#/components/parameters/DebateId'
         - name: max_nodes
           in: query
-          schema: {type: integer, minimum: 1, maximum: 2000, default: 500}
+          schema: {type: integer, minimum: 1, maximum: 20000, default: 500}
+        - name: unanswered_questions
+          in: query
+          description: False leaves out the critical questions that nobody answered. Each argument still counts its open ones.
+          schema: {type: boolean, default: true}
       responses:
         '200':
           description: Graph
@@ -3389,6 +3395,7 @@ components:
           type: array
           description: The decisions on the argument, oldest first (INFERENCE only)
           items: {$ref: '#/components/schemas/Review'}
+        open_questions: {type: integer, description: 'How many critical questions about the argument are open, in the graph or not (INFERENCE only)'}
     GraphEdge:
       type: object
       required: [id, source, target, type]
@@ -3422,7 +3429,7 @@ components:
     Graph:
       type: object
       description: The debate as it stands. What was withdrawn is listed apart; the links a withdrawn claim has a part in are left out.
-      required: [nodes, edges, withdrawn, truncated]
+      required: [nodes, edges, withdrawn, truncated, total_arguments]
       properties:
         nodes:
           type: array
@@ -3433,7 +3440,8 @@ components:
         withdrawn:
           type: array
           items: {$ref: '#/components/schemas/WithdrawnItem'}
-        truncated: {type: boolean}
+        truncated: {type: boolean, description: Something was left out because of max_nodes}
+        total_arguments: {type: integer, description: 'How many arguments the debate has, in the graph or not'}
 
     CriticalQuestionTemplate:
       type: object

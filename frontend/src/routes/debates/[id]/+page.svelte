@@ -34,7 +34,7 @@
 	let debate = $state<Debate | null>(null);
 	readOnlyWhen(() => !!debate?.concluded_at);
 	let feed = $state<Feed | null>(null);
-	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false });
+	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false, total_arguments: 0 });
 	let standing = $state<Standing | null>(null); // what holds for now
 	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
 	let questions = $state<CriticalQuestion[]>([]);
@@ -167,6 +167,7 @@
 	</div>
 
 	<div role="tabpanel" class="panel">
+		{#if graph.truncated}<p class="notice closed">{t('debate.partial', { n: graph.nodes.filter((n) => n.type === 'INFERENCE').length, total: graph.total_arguments })}</p>{/if}
 		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
 			<p class="notice closed">{t('conclude.closed')}{#if session.handle}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
 		{/if}

@@ -433,7 +433,6 @@
 <div class="graph" class:bare class:placing={!placed} style:height bind:this={container} role="img"
 	aria-label={t('graphView.aria')}></div>
 {#if !everPlaced}<Skeleton variant="nodes" />{/if}
-{#if graph.truncated}<p class="small muted">{t('graphView.truncated')}</p>{/if}
 
 <style>
 	.graph { width: 100%; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); touch-action: none; }

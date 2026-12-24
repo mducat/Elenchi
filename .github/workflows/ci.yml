@@ -12,6 +12,7 @@ jobs:
         options: --health-cmd "pg_isready -U elenchi" --health-interval 2s --health-retries 30
     env:
       DATABASE_URL: postgres://elenchi:elenchi@localhost:5432/elenchi?sslmode=disable
+      ELENCHI_TEST_DATABASE_URL: postgres://elenchi:elenchi@localhost:5432/elenchi?sslmode=disable
     defaults: {run: {working-directory: backend}}
     steps:
       - uses: actions/checkout@v4
@@ -19,9 +20,9 @@ jobs:
         with: {go-version: '1.24'}
       - run: go mod tidy && git diff --exit-code go.mod || echo "::warning::go.mod changed by tidy; commit it"
       - run: go vet ./...
-      - run: go test ./...
       - name: Migrations apply on plain PostgreSQL (extensions optional)
         run: go run ./cmd/migrate
+      - run: go test ./...
       - name: End-to-end journey
         run: |
           go build -o /tmp/bin/ ./cmd/...

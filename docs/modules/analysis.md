@@ -79,6 +79,8 @@ their side (`argument/reply.go`):
   that follow. "Les parkings sont pleins. Je suis donc contre." holds for the ones before.
 - **"Mais"**: "oui, mais les bus sont pleins" is an objection, and that one only. "Oui, mais il
   faut des bus" sets a condition: no link. Later in the text, "mais" qualifies the text itself.
+- **A quotation** of the claim answered, even cut short, is that claim: "vous écrivez que les bus
+  suffisent. Or ils sont pleins" objects to "les bus suffisent, même le dimanche".
 - **What follows**: "alors il faut plus de bus" follows from the claim answered.
 - **Nothing** says a side in most texts ("les travaux dureraient dix ans"). No link is made up:
   the author is asked once.
@@ -270,9 +272,9 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 - `testdata/long_holdout*.txt`: two texts of about 210 and 170 words, written before the rules
   for long texts. 13 of the 14 expected links found at first, then a fix for the last one.
 - `testdata/replies_dev.tsv`: the replies the rules were corrected with, all right but two.
-- The demo debate (`scripts/seed_natural_debate.py`), through the API and the worker: 8 of 9
-  replies reach the claim they answer in French, 7 of 9 in English. The rules were corrected
-  on that debate, so it is not an independent test.
+- The demo debate (`scripts/seed_natural_debate.py`), through the API and the worker: its 12
+  replies all reach the claim they answer; their side is read in 10 of them in French, 7 in
+  English. The rules were corrected on that debate, so it is not an independent test.
 
 The same author wrote the pairs, then the dictionary and the rules, knowing the pairs: expect
 less on real posts.

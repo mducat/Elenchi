@@ -146,6 +146,10 @@ in the debate in other words.
   and objections sit under each one, and the claims linked to none are listed so that anyone
   can link them. Whoever added an answer, whoever opened the debate, reviewers and the group's
   moderators can take it off the list; its claim and its arguments stay.
+- **Replies** (`reply_to` on a post, `POST /contributions/{id}/breakdown`, migration 0016): "Reply"
+  is on every post and claim, so the analysis knows what a text answers. Its author checks the
+  whole breakdown in one click, and is asked on which side the post is only when its words do not
+  tell.
 - **Overview tab** (`GET /debates/{id}/summary`): a plain-language state of the debate —
   main claims and whether they currently stand, common ground, disputes and their nature,
   what is missing. Built deterministically from the debate's own content; every quotation

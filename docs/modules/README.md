@@ -22,10 +22,10 @@ browser (SvelteKit SPA) ── /api/v1 ──► cmd/api ──► PostgreSQL �
 ```
 
 1. A post is stored verbatim as a *contribution*; an extraction job can be queued with it.
-2. The worker extracts statements, inferences and questions with rules, and stores them as
-   *suggestions*. Nothing is published without human review.
-3. Accepted suggestions become *statements* and *inferences*; other participants validate
-   inferences and conflicts.
+2. The worker extracts statements, inferences and questions with rules, knowing which claim the
+   post answers, and stores them as *suggestions*. Nothing is published without human review.
+3. The author publishes the *breakdown* in one go: suggestions become *statements*, *inferences*
+   and *conflicts*. Other participants validate the last two.
 4. An evaluation freezes the debate into a hashed *snapshot* and computes which
    statements stand under a chosen semantics.
 

@@ -3,7 +3,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t, kindLabel, statusLabel } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
-	import type { CriticalQuestion, CrucialQuestion, Graph, ResearchTask, StatementKind, Verdict } from '$lib/types';
+	import type { CriticalQuestion, CrucialQuestion, Graph, GraphEdge, ResearchTask, StatementKind, Verdict } from '$lib/types';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import Skeleton from './Skeleton.svelte';
 
@@ -37,7 +37,7 @@
 	// ---- One card per argument, the one with the most crucial question first.
 	const FIRST = 4;
 	let everything = $state(false);
-	interface Group { id: string; scheme: string; premises: string[]; claim?: string; questions: CriticalQuestion[] }
+	interface Group { id: string; scheme: string; premises: GraphEdge[]; claim?: string; questions: CriticalQuestion[] }
 	const groups = $derived.by(() => {
 		const out = new Map<string, Group>();
 		for (const q of questions.filter((q) => q.status === 'OPEN').sort((a, b) => rank(a) - rank(b))) {
@@ -45,7 +45,7 @@
 			if (!out.has(id)) {
 				out.set(id, {
 					id, scheme: q.scheme, questions: [],
-					premises: graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id).map((e) => e.source),
+					premises: graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id),
 					claim: graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === id)?.target
 				});
 			}
@@ -78,7 +78,8 @@
 		}
 	}
 	const label = (id?: string) => nodes.get(id ?? '')?.label;
-	const box = (id: string, type = '') => ({ text: label(id) ?? '—', type, href: `/debates/${debateId}?tab=arguments&point=${id}` });
+	const box = (id: string, type = '', own?: string) =>
+		({ text: label(id) ?? '—', type: own ?? type, own: !!own, href: `/debates/${debateId}?tab=arguments&point=${id}` });
 	const about = (q: CriticalQuestion) => label(graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === q.inference_id)?.target);
 	const canAssess = (q: CriticalQuestion) =>
 		!!session.user && session.user.id !== q.answered_by && (session.user.capabilities?.review ?? true);
@@ -94,7 +95,7 @@
 		{#each everything ? groups : groups.slice(0, FIRST) as g (g.id)}
 			{@const c = crucial.get(g.questions[0].id)}
 			<article class="card">
-				{#if g.claim}<ArgumentFigure claim={box(g.claim)} from={g.premises.map((p) => box(p, g.scheme))} word={t('steps.supports')} />{/if}
+				{#if g.claim}<ArgumentFigure claim={box(g.claim)} from={g.premises.map((e) => box(e.source, g.scheme, e.scheme))} word={t('steps.supports')} />{/if}
 				{#if c?.would_change.length}
 					<p class="weight" class:main={c.affects_main_claim} title={t('cq.crucialWhy')}>
 						{t(c.affects_main_claim ? 'cq.crucialMain' : 'cq.crucialSome', { n: c.would_change.length })}

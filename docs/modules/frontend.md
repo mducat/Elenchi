@@ -29,9 +29,9 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/AnswerFields.svelte`, `DebateAnswers.svelte`, `LinkClaims.svelte` | Possible answers: writing the first ones, proposed from the question, then linking claims to them |
-| `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis |
+| `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis. The type of a point is changed there |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
-| `typeColours.svelte.ts` | One colour per type of argument, changed by the reader and kept in the browser |
+| `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`) |
 | `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
 | `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |

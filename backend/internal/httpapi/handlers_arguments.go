@@ -186,6 +186,50 @@ func (s *Server) ReviewInference(ctx context.Context, req api.ReviewInferenceReq
 	return api.ReviewInference200JSONResponse(toInference(inf, premises, values)), nil
 }
 
+// SetPremiseScheme gives one premise its own type, or back the type of its argument. It changes
+// how the premise is read and nothing that is computed, so it needs no review; but every reader
+// sees it, so it is for the author of the argument and for those who may review.
+func (s *Server) SetPremiseScheme(ctx context.Context, req api.SetPremiseSchemeRequestObject) (api.SetPremiseSchemeResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sch, ok := domain.Catalog[req.Body.Scheme]
+	if !ok {
+		return nil, errUnprocessable("unknown_scheme", "scheme is not in catalog "+domain.CatalogVersion)
+	}
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		inf, err := q.GetInference(ctx, req.InferenceId)
+		if err != nil {
+			return err
+		}
+		if inf.CreatedBy != pg.UUID(u.ID) {
+			if ok, why, err := s.canReview(ctx, u); err != nil {
+				return err
+			} else if !ok {
+				return errForbidden("review_not_allowed", why)
+			}
+		}
+		own := sch.ID
+		if own == inf.Scheme {
+			own = "" // follows the argument
+		}
+		n, err := q.SetPremiseScheme(ctx, db.SetPremiseSchemeParams{InferenceID: inf.ID, StatementID: req.StatementId, Scheme: pg.Text(own)})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotFound("premise")
+		}
+		return events.Append(ctx, q, service, events.Event{Type: events.PremiseSchemeSet, AggregateType: "inference",
+			AggregateID: inf.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"statement_id": req.StatementId, "scheme": sch.ID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.SetPremiseScheme204Response{}, nil
+}
+
 // createConflict publishes an objection as PROPOSED and tells the author of what it targets.
 // Must run in a tx.
 func createConflict(ctx context.Context, q *db.Queries, p db.CreateConflictParams) (db.Conflict, error) {

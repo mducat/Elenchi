@@ -7,6 +7,8 @@ import type { Graph, GraphEdge, GraphNode } from './types';
 export interface Argument {
 	id: string;
 	scheme: string;
+	/** Who proposed it. */
+	by?: string;
 	/** How many points support the claim together. */
 	size: number;
 	pending: boolean;
@@ -32,6 +34,8 @@ export interface Point {
 	answer: boolean;
 	/** The argument it belongs to, contests, or answers a question about. */
 	argument?: Argument;
+	/** Its type, when it is not that of its argument. */
+	scheme?: string;
 	/** The question it answers. */
 	question?: string;
 	/** The link still waits for a review. */
@@ -62,10 +66,10 @@ const OBJECTIONS = new Set<Link | undefined>(['objects', 'opposes', 'undercuts']
 const live = (status?: string) => status !== 'REJECTED' && status !== 'RETRACTED';
 
 export const isObjection = (p: Point) => OBJECTIONS.has(p.link);
-/** What gives a point its colour: the pattern of its argument, or being an objection. */
-export const typeOf = (p: Point): string => (p.link === 'supports' ? p.argument!.scheme : isObjection(p) ? 'objection' : '');
+/** What gives a point its colour: its own type or that of its argument, or being an objection. */
+export const typeOf = (p: Point): string => (p.link === 'supports' ? (p.scheme ?? p.argument!.scheme) : isObjection(p) ? 'objection' : '');
 
-interface Incoming { from: string; link: Link; argument?: Argument; question?: string; pending: boolean }
+interface Incoming { from: string; link: Link; argument?: Argument; scheme?: string; question?: string; pending: boolean }
 
 /** `answers`: the claims put forward as answers to the question, when the debate lists them. */
 export function readDebate(graph: Graph, answers: string[] = []): Reading {
@@ -73,7 +77,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const push = <V>(map: Map<string, V[]>, key: string, value: V) => void (map.get(key)?.push(value) ?? map.set(key, [value]));
 
 	const conclusionOf = new Map<string, string>();
-	const premisesOf = new Map<string, string[]>();
+	const premisesOf = new Map<string, GraphEdge[]>();
 	const questionsOf = new Map<string, GraphNode[]>();
 	const answersTo = new Map<string, string[]>();
 	const sources = new Map<string, number>();
@@ -81,7 +85,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const related: GraphEdge[] = [];
 	for (const e of graph.edges) {
 		if (e.type === 'HAS_CONCLUSION') conclusionOf.set(e.source, e.target);
-		else if (e.type === 'HAS_PREMISE') push(premisesOf, e.target, e.source);
+		else if (e.type === 'HAS_PREMISE') push(premisesOf, e.target, e);
 		else if (e.type === 'HAS_QC') push(questionsOf, e.source, nodes.get(e.target)!);
 		else if (e.type === 'ANSWERS') push(answersTo, e.target, e.source);
 		else if (e.type === 'CITES') sources.set(e.source, (sources.get(e.source) ?? 0) + 1);
@@ -108,18 +112,18 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 		if (n.type !== 'INFERENCE' || !claim) continue;
 		const premises = premisesOf.get(n.id) ?? [];
 		if (!live(n.status)) {
-			discard(n.id, 'argument', premises, claim);
+			discard(n.id, 'argument', premises.map((e) => e.source), claim);
 			continue;
 		}
 		const questions = questionsOf.get(n.id) ?? [];
 		const argument: Argument = {
-			id: n.id, scheme: n.label, size: premises.length, pending: n.status === 'PROPOSED',
+			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED',
 			openQuestions: questions.filter((q) => q.status === 'OPEN').length
 		};
 		claims.add(claim);
-		for (const p of premises) {
-			used.add(p);
-			bear(claim, { from: p, link: 'supports', argument, pending: argument.pending });
+		for (const e of premises) {
+			used.add(e.source);
+			bear(claim, { from: e.source, link: 'supports', argument, scheme: e.scheme, pending: argument.pending });
 		}
 		for (const e of attacksOn.get(n.id) ?? []) {
 			const from = speaker(e.source);
@@ -175,7 +179,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const point = (id: string, parent: Point | null, x?: Incoming): Point => ({
 		key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${id}` : id,
 		id, text: nodes.get(id)?.label ?? '', kind: nodes.get(id)?.kind ?? '', sources: sources.get(id) ?? 0,
-		depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id), argument: x?.argument, question: x?.question,
+		depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id), argument: x?.argument, scheme: x?.scheme, question: x?.question,
 		pending: x?.pending ?? false, elsewhere: false, children: []
 	});
 	const theses = starts.map((id) => point(id, null));

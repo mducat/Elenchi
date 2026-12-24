@@ -92,6 +92,9 @@ func exportAIF(d db.Debate, snap *snapshot.Snapshot, lang string) map[string]any
 			"scheme": inf.Scheme, "elenchi": map[string]any{"status": inf.Status, "scheme_version": inf.SchemeVersion}})
 		for _, p := range inf.Premises {
 			edge(p, inf.ID)
+			if own := inf.PremiseSchemes[p]; own != "" {
+				edges[len(edges)-1]["elenchi"] = map[string]any{"scheme": own}
+			}
 		}
 		edge(inf.ID, inf.ConclusionID)
 	}
@@ -173,12 +176,20 @@ func (s *Server) exportJSONLD(ctx context.Context, d db.Debate, snap *snapshot.S
 		}
 		present[inf.ID] = true
 		prem := make([]map[string]string, 0, len(inf.Premises))
+		own := []map[string]any{} // on the argument: a statement may be of another type elsewhere
 		for _, p := range inf.Premises {
 			prem = append(prem, map[string]string{"@id": urn(p)})
+			if scheme := inf.PremiseSchemes[p]; scheme != "" {
+				own = append(own, map[string]any{"aif:Premise": map[string]string{"@id": urn(p)}, "aif:fulfils": "elenchi:scheme/" + scheme})
+			}
 		}
-		graph = append(graph, map[string]any{"@id": urn(inf.ID), "@type": "aif:RA-node", "aif:Premise": prem,
+		n := map[string]any{"@id": urn(inf.ID), "@type": "aif:RA-node", "aif:Premise": prem,
 			"aif:Conclusion": map[string]string{"@id": urn(inf.ConclusionID)}, "aif:fulfils": "elenchi:scheme/" + inf.Scheme,
-			"schema:name": schemeName(inf.Scheme, lang), "elenchi:reviewStatus": inf.Status})
+			"schema:name": schemeName(inf.Scheme, lang), "elenchi:reviewStatus": inf.Status}
+		if len(own) > 0 {
+			n["elenchi:premiseSchemes"] = own
+		}
+		graph = append(graph, n)
 	}
 	for _, c := range snap.Conflicts {
 		if !kept(c.Status) {

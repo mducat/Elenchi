@@ -15,6 +15,8 @@ const DEFAULTS: Record<string, [string, string]> = {
 	sign: ['#ddeb8c', '#cde06a'],
 	objection: ['#ffb3ad', '#ff9c94']
 };
+/** The types a point can be given. */
+export const TYPES = Object.keys(DEFAULTS).filter((type) => type !== 'objection');
 const NEUTRAL: [string, string] = ['#dfe3e9', '#b9bfca'];
 /** Offered first by the colour picker. */
 export const PRESETS = [...Object.values(DEFAULTS).map((c) => c[0]), NEUTRAL[0]];

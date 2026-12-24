@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addPremise = `-- name: AddPremise :exec
@@ -157,7 +158,7 @@ func (q *Queries) ListDebateInferences(ctx context.Context, arg ListDebateInfere
 }
 
 const listDebatePremises = `-- name: ListDebatePremises :many
-SELECT p.inference_id, p.statement_id, p.premise_role, p.ordinal FROM inference_premise p
+SELECT p.inference_id, p.statement_id, p.premise_role, p.ordinal, p.scheme FROM inference_premise p
 JOIN inference i ON i.id = p.inference_id
 WHERE i.debate_id = $1
 ORDER BY p.inference_id, p.ordinal
@@ -177,6 +178,7 @@ func (q *Queries) ListDebatePremises(ctx context.Context, debateID uuid.UUID) ([
 			&i.StatementID,
 			&i.PremiseRole,
 			&i.Ordinal,
+			&i.Scheme,
 		); err != nil {
 			return nil, err
 		}
@@ -219,4 +221,26 @@ func (q *Queries) ReviewInference(ctx context.Context, arg ReviewInferenceParams
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const setPremiseScheme = `-- name: SetPremiseScheme :execrows
+UPDATE inference_premise p SET scheme = $1
+FROM statement s, statement named
+WHERE p.inference_id = $2 AND s.id = p.statement_id
+  AND named.id = $3 AND named.canonical_id = s.canonical_id
+`
+
+type SetPremiseSchemeParams struct {
+	Scheme      pgtype.Text `json:"scheme"`
+	InferenceID uuid.UUID   `json:"inference_id"`
+	StatementID uuid.UUID   `json:"statement_id"`
+}
+
+// The premise is named by any version of its statement. Null: the scheme of its argument.
+func (q *Queries) SetPremiseScheme(ctx context.Context, arg SetPremiseSchemeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPremiseScheme, arg.Scheme, arg.InferenceID, arg.StatementID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

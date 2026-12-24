@@ -152,3 +152,57 @@ test('the arguments are read one point at a time', async ({ browser, request }) 
 	await page.getByText('Set aside by review (1)').click();
 	await expect(page.getByRole('link', { name: 'Everyone likes bicycles' })).toBeVisible();
 });
+
+test('each point can have another type than its argument', async ({ browser, request }) => {
+	const [a, b] = [handle('ta'), handle('tb')];
+	const debate = await newDebate(request, a);
+	const st = async (text: string, kind = 'FACT') =>
+		(await api<{ id: string }>(request, a, 'POST', `/debates/${debate.id}/statements`, { text, kind, language: 'en' })).id;
+	const argue = (scheme: string, premise_ids: string[], conclusion_id: string) =>
+		api(request, a, 'POST', `/debates/${debate.id}/inferences`, { scheme, premise_ids, conclusion_id });
+	const thesis = await st('The centre should be closed to cars', 'NORM');
+	const air = await st('Less traffic makes the air cleaner');
+	const traffic = await st('Closing the centre removes most of its traffic');
+	await argue('practical_reasoning', [air, traffic], thesis);
+	await argue('causal_reasoning', [traffic], air);
+	const open = async (who: string | null, point: string) => {
+		const page = await pageAs(browser, who);
+		await page.goto(`/debates/${debate.id}?tab=arguments&point=${point}`);
+		await expect(page.locator('.now')).toBeVisible();
+		return page;
+	};
+	const TYPE = 'Change the type of this point, for everyone';
+
+	// Someone else than the author changes one point of the argument…
+	const author = await open(a, thesis);
+	await expect(author.getByLabel(TYPE)).toHaveCount(0); // both points are of the type of the argument
+	const reader = await open(b, traffic);
+	const before = await reader.locator('.now').evaluate((e) => getComputedStyle(e).backgroundColor);
+	await expect(reader.getByLabel(TYPE)).toHaveValue('practical_reasoning');
+	await reader.getByLabel(TYPE).selectOption({ label: 'consequences' });
+	await expect(reader.getByRole('treeitem', { name: 'supports · consequences : Closing the centre' })).toBeVisible();
+	await expect(reader.locator('.now')).not.toHaveCSS('background-color', before);
+	await expect(reader.getByRole('treeitem', { name: 'supports · goal & values : Less traffic' })).toBeVisible();
+
+	// …and everyone sees it, wherever the argument is drawn. Without a name, it is only read.
+	await expect(author.getByLabel(TYPE)).toHaveValue('consequences');
+	const visitor = await open(null, traffic);
+	await expect(visitor.locator('.now')).toContainText('consequences');
+	await expect(visitor.getByLabel(TYPE)).toHaveCount(0);
+	await visitor.goto(`/debates/${debate.id}?tab=review`);
+	await expect(visitor.getByRole('link', { name: 'consequences Closing the centre' })).toHaveCount(1);
+
+	// The same point in another argument has a type of its own there.
+	await author.locator('.next', { hasText: 'Less traffic' }).click();
+	await expect(author.locator('.own').getByLabel(TYPE)).toHaveValue('causal_reasoning');
+	await author.locator('.own').getByLabel(TYPE).selectOption({ label: 'sign' });
+	await expect(author.locator('.scheme')).toHaveText('sign');
+	await author.locator('.next', { hasText: 'Closing the centre' }).click();
+	await expect(author.locator('.now').getByLabel(TYPE)).toHaveValue('consequences');
+
+	// Given the type of the argument, a point follows it again.
+	await author.locator('.now').getByLabel(TYPE).selectOption({ label: 'goal & values' });
+	await author.locator('.way').getByRole('button').click();
+	await expect(author.locator('.next')).toHaveCount(2);
+	await expect(author.getByLabel(TYPE)).toHaveCount(0);
+});

@@ -26,6 +26,7 @@ const (
 	SourceAttached              = "SourceAttached"
 	InferenceProposed           = "InferenceProposed"
 	InferenceReviewed           = "InferenceReviewed"
+	PremiseSchemeSet            = "PremiseSchemeSet"
 	ConflictProposed            = "ConflictProposed"
 	ConflictValidated           = "ConflictValidated"
 	ConflictRejected            = "ConflictRejected"

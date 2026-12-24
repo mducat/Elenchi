@@ -1353,10 +1353,11 @@ type Inference struct {
 }
 
 type InferencePremise struct {
-	InferenceID uuid.UUID `json:"inference_id"`
-	StatementID uuid.UUID `json:"statement_id"`
-	PremiseRole string    `json:"premise_role"`
-	Ordinal     int32     `json:"ordinal"`
+	InferenceID uuid.UUID   `json:"inference_id"`
+	StatementID uuid.UUID   `json:"statement_id"`
+	PremiseRole string      `json:"premise_role"`
+	Ordinal     int32       `json:"ordinal"`
+	Scheme      pgtype.Text `json:"scheme"`
 }
 
 type InferenceValue struct {

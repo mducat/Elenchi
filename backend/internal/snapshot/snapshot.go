@@ -32,6 +32,9 @@ type Inference struct {
 	WarrantID     string   `json:"warrant_id,omitempty"`
 	Status        string   `json:"status"` // review status
 	Values        []string `json:"values,omitempty"`
+	// PremiseSchemes holds the premises that have a scheme of their own. It is how they are
+	// read, for exports: not hashed, not seen by the engines.
+	PremiseSchemes map[string]string `json:"-"`
 }
 
 type Conflict struct {

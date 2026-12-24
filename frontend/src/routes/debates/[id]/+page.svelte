@@ -163,7 +163,7 @@
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
 		{:else if tab === 'arguments'}
-			{#key id}<ArgumentSteps debateId={id} {reading} {standing} onquestions={() => go('questions')} />{/key}
+			{#key id}<ArgumentSteps debateId={id} {reading} {standing} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			<div class="more">
 				{#if building}
 					<div class="panel-head"><h2>{t('debate.buildByHand')}</h2><button onclick={() => (building = false)}>{t('common.close')}</button></div>

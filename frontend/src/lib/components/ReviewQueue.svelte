@@ -23,12 +23,13 @@
 	// The API enforces the review policy; this only explains it up front.
 	const caps = $derived(session.user?.capabilities);
 	const canReview = $derived(!caps || caps.review);
-	const premisesOf = (id: string) => graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id).map((e) => nodes.get(e.source));
+	const premisesOf = (id: string) => graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id);
 	const conclusionOf = (id: string) => nodes.get(graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === id)?.target ?? '');
 
 	// An argument is read through its claim, whether it objects or is objected to.
 	const claim = (id: string) => (nodes.get(id)?.type === 'INFERENCE' ? conclusionOf(id) : nodes.get(id));
-	const box = (n: GraphNode | undefined, type = '') => ({ text: n?.label ?? '—', type, href: n && `/statements/${n.id}` });
+	const box = (n: GraphNode | undefined, type = '', own?: string) =>
+		({ text: n?.label ?? '—', type: own ?? type, own: !!own, href: n && `/statements/${n.id}` });
 </script>
 
 {#snippet verdict(yes: string, no: string, review: (d: 'VALIDATE' | 'REJECT') => Promise<unknown>)}
@@ -52,7 +53,7 @@
 		{#each proposedInferences as n (n.id)}
 			<div class="card">
 				<p class="scheme">{tOr(`scheme.${n.label}`, n.label)}</p>
-				<ArgumentFigure claim={box(conclusionOf(n.id))} from={premisesOf(n.id).map((p) => box(p, n.label))} word={t('steps.supports')} />
+				<ArgumentFigure claim={box(conclusionOf(n.id))} from={premisesOf(n.id).map((e) => box(nodes.get(e.source), n.label, e.scheme))} word={t('steps.supports')} />
 				{@render verdict(t('rq.wellFormed'), t('rq.malformed'), (d) => api.reviewInference(n.id, d))}
 			</div>
 		{/each}
@@ -66,7 +67,7 @@
 					word={t(nodes.get(e.target)?.type === 'INFERENCE' ? 'steps.undercuts' : 'steps.objects')} dashed />
 				{#if nodes.get(e.target)?.type === 'INFERENCE'}
 					<!-- What is contested is the step from these reasons to the claim. -->
-					<p class="step">{t('rq.reasoning')} {premisesOf(e.target).map((p) => p?.label).join(' + ')}</p>
+					<p class="step">{t('rq.reasoning')} {premisesOf(e.target).map((p) => nodes.get(p.source)?.label).join(' + ')}</p>
 				{/if}
 				{@render verdict(t('rq.onTarget'), t('rq.offTarget'), (d) => api.reviewConflict(e.id.slice(2), d))}
 			</div>

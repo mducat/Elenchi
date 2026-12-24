@@ -97,6 +97,9 @@
 				<li><span class="box base"></span>{t('origin.basicShort')}</li>
 			</ul>
 			<p class="small muted">{t('origin.note')}</p>
+		{:else if !error}
+			<Skeleton variant="lines" count={2} />
+			<div class="term"><Skeleton variant="lines" count={4} /></div>
 		{/if}
 	{/snippet}
 
@@ -104,7 +107,7 @@
 		{#if entries}
 			<VocabularyGraph {nodes} {edges} styles={STYLES} centre={root!.key} selected={read!.key} layered
 				onselect={(id) => (picked = id)} onopen={open} />
-		{:else if !error}<Skeleton variant="block" height="100%" />{/if}
+		{:else if !error}<Skeleton variant="nodes" />{/if}
 	{/snippet}
 </DictionaryScreen>
 

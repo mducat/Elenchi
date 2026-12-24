@@ -16,6 +16,7 @@
 	let data = $state.raw<Data | null>(null);
 	let debateTitle = $state('');
 	let error = $state('');
+	const loading = $derived(!data && !error);
 
 	$effect(() => {
 		const id = debateId;
@@ -175,12 +176,15 @@
 					{#if term.definition && !isAdded(term)}<a class="btn" href={`/dictionary/origin?of=${encodeURIComponent(term.key)}`}>{t('origin.open')}</a>{/if}
 				</p>
 			</section>
+		{:else if focusKey && loading}
+			<div class="term"><Skeleton variant="lines" count={4} /></div>
 		{:else}
 			<p class="small muted">{t('dict.hint')}</p>
 		{/if}
 
 		<fieldset>
 			<legend>{t('dict.links')}</legend>
+			{#if loading}<Skeleton variant="lines" count={6} />{/if}
 			{#each types as type (type)}
 				{@const s = styles.get(type)!}
 				<label class="inline small">
@@ -212,7 +216,7 @@
 			<VocabularyGraph nodes={drawnNodes} edges={drawnEdges} {styles} centre={focus} {selected}
 				onselect={(id) => (picked = id && byKey.has(id) ? id : null)} onopen={centreOn} />
 		{:else if data}<p class="muted empty">{t('dict.empty')}</p>
-		{:else if !error}<Skeleton variant="block" height="100%" />{/if}
+		{:else if loading}<Skeleton variant="nodes" />{/if}
 	{/snippet}
 </DictionaryScreen>
 

@@ -15,6 +15,7 @@
 	import { theme } from '$lib/theme.svelte';
 	import { MAX_ZOOM, MIN_ZOOM, cssVar, elkPositions, seeded, wheelZoom, zoomAt } from '$lib/canvas';
 	import { linkLabel, type LinkStyle } from '$lib/vocabulary';
+	import Skeleton from './Skeleton.svelte';
 
 	let {
 		nodes,
@@ -41,10 +42,12 @@
 
 	let container: HTMLDivElement;
 	let cy: cytoscape.Core | null = null;
-	/** Hidden until the nodes are placed (the layered layout is asynchronous). */
+	/** A skeleton stands in until the nodes are placed. */
 	let placed = $state(false);
 
 	const FONT = 16;
+	/** Nodes from which a group needs more room, and a graph takes noticeable time to place. */
+	const LARGE = 60;
 	// Told apart by shape, never by colour alone (§12.6).
 	const SHAPE: Record<VocabularyShape, string> = { concept: 'round-rectangle', place: 'hexagon', action: 'ellipse', synonym: 'round-rectangle', word: 'round-rectangle' };
 	const PAD: Record<VocabularyShape, number> = { concept: 20, place: 44, action: 40, synonym: 12, word: 20 };
@@ -75,7 +78,7 @@
 		const GAP = 45;
 		const groups = instance.elements().components().map((group) => {
 			if (group.nodes().length > 1) {
-				const large = group.nodes().length > 60; // more room, or the boxes cover one another
+				const large = group.nodes().length > LARGE; // more room, or the boxes cover one another
 				group.layout({
 					name: 'fcose', quality: 'proof', randomize: true, animate: false, fit: false, nodeDimensionsIncludeLabels: true,
 					idealEdgeLength: () => (large ? 260 : 110), nodeRepulsion: () => (large ? 400000 : 9000), nodeSeparation: large ? 160 : 60, gravity: large ? 0.1 : 0.3
@@ -164,8 +167,14 @@
 				.catch(() => cy === instance && instance.layout({ name: 'breadthfirst', directed: true, animate: false } as any).run())
 				.then(() => cy === instance && show());
 		} else {
-			seeded(() => arrange(instance));
-			show();
+			const place = () => {
+				if (cy !== instance) return; // replaced or destroyed meanwhile
+				seeded(() => arrange(instance));
+				show();
+			};
+			// Placing the whole dictionary blocks the browser for about a second: let it paint the skeleton first.
+			if (nodes.length > LARGE) requestAnimationFrame(() => setTimeout(place));
+			else place();
 		}
 		const stopWheel = wheelZoom(instance, container, () => 1.5);
 		untrack(mark);
@@ -196,6 +205,7 @@
 </script>
 
 <div class="graph" class:placing={!placed} bind:this={container} role="img" aria-label={t('dict.aria')}></div>
+{#if !placed}<Skeleton variant="nodes" />{/if}
 <div class="zoom" role="group" aria-label={t('graph.zoom')}>
 	<button aria-label={t('graph.zoomIn')} title={t('graph.zoomIn')} onclick={() => zoomBy(1.4)}>+</button>
 	<button aria-label={t('graph.zoomOut')} title={t('graph.zoomOut')} onclick={() => zoomBy(1 / 1.4)}>−</button>

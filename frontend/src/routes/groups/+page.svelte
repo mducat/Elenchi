@@ -16,10 +16,8 @@
 	let code = $state('');
 
 	$effect(() => {
-		if (!session.handle) {
-			loaded = true;
-			return;
-		}
+		if (!session.handle) return;
+		loaded = false;
 		api.myGroups()
 			.then((g) => (groups = g))
 			.catch((e) => (error = errorMessage(e)))
@@ -54,7 +52,9 @@
 <p class="muted intro">{t('groups.intro')}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
-{#if !session.handle}
+{#if !session.handle && session.mode === 'unknown'}
+	<Skeleton variant="cards" count={2} />
+{:else if !session.handle}
 	<p class="muted">{t('groups.signIn')}</p>
 {:else}
 	<div class="grid2">

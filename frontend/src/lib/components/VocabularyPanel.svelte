@@ -5,11 +5,13 @@
 	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { VocabularyRelation, VocabularyTerm } from '$lib/types';
+	import Skeleton from './Skeleton.svelte';
 
 	let { debateId }: { debateId: string } = $props();
 	const RELATIONS: VocabularyRelation[] = ['SAME_AS', 'BROADER', 'PART_OF', 'NEW'];
 
 	let terms = $state<VocabularyTerm[]>([]);
+	let loaded = $state(false);
 	let label = $state('');
 	let relation = $state<VocabularyRelation>('SAME_AS');
 	let target = $state('');
@@ -19,12 +21,14 @@
 	async function load() {
 		try {
 			terms = await api.vocabulary(debateId);
+			loaded = true;
 		} catch (e) {
 			error = errorMessage(e);
 		}
 	}
 	$effect(() => {
 		void debateId;
+		loaded = false;
 		load();
 	});
 
@@ -112,7 +116,9 @@
 	{/if}
 
 	<h3>{t('voc.added')}</h3>
-	{#if added.length}
+	{#if !loaded}
+		{#if !error}<Skeleton variant="lines" count={3} />{/if}
+	{:else if added.length}
 		<ul class="added">
 			{#each added as { term, l } (l.id)}
 				<li>
@@ -127,14 +133,16 @@
 		<p class="small muted">{t('voc.none')}</p>
 	{/if}
 
-	<details>
-		<summary>{t('voc.common', { n: common.length })}</summary>
-		<ul class="small common">
-			{#each common as x (x.key)}
-				<li>{x.labels.filter((l) => l.shared).map((l) => l.text).join(', ')}{#if x.definition}{' '}<span class="muted">({x.definition})</span>{/if}</li>
-			{/each}
-		</ul>
-	</details>
+	{#if loaded}
+		<details>
+			<summary>{t('voc.common', { n: common.length })}</summary>
+			<ul class="small common">
+				{#each common as x (x.key)}
+					<li>{x.labels.filter((l) => l.shared).map((l) => l.text).join(', ')}{#if x.definition}{' '}<span class="muted">({x.definition})</span>{/if}</li>
+				{/each}
+			</ul>
+		</details>
+	{/if}
 </section>
 
 <style>

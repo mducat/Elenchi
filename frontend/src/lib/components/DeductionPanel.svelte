@@ -6,6 +6,7 @@
 	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { Deduction, DeductionSource } from '$lib/types';
+	import Skeleton from './Skeleton.svelte';
 
 	let { debateId, onchange }: { debateId: string; onchange: () => void } = $props();
 
@@ -102,6 +103,8 @@
 		{/if}
 	{:else if items}
 		<p class="small muted">{t('ded.none')}</p>
+	{:else if !error}
+		<Skeleton variant="lines" count={4} />
 	{/if}
 </section>
 

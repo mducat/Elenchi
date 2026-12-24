@@ -21,6 +21,7 @@
 	import { t, tOr, statusLabel } from '$lib/i18n.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { MAX_ZOOM, MIN_ZOOM, cssVar, elkPositions, seeded, wheelZoom, zoomAt } from '$lib/canvas';
+	import Skeleton from './Skeleton.svelte';
 
 	let {
 		graph,
@@ -204,8 +205,10 @@
 	let layoutRun = 0;
 	// A fit requested by a run that a newer run superseded still has to happen.
 	let fitPending = false;
-	/** Hidden until the first layout has placed the nodes (ELK is asynchronous). */
+	/** Hidden until the layout has placed the nodes (ELK is asynchronous). */
 	let placed = $state(false);
+	/** A skeleton stands in the first time; later layouts are quick, and it would only flash. */
+	let everPlaced = $state(false);
 
 	async function runElk(instance: cytoscape.Core, fit: boolean, run: number) {
 		const pos = await elkPositions(instance, {
@@ -238,7 +241,7 @@
 		const common = { fit, padding: 40, animate: false, nodeDimensionsIncludeLabels: true };
 		const done = () => {
 			if (run !== layoutRun) return;
-			placed = true;
+			placed = everPlaced = true;
 			fitPending = false;
 			onplaced?.();
 		};
@@ -429,6 +432,7 @@
 
 <div class="graph" class:bare class:placing={!placed} style:height bind:this={container} role="img"
 	aria-label={t('graphView.aria')}></div>
+{#if !everPlaced}<Skeleton variant="nodes" />{/if}
 {#if graph.truncated}<p class="small muted">{t('graphView.truncated')}</p>{/if}
 
 <style>

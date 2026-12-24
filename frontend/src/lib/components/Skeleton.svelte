@@ -8,8 +8,9 @@
 		count = 3,
 		height = '12rem'
 	}: {
-		/** lines: a paragraph · cards: boxed items · posts: discussion messages · header: a page title · block: one area */
-		variant?: 'lines' | 'cards' | 'posts' | 'header' | 'block';
+		/** lines: a paragraph · cards: boxed items · posts: discussion messages · header: a page title · block: one area ·
+		    nodes: a graph, filling the nearest positioned parent */
+		variant?: 'lines' | 'cards' | 'posts' | 'header' | 'block' | 'nodes';
 		count?: number;
 		height?: string;
 	} = $props();
@@ -17,6 +18,10 @@
 	// Varied, stable widths so it reads as text, not as a barcode.
 	const widths = ['92%', '78%', '85%', '64%', '88%', '70%'];
 	const w = (i: number) => widths[i % widths.length];
+
+	// The drawn graph: centre and width of each box, in % of the area, and which boxes are linked.
+	const BOXES = [[50, 15, 15], [27, 34, 12], [73, 33, 14], [13, 55, 10], [38, 56, 14], [62, 57, 11], [87, 54, 11], [25, 78, 13], [50, 80, 11], [75, 79, 14]];
+	const LINKS = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 5], [2, 6], [4, 7], [4, 8], [5, 9]];
 </script>
 
 <div class={`skeleton ${variant}`} role="status" aria-live="polite" aria-busy="true">
@@ -48,6 +53,11 @@
 					</div>
 				</div>
 			{/each}
+		{:else if variant === 'nodes'}
+			<svg viewBox="0 0 100 100" preserveAspectRatio="none">
+				{#each LINKS as [a, b]}<line x1={BOXES[a][0]} y1={BOXES[a][1]} x2={BOXES[b][0]} y2={BOXES[b][1]} />{/each}
+			</svg>
+			{#each BOXES as [x, y, width]}<span class="sk box" style:left={`${x}%`} style:top={`${y}%`} style:width={`${width}%`}></span>{/each}
 		{:else}
 			<span class="sk block" style:height></span>
 		{/if}
@@ -70,4 +80,10 @@
 	.avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; }
 	.post-lines { flex: 1; display: grid; gap: .45rem; }
 	.block { width: 100%; border-radius: 10px; }
+	.nodes { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+	/* Only the opacity moves: it goes on while the browser is busy placing a large graph. */
+	.nodes > div { --drawn: color-mix(in srgb, var(--ink-3) 30%, var(--paper)); position: absolute; inset: 0; animation: elenchi-pulse 1.6s ease-in-out infinite; }
+	.nodes svg { width: 100%; height: 100%; }
+	.nodes line { stroke: var(--drawn); stroke-width: 2; vector-effect: non-scaling-stroke; }
+	.nodes .box { position: absolute; min-width: 3.2rem; height: 2.2rem; border-radius: 8px; transform: translate(-50%, -50%); background: var(--drawn); animation: none; }
 </style>

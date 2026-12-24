@@ -1168,6 +1168,13 @@ func AllUserRoleValues() []UserRole {
 	}
 }
 
+type Acceptance struct {
+	UserID      uuid.UUID          `json:"user_id"`
+	StatementID uuid.NullUUID      `json:"statement_id"`
+	InferenceID uuid.NullUUID      `json:"inference_id"`
+	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
+}
+
 type AppUser struct {
 	ID               uuid.UUID          `json:"id"`
 	Handle           string             `json:"handle"`

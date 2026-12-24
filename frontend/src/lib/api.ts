@@ -2,7 +2,7 @@ import { session } from './session.svelte';
 import { i18n, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
-	AnalysisPreview,
+	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
 	ContributionVersion, Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
@@ -127,6 +127,11 @@ export const api = {
 	/** For its author: takes a post, a claim, an argument or an objection out of the debate. */
 	withdraw: (kind: Withdrawable, id: string) => request<void>('PUT', `/${kind}/${id}/withdrawal`),
 	putBack: (kind: Withdrawable, id: string) => request<void>('DELETE', `/${kind}/${id}/withdrawal`),
+	/** What the caller accepts: nobody else can read it. */
+	acceptances: () => request<AcceptedInDebate[]>('GET', '/users/me/acceptances'),
+	accept: (kind: 'statements' | 'inferences', id: string) => request<void>('PUT', `/${kind}/${id}/acceptance`),
+	/** A claim takes with it the accepted arguments it has a part in. */
+	unaccept: (kind: 'statements' | 'inferences', id: string) => request<void>('DELETE', `/${kind}/${id}/acceptance`),
 	answerQuestion: (id: string, b: { mode: 'ANSWER' | 'CONCEDE'; answer?: { text: string; kind: StatementKind; language: string; occurrence?: { contribution_id: string; start: number; end: number } } }) =>
 		request<CriticalQuestion>('POST', `/critical-questions/${id}/answers`, b),
 	assessAnswer: (id: string, verdict: Verdict, note?: string) =>

@@ -53,6 +53,13 @@ export interface Contribution {
 /** What a post said, and since when. */
 export interface ContributionVersion { text: string; language: string; since: string }
 export interface ClaimRef { id: UUID; text: string }
+/** A claim somebody accepts. `former`: what it said then, if it says something else now. `scheme`: as in a premise that has its own. */
+export interface AcceptedClaim { id: UUID; canonical_id: UUID; text: string; former?: string; withdrawn: boolean; scheme?: string }
+export interface AcceptedArgument {
+	id: UUID; scheme: string; review_status: ReviewStatus; premises: AcceptedClaim[]; conclusion: AcceptedClaim; accepted_at: string;
+}
+/** `claims`: those accepted on their own, even when an accepted argument has them too. */
+export interface AcceptedInDebate { debate: DebateRef; arguments: AcceptedArgument[]; claims: AcceptedClaim[] }
 /** What a post answers. */
 export interface RepliedTo { contribution_id?: UUID; author_handle?: string; text?: string; claim?: ClaimRef }
 

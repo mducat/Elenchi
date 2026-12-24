@@ -47,7 +47,9 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Pivot search beyond one change** | M–L | Minimal sets of up to three moves (objections, arguments, questions, value swaps) that change a claim (§7.5). |
 | ✅ | **Crucial questions** (research agenda next) | M | Rank open questions by dependent conclusions; turn them into tasks, which anybody can end by saying what was found (§11.2). |
 | ✅ | **Plain-language debate summary** | M | State of the debate — agreed, disputed (and why), missing — every sentence linked to its nodes, nothing invented (§11.5). |
-| ⬜ | Accepted arguments in one view | L | The arguments a person accepts, together. Then the coherent sets of starting points ("axioms") among them, which can be named, and the sets other people accept. Needs a way to say "I accept this" (today one can only review), and each person's choice of what others see. Close to the private consistency check below. |
+| ✅ | **Accepted arguments in one view** | M | "I accept" on a claim or on an argument with its claims; `/accepted` gathers them by debate, and says what was reworded or withdrawn since. Only the person sees it. |
+| ⬜ | Coherent sets of starting points | M | Among what a person accepts, the claims that nothing else accepted supports ("axioms"), those that contradict each other, and the coherent sets, which can be named. Close to the private consistency check below. |
+| ⬜ | The sets other people accept | M | Comparing them, each person choosing what others see. |
 
 ## Discovery and community
 

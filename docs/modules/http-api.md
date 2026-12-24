@@ -17,6 +17,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_debates.go`, `handlers_statements.go`, `handlers_arguments.go` | Core graph: debates, statements, inferences, conflicts, questions |
 | `proposals.go` | Reviewing an argument or an objection, asking for another opinion, withdrawing and putting back |
 | `tasks.go` | What is looked for to answer a question: starting a research, ending it with what it came to, taking it up again |
+| `handlers_acceptances.go` | What the caller accepts, which only they can read |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |
@@ -41,6 +42,8 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   listed in `Graph.withdrawn` and can be put back (`DELETE`). A claim that somebody else makes too,
   or rests on, cannot be withdrawn; one's own argument or objection always can. A post always can
   too: it takes with it the claims that nothing else holds (`claim_held`, in migration 0018).
+- Accepting a claim or an argument (`PUT …/acceptance`) is personal: it is not a review, changes
+  nothing in the debate, sends no live update and records no event. It holds for the words accepted.
 - `postText` is what others read of a post that was withdrawn, erased or hidden. Anything that shows
   the text of a post, or a quotation of it, goes through it or leaves the post out.
 - `ELENCHI_AUTH_MODE=dev` trusts a request header: local use only.

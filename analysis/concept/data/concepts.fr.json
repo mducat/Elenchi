@@ -293,6 +293,7 @@
     {"id": "afrique", "kind": "place", "labels": ["Afrique", "africain"], "broader": ["continent"], "definition": "continent situé au sud de la France"},
     {"id": "turquie", "kind": "place", "labels": ["Turquie", "turc"], "broader": ["pays"], "definition": "pays situé au sud de l'Ukraine, dont la capitale est Ankara"},
     {"id": "bruxelles", "kind": "place", "labels": ["Bruxelles"], "broader": ["ville"], "part_of": ["union-europeenne"], "definition": "capitale de la Belgique, où siègent des institutions européennes", "links": {"HAS": ["commission-europeenne"]}},
+    {"id": "londres", "kind": "place", "labels": ["Londres"], "broader": ["ville"], "part_of": ["royaume-uni"], "definition": "capitale du Royaume-Uni"},
     {"id": "strasbourg", "kind": "place", "labels": ["Strasbourg"], "broader": ["ville"], "part_of": ["union-europeenne"], "definition": "ville de France où siège le Parlement européen", "links": {"HAS": ["parlement-europeen"]}},
     {"id": "langue-commune", "labels": ["langue commune", "langue partagée", "langue véhiculaire", "lingua franca"], "broader": ["langue"], "definition": "langue que tous les membres d'un groupe parlent"},
     {"id": "langue-officielle", "labels": ["langue officielle"], "broader": ["langue"], "definition": "langue reconnue par la loi d'un pays"},

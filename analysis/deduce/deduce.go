@@ -6,6 +6,7 @@ package deduce
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -17,11 +18,17 @@ import (
 // maxSteps bounds how many rules follow one another: each may add an error.
 const maxSteps = 3
 
+// maxKinds bounds the kinds or parts listed for one ban. Beyond, only those the debate
+// speaks of are kept: nobody needs every country of Europe.
+const maxKinds = 3
+
 // Fact is a clause of a statement, with its structure.
 type Fact struct {
 	ID    string
 	Text  string
 	Frame *frame.Frame
+	// Unread are the words the frame does not account for. Nothing is drawn from such a fact.
+	Unread []string
 }
 
 // Strength says how far a conclusion can be trusted when its facts are true.
@@ -61,11 +68,17 @@ type engine struct {
 	facts []Fact
 	out   []*Conclusion
 	seen  map[string]bool
+	named map[string]bool // concepts the facts speak of
 }
 
 // Deduce returns what follows from the facts and is not already among them.
 func Deduce(g *concept.Graph, facts []Fact) []*Conclusion {
-	e := &engine{g: g, kinds: map[string][]string{}, parts: map[string][]string{}, facts: facts, seen: map[string]bool{}}
+	e := &engine{g: g, kinds: map[string][]string{}, parts: map[string][]string{}, facts: facts, seen: map[string]bool{}, named: map[string]bool{}}
+	for _, f := range facts {
+		for _, id := range f.Frame.Concepts() {
+			e.named[id] = true
+		}
+	}
 	for _, c := range g.Dictionary().Concepts {
 		for _, p := range c.Broader {
 			e.kinds[p] = append(e.kinds[p], c.ID)
@@ -76,7 +89,7 @@ func Deduce(g *concept.Graph, facts []Fact) []*Conclusion {
 	}
 	known := []*Conclusion{} // stated facts first, then what they give
 	for _, f := range facts {
-		if e.clear(f.Frame) {
+		if len(f.Unread) == 0 && clear(f.Frame) {
 			known = append(known, &Conclusion{Text: f.Text, Strength: Sure, From: []string{f.ID}, Frame: f.Frame})
 		}
 	}
@@ -130,32 +143,47 @@ func (e *engine) add(c *Conclusion) bool {
 	return true
 }
 
-// clear reports whether a frame was fully understood: a word unknown to the dictionary or
-// a complement without a role could change the meaning.
-func (e *engine) clear(f *frame.Frame) bool {
-	if f == nil || strings.HasPrefix(f.Process, "~") || f.Negated || f.Modality != "" && f.Modality != "norme" || len(f.Rest) > 0 || f.Holder != nil || f.Theme == nil && f.Place == nil {
+// limits are the complements that only say when, where or how much. A conclusion keeps them.
+// Any other may change what is claimed: "sans", "plus … que", "qui …".
+var limits = []string{"dans", "en", "depuis", "pendant", "après", "avant", "quand"}
+
+// clear reports whether a frame can be reasoned with. Words unknown to the dictionary are
+// fine: they only equal themselves.
+func clear(f *frame.Frame) bool {
+	if f == nil || f.Negated || f.Modality != "" && f.Modality != "norme" || f.Theme == nil && f.Place == nil {
 		return false
 	}
-	return !slices.ContainsFunc(f.Roles(), func(r frame.Role) bool { return !e.plain(r.Arg) })
-}
-
-func (e *engine) plain(a *frame.Arg) bool {
-	switch {
-	case a == nil:
-		return true
-	case a.And != nil || a.Of != nil || len(a.Mods) > 0:
-		return false
-	case a.Frame != nil:
-		return e.clear(a.Frame)
+	for k := range f.Rest {
+		if !slices.Contains(limits, k) {
+			return false
+		}
 	}
-	return e.g.Concept(a.Concept) != nil
+	return !slices.ContainsFunc(f.Roles(), func(r frame.Role) bool {
+		return r.Arg != nil && r.Arg.Frame != nil && !clear(r.Arg.Frame) && !bare(r.Arg.Frame)
+	})
 }
 
+// bare is an action without complements: "fumer".
+func bare(f *frame.Frame) bool {
+	return !f.Negated && f.Modality == "" && len(f.Rest) == 0 && !slices.ContainsFunc(f.Roles(), func(r frame.Role) bool { return r.Arg != nil })
+}
+
+// name is the concept of a participant that nothing specifies, or "".
 func name(a *frame.Arg) string {
-	if a == nil || a.Frame != nil {
+	if a == nil || a.Frame != nil || a.And != nil || a.Of != nil || len(a.Mods) > 0 {
 		return ""
 	}
 	return a.Concept
+}
+
+// thing names a participant with all that specifies it, amounts aside, or is "" for an action.
+func thing(a *frame.Arg) string {
+	if a == nil || a.Frame != nil || a.And != nil {
+		return ""
+	}
+	b := *a
+	b.Quantity = nil
+	return b.String()
 }
 
 func arg(id string) *frame.Arg { return &frame.Arg{Concept: id} }
@@ -172,19 +200,19 @@ func (e *engine) alone(c *Conclusion) []*Conclusion {
 	// A ban on a whole kind, or in a whole place, covers each of its kinds or parts. An
 	// opening does not: "la musique ouvre la France au monde" says nothing of each town.
 	case f.Process == "acces" && f.Direction < 0 && (f.Theme == nil || f.Theme.Quantity == nil):
-		for _, k := range e.kinds[name(f.Theme)] {
+		for _, k := range e.notable(e.kinds[name(f.Theme)]) {
 			d := *f
 			d.Theme = arg(k)
 			derive(d, "« %s » est une sorte de « %s »", e.label(k), e.label(name(f.Theme)))
 		}
-		for _, p := range e.parts[name(f.Place)] {
+		for _, p := range e.notable(e.parts[name(f.Place)]) {
 			d := *f
 			d.Place = arg(p)
 			derive(d, "« %s » fait partie de « %s »", e.label(p), e.label(name(f.Place)))
 		}
 	// A source of one kind of thing is a source of that thing, no longer the main one.
 	case f.Process == "origine" && f.Direction > 0 && f.Modality == "" && name(f.Theme) != "" && f.Cause != nil:
-		for _, p := range e.g.Concept(f.Theme.Concept).Broader {
+		for _, p := range e.broader(name(f.Theme)) {
 			d := *f
 			d.Theme, d.Main, d.Extent = arg(p), false, nil
 			derive(d, "« %s » est une sorte de « %s »", e.label(f.Theme.Concept), e.label(p))
@@ -193,10 +221,18 @@ func (e *engine) alone(c *Conclusion) []*Conclusion {
 	return out
 }
 
+// notable leaves out the kinds or parts nobody mentions when there are many.
+func (e *engine) notable(ids []string) []string {
+	if len(ids) <= maxKinds {
+		return ids
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !e.named[id] })
+}
+
 // chain joins "x changes a thing" to "that thing causes y".
 func (e *engine) chain(first, second *Conclusion) []*Conclusion {
 	a, b := first.Frame, second.Frame
-	if a.Process != "quantite" || a.Modality != "" || b.Modality != "" || a.Cause == nil || b.Cause == nil || name(a.Theme) == "" {
+	if a.Process != "quantite" || a.Modality != "" || b.Modality != "" || a.Cause == nil || b.Cause == nil || thing(a.Theme) == "" || len(a.Rest) > 0 {
 		return nil
 	}
 	d := *b
@@ -208,8 +244,7 @@ func (e *engine) chain(first, second *Conclusion) []*Conclusion {
 	}
 	var assumes string
 	if cause := b.Cause.Frame; cause != nil { // "moins de NO2 améliore la santé"
-		if cause.Process != "quantite" || cause.Direction != a.Direction || name(cause.Theme) == "" ||
-			!slices.Contains(e.kindOf(a.Theme.Concept), cause.Theme.Concept) || !e.samePlace(a.Place, cause.Place) {
+		if cause.Process != "quantite" || cause.Direction != a.Direction || cause.Cause != nil || !e.covers(a.Theme, cause.Theme) || !e.samePlace(a.Place, cause.Place) {
 			return nil
 		}
 	} else { // "le trafic est une source de NO2"
@@ -221,10 +256,11 @@ func (e *engine) chain(first, second *Conclusion) []*Conclusion {
 		default:
 			return nil
 		}
-		switch thing, source := a.Theme.Concept, b.Cause.Concept; {
-		case thing == source:
-		case slices.Contains(e.g.Concept(source).Broader, thing):
-			assumes = fmt.Sprintf(" (en comprenant « %s » comme « %s »)", e.label(thing), e.label(source))
+		x, source := name(a.Theme), name(b.Cause)
+		switch {
+		case thing(a.Theme) == thing(b.Cause):
+		case x != "" && source != "" && slices.Contains(e.broader(source), x):
+			assumes = fmt.Sprintf(" (en comprenant « %s » comme « %s »)", e.label(x), e.label(source))
 		default:
 			return nil
 		}
@@ -240,20 +276,27 @@ func (e *engine) chain(first, second *Conclusion) []*Conclusion {
 	}
 	steps := append(slices.Clone(first.Steps), second.Steps...)
 	return []*Conclusion{{Strength: Likely, From: append(slices.Clone(first.From), second.From...), Frame: &d,
-		Steps: append(steps, fmt.Sprintf("la première cause agit sur la seconde : « %s »%s", e.label(a.Theme.Concept), assumes))}}
+		Steps: append(steps, fmt.Sprintf("la première cause agit sur la seconde : « %s »%s", e.noun(a.Theme), assumes))}}
 }
 
-// kindOf lists a concept and all it is a kind of. Parts are left out.
-func (e *engine) kindOf(id string) []string {
-	out := []string{id}
-	for i := 0; i < len(out); i++ {
-		for _, p := range e.g.Concept(out[i]).Broader {
-			if !slices.Contains(out, p) {
-				out = append(out, p)
-			}
-		}
+// covers reports whether a is b, or a kind of b. Parts are left out.
+func (e *engine) covers(a, b *frame.Arg) bool {
+	if thing(a) != "" && thing(a) == thing(b) {
+		return true
 	}
-	return out
+	x, y := name(a), name(b)
+	kinds := []string{x}
+	for i := 0; i < len(kinds); i++ {
+		kinds = append(kinds, e.broader(kinds[i])...) // the graph has no circles
+	}
+	return x != "" && slices.Contains(kinds, y)
+}
+
+func (e *engine) broader(id string) []string {
+	if c := e.g.Concept(id); c != nil {
+		return c.Broader
+	}
+	return nil
 }
 
 func (e *engine) samePlace(a, b *frame.Arg) bool {
@@ -305,7 +348,35 @@ func (e *engine) label(id string) string {
 	if c := e.g.Concept(id); c != nil && len(c.Labels) > 0 {
 		return c.Labels[0]
 	}
-	return id
+	return strings.TrimPrefix(id, "~")
+}
+
+// noun writes a participant that is not an action.
+func (e *engine) noun(a *frame.Arg) string {
+	if a.And != nil {
+		var parts []string
+		for _, b := range a.And {
+			parts = append(parts, e.noun(b))
+		}
+		if a.Or {
+			return strings.Join(parts, " ou ")
+		}
+		return strings.Join(parts, " et ")
+	}
+	s := e.label(a.Concept)
+	for _, m := range a.Mods {
+		if prep, of, ok := strings.Cut(m, ":"); ok {
+			s += " " + prep + " " + e.label(of)
+		} else {
+			s += " " + e.label(m)
+		}
+	}
+	if a.Of != nil && a.Of.Frame == nil {
+		s += " de " + e.noun(a.Of)
+	} else if a.Of != nil {
+		s += " de " + e.sentence(a.Of.Frame)
+	}
+	return s
 }
 
 // sentence writes a frame for people. Without articles, since the dictionary has no gender.
@@ -317,7 +388,7 @@ func (e *engine) sentence(f *frame.Frame) string {
 		if a.Frame != nil {
 			return e.sentence(a.Frame)
 		}
-		return e.label(a.Concept)
+		return e.noun(a)
 	}
 	pick := func(more, less string) string {
 		if f.Direction > 0 {
@@ -338,7 +409,16 @@ func (e *engine) sentence(f *frame.Frame) string {
 	case "origine":
 		s = "source de : " + thing
 	default:
-		s = strings.ReplaceAll(f.Process, "-", " ") + pick(" (+)", " (−)") + " : " + thing
+		s = strings.ReplaceAll(strings.TrimPrefix(f.Process, "~"), "-", " ") + pick("", " (−)")
+		if f.Theme != nil {
+			s += " : " + thing
+		}
+	}
+	if f.Holder != nil {
+		s += ", pour : " + of(f.Holder)
+	}
+	for _, k := range slices.Sorted(maps.Keys(f.Rest)) {
+		s += ", " + k + " : " + of(f.Rest[k])
 	}
 	if f.Place != nil {
 		s += ", lieu : " + of(f.Place)

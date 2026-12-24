@@ -61,6 +61,7 @@ func TestDeduceNothing(t *testing.T) {
 		{"Fermer le centre-ville aux voitures réduit le bruit", "Le tabac cause le cancer"}, // nothing in common
 		{"Les voitures sont dangereuses"},                                                   // "voiture CAUSES pollution" is not used
 		{"Le péage urbain réduit le trafic routier en France", "Le trafic routier est une source de bruit en Allemagne"},
+		{"Il faut interdire les voitures polluantes"}, // electric cars may be spared
 	} {
 		for text, c := range deduced(t, texts...) {
 			if len(c.From) > 1 || len(texts) == 1 { // one fact may give its broader kinds
@@ -78,5 +79,12 @@ func TestDeduceStated(t *testing.T) {
 		if got[text] != nil {
 			t.Errorf("%q is already stated", text)
 		}
+	}
+}
+
+func TestDeduceUnknownWords(t *testing.T) {
+	got := deduced(t, "Fermer le centre-ville aux voitures réduit le NO2", "Là où le NO2 a baissé, les hospitalisations pour asthme ont baissé aussi")
+	if got["[accès interdit : voiture, lieu : centre-ville] → moins de : hospitalisation pour asthme"] == nil {
+		t.Errorf("got %v", got)
 	}
 }

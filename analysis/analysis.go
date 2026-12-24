@@ -170,7 +170,7 @@ func (a *Analyzer) facts(s Statement) []deduce.Fact {
 		if c.Frame == nil {
 			return nil
 		}
-		facts = append(facts, deduce.Fact{ID: s.ID, Text: c.Text, Frame: c.Frame})
+		facts = append(facts, deduce.Fact{ID: s.ID, Text: c.Text, Frame: c.Frame, Unread: c.Unread})
 	}
 	return facts
 }

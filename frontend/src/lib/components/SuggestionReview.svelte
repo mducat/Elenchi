@@ -10,7 +10,7 @@
 		debateId: string; contributionId: string; jobId?: string;
 		/** To the question of the debate: the claims accepted here are linked to them. */
 		answers: DebateAnswers | null;
-		onchange: () => void;
+		onchange: () => unknown;
 	} = $props();
 
 	const KINDS: StatementKind[] = ['FACT', 'NORM', 'DEF', 'QUAL', 'MODAL'];

@@ -1,13 +1,16 @@
 <script lang="ts">
 	// Claims that bear on no answer of the debate. For each one, in turn: which answer does it
 	// speak for or against?
+	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { DebateAnswer, UnlinkedClaim } from '$lib/types';
 
 	let { debateId, claims, answers, onchange }: {
-		debateId: string; claims: UnlinkedClaim[]; answers: DebateAnswer[]; onchange: () => void;
+		debateId: string; claims: UnlinkedClaim[]; answers: DebateAnswer[];
+		/** Reloads the debate. */
+		onchange: () => unknown;
 	} = $props();
 
 	const FEW = 5;
@@ -17,11 +20,14 @@
 	let chosen = $state<string | null>(null);
 	const opened = $derived(chosen === '' || claims.some((c) => c.statement_id === chosen) ? chosen : claims[0]?.statement_id);
 
+	let list = $state<HTMLElement | null>(null);
 	async function act(work: () => Promise<unknown>) {
 		error = '';
 		try {
 			await work();
-			onchange();
+			await onchange();
+			await tick();
+			list?.querySelector<HTMLElement>('.open a')?.focus(); // on to the next claim
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -30,7 +36,7 @@
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
-<ul>
+<ul bind:this={list}>
 	{#each everything ? claims : claims.slice(0, FEW) as c (c.statement_id)}
 		{@const open = !!session.handle && c.statement_id === opened}
 		<li class:open>
@@ -48,9 +54,9 @@
 			{#if open}
 				<ul class="answers">
 					{#each answers as a (a.statement_id)}
-						<li role="group" aria-labelledby={`link-${a.statement_id}`}>
+						<li>
 							<span id={`link-${a.statement_id}`}>{a.text}</span>
-							<span class="sides">
+							<span class="sides" role="group" aria-labelledby={`link-${a.statement_id}`}>
 								<button onclick={() => link(c.statement_id, a.statement_id, 'FOR')}>{t('summary.for')}</button>
 								<button onclick={() => link(c.statement_id, a.statement_id, 'AGAINST')}>{t('summary.against')}</button>
 							</span>

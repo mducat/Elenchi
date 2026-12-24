@@ -15,8 +15,10 @@
 
 	const MAX = 12; // per debate
 	let named = $state<string[]>([]);
+	let changed = $state(false);
 	$effect(() => {
-		const q = question?.trim() ?? '';
+		if (question === undefined || changed) return;
+		const q = question.trim();
 		const language = i18n.locale;
 		let current = true;
 		const timer = setTimeout(async () => {
@@ -29,7 +31,6 @@
 		};
 	});
 
-	let changed = $state(false);
 	$effect(() => {
 		const proposed = question === undefined ? suggested : named;
 		if (!changed) answers = [...proposed];

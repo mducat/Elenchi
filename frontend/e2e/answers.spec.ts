@@ -76,7 +76,8 @@ test('claims are linked to the answers they speak for or against', async ({ brow
 	const unlinked = page.getByRole('region', { name: 'Not linked to an answer yet' });
 	await unlinked.getByRole('group', { name: close }).getByRole('button', { name: 'For' }).click();
 	await expect(card(page, close).getByRole('link', { name: 'Car traffic pollutes the air awaiting review' })).toBeVisible();
-	await unlinked.getByRole('button', { name: 'This is an answer to the question' }).click(); // the next claim opened
+	await expect(unlinked.getByRole('link', { name: 'The city should do nothing' })).toBeFocused(); // the next claim opened
+	await unlinked.getByRole('button', { name: 'This is an answer to the question' }).click();
 	await expect(answers(page)).toHaveText([close, toll, 'The city should do nothing']);
 	await expect(unlinked).toHaveCount(0);
 });

@@ -11,6 +11,7 @@ var (
 	askingEN   = set("what which who whom whose how why when where")
 	modalsEN   = set("should must can could would will may might shall")
 	copulasEN  = set("is are was were")
+	doEN       = set("do does did has have had")
 	pronounsEN = set("i you he she it we they there this that these those one")
 	articlesEN = set("a an the")
 	prepositEN = set("of to in on at for from with without by about between under over against into")
@@ -63,7 +64,7 @@ func english(q string) []string {
 			ws = slices.Insert(ws, n+1, aux)
 		}
 		return []string{tidy(strings.Join(ws[1:], " "))}
-	case either && !slices.Contains([]string{"does", "did", "has", "have", "had"}, aux):
+	case either && low[0] != "if" && !prepositEN[low[0]] && !slices.ContainsFunc(low, auxiliaryEN): // "Trains or planes?"
 		var out []string
 		for _, a := range alternatives.Split(q, -1) {
 			out = append(out, tidy(a))
@@ -72,6 +73,8 @@ func english(q string) []string {
 	}
 	return nil
 }
+
+func auxiliaryEN(w string) bool { return modalsEN[w] || copulasEN[w] || doEN[w] }
 
 // subjectEN counts the words of the subject that starts a question after its auxiliary, or
 // gives 0 when the rules cannot tell.

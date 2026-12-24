@@ -20,7 +20,8 @@
 		reading: Reading;
 		standing: Standing | null;
 		answers: Answers | null;
-		onchange: () => void;
+		/** Reloads the debate. */
+		onchange: () => unknown;
 		onquestions: () => void;
 		/** Opens the step-by-step reading at a point. */
 		onpoint: (statement: string) => void;

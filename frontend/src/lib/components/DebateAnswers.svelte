@@ -8,7 +8,7 @@
 	import AnswerFields from './AnswerFields.svelte';
 	import LinkClaims from './LinkClaims.svelte';
 
-	let { debateId, answers, onchange }: { debateId: string; answers: DebateAnswers; onchange: () => void } = $props();
+	let { debateId, answers, onchange }: { debateId: string; answers: DebateAnswers; onchange: () => unknown } = $props();
 
 	let first = $state<string[]>([]);
 	let error = $state('');
@@ -30,6 +30,7 @@
 	}
 </script>
 
+{#if error}<p class="error" role="alert">{error}</p>{/if}
 {#if answers.answers.length}
 	{#if answers.unlinked.length}
 		<section class="card" aria-labelledby="unlinked-h">
@@ -43,7 +44,6 @@
 		<h3 id="which-h">{t('answers.which')}</h3>
 		<p class="muted">{t('answers.whichHint')}</p>
 		<AnswerFields bind:answers={first} suggested={answers.suggested.map((s) => s.text)} />
-		{#if error}<p class="error" role="alert">{error}</p>{/if}
 		{#if written.length}<button class="start" type="submit">{t('answers.start', { n: written.length })}</button>{/if}
 	</form>
 {/if}
@@ -52,6 +52,6 @@
 	.card { margin: 0; }
 	h3 { font-size: 1.35rem; margin: 0 0 4px; }
 	.muted { max-width: 46rem; margin: 0 0 14px; }
-	.error { margin: 12px 0 0; }
+	.error { margin: 0; }
 	.start { display: block; min-height: 44px; margin-top: 22px; padding: 0 20px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
 </style>

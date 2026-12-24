@@ -191,10 +191,13 @@ func TestEnglishAnswers(t *testing.T) {
 		"Is nuclear power a solution?":                      "Nuclear power is a solution",
 		"Is the carbon tax a good idea or not?":             "The carbon tax is a good idea",
 		"Which one: the train or the plane?":                "The train|The plane",
+		"Keep the old logo or draw a new one?":              "Keep the old logo|Draw a new one",
 
 		"Is the tax on carbon fair?":              "", // the subject ends nowhere the rules can see
 		"Should schools ban phones?":              "",
 		"Should we close the centre or tax cars?": "",
+		"In town, trains or buses?":               "",
+		"If we act, should it be now or later?":   "",
 		"How do we cut traffic?":                  "",
 		"To what extent should we act?":           "",
 		"The future of the centre":                "",

@@ -100,6 +100,28 @@ func TestAnswered(t *testing.T) {
 	}
 }
 
+// A reply that says the claim it answers has a place for it; quoting it is not saying it.
+func TestSaysTheClaimAnswered(t *testing.T) {
+	a := analyzer(t)
+	for text, want := range map[string]string{
+		"Les bus suffisent. Il faut fermer le centre aux voitures !":                                 "Il faut fermer le centre aux voitures",
+		"Oui, la pollution dépasse les seuils.":                                                      "",
+		"Il faut fermer le centre aux voitures. Je ne suis pas d'accord, les bus sont pleins.":       "",
+		"Il faut fermer le centre aux voitures. C'est faux, les bus sont pleins.":                    "",
+		"Il ne faut pas fermer le centre aux voitures.":                                              "",
+		"Tu dis qu’il faut fermer le centre aux voitures, mais les bus sont pleins tous les matins.": "",
+	} {
+		c := a.Reply(text, "Il faut fermer le centre aux voitures").Claims[0]
+		if got := string([]rune(text)[c.Start:c.End]); got != want {
+			t.Errorf("%s: said %q, want %q", text, got, want)
+		}
+	}
+	b := argument.English().Reply("The centre must be closed to cars! Buses are full.", "The centre must be closed to cars")
+	if len(b.Claims) != 2 || b.Claims[0].End != 33 || len(b.Links) != 1 || b.Links[0].Kind != argument.Support {
+		t.Errorf("same words: %+v", b)
+	}
+}
+
 func FuzzReply(f *testing.F) {
 	a := analyzer(f)
 	for _, r := range [][2]string{

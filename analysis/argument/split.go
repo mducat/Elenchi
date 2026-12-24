@@ -231,6 +231,7 @@ type clause struct {
 	joint joint
 	word  string
 	label bool // words before a colon, without a verb
+	opens bool // "Parce que …" opens the sentence: it explains the one before
 }
 
 // clauses cuts a sentence at the words and marks that join two claims, when there is a

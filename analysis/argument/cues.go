@@ -10,6 +10,7 @@ import (
 type cues struct {
 	joints                            *regexp.Regexp // where a sentence can be cut
 	contrastWord, becauseWord, soWord map[string]bool
+	reason                            *regexp.Regexp // "parce que" at the start of a sentence
 	subject, subordinate, verb        *regexp.Regexp // how a new claim starts; a clause that is not one alone
 	intro                             *regexp.Regexp // words before a claim that are not part of it
 	concludes, therefore, contrast    *regexp.Regexp
@@ -142,6 +143,7 @@ var french = &cues{
 	contrastWord: words("mais|sauf que|sauf qu'|pourtant|cependant|toutefois|or"),
 	elliptic:     re(`^\s*(?:pas|non|même pas|surtout pas|` + frFalse + `|fausse|inexacte|trompeuse)(?:\s|$|\.)`),
 	becauseWord:  words("car|parce que|parce qu'|puisque|puisqu'"),
+	reason:       re(`^(?:car\s+|(?:parce |puis)qu(?:e\s+|'))`),
 	soWord:       words("donc"),
 	subject: re(`^\s*(?:l[ea]s?|l'|un|une|des|ces?|cet|cette|cela|ça|c'|ils?|elles?|on|nous|vous|je|j'|tu|il|mon|ma|mes|ton|ta|tes|son|sa|ses|notre|nos|votre|vos|leurs?|` +
 		`chaque|plusieurs|certaine?s|beaucoup|aucune?|personne|rien|tout|tous|toutes|là où|si|quand|du|aux?|en)(?:\s|$|\p{L})`),
@@ -226,6 +228,7 @@ var english = &cues{
 	contrastWord: words("but|yet|however|except that"),
 	elliptic:     re(`^\s*(?:not|never)\s`),
 	becauseWord:  words("because|since"),
+	reason:       re(`^because\s+`),
 	soWord:       words("so|therefore"),
 	subject: re(`^\s*(?:(?:the|an?|this|that|these|those|it|its|he|she|they|we|you|i|there|my|your|our|their|his|her|each|every|some|many|most|where|if|when|in)\s|` +
 		`\S+(?:\s+\S+){0,4}\s+(?:is|are|was|were|has|have|had|will|would|can|could|should|must|may|might|do|does|did|fell|rose)\s)`),

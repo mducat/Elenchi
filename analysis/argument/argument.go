@@ -27,7 +27,7 @@ type Claim struct {
 	Resolved bool   `json:"resolved,omitempty"` // Text names what a pronoun stands for
 	Reported bool   `json:"reported,omitempty"` // somebody else's, quoted or attributed
 	Disputed bool   `json:"disputed,omitempty"` // rejected by the author
-	Answered bool   `json:"answered,omitempty"` // not in the text: the claim it answers
+	Answered bool   `json:"answered,omitempty"` // the claim the text answers, with a place in it if it says the same
 }
 
 // Link ties claims, by index, with the words that show it.
@@ -51,6 +51,9 @@ type Breakdown struct {
 type Reader struct {
 	cues *cues
 	verb func(string) bool
+	// Echo tells whether a claim says the same as another, or the contrary. Without it (nil),
+	// only the same words say the same.
+	Echo func(said, claim string) (same, contrary bool)
 }
 
 // French needs a test for finite verbs, which tells a clause from a mere complement.
@@ -127,7 +130,7 @@ type builder struct {
 
 	// A reply (reply.go): the claim answered is the first one.
 	reply   bool
-	asked   bool     // the last sentence was a question: "non" would answer it
+	asked   bool     // the last sentence was another question: "non" would answer it
 	granted bool     // the last claim was granted: "c'est vrai que X, mais …"
 	side    side     // the side the text takes, for the claims to come
 	sideCue string   // the words that said so
@@ -156,7 +159,7 @@ func (b *builder) sentence(s sentence) {
 		return
 	}
 	b.block = false
-	defer func() { b.asked = s.question }()
+	defer func() { b.asked = s.question && !b.asksIt(s.span) }()
 	if s.question {
 		// "Tu crois vraiment que X ?" puts X in doubt; any other question states nothing.
 		b.settle()
@@ -270,7 +273,7 @@ func (b *builder) clause(c clause) {
 	for c.end > c.start && strings.ContainsRune(" .,;!…", b.plain[c.end-1]) {
 		c.end--
 	}
-	if c = b.lead(c); c.start >= c.end {
+	if c = b.explains(b.lead(c)); c.start >= c.end {
 		return
 	}
 	s, cues := b.str(c.span), b.r.cues
@@ -399,6 +402,30 @@ func (b *builder) clause(c clause) {
 	b.own(c)
 }
 
+// explains takes off "parce que" at the start of a sentence that is only a reason: "Oui, parce
+// que X", "Il faut fermer le centre. Parce que X".
+func (b *builder) explains(c clause) clause {
+	s := b.str(c.span)
+	word := b.r.cues.reason.FindString(s)
+	if word == "" || c.joint != plain || strings.Contains(s, ",") { // "parce que X, Y" concludes too
+		return c
+	}
+	c.start += runeLen(word)
+	c.joint, c.word, c.opens = because, strings.TrimSpace(word), true
+	return c
+}
+
+// explained reports whether the claim i is what a clause that starts with "car" explains.
+func (b *builder) explained(i int, c clause) bool {
+	if i < 0 || b.out.Claims[i].Disputed {
+		return false
+	}
+	if c.opens {
+		return b.sentOf[i] == b.sent-1 && b.parOf[i] == b.paragraph && !b.out.Claims[i].Reported
+	}
+	return b.sentOf[i] == b.sent
+}
+
 // own records a claim of the author with its links.
 func (b *builder) own(c clause) {
 	s, cues := b.str(c.span), b.r.cues
@@ -425,6 +452,7 @@ func (b *builder) own(c clause) {
 	b.afterBut[i] = contrast
 	if b.reply && !disputed {
 		b.sides[i] = b.stand(s, c, contrast)
+		b.repeats(i, s, contrast)
 	}
 	if marker != "" {
 		b.out.Claims[i].Text = upperFirst(cues.dropTherefore(b.out.Claims[i].Text))
@@ -446,7 +474,7 @@ func (b *builder) own(c clause) {
 		for _, p := range premises {
 			b.mark(p)
 		}
-	case c.joint == because && previous >= 0 && b.sentOf[previous] == b.sent && !b.out.Claims[previous].Disputed:
+	case c.joint == because && b.explained(previous, c):
 		b.link(Support, []int{i}, previous, c.word)
 		b.mark(i)
 	}
@@ -504,7 +532,11 @@ func (b Breakdown) Merge(same func(i, j int) bool) Breakdown {
 		for n, i := range kept {
 			if (b.Claims[i].Reported == c.Reported || b.Claims[i].Answered) && same(i, j) {
 				to[j] = n
-				out.Claims[n].Disputed = out.Claims[n].Disputed || c.Disputed
+				k := &out.Claims[n]
+				k.Disputed = k.Disputed || c.Disputed
+				if k.Answered && k.End == 0 && !c.Reported { // the text says it too
+					k.Start, k.End = c.Start, c.End
+				}
 				break
 			}
 		}

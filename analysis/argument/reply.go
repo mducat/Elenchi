@@ -25,11 +25,13 @@ type stance struct {
 	cue   string
 	given bool // announced as a reason: "je suis pour, car …"
 	aside bool // a concession: later words do not change it
+	same  bool // it says the claim answered
 }
 
-// Reply breaks down a text that answers a claim. That claim comes first, marked Answered.
-// The claims of the text that nothing else takes are linked to it when the words say on which
-// side they are, and a conclusion that opens the text follows from it.
+// Reply breaks down a text that answers a claim. That claim comes first, marked Answered, with
+// its place in the text when the text says it too. The claims that nothing else takes are
+// linked to it when the words say on which side they are, and a conclusion that opens the text
+// follows from it.
 func (r *Reader) Reply(text, answered string) Breakdown {
 	b := r.builder(text)
 	b.reply = true
@@ -37,7 +39,7 @@ func (r *Reader) Reply(text, answered string) Breakdown {
 	b.sentOf, b.parOf, b.afterBut, b.sides = []int{0}, []int{-1}, []bool{false}, make([]stance, 1)
 	b.read()
 	b.attach()
-	return b.out
+	return b.out.Merge(func(i, j int) bool { return i == 0 && b.sides[j].same })
 }
 
 // opening reports whether the reply has claimed nothing yet: "oui" and "non" at its start are
@@ -85,10 +87,52 @@ func (b *builder) take(s side, cue string) {
 	}
 	b.side, b.sideCue = s, cue
 	for i := 1; i < len(b.sides); i++ {
-		if b.sides[i].side == sideOpen && !b.sides[i].aside {
-			b.sides[i].side, b.sides[i].cue = s, cue
+		switch st := &b.sides[i]; {
+		case st.same && s == sideAgainst: // copied out only to reject it
+			b.out.Claims[i].Reported = true
+		case st.side == sideOpen && !st.aside:
+			st.side, st.cue = s, cue
 		}
 	}
+}
+
+// repeats takes the side of a text that says the claim answered in its own words, or the
+// contrary. The claims to come go with it, and those before unless it contrasts with them.
+func (b *builder) repeats(i int, s string, contrast bool) {
+	side := sideOpen
+	switch same, contrary := b.r.echo(b.out.Claims[i].Text, b.out.Claims[0].Text); {
+	case same:
+		side, b.sides[i] = sideFor, stance{aside: true, same: true}
+	case contrary:
+		side, b.sides[i] = sideAgainst, stance{side: sideAgainst, cue: s}
+	default:
+		return
+	}
+	if contrast {
+		b.side, b.sideCue = side, s
+	} else {
+		b.take(side, s)
+	}
+}
+
+// asksIt reports whether a question is about the claim answered: "Faut-il fermer le centre ?
+// Non, …" answers it.
+func (b *builder) asksIt(q span) bool {
+	if !b.reply {
+		return false
+	}
+	same, _ := b.r.echo(b.str(b.trim(q)), b.out.Claims[0].Text)
+	return same
+}
+
+func (r *Reader) echo(said, claim string) (same, contrary bool) {
+	if r.Echo != nil {
+		return r.Echo(said, claim)
+	}
+	words := func(s string) []string {
+		return strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) })
+	}
+	return slices.Equal(words(said), words(claim)), false
 }
 
 // stand tells on which side a claim of the author is. What a text says of its own claims, as
@@ -129,6 +173,9 @@ func (b *builder) stand(s string, c clause, contrast bool) stance {
 	if cues.speaks.MatchString(s) {
 		return stance{aside: true}
 	}
+	if c.opens && b.side == sideOpen && len(b.out.Claims) == 2 { // "Parce que …" gives a reason for it
+		return stance{side: sideFor, cue: c.word, given: true}
+	}
 	return stance{side: b.side, cue: b.sideCue, given: c.joint == because}
 }
 
@@ -139,7 +186,7 @@ func (b *builder) attach() {
 		for _, f := range l.From {
 			taken[f] = true
 		}
-		if slices.Contains(l.From, 0) {
+		if slices.ContainsFunc(l.From, func(f int) bool { return f == 0 || b.sides[f].same }) {
 			taken[l.To] = true // it already follows from the claim answered
 		}
 	}

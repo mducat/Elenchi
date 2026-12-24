@@ -39,3 +39,18 @@ Il faut raser l'hôpital.	Oui. Il faut aussi raser la vieille caserne.	?
 Il faut raser l'hôpital.	Je vous signale le rapport de la région, il est en ligne.	?	
 Il faut raser l'hôpital.	Pas d'accord avec toi, le bâtiment est classé.	against	Le bâtiment
 Il faut raser l'hôpital.	Pourquoi pas. Le terrain appartient à la ville.	?	
+Il faut fermer le centre aux voitures.	Il faut fermer le centre aux voitures, parce que la pollution dépasse les seuils. En plus, les bus sont assez nombreux.	for / for	La pollution / Les bus
+Il faut fermer le centre aux voitures.	Les trottoirs sont trop étroits. Il faut interdire les voitures en centre-ville.	for	Les trottoirs
+Il faut fermer le centre aux voitures.	Il ne faut pas fermer le centre aux voitures. Les livraisons deviendraient impossibles.	against / against	Il ne faut pas / Les livraisons
+Il faut fermer le centre aux voitures.	Les bus sont pleins, mais il faut fermer le centre aux voitures.	?	
+Il faut fermer le centre aux voitures.	L'air est mauvais, mais il ne faut pas fermer le centre aux voitures.	against	Il ne faut pas
+Il faut fermer le centre aux voitures.	Il faut fermer le centre aux voitures. Il faut aussi construire des pistes cyclables.	?	
+Il faut fermer le centre aux voitures.	Il faut fermer le centre aux voitures, donc les commerces s'adapteront.	follows	Les commerces
+Il faut fermer le centre aux voitures.	Il faut fermer le centre aux voitures. Je ne suis pas d'accord, car les artisans ont besoin de leur camion.	against	Les artisans
+Il faut fermer le centre aux voitures.	Faut-il fermer le centre aux voitures ? Non, les commerçants perdraient leurs clients.	against	Les commerçants
+Il faut fermer le centre aux voitures.	Fermer le centre aux voitures ? Oui, les enfants pourraient enfin y circuler à vélo.	for	Les enfants
+Il faut fermer le centre aux voitures.	Les bus suffisent-ils ? Non, ils sont pleins tous les matins.	?	
+Il faut fermer le centre aux voitures.	Oui, parce que le bruit empêche les riverains de dormir.	for	Le bruit
+Il faut fermer le centre aux voitures.	Non, parce qu'il n'y a pas assez de bus.	against	Il n'y a pas
+Il faut fermer le centre aux voitures.	Parce que la pollution y dépasse les seuils.	for	La pollution
+Il faut fermer le centre aux voitures.	Les bus sont pleins. Je suis contre. Parce que les artisans ont besoin de leur camion.	against / against	Les bus / Les artisans

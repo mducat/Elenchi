@@ -56,7 +56,12 @@ func (a *Analyzer) Read(text string) argument.Breakdown {
 
 // Reply breaks down a text that answers a claim, which comes first in the result.
 func (a *Analyzer) Reply(text, answered string) argument.Breakdown {
-	return a.settle(argument.French(a.parser.HasVerb).Reply(text, answered))
+	r := argument.French(a.parser.HasVerb)
+	r.Echo = func(said, claim string) (same, contrary bool) {
+		v := a.Compare(said, claim).Verdict
+		return v == match.Same, v == match.Opposite
+	}
+	return a.settle(r.Reply(text, answered))
 }
 
 // Answered tells which of several claims a text answers: the one it quotes or reports, one that

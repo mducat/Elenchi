@@ -5,6 +5,7 @@
 //	analyze compare "Le trafic a baissé" "La circulation a diminué"
 //	analyze find    statements.json "Un texte…"     # [{"id": "…", "text": "…"}]
 //	analyze deduce  statements.json                 # what follows from them
+//	analyze answers "Faut-il fermer le centre ou instaurer un péage ?"
 //
 // -vocab adds a JSON concept dictionary; -json prints the full result.
 package main
@@ -31,7 +32,7 @@ func run() error {
 	vocab := flag.String("vocab", "", "extra concept dictionary (JSON)")
 	asJSON := flag.Bool("json", false, "print JSON")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT | deduce STATEMENTS.json")
+		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT | deduce STATEMENTS.json | answers QUESTION")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -67,6 +68,12 @@ func run() error {
 			}
 		}
 		out = b
+	case len(args) == 2 && args[0] == "answers":
+		as := a.Answers(args[1])
+		for _, x := range as {
+			fmt.Fprintf(&text, "%s\n", x)
+		}
+		out = as
 	case len(args) == 3 && args[0] == "compare":
 		r := a.Compare(args[1], args[2])
 		for _, s := range args[1:] {

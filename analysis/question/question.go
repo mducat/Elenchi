@@ -52,7 +52,7 @@ var (
 	yesOrNoFR  = regexp.MustCompile(`(?i),? (?:oui )?ou (?:non|pas)$`)
 	insertedFR = regexp.MustCompile(`(?i) ou (?:non|pas) `) // "faut-il ou non fermer"
 	// Not an answer of its own: "le train, l'avion ou les deux".
-	neitherFR = regexp.MustCompile(`(?i),? ou (?:les deux|les trois|aucune?(?: des (?:deux|trois))?|autre chose|un autre|une autre)$`)
+	neitherFR = regexp.MustCompile(`(?i),? ou (?:les deux|les trois|aucune?(?: des (?:deux|trois))?|pas du tout|jamais|autre chose|un autre|une autre)$`)
 )
 
 // asked is the question of a text, without its question mark: its first sentence that has one,
@@ -99,6 +99,7 @@ var (
 	prepositions = set("à au aux de du des d' en dans sur sous par pour avec sans chez vers depuis pendant entre contre selon après avant jusque jusqu'")
 	determiners  = set("le la les l' un une des ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs chaque plusieurs")
 	pronouns     = set("je tu il elle on nous vous ils elles ce")
+	subjects     = set("je j' tu il elle on nous vous ils elles ce c' ça cela")
 	clitics      = set("ne n' se s' le la les l' lui leur y en me m' te t'")
 	impersonal   = set("faut faudrait faudra fallait")
 	// frequent verbs are read as inverted without their hyphen too: "faut il".
@@ -124,6 +125,13 @@ func past(ws []word, i int) int {
 
 func (r *Reader) is(w string, tag lexicon.Tag) bool {
 	return slices.ContainsFunc(r.lex.Lookup(w), func(x lexicon.Reading) bool { return x.Tag == tag })
+}
+
+// bare tells the words that say something by themselves: a noun, an adjective, or a name that
+// is not in the lexicon.
+func (r *Reader) bare(w string) bool {
+	return !degrees[w] && !prepositions[w] && !determiners[w] && !clitics[w] && w != "," &&
+		(r.is(w, lexicon.Noun) || r.is(w, lexicon.Adjective) || len(r.lex.Lookup(w)) == 0)
 }
 
 // asks tells the questions that name no answer: "Comment…", "Dans quelle mesure…".
@@ -152,10 +160,10 @@ func (r *Reader) read(q string) ([]string, bool) {
 	}
 	var out []string
 	subject := ""
-	for _, part := range r.questions(q, ws) {
+	for i, part := range r.questions(q, ws) {
 		c, ok := r.clause(part, subject)
 		if !ok {
-			return nil, false
+			return nil, i > 0
 		}
 		subject = c.subject
 		for _, a := range r.alternatives(c) {
@@ -193,7 +201,7 @@ func tidy(s string) string {
 	return string(unicode.ToUpper(c)) + s[n:]
 }
 
-// questions splits a question at each "ou" that starts another one: "ou faut-il…".
+// questions splits a question at each "ou" that starts another one: "ou faut-il…", "ou on…".
 func (r *Reader) questions(q string, ws []word) []string {
 	var out []string
 	from := 0
@@ -205,7 +213,11 @@ func (r *Reader) questions(q string, ws []word) []string {
 		for next < len(ws) && clitics[ws[next].low] {
 			next++
 		}
-		if _, ok := r.inverted(q, ws, next); ok {
+		_, ok := r.inverted(q, ws, next)
+		if !ok {
+			_, ok = r.stated(ws, past(ws, i+1))
+		}
+		if ok {
 			out = append(out, strings.Trim(q[from:w.start], " ,"))
 			from = w.end
 		}
@@ -229,6 +241,17 @@ func (r *Reader) inverted(q string, ws []word, i int) (int, bool) {
 	return j, q[ws[i].end:ws[i+1].start] == "-" || frequent[ws[i].low]
 }
 
+// stated reports whether a statement starts at i with its pronoun, "on en fait…", and where
+// its verb is.
+func (r *Reader) stated(ws []word, i int) (int, bool) {
+	if i >= len(ws) || !subjects[ws[i].low] {
+		return 0, false
+	}
+	for i++; i < len(ws) && clitics[ws[i].low]; i++ {
+	}
+	return i, i < len(ws) && r.is(ws[i].low, lexicon.Finite)
+}
+
 // clause is a sentence that answers a question, before its alternatives are told apart.
 type clause struct {
 	text    string
@@ -249,6 +272,9 @@ func (r *Reader) clause(q, subject string) (clause, bool) {
 	}
 	if ws[0].low == "si" {
 		return r.supposed(q, ws)
+	}
+	if i, ok := r.stated(ws, 0); ok { // "On ferme le centre ?"
+		return clause{text: q, from: ws[i].end}, true
 	}
 	if !r.verb(q) {
 		return clause{}, false
@@ -466,6 +492,10 @@ func (r *Reader) alternatives(c clause) []string {
 	start := func(i int) int { return past(ws, i+1) } // of the alternative after the word at i
 	k := r.kindAt(c.text, ws, start(or))
 	at := r.parallel(c.text, ws, first, or, start(or), k)
+	if at < 0 && or == len(ws)-2 && or > first && r.bare(ws[or-1].low) && r.bare(ws[or+1].low) &&
+		(or == first+1 || r.is(ws[or-2].low, lexicon.Infinitive)) { // "être propriétaire ou locataire"
+		at = or - 1
+	}
 	if at < 0 {
 		return nil
 	}

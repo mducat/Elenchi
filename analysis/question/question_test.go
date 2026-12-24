@@ -1,6 +1,7 @@
 package question
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -101,7 +102,14 @@ func TestFrenchAnswers(t *testing.T) {
 		// The last one keeps its own words.
 		"Faut-il agir ou ne rien faire ?":                 "Il faut agir|Il ne faut rien faire",
 		"Faut-il voter ou s’abstenir ?":                   "Il faut voter|Il faut s’abstenir",
+		"Faut-il voter ou pas du tout ?":                  "Il faut voter",
+		"Vaut-il mieux être propriétaire ou locataire ?":  "Il vaut mieux être propriétaire|Il vaut mieux être locataire",
 		"Faut-il réguler ou au contraire laisser faire ?": "Il faut réguler|Il faut laisser faire",
+
+		// The way people talk.
+		"On garde l’ancien logo ou on en fait un nouveau ?": "On garde l’ancien logo|On en fait un nouveau",
+		"C’est une chance ou c’est une menace ?":            "C’est une chance|C’est une menace",
+		"Doit-on lui dire ou elle le sait déjà ?":           "On doit lui dire|Elle le sait déjà",
 
 		// Without a verb of its own.
 		"L’IA : chance ou menace ?":                                    "Chance|Menace",
@@ -134,6 +142,37 @@ func TestFrenchAnswers(t *testing.T) {
 		if got := strings.Join(r.Answers(q), "|"); got != want {
 			t.Errorf("%q\n got %q\nwant %q", q, got, want)
 		}
+	}
+}
+
+// TestQuestionSet measures the reading on questions of all sorts. It fails when a wrong answer
+// is proposed: one that is missed costs a line to write, a wrong one misleads.
+func TestQuestionSet(t *testing.T) {
+	r := reader(t)
+	data, err := os.ReadFile("testdata/questions.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, right := 0, 0
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		q, want, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		got := strings.Join(r.Answers(q), "|")
+		if got != want && got != "" {
+			t.Errorf("%q\n got %q\nwant %q", q, got, want)
+		}
+		if want != "" {
+			named++
+		}
+		if want != "" && got == want {
+			right++
+		}
+	}
+	t.Logf("%d of the %d questions that name an answer are read right", right, named)
+	if right < 54 {
+		t.Errorf("%d read right, 54 before", right)
 	}
 }
 

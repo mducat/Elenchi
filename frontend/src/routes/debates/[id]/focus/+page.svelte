@@ -203,7 +203,7 @@
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
 		</a>
 		<p class="q">{debate?.question ?? ''}</p>
-		<span class="score" title={t('focus.doneTitle')}><b>{count}</b></span>
+		{#if count}<span class="score">{t('focus.done', { n: count })}</span>{/if}
 	</header>
 
 	{#if mains.length}
@@ -219,7 +219,7 @@
 			<span class="tally">
 				{#each (['stands', 'falls', 'open'] as const) as k}
 					{@const n = mains.filter((m) => m.tone === k).length}
-					{#if n}<span class={`t-${k}`}><span class="shape" aria-hidden="true"></span>{n} {t(`focus.tone.${k}`)}</span>{/if}
+					{#if n}<span class={`t-${k}`}><span class="shape" aria-hidden="true"></span>{t(`focus.count.${k}`, { n })}</span>{/if}
 				{/each}
 			</span>
 		</div>
@@ -307,7 +307,7 @@
 				{:else if card.kind === 'source'}
 					<h2 id="card-h" class="ask">{quote(short(card.claim.label, 160))}</h2>
 					<p class="stakesline">{t('focus.noSource')} {t('focus.feeds')} {quote(short(card.feeds.label, 80))}</p>
-					{#if trustBefore}<p class="small muted">{t(`trust.label.${trustBefore.label}`)}</p>{/if}
+					{#if trustBefore && trustBefore.label !== 'UNSOURCED'}<p class="small muted">{t(`trust.label.${trustBefore.label}`)}</p>{/if}
 					<form onsubmit={(e) => { e.preventDefault(); doSource(card as Extract<Card, { kind: 'source' }>); }}>
 						<div class="seg" role="group" aria-label={t('focus.role')}>
 							<button type="button" class:on={srcRole === 'SUPPORTS'} aria-pressed={srcRole === 'SUPPORTS'} onclick={() => (srcRole = 'SUPPORTS')}>{t('focus.confirms')}</button>
@@ -379,7 +379,7 @@
 	.close:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 	.close svg, .arrow svg, .ico svg, .burst svg, .trustmove svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 	.q { flex: 1; min-width: 0; margin: 0; font-size: .85rem; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.score b { display: grid; place-items: center; min-width: 2.2rem; height: 2.2rem; padding: 0 .5rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .95rem; }
+	.score { flex: none; padding: .35rem .8rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: .85rem; font-weight: 700; }
 
 	.stakes { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; font-size: .8rem; color: var(--ink-3); }
 	.stakes .lbl { font-weight: 700; letter-spacing: .05em; text-transform: uppercase; font-size: .7rem; }

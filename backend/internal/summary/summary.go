@@ -303,8 +303,13 @@ func Build(in Input) Summary {
 		return mainClaim[conclusionOf[openQs[i].InferenceID]] && !mainClaim[conclusionOf[openQs[j].InferenceID]]
 	})
 	for _, q := range openQs {
-		segs := []Segment{txt(p.openQuestionAbout), stmt(conclusionOf[q.InferenceID]), txt(p.colon),
-			{Text: in.CQPrompts[q.ID], Ref: &Ref{ID: q.ID, Type: "CRITICAL_QUESTION"}}}
+		// The same question may be asked of several arguments for one claim: the premise tells which.
+		about := []Segment{txt(p.openQuestionAbout)}
+		if from := infByID[q.InferenceID].Premises; len(from) > 0 {
+			about = []Segment{txt(p.openQuestionOn), stmt(from[0]), txt(p.inSupportOf)}
+		}
+		segs := append(about, stmt(conclusionOf[q.InferenceID]), txt(p.colon),
+			Segment{Text: in.CQPrompts[q.ID], Ref: &Ref{ID: q.ID, Type: "CRITICAL_QUESTION"}})
 		missing.Items = append(missing.Items, Item{Tone: "missing", Segments: segs})
 	}
 	for _, q := range awaiting {

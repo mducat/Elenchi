@@ -31,7 +31,7 @@ dictionary.
 |---|---|
 | `lexicon` | 537,000 French word forms with lemma and category, from the DELA dictionary |
 | `concept` | The dictionary of meanings, a graph: concepts and actions |
-| `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts |
+| `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts; and the words left unread |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
 | `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
@@ -146,26 +146,33 @@ the proposals that would bring it about (`proposals`), the statements it contrad
 | `likely` | Causes stated in the debate follow one another: the charge cuts traffic, traffic emits NO2, so the charge cuts NO2. Other things being equal |
 
 What the dictionary says a thing causes or is used for is never used: it holds in general, not in
-each case. A statement counts only when all of it was understood. Three steps at most.
+each case. Three steps at most. Beyond three kinds or parts of a banned thing, only those the debate
+speaks of are listed.
+
+A statement counts only when all of it was read. Each clause lists its `unread` words
+(`frame/unread.go`): those its frame leaves out, pronouns it could not replace, and grammar words
+taken for things. Words the dictionary does not know are allowed, since they only equal themselves.
 
 Measured on 2026-12-24, conclusions judged by one person, the author of the rules:
 
-| Statements | Fully understood | Conclusions | Right if the facts are | Useful |
+| Statements | Read whole | Conclusions | Right if the facts are | Useful |
 |---|---|---|---|---|
-| Car-free centre, statements (`seed_complex_debate.py`) | 4 of 28 | 7 | 7 | 2 |
-| Same debate, from the raw posts (`seed_natural_debate.py`) | 8 of 34 | the same 7 | 7 | 2 |
-| 15 statements of that debate, reworded simply by the author | 14 of 15 | 13 | 13 | 5 |
-| Capitalism debate (`seed_heated_debate.py`), not read before | 0 of 30 | 0 | | |
-| Real comments and proposals, 14,839 claims | 288 (2 %) | 20, then 2 | 2 | 0 |
+| Car-free centre, statements (`seed_complex_debate.py`) | 19 of 28 | 8 | 8 | 3 |
+| Same debate, from the raw posts (`seed_natural_debate.py`) | 25 of 34 | the same 8 | 8 | 3 |
+| 15 statements of that debate, reworded simply by the author | 15 of 15 | 13 | 13 | 5 |
+| Capitalism debate (`seed_heated_debate.py`) | 18 of 30 | 0 | | |
+| Real comments and proposals, about 14,900 claims | 38 % | 4 | 4 | 0 |
 
-- **Reading is the limit, not reasoning.** One unknown word or loose complement is enough to set a
-  statement aside. Most conclusions come from the reworded statements.
-- The 18 wrong conclusions on real posts took figures of speech like "la musique ouvre la France au monde" for access to a
-  place, then listed the countries. Openings no longer give anything, which removed them: the 2 left
-  are not an independent measure.
-- The useful ones are chains: closing the centre to cars improves health, and so does the
-  congestion charge, the rival proposal, by the same facts.
-- No contradiction that was not already visible was found.
+- **"Read whole" does not mean read right.** On two sets of real sentences set aside (60 and 70),
+  49 of the 74 clauses said to be whole were right, about two in three. Both sets have now been read.
+- **People seldom state causes that follow one another**, so real posts give almost nothing even when
+  they are read. A debate built on "this reduces that" gives the most.
+- An earlier version took figures of speech like "la musique ouvre la France au monde" for access to
+  a place, 18 wrong conclusions. Openings no longer give anything.
+- The useful ones are chains: closing the centre to cars improves health and lowers admissions for
+  asthma; the congestion charge, the rival proposal, does too, by the same facts.
+- No contradiction that was not already visible was found. Conclusions that rest on a disputed
+  claim are marked: here, that closing the centre reduces traffic.
 
 ## In PostgreSQL
 

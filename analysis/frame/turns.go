@@ -18,6 +18,17 @@ var because = [][]string{
 
 const causal = "grâce à"
 
+// compound prepositions mean the same as a simple one: "afin de réduire", "pour réduire".
+var compound = []struct {
+	words []string
+	as    string
+}{
+	{[]string{"afin", "de"}, "pour"}, {[]string{"en", "vue", "de"}, "pour"}, {[]string{"en", "faveur", "de"}, "pour"}, {[]string{"vis", "à", "vis", "de"}, "pour"},
+	{[]string{"via"}, "par"}, {[]string{"à", "travers"}, "par"}, {[]string{"par", "le", "biais", "de"}, "par"}, {[]string{"à", "moyen", "de"}, "par"},
+	{[]string{"lors", "de"}, "pendant"}, {[]string{"à", "cours", "de"}, "pendant"}, {[]string{"en", "fonction", "de"}, "selon"},
+	{[]string{"à", "sein", "de"}, "dans"}, {[]string{"en", "matière", "de"}, "dans"}, {[]string{"en", "termes", "de"}, "dans"}, {[]string{"en", "terme", "de"}, "dans"},
+}
+
 var (
 	effects = set("effet conséquence résultat")
 	results = set("conséquence résultat fruit produit")
@@ -38,6 +49,14 @@ func causes(us []unit) []unit {
 			if i+len(words) < len(us) && slices.EqualFunc(us[i:i+len(words)], words, func(u unit, w string) bool { return u.norm == w || w == "de" && u.norm == "des" }) {
 				u = unit{token: token{text: u.text, norm: causal, start: u.start, end: u.end}, last: us[i+len(words)-1].last}
 				i += len(words) - 1
+				break
+			}
+		}
+		for _, c := range compound {
+			n := len(c.words)
+			if i+n < len(us) && slices.EqualFunc(us[i:i+n], c.words, func(u unit, w string) bool { return u.norm == w || w == "de" && u.norm == "des" }) {
+				u = unit{token: token{text: u.text, norm: c.as, start: u.start, end: u.end}, last: us[i+n-1].last}
+				i += n - 1
 				break
 			}
 		}

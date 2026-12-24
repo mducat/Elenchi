@@ -195,6 +195,8 @@ type Clause struct {
 	End   int    `json:"end"`
 	Text  string `json:"text"`
 	Frame *Frame `json:"frame,omitempty"`
+	// Unread lists the words that the frame leaves out or did not understand.
+	Unread []string `json:"unread,omitempty"`
 }
 
 // Parse splits a text into clauses and analyses each of them.
@@ -203,11 +205,13 @@ func (p *Parser) Parse(text string) []Clause {
 	runes := []rune(text)
 	var out []Clause
 	var before []unit
+	var last *Frame
 	for _, c := range split(us) {
 		full := c
 		if before != nil && (connectors[c[0].norm] || us[slices.IndexFunc(us, func(u unit) bool { return u.start == c[0].start })-1].norm == ",") {
 			full = share(before, c)
 		}
+		earlier := before
 		before = full
 		f := p.clause(full)
 		if f == nil {
@@ -217,8 +221,13 @@ func (p *Parser) Parse(text string) []Clause {
 			f.Modality = "norme"
 		}
 		f = p.turn(f)
+		unread := p.unread(full, f)
+		if last != nil && f != nil {
+			unread = p.refer(earlier, last, full, f, unread)
+		}
+		last = f
 		s, e := c[0].start, c[len(c)-1].last
-		out = append(out, Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f})
+		out = append(out, Clause{Start: s, End: e, Text: string(runes[s:e]), Frame: f, Unread: unread})
 	}
 	return out
 }
@@ -250,6 +259,9 @@ func (p *Parser) scale(us []unit) []unit {
 // proposal to have it. A lone word or "le réseau" proposes nothing.
 func (p *Parser) wanted(us []unit) *Frame {
 	add := p.graph.Action("augmenter")
+	if us[0].norm == "pas" || len(us) > 1 && connectors[us[0].norm] && us[1].norm == "pas" { // "…, pas des touristes" excludes
+		return nil
+	}
 	for len(us) > 0 && (us[0].punct || connectors[us[0].norm] || us[0].norm == "aussi") {
 		us = us[1:]
 	}
@@ -338,7 +350,7 @@ func split(us []unit) [][]unit {
 			start = i + 1
 		case i > start && (us[i].norm == "," || connectors[us[i].norm]):
 			left, right := us[start:i], us[i+1:max(i+1, reach(i+1))]
-			if conditions[left[0].norm] || (len(right) > 0 && conditions[right[0].norm]) {
+			if conditions[left[0].norm] || len(left) > 1 && left[0].norm == "là" && left[1].norm == "où" || (len(right) > 0 && conditions[right[0].norm]) {
 				continue
 			}
 			if pending(left) { // "je souhaite que le vote, dès 16 ans, soit …"
@@ -408,6 +420,7 @@ func findFinite(us []unit) int {
 			prev := &us[i-1]
 			switch {
 			case clitics[prev.norm], relatives[prev.norm],
+				i > 1 && clitics[us[i-2].norm] && (prev.norm == "le" || prev.norm == "la" || prev.norm == "les"), // "ne le réduit pas"
 				prev.norm == "ce" && l == "être", // "c'est"
 				prev.text == "l" && l == "avoir": // "une étude l'a mesuré"
 				score += 4
@@ -507,6 +520,10 @@ func (p *Parser) clause(us []unit) *Frame {
 }
 
 func (p *Parser) conditional(us []unit) (*Frame, bool) {
+	if len(us) > 3 && us[0].norm == "là" && us[1].norm == "où" { // "là où le bruit baisse, …"
+		us = us[1:]
+		us = append([]unit{{token: token{text: us[0].text, norm: "quand", start: us[0].start, end: us[0].end}, last: us[0].last}}, us[1:]...)
+	}
 	at, end := -1, len(us)
 	for i := range us {
 		if conditions[us[i].norm] && i+2 < len(us) {
@@ -610,6 +627,9 @@ func (p *Parser) finite(us []unit, v int) *Frame {
 	if len(manner) == 1 && more[manner[0]] != "" && f.Process == "quantite" && v > 0 && us[v-1].norm == "y" {
 		manner = nil // "il y a moins de bus"
 	}
+	if f.Process == "~avoir" && v > 0 && us[v-1].norm == "y" { // "il y a des trains" is "des trains existent"
+		f.Process = "~exister"
+	}
 	if manner != nil {
 		slices.Sort(manner)
 		f.rest("manière", &Arg{Concept: "~" + strings.Join(slices.Compact(manner), " ")})
@@ -704,7 +724,8 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 		if i+1 < len(us) && us[i].norm == "avant" && us[i+1].norm == "tout" {
 			i += 2
 		}
-		for j := i; j < len(us) && (clitics[us[j].norm] || negations[us[j].norm] || us[j].norm == "en" || us[j].norm == "le" || us[j].norm == "la" || us[j].norm == "les" ||
+		for j := i; j < len(us) && (clitics[us[j].norm] || negations[us[j].norm] || us[j].norm == "en" || negated && us[j].norm == "que" || // "ne peut que l'affaiblir"
+			us[j].norm == "le" || us[j].norm == "la" || us[j].norm == "les" ||
 			us[j].is(lexicon.Adverb) && !us[j].is(lexicon.Adjective)); j++ {
 			if j+1 < len(us) && us[j+1].is(lexicon.Infinitive) { // "doit nous amener", "devrait pas s'appuyer"
 				return j + 1
@@ -818,6 +839,9 @@ func (p *Parser) predicate(us []unit, v int, negated bool) *Frame {
 					return f
 				}
 			}
+		case copulas[l] && ahead(lexicon.Infinitive) && us[n-1].norm == "à" && !us[n].is(lexicon.Noun): // "est à valoriser"
+			o.modality, o.passive = "norme", true
+			return p.build(&us[n], subject, us[n+1:], o)
 		case copulas[l] && n < len(us):
 			return p.copula(us, n, subject, o)
 		}
@@ -1165,10 +1189,17 @@ func (p *Parser) argument(us []unit) *Arg {
 		}
 	}
 	a := &Arg{}
-	// "un adulte sur trois": a share of the noun.
-	for i := 2; i+1 < len(us); i++ {
+	below := len(us) > 4 && us[0].norm == "moins" && us[1].norm == "de" && us[3].norm == "sur" // "moins d'un sur cinq"
+	if below {
+		us = us[2:]
+	}
+	// "un adulte sur trois", "un sur cinq": a share of the noun.
+	for i := 1; i+1 < len(us); i++ {
 		if x, y := count(&us[0]), count(&us[i+1]); us[i].norm == "sur" && x > 0 && y > x {
 			a.Quantity = &Quantity{x / y, x / y, true}
+			if below {
+				a.Quantity.Low = 0
+			}
 			us = slices.Concat(us[1:i], us[i+2:])
 			break
 		}
@@ -1217,6 +1248,8 @@ func (p *Parser) argument(us []unit) *Arg {
 		a.Concept = u.key()
 		if p.isPlace(u.id) && inhabitants(us, i) { // "les Européens": those who live there
 			a.Concept, a.place = "habitant", &Arg{Concept: u.id}
+		} else if p.isPlace(u.id) && u.id != "union-europeenne" && u.is(lexicon.Adjective) && !strings.HasSuffix(u.norm, "e") && (i > 0 && (us[i-1].norm == "le" || us[i-1].norm == "en") || len(us) == 1) { // "l'espagnol", "en français": the language
+			a.Concept = "~" + u.norm
 		}
 		p.modifiers(a, us[i+1:])
 		slices.Sort(a.Mods)
@@ -1363,6 +1396,13 @@ func (p *Parser) quantity(us []unit) (*Quantity, int) {
 		q = Quantity{Low: x, High: x}
 		if i < len(us) && us[i].norm == "%" {
 			q, i = Quantity{x / 100, x / 100, true}, i+1
+		} else if i+1 < len(us) && (us[i].norm == "à" || us[i].norm == "ou") && isNumber(&us[i+1]) { // "15 à 25 %"
+			if y, _ := strconv.ParseFloat(strings.ReplaceAll(us[i+1].norm, ",", "."), 64); y > x {
+				q, i = Quantity{Low: x, High: y}, i+2
+				if i < len(us) && us[i].norm == "%" {
+					q, i = Quantity{x / 100, y / 100, true}, i+1
+				}
+			}
 		}
 	} else if quantifier(us[i:]) {
 		q = Quantity{0, .5, true}

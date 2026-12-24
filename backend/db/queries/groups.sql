@@ -64,8 +64,6 @@ FROM debate d WHERE d.id = $1;
 -- The debates an object belongs to, to authorize requests addressed by object id.
 SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (
   SELECT c.debate_id FROM contribution c WHERE sqlc.arg('kind')::text = 'contribution' AND c.id = sqlc.arg('id')
-  UNION ALL SELECT c.debate_id FROM suggestion s JOIN contribution c ON c.id = s.contribution_id
-    WHERE sqlc.arg('kind')::text = 'suggestion' AND s.id = sqlc.arg('id')
   UNION ALL SELECT i.debate_id FROM inference i WHERE sqlc.arg('kind')::text = 'inference' AND i.id = sqlc.arg('id')
   UNION ALL SELECT c.debate_id FROM conflict c WHERE sqlc.arg('kind')::text = 'conflict' AND c.id = sqlc.arg('id')
   UNION ALL SELECT i.debate_id FROM critical_question q JOIN inference i ON i.id = q.inference_id

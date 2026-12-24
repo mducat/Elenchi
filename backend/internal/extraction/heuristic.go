@@ -12,13 +12,19 @@ import (
 // Heuristic proposes the claims of a post and their links, with the rules of the text
 // analysis module: a link is proposed when words announce it, with a low confidence (§5.3).
 type Heuristic struct {
-	// Read breaks a text down. Nil uses the rules without a dictionary: enough for English,
-	// less precise in French.
-	Read func(text string) argument.Breakdown
+	// Reader applies the rules. Nil goes without a dictionary: enough for English, less
+	// precise in French.
+	Reader Reader
+}
+
+// Reader breaks a text down, alone or as the answer to a claim.
+type Reader interface {
+	Read(text string) argument.Breakdown
+	Reply(text, answered string) argument.Breakdown
 }
 
 // HeuristicVersion identifies the rules in the provenance of a proposal.
-const HeuristicVersion = "heuristic-v1"
+const HeuristicVersion = "heuristic-v2"
 
 // Bounds of the output contract.
 const (
@@ -37,14 +43,19 @@ var (
 )
 
 func (h Heuristic) Extract(req Request) ([]byte, error) {
-	read := h.Read
-	if read == nil {
-		read = argument.English().Read
+	reader := h.Reader
+	if reader == nil {
+		reader = argument.English()
 		if strings.HasPrefix(strings.ToLower(req.Language), "fr") {
-			read = argument.French(nil).Read
+			reader = argument.French(nil)
 		}
 	}
-	b := read(req.Text)
+	var b argument.Breakdown
+	if req.Answered == "" || runeLen(req.Answered) > maxCanonical {
+		b = reader.Read(req.Text)
+	} else {
+		b = reader.Reply(req.Text, req.Answered)
+	}
 	runes := []rune(req.Text)
 	out := Output{
 		SchemaVersion: OutputSchemaVersion, Extractor: HeuristicVersion,
@@ -52,18 +63,24 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 		Relations: []Relation{}, Warnings: []string{"heuristic segmentation: low confidence, review carefully"},
 		Unprocessed: []Unprocessed{},
 	}
-	ref := map[int]string{}
+	ref, own := map[int]string{}, 0
 	for i, c := range b.Claims {
+		if c.Answered {
+			ref[i] = AnsweredRef
+			out.Spans = append(out.Spans, Span{Ref: AnsweredRef, Implicit: true, Answered: true, Kind: Classify(c.Text), Confidence: 1, CanonicalText: c.Text})
+			continue
+		}
 		if len(out.Spans) == maxSpans {
 			out.Unprocessed = append(out.Unprocessed, Unprocessed{Start: c.Start, End: len(runes), Reason: "too many claims in one post"})
-			out.Warnings = append(out.Warnings, fmt.Sprintf("only the first %d claims are proposed: split the post to cover the rest", maxSpans))
+			out.Warnings = append(out.Warnings, fmt.Sprintf("only the first %d claims are proposed: split the post to cover the rest", own))
 			break
 		}
 		if runeLen(c.Text) > maxCanonical {
 			out.Unprocessed = append(out.Unprocessed, Unprocessed{Start: c.Start, End: c.End, Reason: "sentence too long"})
 			continue
 		}
-		ref[i] = fmt.Sprintf("s%d", len(out.Spans)+1)
+		own++
+		ref[i] = fmt.Sprintf("s%d", own)
 		start, end := c.Start, c.End
 		out.Spans = append(out.Spans, Span{
 			Ref: ref[i], Start: &start, End: &end, Quote: string(runes[start:end]), Kind: Classify(c.Text), Reported: c.Reported,
@@ -83,10 +100,7 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 		}
 		if l.Kind == argument.Support {
 			if len(out.Inferences) < maxInferences {
-				scheme := "consequences"
-				if SaysCause(b.Claims[l.To].Text) {
-					scheme = "causal_reasoning"
-				}
+				scheme := SchemeFor(Classify(b.Claims[l.To].Text), b.Claims[l.To].Text)
 				out.Inferences = append(out.Inferences, Inference{
 					Ref: fmt.Sprintf("i%d", len(out.Inferences)+1), Scheme: scheme, PremiseRefs: from, ConclusionRef: to,
 					Warrant: "reconstructed from « " + l.Cue + " »", Reconstructed: true, Confidence: 0.3,
@@ -107,9 +121,7 @@ func (h Heuristic) Extract(req Request) ([]byte, error) {
 			out.Relations = append(out.Relations, r)
 		}
 	}
-	if len(out.Spans) == 0 {
-		out.Abstained = true
-	}
+	out.Abstained = own == 0
 	return json.Marshal(out)
 }
 
@@ -131,8 +143,17 @@ func Classify(s string) string {
 	}
 }
 
-// SaysCause reports whether a claim states that something brings something else about.
-func SaysCause(s string) bool { return causalWords.MatchString(s) }
+// SchemeFor guesses the type of the argument that supports a claim: consequences for what to
+// do, causes for what brings something about, a sign of the rest.
+func SchemeFor(kind, text string) string {
+	switch {
+	case kind == "NORM":
+		return "consequences"
+	case causalWords.MatchString(text):
+		return "causal_reasoning"
+	}
+	return "sign"
+}
 
 var numberRe = regexp.MustCompile(`\d`)
 var yearRe = regexp.MustCompile(`\b(1[89]|20)\d\d\b`)

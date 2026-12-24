@@ -89,7 +89,7 @@ repeats or contradicts, or the one that shares most words with it, or none.
 Measured on texts set aside before the rules: 29 sides found out of 32 in 40 invented replies,
 with one wrong link. In 2,007 real comments with the writer's own label (public proposals of
 the Conference on the Future of Europe, whose texts have no licence and stay out of this
-repository), the words told a side in 346, right in 305 (88 %).
+repository), the words told a side in 350, right in 305 (87 %).
 
 ## Answers named by a question
 

@@ -101,8 +101,6 @@ func (q *Queries) DebateAccess(ctx context.Context, arg DebateAccessParams) (Deb
 const debatesOfObject = `-- name: DebatesOfObject :many
 SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (
   SELECT c.debate_id FROM contribution c WHERE $1::text = 'contribution' AND c.id = $2
-  UNION ALL SELECT c.debate_id FROM suggestion s JOIN contribution c ON c.id = s.contribution_id
-    WHERE $1::text = 'suggestion' AND s.id = $2
   UNION ALL SELECT i.debate_id FROM inference i WHERE $1::text = 'inference' AND i.id = $2
   UNION ALL SELECT c.debate_id FROM conflict c WHERE $1::text = 'conflict' AND c.id = $2
   UNION ALL SELECT i.debate_id FROM critical_question q JOIN inference i ON i.id = q.inference_id

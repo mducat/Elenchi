@@ -128,7 +128,7 @@ func reviewOutcome(st db.ReviewStatus) string {
 }
 
 func reviewStatus(d api.ReviewDecisionDecision) db.ReviewStatus {
-	if d == api.ReviewDecisionDecisionVALIDATE {
+	if d == api.VALIDATE {
 		return db.ReviewStatusVALIDATED
 	}
 	return db.ReviewStatusREJECTED

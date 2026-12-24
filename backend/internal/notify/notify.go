@@ -17,6 +17,7 @@ const (
 	ProposalValidated = "PROPOSAL_VALIDATED" // your argument or objection was validated
 	ProposalRejected  = "PROPOSAL_REJECTED"  // … or rejected as malformed / off target
 	BreakdownReady    = "BREAKDOWN_READY"    // the proposed breakdown of your post is ready
+	Reply             = "REPLY"              // someone answered your post, or a claim of yours
 	Moderation        = "MODERATION"         // a moderation action or appeal decision concerns you
 )
 

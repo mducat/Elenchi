@@ -115,7 +115,7 @@ func (q *Queries) GetDebateStatement(ctx context.Context, arg GetDebateStatement
 }
 
 const listDebateAnswers = `-- name: ListDebateAnswers :many
-SELECT a.statement_id, a.created_by, h.id AS current_id
+SELECT a.statement_id, a.created_by, h.id AS current_id, h.text
 FROM debate_answer a
 JOIN statement h ON h.canonical_id = a.statement_id
 WHERE a.debate_id = $1
@@ -127,6 +127,7 @@ type ListDebateAnswersRow struct {
 	StatementID uuid.UUID     `json:"statement_id"`
 	CreatedBy   uuid.NullUUID `json:"created_by"`
 	CurrentID   uuid.UUID     `json:"current_id"`
+	Text        string        `json:"text"`
 }
 
 // The possible answers of a debate in order, each with the current version of its statement.
@@ -139,7 +140,12 @@ func (q *Queries) ListDebateAnswers(ctx context.Context, debateID uuid.UUID) ([]
 	items := []ListDebateAnswersRow{}
 	for rows.Next() {
 		var i ListDebateAnswersRow
-		if err := rows.Scan(&i.StatementID, &i.CreatedBy, &i.CurrentID); err != nil {
+		if err := rows.Scan(
+			&i.StatementID,
+			&i.CreatedBy,
+			&i.CurrentID,
+			&i.Text,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

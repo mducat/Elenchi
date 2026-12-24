@@ -76,8 +76,23 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		if err != nil {
 			return err
 		}
-		return events.Append(ctx, q, service, events.Event{Type: events.DebateCreated, AggregateType: "debate",
-			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}})
+		if err := events.Append(ctx, q, service, events.Event{Type: events.DebateCreated, AggregateType: "debate",
+			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}}); err != nil {
+			return err
+		}
+		if req.Body.Answers == nil {
+			return nil
+		}
+		for _, text := range *req.Body.Answers {
+			st, err := claimOf(ctx, q, d, u.ID, nil, &text, answerKind(d))
+			if err != nil {
+				return err
+			}
+			if _, err := addAnswer(ctx, q, d.ID, st.ID, u.ID); err != nil { // said twice, it counts once
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

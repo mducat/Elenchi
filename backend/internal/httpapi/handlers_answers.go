@@ -1,0 +1,416 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"elenchi/analysis"
+	"elenchi/analysis/match"
+	"elenchi/analysis/question"
+	api "elenchi/internal/apigen"
+	"elenchi/internal/argumentation"
+	"elenchi/internal/db"
+	"elenchi/internal/events"
+	"elenchi/internal/extraction"
+	"elenchi/internal/pg"
+	"elenchi/internal/snapshot"
+	"elenchi/internal/store"
+	"elenchi/internal/vocabulary"
+)
+
+// A debate starts from its question: it may list the possible answers, which are statements
+// like any other, and every claim is read by what it does to them (argumentation.ReadAnswers).
+
+const (
+	maxAnswers     = 12 // per debate
+	maxAnswerRunes = 500
+	maxSuggested   = 5
+)
+
+// answersNamed reads the answers a question names.
+func answersNamed(text, language string) ([]string, error) {
+	var found []string
+	if vocabulary.Supports(language) {
+		a, err := frenchAnalyzer()
+		if err != nil {
+			return nil, err
+		}
+		found = a.Answers(text)
+	} else if strings.HasPrefix(strings.ToLower(language), "en") {
+		found = question.English(text)
+	}
+	found = slices.DeleteFunc(found, func(a string) bool { n := utf8.RuneCountInString(a); return n < 3 || n > maxAnswerRunes })
+	return append([]string{}, found[:min(len(found), maxAnswers)]...), nil
+}
+
+// ReadAnswers proposes the answers of a question being written.
+func (s *Server) ReadAnswers(_ context.Context, req api.ReadAnswersRequestObject) (api.ReadAnswersResponseObject, error) {
+	language := "fr"
+	if req.Body.Language != nil {
+		language = *req.Body.Language
+	}
+	found, err := answersNamed(req.Body.Question, language)
+	if err != nil {
+		return nil, err
+	}
+	return api.ReadAnswers200JSONResponse{Answers: found}, nil
+}
+
+// ListDebateAnswers reads the debate from its question: what is said of each possible answer,
+// then the claims linked to none.
+func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswersRequestObject) (api.ListDebateAnswersResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.maskSnapshot(ctx, snap)
+	written, err := s.Store.Q.ListDebateAuthorship(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	author, age := map[string]*string{}, map[string]int{}
+	for i, w := range written {
+		id := w.ID.String()
+		age[id] = i
+		if !strings.HasPrefix(w.Handle, "deleted-") {
+			author[id] = &w.Handle
+		}
+	}
+	// Oldest first, wherever nothing else decides.
+	slices.SortStableFunc(snap.Statements, func(a, b snapshot.Statement) int { return age[a.ID] - age[b.ID] })
+	slices.SortStableFunc(snap.Inferences, func(a, b snapshot.Inference) int { return age[a.ID] - age[b.ID] })
+	slices.SortStableFunc(snap.Conflicts, func(a, b snapshot.Conflict) int { return age[a.ID] - age[b.ID] })
+	statements := snap.StatementByID()
+
+	answers, unlinked := argumentation.ReadAnswers(snap)
+	removable, err := s.removableAnswers(ctx, d, snap)
+	if err != nil {
+		return nil, err
+	}
+	moves := func(ms []argumentation.Move) []api.AnswerMove {
+		out := []api.AnswerMove{}
+		for _, m := range ms {
+			v := api.AnswerMove{Id: uuid.MustParse(m.ID), Claims: []api.ClaimRef{}, Author: author[m.ID], State: api.AnswerMoveState(m.State)}
+			for _, id := range m.Claims {
+				v.Claims = append(v.Claims, api.ClaimRef{Id: uuid.MustParse(id), Text: statements[id].Text})
+			}
+			out = append(out, v)
+		}
+		return out
+	}
+	out := api.DebateAnswers{Answers: []api.DebateAnswer{}, Unlinked: []api.UnlinkedClaim{}, Suggested: []api.SuggestedAnswer{}}
+	for _, a := range answers {
+		out.Answers = append(out.Answers, api.DebateAnswer{StatementId: uuid.MustParse(a.ID), Text: statements[a.ID].Text,
+			Kind: api.StatementKind(statements[a.ID].Kind), Author: author[a.ID], Standing: api.DebateAnswerStanding(a.Standing),
+			Reasons: moves(a.Reasons), Objections: moves(a.Objections), For: a.For, Against: a.Against, Removable: removable[a.ID]})
+	}
+	for _, u := range unlinked {
+		out.Unlinked = append(out.Unlinked, api.UnlinkedClaim{StatementId: uuid.MustParse(u.ID), Text: statements[u.ID].Text,
+			Kind: api.StatementKind(statements[u.ID].Kind), Author: author[u.ID], With: u.With})
+	}
+	if len(answers) == 0 {
+		if out.Suggested, err = suggestAnswers(ctx, s.Store.Q, d, snap, unlinked); err != nil {
+			return nil, err
+		}
+	}
+	return api.ListDebateAnswers200JSONResponse(out), nil
+}
+
+// suggestAnswers proposes the first answers of a debate: those its question names, in the
+// words of a claim that already says so, then the claims it argues for.
+func suggestAnswers(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, claims []argumentation.Unlinked) ([]api.SuggestedAnswer, error) {
+	named, err := answersNamed(d.Question, d.Language)
+	if err != nil {
+		return nil, err
+	}
+	statements := snap.StatementByID()
+	out, taken := []api.SuggestedAnswer{}, map[string]bool{}
+	add := func(text, id string) {
+		if len(out) == maxSuggested || taken[id] {
+			return
+		}
+		a := api.SuggestedAnswer{Text: text}
+		if id != "" {
+			taken[id] = true
+			u := uuid.MustParse(id)
+			a.StatementId, a.Text = &u, statements[id].Text
+		}
+		out = append(out, a)
+	}
+	var index *analysis.Index
+	if len(named) > 0 && vocabulary.Supports(d.Language) {
+		a, err := vocabulary.Analyzer(ctx, q, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		var known []analysis.Statement
+		for _, st := range snap.Statements[:min(len(snap.Statements), maxDeducible)] {
+			known = append(known, analysis.Statement{ID: st.ID, Text: st.Text})
+		}
+		index = a.Index(known)
+	}
+	for _, text := range named {
+		id := ""
+		if index != nil {
+			if links := index.Find(text); len(links) > 0 && links[0].Verdict == match.Same {
+				id = links[0].Statement.ID
+			}
+		}
+		add(text, id)
+	}
+	argued := argumentation.MainClaims(snap)
+	for _, c := range claims { // those that bring the most others with them first
+		if slices.Contains(argued, c.ID) && (d.Kind != db.QuestionKindDELIBERATION || statements[c.ID].Kind == "NORM") {
+			add("", c.ID)
+		}
+	}
+	return out, nil
+}
+
+// removableAnswers tells which answers the caller may take off the list.
+func (s *Server) removableAnswers(ctx context.Context, d db.Debate, snap *snapshot.Snapshot) (map[string]bool, error) {
+	out := map[string]bool{}
+	u, ok := currentUser(ctx)
+	if !ok || len(snap.Answers) == 0 {
+		return out, nil
+	}
+	a, err := s.accessTo(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.Store.Q.ListDebateAnswers(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	every := d.CreatedBy == u.ID || isReviewer(u) || a.groupModerator()
+	find := argumentation.Finder(snap)
+	for _, r := range rows {
+		id := find(r.CurrentID.String())
+		if _, seen := out[id]; !seen || !out[id] { // two answers may have become one
+			out[id] = every || r.CreatedBy == pg.UUID(u.ID)
+		}
+	}
+	return out, nil
+}
+
+// claimOf gives the claim a request names: one of the debate, by its id or because it already
+// says the text, or else a new one.
+func claimOf(ctx context.Context, q *db.Queries, d db.Debate, actor uuid.UUID, id *uuid.UUID, text *string, kind string) (db.Statement, error) {
+	if (id == nil) == (text == nil) {
+		return db.Statement{}, errBadRequest("text_or_statement", "give either a text or a statement_id")
+	}
+	if id != nil {
+		st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: *id, DebateID: d.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = errUnprocessable("not_in_debate", "this claim does not belong to the debate")
+		}
+		return st, err
+	}
+	st, err := q.FindDebateStatementByText(ctx, db.FindDebateStatementByTextParams{DebateID: d.ID, Text: *text})
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return st, err
+	}
+	if kind == "" {
+		kind = extraction.Classify(*text)
+	}
+	return createStatement(ctx, q, newStatement{DebateID: d.ID, Text: *text, Kind: kind, Language: d.Language, Actor: actor})
+}
+
+// answerKind is that of a new answer: what to do is a norm, whatever its words.
+func answerKind(d db.Debate) string {
+	if d.Kind == db.QuestionKindDELIBERATION {
+		return "NORM"
+	}
+	return ""
+}
+
+// addAnswer puts a claim at the end of the possible answers, and reports whether it was not
+// one already. Must run in a tx.
+func addAnswer(ctx context.Context, q *db.Queries, debate, statement, actor uuid.UUID) (bool, error) {
+	n, err := q.AddDebateAnswer(ctx, db.AddDebateAnswerParams{DebateID: debate, StatementID: statement, CreatedBy: pg.UUID(actor)})
+	if err != nil || n == 0 {
+		return false, err
+	}
+	rows, err := q.ListDebateAnswers(ctx, debate)
+	if err != nil {
+		return false, err
+	}
+	if len(rows) > maxAnswers {
+		return false, errUnprocessable("too_many_answers", "a debate lists at most 12 possible answers")
+	}
+	return true, events.Append(ctx, q, service, events.Event{Type: events.DebateAnswerAdded, AggregateType: "debate",
+		AggregateID: debate, Actor: pg.UUID(actor), Payload: map[string]any{"statement_id": statement}})
+}
+
+func (s *Server) AddDebateAnswer(ctx context.Context, req api.AddDebateAnswerRequestObject) (api.AddDebateAnswerResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	var st db.Statement
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		var err error
+		if st, err = claimOf(ctx, q, d, u.ID, req.Body.StatementId, req.Body.Text, answerKind(d)); err != nil {
+			return err
+		}
+		added, err := addAnswer(ctx, q, d.ID, st.ID, u.ID)
+		if err == nil && !added {
+			err = errConflict("already_answer", "this claim is already a possible answer")
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.AddDebateAnswer201JSONResponse{StatementId: st.ID}, nil
+}
+
+// RemoveDebateAnswer takes a claim off the possible answers; it stays in the debate.
+func (s *Server) RemoveDebateAnswer(ctx context.Context, req api.RemoveDebateAnswerRequestObject) (api.RemoveDebateAnswerResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	snap, id, err := s.answer(ctx, s.Store.Q, d, req.StatementId)
+	if err != nil {
+		return nil, err
+	}
+	removable, err := s.removableAnswers(ctx, d, snap)
+	if err != nil {
+		return nil, err
+	}
+	if !removable[id] {
+		return nil, errForbidden("not_author", "only the person who added this answer, who opened the debate or a reviewer can remove it")
+	}
+	find := argumentation.Finder(snap)
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		rows, err := q.ListDebateAnswers(ctx, d.ID)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			if find(r.CurrentID.String()) != id {
+				continue
+			}
+			if _, err := q.RemoveDebateAnswer(ctx, db.RemoveDebateAnswerParams{DebateID: d.ID, StatementID: r.StatementID}); err != nil {
+				return err
+			}
+		}
+		return events.Append(ctx, q, service, events.Event{Type: events.DebateAnswerRemoved, AggregateType: "debate",
+			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"statement_id": id}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.RemoveDebateAnswer204Response{}, nil
+}
+
+// answer finds one of the possible answers of a debate, given any version of its claim or of
+// a confirmed duplicate, with the debate it was read in.
+func (s *Server) answer(ctx context.Context, q *db.Queries, d db.Debate, id uuid.UUID) (*snapshot.Snapshot, string, error) {
+	st, err := q.GetDebateStatement(ctx, db.GetDebateStatementParams{StatementID: id, DebateID: d.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", errNotFound("answer")
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return nil, "", err
+	}
+	found := argumentation.Finder(snap)(st.ID.String())
+	if !slices.Contains(argumentation.AnswerIDs(snap), found) {
+		return nil, "", errNotFound("answer")
+	}
+	return snap, found, nil
+}
+
+// LinkClaimToAnswer publishes what a claim does to an answer, as an argument for it or an
+// objection to it that others review.
+func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswerRequestObject) (api.LinkClaimToAnswerResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	var out api.LinkClaimToAnswer201JSONResponse
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		snap, id, err := s.answer(ctx, q, d, req.StatementId)
+		if err != nil {
+			return err
+		}
+		claim, err := claimOf(ctx, q, d, u.ID, req.Body.StatementId, req.Body.Text, "")
+		if err != nil {
+			return err
+		}
+		out.StatementId = claim.ID
+		find := argumentation.Finder(snap)
+		if find(claim.ID.String()) == id {
+			return errUnprocessable("same_claim", "an answer cannot be linked to itself")
+		}
+		if linked(snap, claim.ID.String(), id, req.Body.Side) {
+			return errConflict("already_linked", "this claim is already linked to this answer")
+		}
+		answer, to := snap.StatementByID()[id], uuid.MustParse(id)
+		if req.Body.Side == api.AGAINST {
+			c, err := createConflict(ctx, q, db.CreateConflictParams{ID: uuid.New(), DebateID: d.ID, Kind: db.ConflictKindREBUT,
+				SourceStatementID: pg.UUID(claim.ID), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(u.ID)})
+			out.ConflictId = &c.ID
+			return err
+		}
+		scheme := "sign"
+		switch {
+		case answer.Kind == "NORM":
+			scheme = "consequences"
+		case extraction.SaysCause(answer.Text):
+			scheme = "causal_reasoning"
+		}
+		inf, _, err := createInference(ctx, q, newInference{DebateID: d.ID, Scheme: scheme, Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: u.ID})
+		out.InferenceId = &inf.ID
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// linked reports whether a claim is already a reason for an answer on its own, or an
+// objection to it.
+func linked(snap *snapshot.Snapshot, claim, answer string, side api.AnswerClaimCreateSide) bool {
+	find := argumentation.Finder(snap)
+	claim = find(claim)
+	if claim == "" { // new in the debate
+		return false
+	}
+	if side == api.AGAINST {
+		return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+			return kept(c.Status) && find(c.SourceStatementID) == claim && find(c.TargetStatementID) == answer
+		})
+	}
+	return slices.ContainsFunc(snap.Inferences, func(i snapshot.Inference) bool {
+		return kept(i.Status) && len(i.Premises) == 1 && find(i.Premises[0]) == claim && find(i.ConclusionID) == answer
+	})
+}

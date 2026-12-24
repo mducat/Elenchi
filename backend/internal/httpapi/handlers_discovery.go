@@ -134,6 +134,9 @@ func (s *Server) GetStanding(ctx context.Context, req apigen.GetStandingRequestO
 			out.MainClaims = append(out.MainClaims, u)
 		}
 	}
+	if answers := len(argumentation.AnswerIDs(snap)) > 0; answers {
+		out.Answers = &answers
+	}
 	return apigen.GetStanding200JSONResponse(out), nil
 }
 

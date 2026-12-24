@@ -49,6 +49,10 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	if err != nil {
 		return nil, err
 	}
+	answers, err := q.ListDebateAnswers(ctx, debateID)
+	if err != nil {
+		return nil, err
+	}
 
 	// Collect every referenced statement id and resolve to current versions.
 	var refs []uuid.UUID
@@ -157,6 +161,9 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 			sl.HierarchyLevel = int(l.HierarchyLevel.Int16)
 		}
 		s.Sources = append(s.Sources, sl)
+	}
+	for _, a := range answers {
+		s.Answers = append(s.Answers, a.CurrentID.String())
 	}
 	s.Normalize()
 	return s, nil

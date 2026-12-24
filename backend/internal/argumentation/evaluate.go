@@ -140,26 +140,9 @@ func inferenceArg(inf string) string { return "I:" + inf }
 func Build(s *snapshot.Snapshot) *Mapping {
 	m := &Mapping{Arguments: map[string]Argument{}, argsByConclusion: map[string][]string{}}
 
-	// Collapse confirmed duplicates.
-	canon := map[string]string{}
-	for _, r := range s.Relations {
-		if r.Kind == "DUPLICATE_OF" {
-			canon[r.FromID] = r.ToID
-		}
-	}
-	resolve := func(id string) string {
-		seen := map[string]bool{}
-		for {
-			next, ok := canon[id]
-			if !ok || seen[id] {
-				return id
-			}
-			seen[id] = true
-			id = next
-		}
-	}
-	if len(canon) > 0 {
-		m.Notes = append(m.Notes, fmt.Sprintf("%d confirmed duplicate(s) collapsed before construction", len(canon)))
+	resolve, merged := resolver(s)
+	if merged > 0 {
+		m.Notes = append(m.Notes, fmt.Sprintf("%d confirmed duplicate(s) collapsed before construction", merged))
 	}
 
 	concluded := map[string]bool{}
@@ -268,6 +251,28 @@ func Build(s *snapshot.Snapshot) *Mapping {
 		}
 	}
 	return m
+}
+
+// resolver maps a statement to the one that stands for all its confirmed duplicates, and
+// counts those.
+func resolver(s *snapshot.Snapshot) (resolve func(id string) string, merged int) {
+	canon := map[string]string{}
+	for _, r := range s.Relations {
+		if r.Kind == "DUPLICATE_OF" {
+			canon[r.FromID] = r.ToID
+		}
+	}
+	return func(id string) string {
+		seen := map[string]bool{}
+		for {
+			next, ok := canon[id]
+			if !ok || seen[id] {
+				return id
+			}
+			seen[id] = true
+			id = next
+		}
+	}, len(canon)
 }
 
 // Framework returns the abstract framework for a mapping, restricted to the given defeats.

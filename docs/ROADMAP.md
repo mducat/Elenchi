@@ -5,6 +5,19 @@ days, **L** ≈ a week or more. Section references point to `docs/ARCHITECTURE.m
 
 Status legend: ✅ done · 🚧 in progress · ⬜ not started
 
+## Next: the debate itself
+
+What a run through a whole debate showed to be missing first. Only the first step is decided;
+the others are a proposal.
+
+| | Step | Notes |
+|---|---|---|
+| ✅ | **Start from the question** | A debate lists its possible answers. Every claim is linked to one of them, for or against, and the overview and the main claims start there. |
+| ⬜ | Replying | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
+| ⬜ | Correcting oneself | Edit or withdraw one's post, argument or objection, with its history; a refusal gives its reason and can be reviewed. |
+| ⬜ | A trial with three to five people | On a real subject, to see where they get stuck before anything is added. |
+| ⬜ | Concluding | Close a debate on a dated synthesis: what is agreed, disputed, missing. |
+
 ## Needed before real users
 
 | | Feature | Effort | Notes |
@@ -13,7 +26,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 | ✅ | **Moderation tools** | M | Triage queue for reports, actions (hide, warn, suspend), appeals, audit view (F-11). |
 | ✅ | **Reviewer roles and review policy** | S–M | Who may validate inferences/objections; when several reviewers are needed (ADR-007, open question 4). |
 | ✅ | **Notifications** | M | "Your argument was objected to", "your question was answered", "a proposal awaits review". |
-| ✅ | **Frontend tests and CI** | S–M | Playwright journeys (`frontend/e2e`) run in CI against the real API and database. |
+| ✅ | **Frontend tests and CI** | S–M | Playwright journeys (`frontend/e2e`) against the real API and database. CI does not run them yet: the job is ready in `docs/ci-with-e2e.yml`. |
 
 ## Making arguments better
 
@@ -35,6 +48,7 @@ Status legend: ✅ done · 🚧 in progress · ⬜ not started
 | ✅ | **Pivot search beyond one change** | M–L | Minimal sets of up to three moves (objections, arguments, questions, value swaps) that change a claim (§7.5). |
 | ✅ | **Crucial questions** (research agenda next) | M | Rank open questions by dependent conclusions; turn them into tasks (§11.2). |
 | ✅ | **Plain-language debate summary** | M | State of the debate — agreed, disputed (and why), missing — every sentence linked to its nodes, nothing invented (§11.5). |
+| ⬜ | Accepted arguments in one view | L | The arguments a person accepts, together. Then the coherent sets of starting points ("axioms") among them, which can be named, and the sets other people accept. Needs a way to say "I accept this" (today one can only review), and each person's choice of what others see. Close to the private consistency check below. |
 
 ## Discovery and community
 

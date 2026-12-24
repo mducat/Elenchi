@@ -187,3 +187,54 @@ func TestSummaryInFrench(t *testing.T) {
 		t.Fatalf("empty = %q", got)
 	}
 }
+
+func TestSummaryStartsFromTheAnswers(t *testing.T) {
+	s := swedish("VALIDATED")
+	s.Answers = []string{"n1"}
+	sum := build(t, s)
+	if got := plain(sum.Headline); got != "1 possible answer is on the table, facing 1 objection; 1 question remains open. “France should adopt a carbon tax” has no reviewed argument yet." {
+		t.Errorf("headline = %q", got)
+	}
+	// The effect of the tax is argued for, and linked to no answer.
+	if sec := section(sum, "claims"); sec == nil || sec.Title != "Other claims" || len(sec.Items) != 1 || sum.Counts.Claims != 1 || sum.Counts.Answers != 1 {
+		t.Errorf("claims = %+v, counts = %+v", sec, sum.Counts)
+	}
+
+	// Once it is a reason for the answer, there is no other claim left.
+	s.Inferences = append(s.Inferences, snapshot.Inference{ID: "i2", Scheme: "consequences", Premises: []string{"s5"}, ConclusionID: "n1", Status: "VALIDATED"})
+	sum = build(t, s)
+	if got := plain(sum.Headline); !strings.HasSuffix(got, "“France should adopt a carbon tax” does not currently stand.") {
+		t.Errorf("headline = %q", got)
+	}
+	if sec := section(sum, "claims"); sec != nil {
+		t.Errorf("claims = %+v", sec)
+	}
+}
+
+func TestStandingOfTheAnswers(t *testing.T) {
+	for _, c := range []struct {
+		standings []string
+		en, fr    string
+	}{
+		{[]string{"ACCEPTED"}, " “a” currently stands.", " « a » tient pour l’instant."},
+		{[]string{"REJECTED"}, " “a” does not currently stand.", " « a » ne tient pas pour l’instant."},
+		{[]string{"UNDECIDED"}, " “a” is undecided for now.", " « a » reste indécis pour l’instant."},
+		{[]string{"UNARGUED"}, " “a” has no reviewed argument yet.", " « a » n’a pas encore d’argument relu."},
+		{[]string{"UNARGUED", "ACCEPTED"}, " “b” currently stands.", " « b » tient pour l’instant."},
+		{[]string{"ACCEPTED", "ACCEPTED", "REJECTED"}, " 2 of them currently stand.", " 2 d’entre elles tiennent pour l’instant."},
+		{[]string{"UNARGUED", "REJECTED"}, " None of them currently stands.", " Aucune ne tient pour l’instant."},
+		{[]string{"UNARGUED", "UNARGUED"}, " None of them has a reviewed argument yet.", " Aucune n’a encore d’argument relu."},
+	} {
+		for lang, want := range map[string]string{"en": c.en, "fr": c.fr} {
+			p := phrasesFor(lang)
+			var answers []argumentation.Answer
+			for i, s := range c.standings {
+				answers = append(answers, argumentation.Answer{ID: string(rune('a' + i)), Standing: s})
+			}
+			got := plain(standing(answers, p, func(id string) Segment { return Segment{Text: p.open + id + p.close} }))
+			if strings.ReplaceAll(got, "\u00a0", " ") != want {
+				t.Errorf("%v: %q, want %q", c.standings, got, want)
+			}
+		}
+	}
+}

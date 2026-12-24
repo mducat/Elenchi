@@ -186,6 +186,20 @@ func (s *Server) ReviewInference(ctx context.Context, req api.ReviewInferenceReq
 	return api.ReviewInference200JSONResponse(toInference(inf, premises, values)), nil
 }
 
+// createConflict publishes an objection as PROPOSED and tells the author of what it targets.
+// Must run in a tx.
+func createConflict(ctx context.Context, q *db.Queries, p db.CreateConflictParams) (db.Conflict, error) {
+	c, err := q.CreateConflict(ctx, p)
+	if err != nil {
+		return c, err
+	}
+	if err := notifyObjection(ctx, q, c, p.CreatedBy.UUID); err != nil {
+		return c, err
+	}
+	return c, events.Append(ctx, q, service, events.Event{Type: events.ConflictProposed, AggregateType: "conflict",
+		AggregateID: c.ID, Actor: p.CreatedBy, Payload: map[string]any{"kind": c.Kind, "debate_id": c.DebateID}})
+}
+
 func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictRequestObject) (api.CreateConflictResponseObject, error) {
 	u, err := requireUser(ctx)
 	if err != nil {
@@ -247,20 +261,13 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 			}
 		}
 		var err error
-		c, err = q.CreateConflict(ctx, db.CreateConflictParams{
+		c, err = createConflict(ctx, q, db.CreateConflictParams{
 			ID: uuid.New(), DebateID: b.DebateId, Kind: db.ConflictKind(b.Kind),
 			SourceInferenceID: pg.UUIDPtr(b.SourceInferenceId), SourceStatementID: pg.UUIDPtr(b.SourceStatementId),
 			TargetStatementID: pg.UUIDPtr(b.TargetStatementId), TargetInferenceID: pg.UUIDPtr(b.TargetInferenceId),
 			Rationale: pg.Text(rationale), CriticalQuestionID: pg.UUIDPtr(b.CriticalQuestionId), CreatedBy: pg.UUID(u.ID),
 		})
-		if err != nil {
-			return err
-		}
-		if err := notifyObjection(ctx, q, c, u.ID); err != nil {
-			return err
-		}
-		return events.Append(ctx, q, service, events.Event{Type: events.ConflictProposed, AggregateType: "conflict",
-			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": c.Kind, "debate_id": c.DebateID}})
+		return err
 	})
 	if err != nil {
 		return nil, err

@@ -25,12 +25,15 @@ ORDER BY ss.created_at DESC
 LIMIT sqlc.arg('max_results');
 
 -- name: FeedAnswers :many
--- Critical questions answered since a date; main_claim: the argument concludes a claim
--- that nothing else rests on.
+-- Critical questions answered since a date; main_claim: the argument concludes a possible
+-- answer of the debate or, when it lists none, a claim that nothing else rests on.
 SELECT q.id, q.catalog_id, q.prompt, q.updated_at, q.answer_statement_id, a.text AS answer_text,
        i.conclusion_id, c.text, d.id AS debate_id, d.title AS debate_title, COALESCE(u.handle, '')::text AS actor_handle,
-       (NOT EXISTS (SELECT 1 FROM inference_premise p JOIN inference j ON j.id = p.inference_id
-                     WHERE p.statement_id = i.conclusion_id AND j.review_status NOT IN ('REJECTED', 'RETRACTED')))::bool AS main_claim
+       (CASE WHEN EXISTS (SELECT 1 FROM debate_answer x WHERE x.debate_id = d.id)
+             THEN EXISTS (SELECT 1 FROM debate_answer x WHERE x.debate_id = d.id AND x.statement_id = c.canonical_id)
+             ELSE NOT EXISTS (SELECT 1 FROM inference_premise p JOIN inference j ON j.id = p.inference_id
+                               WHERE p.statement_id = i.conclusion_id AND j.review_status NOT IN ('REJECTED', 'RETRACTED'))
+        END)::bool AS main_claim
 FROM critical_question q
 JOIN inference i ON i.id = q.inference_id
 JOIN debate d ON d.id = i.debate_id

@@ -42,7 +42,8 @@ type Section struct {
 }
 
 type Counts struct {
-	Claims            int `json:"claims"`
+	Answers           int `json:"answers"` // possible answers to the question
+	Claims            int `json:"claims"`  // main claims or, next to answers, those linked to none
 	Arguments         int `json:"arguments"`
 	ArgumentsPending  int `json:"arguments_pending"`
 	Objections        int `json:"objections"`
@@ -156,11 +157,22 @@ func Build(in Input) Summary {
 		}
 	}
 
-	// Main claims: conclusions not used as a premise elsewhere, most-supported first.
+	// The possible answers say what the debate is about, and are read on their own. Without
+	// them, the main claims do: conclusions not used as a premise elsewhere, most-supported first.
+	answers, unlinked := argumentation.ReadAnswers(s)
+	c.Answers = len(answers)
 	var claims []string
-	for concl := range argsFor {
-		if !premise[concl] {
-			claims = append(claims, concl)
+	if len(answers) > 0 {
+		for _, u := range unlinked {
+			if len(argsFor[u.ID]) > 0 {
+				claims = append(claims, u.ID)
+			}
+		}
+	} else {
+		for concl := range argsFor {
+			if !premise[concl] {
+				claims = append(claims, concl)
+			}
 		}
 	}
 	sort.Slice(claims, func(i, j int) bool {
@@ -174,6 +186,9 @@ func Build(in Input) Summary {
 
 	// --- main claims -------------------------------------------------------------------
 	claimsSec := Section{Key: "claims", Title: p.titleClaims}
+	if len(answers) > 0 {
+		claimsSec.Title = p.titleOtherClaims
+	}
 	for _, id := range claims {
 		for _, inf := range argsFor[id] {
 			segs := []Segment{txt(who(inf.ID, p.someone) + p.argues), stmt(id)}
@@ -205,7 +220,7 @@ func Build(in Input) Summary {
 		}
 	}
 	for _, st := range s.Statements { // proposals stated without an argument yet
-		if st.Kind == "NORM" && len(argsFor[st.ID]) == 0 && !premise[st.ID] && !objectionSource[st.ID] {
+		if len(answers) == 0 && st.Kind == "NORM" && len(argsFor[st.ID]) == 0 && !premise[st.ID] && !objectionSource[st.ID] {
 			claimsSec.Items = append(claimsSec.Items, Item{Tone: "missing", Segments: []Segment{
 				txt(who(st.ID, p.someone) + p.proposes), stmt(st.ID), txt(p.noArgumentYet)}})
 		}
@@ -268,7 +283,7 @@ func Build(in Input) Summary {
 	// --- missing ----------------------------------------------------------------------------
 	missing := Section{Key: "missing", Title: p.titleMissing}
 	mainClaim := map[string]bool{}
-	for _, id := range claims {
+	for _, id := range argumentation.MainClaims(s) {
 		mainClaim[id] = true
 	}
 	var openQs, awaiting []snapshot.CriticalQuestion
@@ -315,20 +330,26 @@ func Build(in Input) Summary {
 
 	// --- headline ---------------------------------------------------------------------------
 	head := []Segment{txt(p.headClaims(c.Claims))}
+	if len(answers) > 0 {
+		head = []Segment{txt(p.headAnswers(len(answers)))}
+	}
 	if c.Objections > 0 {
 		head = append(head, txt(p.facing(c.Objections)))
 		if c.ObjectionsPending > 0 {
 			head = append(head, txt(p.awaiting(c.ObjectionsPending)))
 		}
-	} else if c.Claims > 0 {
+	} else if c.Arguments > 0 {
 		head = append(head, txt(p.noObjectionYet))
 	}
 	if c.OpenQuestions > 0 {
 		head = append(head, txt(p.openQuestions(c.OpenQuestions)))
 	}
 	head = append(head, txt("."))
-	if c.Claims == 0 && len(s.Statements) == 0 {
+	if len(s.Statements) == 0 {
 		head = []Segment{txt(p.nothingYet)}
+	}
+	if len(answers) > 0 {
+		head = append(head, standing(answers, p, stmt)...)
 	}
 
 	var sections []Section
@@ -346,6 +367,33 @@ func Build(in Input) Summary {
 		GeneratedAt: time.Now().UTC(),
 		Caveat:      p.caveat,
 	}
+}
+
+// standing says which of the possible answers hold.
+func standing(answers []argumentation.Answer, p phrases, quote func(id string) Segment) []Segment {
+	holding, argued := []string{}, false
+	for _, a := range answers {
+		if a.Standing == "ACCEPTED" {
+			holding = append(holding, a.ID)
+		}
+		argued = argued || a.Standing != argumentation.Unargued
+	}
+	alone := func(text string) []Segment { return []Segment{{Text: " "}, quote(answers[0].ID), {Text: text}} }
+	switch n := len(answers); {
+	case len(holding) == 1:
+		return []Segment{{Text: " "}, quote(holding[0]), {Text: p.holds}}
+	case len(holding) > 1:
+		return []Segment{{Text: " " + fmt.Sprintf(p.severalHold, len(holding))}}
+	case !argued && n == 1:
+		return alone(p.unargued)
+	case !argued:
+		return []Segment{{Text: " " + p.noneArgued}}
+	case n == 1 && answers[0].Standing == "UNDECIDED":
+		return alone(p.isUndecided)
+	case n == 1:
+		return alone(p.doesNotHold)
+	}
+	return []Segment{{Text: " " + p.noneHolds}}
 }
 
 func capped(s Section) Section {

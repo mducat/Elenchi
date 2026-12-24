@@ -236,4 +236,5 @@ export interface IntegritySignal {
 	items: { type: string; id: UUID; text?: string; debate_id?: UUID }[];
 }
 
-export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[] }
+/** `answers`: the main claims are the answers to the question that the debate lists, in order. */
+export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[]; answers?: boolean }

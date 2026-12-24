@@ -113,7 +113,7 @@
 {#if d}
 	{@const s = d.statement}
 	<nav class="crumb small" aria-label={t('stmt.crumb')}>
-		{#if firstDebate}<a href={`/debates/${firstDebate.id}?tab=arguments`}>← {firstDebate.title}</a>
+		{#if firstDebate}<a href={`/debates/${firstDebate.id}?tab=arguments&point=${headId}`}>← {firstDebate.title}</a>
 		{:else}<a href="/">← {t('stmt.crumb')}</a>{/if}
 	</nav>
 

@@ -27,6 +27,9 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
+| `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis |
+| `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
+| `typeColours.svelte.ts` | One colour per type of argument, changed by the reader and kept in the browser |
 | `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
 | `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |

@@ -1,7 +1,7 @@
 // Minimal, dependency-free UI translation.
 //
 //   t('debate.contribute')                    → "Contribute" / "Contribuer"
-//   t('count.claims', { n: 3 })               → "3 claims" / "3 thèses"
+//   t('count.arguments', { n: 3 })            → "3 arguments"
 //   t('debates.created', { name: 'Martin' })  → interpolates {name}
 //
 // A message is a string or, when it depends on a count `n`, a { one, other } pair chosen

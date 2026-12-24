@@ -8,6 +8,7 @@
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { theme, toggleTheme } from '$lib/theme.svelte';
 	import { installPendingFeedback } from '$lib/pending';
+	import { hue } from '$lib/avatar';
 	let { children } = $props();
 	let draft = $state(session.handle);
 	const loginProblem = $derived(page.url.searchParams.get('login'));
@@ -52,8 +53,6 @@
 			document.removeEventListener('keydown', esc);
 		};
 	});
-	// A stable colour per handle for the avatar.
-	const hue = (h: string) => [...h].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
 
 	// Pressed buttons show a spinner until the request they started is answered.
 	$effect(() => installPendingFeedback());
@@ -100,7 +99,8 @@
 			</div>
 			<button class="theme" title={t(theme.dark ? 'layout.light' : 'layout.dark')} onclick={toggleTheme}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">{#if theme.dark}<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />{:else}<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />{/if}</svg>
-				<span>{t(theme.dark ? 'layout.light' : 'layout.dark')}</span>
+				<!-- A moderator's extra link takes the room of the name. -->
+				<span class:visually-hidden={links.length > 4}>{t(theme.dark ? 'layout.light' : 'layout.dark')}</span>
 			</button>
 			<NotificationBell />
 
@@ -194,7 +194,7 @@
 	.search svg, .search-icon svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; }
 	.search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; padding: 0; font-size: .9rem; box-shadow: none; }
 	.search input:focus-visible { outline: none; }
-	.search kbd { font-family: var(--sans); font-size: .68rem; color: var(--ink-3); border: 1px solid var(--rule); border-radius: 5px; padding: 0 .3rem; background: var(--surface); }
+	.search kbd { flex: none; white-space: nowrap; font-family: var(--sans); font-size: .68rem; color: var(--ink-3); border: 1px solid var(--rule); border-radius: 5px; padding: 0 .3rem; background: var(--surface); }
 	.search-icon { display: none; width: 38px; height: 38px; place-items: center; border-radius: 10px; }
 	.links a {
 		display: block; padding: .4rem .8rem; border-radius: 999px; text-decoration: none;
@@ -255,17 +255,20 @@
 	@media (max-width: 1180px) {
 		.theme { width: 38px; padding: 0; justify-content: center; border-color: transparent; }
 		.theme span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+		.search kbd { display: none; }
+		.name { max-width: 5rem; }
 	}
-	@media (max-width: 1000px) { .search kbd { display: none; } }
-	@media (max-width: 760px) {
+	@media (max-width: 1100px) {
+		.name, .chev { display: none; }
+		.who { padding: 0 .25rem; }
+		.who-sk { width: 38px; }
+	}
+	@media (max-width: 1000px) {
 		.bar { gap: .75rem; }
 		.burger { display: grid; }
 		.search { display: none; }
 		.search-icon { display: grid; }
 		.tools { margin-left: auto; }
-		.name, .chev { display: none; }
-		.who { padding: 0 .25rem; }
-		.who-sk { width: 38px; }
 		.links {
 			display: none; position: absolute; left: 0; right: 0; top: 60px; flex-direction: column; align-items: stretch; gap: .15rem;
 			padding: .6rem 16px 1rem; background: var(--surface); border-bottom: 1px solid var(--rule); box-shadow: 0 10px 24px rgb(0 0 0 / .08);

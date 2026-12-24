@@ -1,39 +1,58 @@
 <script lang="ts">
+	// The gaps left in each argument: the argument in boxes, then the questions still open on it.
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t, kindLabel, statusLabel } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { CriticalQuestion, CrucialQuestion, Graph, ResearchTask, StatementKind, Verdict } from '$lib/types';
+	import ArgumentFigure from './ArgumentFigure.svelte';
+	import Skeleton from './Skeleton.svelte';
 
 	let { debateId, questions, tasks, graph, onchange }: {
 		debateId: string; questions: CriticalQuestion[]; tasks: ResearchTask[]; graph: Graph; onchange: () => void;
 	} = $props();
 
 	let error = $state('');
-	let answering = $state<string | null>(null);
+	/** The question being worked on. */
+	let opened = $state<string | null>(null);
 	let answerText = $state('');
 	let answerKind = $state<StatementKind>('FACT');
-	let tasking = $state<string | null>(null);
+	let tasking = $state(false);
 	let taskTitle = $state('');
 	let taskCriteria = $state('');
 
-	const nodes = $derived(Object.fromEntries(graph.nodes.map((n) => [n.id, n])));
-	const conclusionOf = $derived(
-		Object.fromEntries(graph.edges.filter((e) => e.type === 'HAS_CONCLUSION').map((e) => [e.source, nodes[e.target]?.label]))
-	);
-	const taskById = $derived(Object.fromEntries(tasks.map((t) => [t.id, t])));
-	// Open questions, most crucial first: those whose negative answer would change
-	// conclusions — above all a main claim (computed by the API on the grounded semantics).
-	let crucial = $state<Record<string, CrucialQuestion & { rank: number }>>({});
+	const nodes = $derived(new Map(graph.nodes.map((n) => [n.id, n])));
+	const taskById = $derived(new Map(tasks.map((x) => [x.id, x])));
+	// Most crucial first: the questions whose negative answer would change conclusions,
+	// above all a main claim (computed by the API on the grounded semantics).
+	let crucial = $state<Map<string, CrucialQuestion & { rank: number }> | null>(null);
 	$effect(() => {
 		void questions; // refetch when questions or the graph change
 		void graph;
 		api.crucialQuestions(debateId)
-			.then((list) => (crucial = Object.fromEntries(list.map((c, i) => [c.question_id, { ...c, rank: i }]))))
-			.catch(() => (crucial = {}));
+			.then((list) => (crucial = new Map(list.map((c, i) => [c.question_id, { ...c, rank: i }]))))
+			.catch(() => (crucial ??= new Map()));
 	});
-	const open = $derived(
-		questions.filter((q) => q.status === 'OPEN').sort((a, b) => (crucial[a.id]?.rank ?? 1e9) - (crucial[b.id]?.rank ?? 1e9))
-	);
+	const rank = (q: CriticalQuestion) => crucial?.get(q.id)?.rank ?? 1e9;
+
+	// ---- One card per argument, the one with the most crucial question first.
+	const FIRST = 4;
+	let everything = $state(false);
+	interface Group { id: string; scheme: string; premises: string[]; claim?: string; questions: CriticalQuestion[] }
+	const groups = $derived.by(() => {
+		const out = new Map<string, Group>();
+		for (const q of questions.filter((q) => q.status === 'OPEN').sort((a, b) => rank(a) - rank(b))) {
+			const id = q.inference_id ?? '';
+			if (!out.has(id)) {
+				out.set(id, {
+					id, scheme: q.scheme, questions: [],
+					premises: graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id).map((e) => e.source),
+					claim: graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === id)?.target
+				});
+			}
+			out.get(id)!.questions.push(q);
+		}
+		return [...out.values()];
+	});
 	const answered = $derived(questions.filter((q) => q.status === 'ANSWERED'));
 	const conceded = $derived(questions.filter((q) => q.status === 'CONCEDED'));
 
@@ -43,123 +62,163 @@
 	};
 	const KINDS: StatementKind[] = ['FACT', 'NORM', 'DEF', 'QUAL', 'MODAL'];
 
+	function toggle(id: string) {
+		opened = opened === id ? null : id;
+		tasking = false;
+		answerText = taskTitle = taskCriteria = '';
+	}
 	async function act(fn: () => Promise<unknown>) {
 		error = '';
 		try {
 			await fn();
-			answering = null;
-			tasking = null;
-			answerText = '';
-			taskTitle = '';
-			taskCriteria = '';
+			if (opened) toggle(opened);
 			onchange();
 		} catch (e) {
 			error = errorMessage(e);
 		}
 	}
-	const about = (q: CriticalQuestion) => (q.inference_id ? conclusionOf[q.inference_id] : undefined);
-	const answerOf = (q: CriticalQuestion) => (q.answer_statement_id ? nodes[q.answer_statement_id]?.label : undefined);
+	const label = (id?: string) => nodes.get(id ?? '')?.label;
+	const box = (id: string, type = '') => ({ text: label(id) ?? '—', type, href: `/debates/${debateId}?tab=arguments&point=${id}` });
+	const about = (q: CriticalQuestion) => label(graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === q.inference_id)?.target);
 	const canAssess = (q: CriticalQuestion) =>
 		!!session.user && session.user.id !== q.answered_by && (session.user.capabilities?.review ?? true);
 </script>
 
-<section class="stack">
-	<p class="small muted">{t('cq.intro')}</p>
+<section class="questions">
+	<p class="intro">{t('cq.intro')}</p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-	<h3>{t('cq.open', { n: open.length })}</h3>
-	{#each open as q, i (q.id)}
-		{@const c = crucial[q.id]}
-		{@const firstOfArgument = i === 0 || open[i - 1].inference_id !== q.inference_id}
-		<article class="card small stack" class:crucial={c?.affects_main_claim} class:grouped={!firstOfArgument}>
-			{#if !firstOfArgument}
-				<!-- same argument as the question above: same weight, said once -->
-			{:else if c?.affects_main_claim}
-				<p class="weight main" title={t('cq.crucialWhy')}>{t('cq.crucialMain', { n: c.would_change.length })}</p>
-			{:else if c?.would_change.length}
-				<p class="weight" title={t('cq.crucialWhy')}>{t('cq.crucialSome', { n: c.would_change.length })}</p>
-			{/if}
-			<p class="prompt">{q.prompt}</p>
-			{#if about(q)}<p class="muted">{t('cq.about', { x: about(q) ?? '' })}</p>{/if}
-			{#if answerOf(q) && q.answer_assessment === 'NOT_SETTLED'}
-				<p class="previous">{t('cq.previous')} <a href={`/statements/${q.answer_statement_id}`}>“{answerOf(q)}”</a></p>
-			{/if}
-			{#if q.task_id}<p>{t('cq.task')} <strong>{taskById[q.task_id]?.title}</strong> ({statusLabel(taskById[q.task_id]?.status)})</p>{/if}
-			{#if session.user}
-				<div class="row">
-					<button onclick={() => (answering = answering === q.id ? null : q.id)}>{t('cq.answer')}</button>
-					<button onclick={() => (tasking = tasking === q.id ? null : q.id)} disabled={!!q.task_id}>{t('cq.makeTask')}</button>
-					<button onclick={() => act(() => api.answerQuestion(q.id, { mode: 'CONCEDE' }))} title={t('cq.concedeTitle')}>{t('cq.concede')}</button>
-				</div>
-			{/if}
-			{#if answering === q.id}
-				<form class="row" onsubmit={(e) => { e.preventDefault(); act(() => api.answerQuestion(q.id, { mode: 'ANSWER', answer: { text: answerText, kind: answerKind, language: i18n.locale } })); }}>
-					<input aria-label={t('cq.answerLabel')} bind:value={answerText} required style="flex:1" />
-					<select aria-label={t('common.type')} bind:value={answerKind} style="width:auto">
-						{#each KINDS as k}<option value={k}>{kindLabel(k)}</option>{/each}
-					</select>
-					<button class="primary" type="submit">{t('common.submit')}</button>
-				</form>
-			{/if}
-			{#if tasking === q.id}
-				<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.createTask({ debate_id: debateId, title: taskTitle, closure_criteria: taskCriteria, critical_question_id: q.id })); }}>
-					<input aria-label={t('cq.taskTitle')} placeholder={t('cq.taskPh')} bind:value={taskTitle} required minlength="3" />
-					<input aria-label={t('cq.criteria')} placeholder={t('cq.criteriaPh')} bind:value={taskCriteria} required minlength="3" />
-					<button class="primary" type="submit">{t('cq.createTask')}</button>
-				</form>
-			{/if}
-		</article>
-	{:else}<p class="muted">{t('cq.noOpen')}</p>{/each}
-
-	<h3>{t('cq.answered', { n: answered.length })}</h3>
-	{#each answered as q (q.id)}
-		{@const state = TONE[q.answer_assessment] ? q.answer_assessment : 'UNASSESSED'}
-		<article class="card small stack">
-			<div class="row head">
-				<p class="prompt">{q.prompt}</p>
-				<span class={`state ${TONE[state]}`}>{t(`assessment.${state}`)}</span>
-			</div>
-			{#if about(q)}<p class="muted">{t('cq.about', { x: about(q) ?? '' })}</p>{/if}
-			<blockquote><a href={`/statements/${q.answer_statement_id}`}>{answerOf(q) ?? t('cq.answerFallback')}</a></blockquote>
-			{#if q.verdicts && q.verdicts.settles + q.verdicts.partly + q.verdicts.does_not_settle > 0}
-				<p class="muted counts">
-					{t('cq.counts', { s: q.verdicts.settles, p: q.verdicts.partly, d: q.verdicts.does_not_settle })}
-					<span title={t('cq.agreementTitle')}>{t('cq.agreement')}</span>
-				</p>
-			{/if}
-			{#if canAssess(q)}
-				<div class="row verdicts" role="group" aria-label={t('cq.verdictGroup')}>
-					{#each VERDICTS as v}
-						<button class:on={q.my_verdict === v} aria-pressed={q.my_verdict === v}
-							onclick={() => act(() => api.assessAnswer(q.id, v))}>{t(`verdict.${v}`)}</button>
+	{#if !crucial}
+		<Skeleton variant="cards" count={2} />
+	{:else}
+		{#each everything ? groups : groups.slice(0, FIRST) as g (g.id)}
+			{@const c = crucial.get(g.questions[0].id)}
+			<article class="card">
+				{#if g.claim}<ArgumentFigure claim={box(g.claim)} from={g.premises.map((p) => box(p, g.scheme))} word={t('steps.supports')} />{/if}
+				{#if c?.would_change.length}
+					<p class="weight" class:main={c.affects_main_claim} title={t('cq.crucialWhy')}>
+						{t(c.affects_main_claim ? 'cq.crucialMain' : 'cq.crucialSome', { n: c.would_change.length })}
+					</p>
+				{/if}
+				<ul>
+					{#each g.questions as q (q.id)}
+						<li>
+							<div class="line">
+								<p class="prompt" id={`q-${q.id}`}>{q.prompt}</p>
+								{#if session.user}
+									<button aria-expanded={opened === q.id} aria-describedby={`q-${q.id}`} onclick={() => toggle(q.id)}>{opened === q.id ? t('common.close') : t('cq.answer')}</button>
+								{/if}
+							</div>
+							{#if q.answer_assessment === 'NOT_SETTLED' && label(q.answer_statement_id)}
+								<p class="muted">{t('cq.previous')} <a href={`/statements/${q.answer_statement_id}`}>{label(q.answer_statement_id)}</a></p>
+							{/if}
+							{#if q.task_id}<p class="muted">{t('cq.task')} <strong>{taskById.get(q.task_id)?.title}</strong> ({statusLabel(taskById.get(q.task_id)?.status)})</p>{/if}
+							{#if opened === q.id}
+								{#if tasking}
+									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.createTask({ debate_id: debateId, title: taskTitle, closure_criteria: taskCriteria, critical_question_id: q.id })); }}>
+										<input aria-label={t('cq.taskTitle')} placeholder={t('cq.taskPh')} bind:value={taskTitle} required minlength="3" />
+										<input aria-label={t('cq.criteria')} placeholder={t('cq.criteriaPh')} bind:value={taskCriteria} required minlength="3" />
+										<div class="row"><button class="primary" type="submit">{t('cq.createTask')}</button><button type="button" onclick={() => (tasking = false)}>{t('home.cancel')}</button></div>
+									</form>
+								{:else}
+									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.answerQuestion(q.id, { mode: 'ANSWER', answer: { text: answerText, kind: answerKind, language: i18n.locale } })); }}>
+										<!-- svelte-ignore a11y_autofocus -->
+										<textarea aria-label={t('cq.answerLabel')} bind:value={answerText} required rows="2" autofocus></textarea>
+										<div class="row">
+											<button class="primary" type="submit">{t('common.submit')}</button>
+											<select aria-label={t('common.type')} bind:value={answerKind}>
+												{#each KINDS as k}<option value={k}>{kindLabel(k)}</option>{/each}
+											</select>
+											<span class="other">
+												{#if !q.task_id}<button class="linkish" type="button" onclick={() => (tasking = true)}>{t('cq.makeTask')}</button>{/if}
+												<button class="linkish" type="button" onclick={() => act(() => api.answerQuestion(q.id, { mode: 'CONCEDE' }))} title={t('cq.concedeTitle')}>{t('cq.concede')}</button>
+											</span>
+										</div>
+									</form>
+								{/if}
+							{/if}
+						</li>
 					{/each}
+				</ul>
+			</article>
+		{:else}<p class="card none">{t('cq.noOpen')}</p>{/each}
+		{#if groups.length > FIRST && !everything}
+			<button class="all" onclick={() => (everything = true)}>{t('cq.showAll', { n: groups.length - FIRST })}</button>
+		{/if}
+	{/if}
+
+	{#if answered.length}
+		<h2>{t('cq.answered', { n: answered.length })}</h2>
+		{#each answered as q (q.id)}
+			{@const state = TONE[q.answer_assessment] ? q.answer_assessment : 'UNASSESSED'}
+			<article class="card">
+				<div class="line">
+					<p class="prompt big">{q.prompt}</p>
+					<span class={`state ${TONE[state]}`}>{t(`assessment.${state}`)}</span>
 				</div>
-			{:else if session.user}
-				<p class="muted">{t('cq.youAnswered')}</p>
-			{/if}
-		</article>
-	{:else}<p class="muted">{t('cq.noAnswer')}</p>{/each}
+				{#if about(q)}<p class="muted">{t('cq.about', { x: about(q) ?? '' })}</p>{/if}
+				<a class="claim-box given" href={`/statements/${q.answer_statement_id}`}>{label(q.answer_statement_id) ?? t('cq.answerFallback')}</a>
+				{#if q.verdicts && q.verdicts.settles + q.verdicts.partly + q.verdicts.does_not_settle > 0}
+					<p class="muted">
+						{t('cq.counts', { s: q.verdicts.settles, p: q.verdicts.partly, d: q.verdicts.does_not_settle })}
+						<span title={t('cq.agreementTitle')}>{t('cq.agreement')}</span>
+					</p>
+				{/if}
+				{#if canAssess(q)}
+					<div class="row verdicts" role="group" aria-label={t('cq.verdictGroup')}>
+						{#each VERDICTS as v}
+							<button class:on={q.my_verdict === v} aria-pressed={q.my_verdict === v}
+								onclick={() => act(() => api.assessAnswer(q.id, v))}>{t(`verdict.${v}`)}</button>
+						{/each}
+					</div>
+				{:else if session.user}
+					<p class="muted">{t('cq.youAnswered')}</p>
+				{/if}
+			</article>
+		{/each}
+	{/if}
 
 	{#if conceded.length}
-		<h3>{t('cq.conceded', { n: conceded.length })}</h3>
-		{#each conceded as q (q.id)}<p class="small muted">{q.prompt}</p>{/each}
+		<h2>{t('cq.conceded', { n: conceded.length })}</h2>
+		<ul class="card">{#each conceded as q (q.id)}<li class="muted">{q.prompt}</li>{/each}</ul>
 	{/if}
 </section>
 
 <style>
-	.prompt { font-weight: 600; margin: 0; }
-	.crucial { border-left: 4px solid var(--attack); }
-	.grouped { margin-top: -.35rem; }
-	.weight { margin: 0; font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--warn); }
+	.questions { display: grid; gap: 16px; }
+	.intro { margin: 0; max-width: 46rem; color: var(--ink-3); }
+	h2 { margin: 20px 0 0; }
+	.card { margin: 0; }
+	.none, ul.card { color: var(--ink-3); }
+	ul { list-style: none; margin: 0; padding: 0; }
+	.weight { margin: 20px 0 0; font-weight: 600; color: var(--warn); }
 	.weight.main { color: var(--attack); }
-	.head { justify-content: space-between; flex-wrap: nowrap; align-items: flex-start; }
-	.state { font-size: .75rem; font-weight: 600; white-space: nowrap; padding: .05rem .55rem; border-radius: 999px; border: 1px solid currentColor; }
+	article ul { margin-top: 14px; }
+	.weight + ul { margin-top: 6px; }
+	article li { padding: 12px 0; border-top: 1px solid var(--rule); }
+	article li:first-child { border-top: none; }
+	article li:last-child { padding-bottom: 0; }
+	.line { display: flex; gap: 8px 20px; align-items: center; justify-content: space-between; }
+	.prompt { margin: 0; font-size: 1.06rem; font-weight: 600; line-height: 1.35; }
+	.prompt.big { font-size: 1.2rem; }
+	.line button, .verdicts button, .all { flex: none; min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }
+	.all { justify-self: start; border: 2px solid var(--ink); font-weight: 700; }
+	li .muted { margin: 4px 0 0; }
+	form { margin-top: 12px; }
+	textarea { min-height: 4.5rem; }
+	form .primary { min-height: 44px; padding: 0 20px; font-size: 1rem; }
+	select { width: auto; min-height: 44px; }
+	.other { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-left: auto; }
+	.linkish { border: none; background: none; padding: 0; min-height: 32px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+	.state { flex: none; font-weight: 600; }
+	.state::first-letter { text-transform: uppercase; }
+	.state { display: inline-block; }
 	.state.ok { color: var(--ok); }
 	.state.warn { color: var(--warn); }
 	.state.bad { color: var(--attack); }
-	blockquote { margin: 0; padding-left: .7rem; border-left: 3px solid var(--rule); }
-	blockquote a { color: var(--ink); text-decoration: none; }
-	.previous { border-left: 3px solid var(--attack); padding-left: .6rem; }
-	.counts { margin: 0; }
-	.verdicts button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+	.given { margin: 14px 0; background: var(--paper); color: var(--ink); }
+	article > .muted { margin: 6px 0 0; }
+	.verdicts { margin-top: 14px; }
+	.verdicts button.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+	@media (max-width: 560px) { .line { flex-wrap: wrap; } .other { margin-left: 0; } }
 </style>

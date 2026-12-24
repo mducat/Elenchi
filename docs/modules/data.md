@@ -24,6 +24,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0017` | Every review with its reason and the answer of the author; arguments and objections withdrawn |
 | `0018` | Posts edited or withdrawn, with what they said before; the post that each link comes from |
 | `0019` | What a research came to, each time somebody ended it |
+| `0020` | Debates concluded, the synthesis of each time, and why they were reopened |
 | `0021` | The claims and the arguments somebody accepts, for themselves |
 | `0022` | The objections somebody holds both sides of, and the groups of claims they named |
 
@@ -47,6 +48,9 @@ edit). `internal/store` adds transactions and snapshot loading.
   to `review`.
 - A post that is edited is read by another job. Only the suggestions of its `extraction_job_id`
   await its author; the former ones tell what was decided before.
+- `conclusion.content` holds identifiers and states, never words: those are in the snapshot it was
+  made from. A synthesis so says for good what was read that day, and still hides what moderation
+  hides.
 - `0001` needs the `pg_trgm` extension.
 
 ## Changing the schema

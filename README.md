@@ -154,6 +154,13 @@ in the debate in other words.
   main claims and whether they currently stand, common ground, disputes and their nature,
   what is missing. Built deterministically from the debate's own content; every quotation
   links to its node and nothing is paraphrased or invented (`internal/summary`).
+- **Synthesis and conclusion** (`/debates/{id}/synthesis`, `internal/synthesis`,
+  `internal/httpapi/conclusions.go`, migration 0020): the debate told as an article, which nobody
+  writes: its answers and where they stand, what is agreed, what is still disputed, what is missing,
+  what people take words to mean, the sources. Whoever opened the debate, a reviewer or a moderator
+  of its group concludes it on that synthesis, which keeps its date. The debate is then only read,
+  until somebody has something new to add: anyone who takes part can reopen it, saying what. Each
+  synthesis stays, and so does the reason to reopen.
 - **Assessing answers** (`POST /critical-questions/{id}/assessments`): anyone but the
   answerer judges whether an answer *settles* the question. Agreement decides, not volume
   (`internal/domain/assessment.go`); a unanimous "does not settle" reopens the question;

@@ -59,6 +59,8 @@
 			case 'ANSWER_ASSESSED':
 			case 'RESEARCH_ENDED':
 				return `/debates/${n.debate_id}?tab=questions`;
+			case 'DEBATE_CONCLUDED':
+				return `/debates/${n.debate_id}/synthesis`;
 			case 'PROPOSAL_REJECTED': // where its author can answer
 				return `/debates/${n.debate_id}?tab=arguments&aside=${n.subject_id}`;
 			default:

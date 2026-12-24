@@ -2,9 +2,9 @@
 	// The dictionary of meanings used to recognise the same claim in other words. The common
 	// one is shared by all debates; participants add words for this debate only.
 	import { api, errorMessage } from '$lib/api';
-	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { VocabularyRelation, VocabularyTerm } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 	import Skeleton from './Skeleton.svelte';
 
 	let { debateId }: { debateId: string } = $props();
@@ -89,7 +89,7 @@
 	<p class="small"><a href={`/dictionary?debate=${debateId}`}>{t('voc.openGraph')}</a></p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-	{#if session.handle}
+	{#if writer.handle}
 		<form onsubmit={add}>
 			<input aria-label={t('voc.word')} placeholder={t('voc.word')} maxlength="80" required bind:value={label} />
 			<select aria-label={t('voc.relation')} bind:value={relation}>
@@ -123,7 +123,7 @@
 			{#each added as { term, l } (l.id)}
 				<li>
 					<span><strong>{l.text}</strong> {meaning(term, l.text)}{#if l.added_by}{' '}<span class="small muted">{t('voc.by', { u: l.added_by })}</span>{/if}</span>
-					{#if l.added_by === session.handle}
+					{#if l.added_by === writer.handle}
 						<button class="remove" aria-label={t('voc.remove', { w: l.text })} title={t('voc.remove', { w: l.text })} onclick={() => remove(l.id)}>×</button>
 					{/if}
 				</li>

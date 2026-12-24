@@ -1199,6 +1199,18 @@ type ClaimSetMember struct {
 	StatementID uuid.UUID `json:"statement_id"`
 }
 
+type Conclusion struct {
+	DebateID    uuid.UUID          `json:"debate_id"`
+	Number      int32              `json:"number"`
+	SnapshotID  uuid.UUID          `json:"snapshot_id"`
+	Content     json.RawMessage    `json:"content"`
+	ConcludedBy uuid.UUID          `json:"concluded_by"`
+	ConcludedAt pgtype.Timestamptz `json:"concluded_at"`
+	ReopenedBy  uuid.NullUUID      `json:"reopened_by"`
+	ReopenedAt  pgtype.Timestamptz `json:"reopened_at"`
+	ReopenedFor pgtype.Text        `json:"reopened_for"`
+}
+
 type Conflict struct {
 	ID                 uuid.UUID          `json:"id"`
 	DebateID           uuid.UUID          `json:"debate_id"`
@@ -1270,15 +1282,16 @@ type CriticalQuestion struct {
 }
 
 type Debate struct {
-	ID         uuid.UUID          `json:"id"`
-	Title      string             `json:"title"`
-	Question   string             `json:"question"`
-	Kind       QuestionKind       `json:"kind"`
-	Language   string             `json:"language"`
-	Visibility string             `json:"visibility"`
-	CreatedBy  uuid.UUID          `json:"created_by"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	GroupID    uuid.NullUUID      `json:"group_id"`
+	ID          uuid.UUID          `json:"id"`
+	Title       string             `json:"title"`
+	Question    string             `json:"question"`
+	Kind        QuestionKind       `json:"kind"`
+	Language    string             `json:"language"`
+	Visibility  string             `json:"visibility"`
+	CreatedBy   uuid.UUID          `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	GroupID     uuid.NullUUID      `json:"group_id"`
+	ConcludedAt pgtype.Timestamptz `json:"concluded_at"`
 }
 
 type DebateAnswer struct {

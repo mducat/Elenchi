@@ -19,6 +19,8 @@ const (
 	BreakdownReady    = "BREAKDOWN_READY"    // the proposed breakdown of your post is ready
 	Reply             = "REPLY"              // someone answered your post, or a claim of yours
 	ResearchEnded     = "RESEARCH_ENDED"     // someone ended a research you started
+	DebateConcluded   = "DEBATE_CONCLUDED"   // a debate you took part in was concluded
+	DebateReopened    = "DEBATE_REOPENED"    // … or opened again
 	Moderation        = "MODERATION"         // a moderation action or appeal decision concerns you
 )
 
@@ -27,7 +29,7 @@ type Notification struct {
 	To          uuid.NullUUID
 	Type        string
 	DebateID    uuid.UUID
-	SubjectType string // statement | inference | conflict | critical_question | research_task | contribution | moderation_action
+	SubjectType string // statement | inference | conflict | critical_question | research_task | contribution | debate | moderation_action
 	SubjectID   uuid.UUID
 	Actor       uuid.NullUUID
 }

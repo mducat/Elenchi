@@ -184,12 +184,12 @@ ORDER BY exact DESC, score DESC, s.created_at DESC
 LIMIT sqlc.arg('max_results');
 
 -- name: ListPublicStatements :many
--- Latest current statements of public debates, one row per debate, to compare a text with.
+-- Latest current statements of public debates still open, one row per debate, to compare a text with.
 SELECT s.id, s.text, s.language, d.id AS debate_id, d.title AS debate_title
 FROM statement s
 JOIN debate_statement ds ON ds.statement_id = s.id
 JOIN debate d ON d.id = ds.debate_id
-WHERE d.visibility = 'PUBLIC'
+WHERE d.visibility = 'PUBLIC' AND d.concluded_at IS NULL
   AND s.language LIKE sqlc.arg('language')::text || '%'
   AND s.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)

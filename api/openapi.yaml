@@ -467,6 +467,78 @@ paths:
               schema: {$ref: '#/components/schemas/DebateSummary'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/synthesis:
+    get:
+      operationId: getDebateSynthesis
+      tags: [debates]
+      description: |
+        The debate told as an article: its answers, what is said for and against each of them and how
+        far the discussion went, the meanings given to words, and what is missing. It is computed and
+        quotes claims in their own words; nothing is written by hand, paraphrased or invented. A
+        concluded debate is told as it was on that day, one that is open as it is now.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - name: number
+          in: query
+          description: The synthesis of one conclusion, whatever happened since
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Synthesis
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Synthesis'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/conclusions:
+    post:
+      operationId: concludeDebate
+      tags: [debates]
+      description: |
+        Concludes the debate on its synthesis, which is kept with its date. From then on, whatever
+        would change something in the debate is refused with 409 `debate_concluded`, until somebody
+        reopens it. Only whoever opened the debate, a reviewer or a moderator of its group concludes it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [snapshot_hash]
+              properties:
+                snapshot_hash: {type: string, description: 'That of the synthesis the caller read: 409 `debate_changed` when it is not current any more'}
+      responses:
+        '201':
+          description: Concluded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [number]
+                properties:
+                  number: {type: integer, description: 'Of this conclusion, from 1'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/reopening:
+    post:
+      operationId: reopenDebate
+      tags: [debates]
+      description: Opens a concluded debate again. Anybody who takes part can, saying what is new. The synthesis stays.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 1000, description: What is new (at least 10 characters)}
+      responses:
+        '204': {description: Open again}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/graph:
     get:
       operationId: getDebateGraph
@@ -1792,7 +1864,7 @@ components:
 
     Debate:
       type: object
-      required: [id, title, question, kind, language, visibility, created_by, created_at]
+      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -1805,6 +1877,8 @@ components:
         group_id: {type: string, format: uuid, description: The group that runs (and moderates) the debate}
         group_name: {type: string}
         my_group_role: {type: string, description: The viewer's role in that group, when a member}
+        concluded_at: {type: string, format: date-time, description: 'Since when nothing changes in the debate, until somebody reopens it'}
+        can_conclude: {type: boolean, description: The viewer may conclude the debate}
     AnalysisRequest:
       type: object
       required: [text]
@@ -2140,10 +2214,7 @@ components:
         text: {type: string}
         kind: {$ref: '#/components/schemas/StatementKind'}
         author: {type: string}
-        standing:
-          type: string
-          enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]
-          description: UNARGUED has no reviewed argument and no objection that holds
+        standing: {$ref: '#/components/schemas/AnswerStanding'}
         reasons: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
         objections: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
         removable: {type: boolean, description: The caller may take it off the list}
@@ -2154,10 +2225,15 @@ components:
         id: {type: string, format: uuid, description: 'The argument (reasons) or the objection'}
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
         author: {type: string}
-        state:
-          type: string
-          enum: [HOLDS, UNDECIDED, PENDING, DEFEATED]
-          description: PENDING awaits review and does not count yet
+        state: {$ref: '#/components/schemas/MoveState'}
+    AnswerStanding:
+      type: string
+      enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]
+      description: UNARGUED has no reviewed argument and no objection that holds
+    MoveState:
+      type: string
+      enum: [HOLDS, UNDECIDED, PENDING, DEFEATED]
+      description: PENDING awaits review and does not count yet
     ClaimRef:
       type: object
       required: [id, text]
@@ -2528,6 +2604,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
+        concluded_at: {type: string, format: date-time, description: 'With the details of a claim: since when nothing changes in the debate'}
 
     Source:
       type: object
@@ -2855,6 +2932,117 @@ components:
         generated_at: {type: string, format: date-time}
         caveat: {type: string}
 
+    Synthesis:
+      type: object
+      required: [engine, snapshot_hash, conclusions, listed, answers, definitions, questions, unlinked, research, counts, people, claims, prompts, sources]
+      properties:
+        engine: {type: string, description: Version of the engine that computed it}
+        snapshot_hash: {type: string, description: What it was computed on}
+        conclusion: {$ref: '#/components/schemas/Conclusion'}
+        conclusions:
+          type: array
+          description: Those of the debate, last first
+          items: {$ref: '#/components/schemas/Conclusion'}
+        listed: {type: boolean, description: 'People listed the answers; otherwise they are the positions that the debate comes down to'}
+        answers: {type: array, items: {$ref: '#/components/schemas/SynthesisAnswer'}}
+        definitions:
+          type: array
+          description: What people take words to mean
+          items: {$ref: '#/components/schemas/SynthesisPoint'}
+        questions:
+          type: array
+          description: Asked about an argument and left open, those that weigh most first
+          items:
+            type: object
+            required: [id, claim, decisive]
+            properties:
+              id: {type: string, format: uuid}
+              claim: {type: string, format: uuid, description: What the argument leads to}
+              decisive: {type: boolean, description: The standing of an answer hangs on it}
+        unlinked: {type: array, description: The claims that bear on none of the answers, items: {type: string, format: uuid}}
+        research:
+          type: array
+          description: Still under way
+          items: {$ref: '#/components/schemas/ResearchRef'}
+        counts:
+          type: object
+          required: [claims, arguments, objections, pending]
+          properties:
+            claims: {type: integer}
+            arguments: {type: integer}
+            objections: {type: integer}
+            pending: {type: integer, description: 'Arguments and objections that nobody reviewed, which do not count'}
+        people: {type: array, description: 'Who took part, by handle', items: {type: string}}
+        claims: {type: array, description: Every claim named above, items: {$ref: '#/components/schemas/SynthesisClaim'}}
+        prompts:
+          type: object
+          description: The questions named above, by id
+          additionalProperties: {type: string}
+        sources: {type: array, items: {$ref: '#/components/schemas/Source'}}
+    Conclusion:
+      type: object
+      description: One time the debate was concluded, and what it was reopened for.
+      required: [number, concluded_at, concluded_by]
+      properties:
+        number: {type: integer}
+        concluded_at: {type: string, format: date-time}
+        concluded_by: {type: string}
+        reopened_at: {type: string, format: date-time}
+        reopened_by: {type: string}
+        reopened_for: {type: string}
+    SynthesisAnswer:
+      allOf:
+        - $ref: '#/components/schemas/SynthesisPoint'
+        - type: object
+          required: [standing]
+          properties:
+            standing: {$ref: '#/components/schemas/AnswerStanding'}
+    SynthesisPoint:
+      type: object
+      description: A claim, with what is said of it.
+      required: [claim]
+      properties:
+        claim: {type: string, format: uuid}
+        threads: {type: array, items: {$ref: '#/components/schemas/SynthesisThread'}}
+        elsewhere: {type: boolean, description: What is said of it is told at another place}
+    SynthesisThread:
+      type: object
+      description: One thing said of a claim, or of the reasoning that leads to it.
+      required: [kind, id, state]
+      properties:
+        kind:
+          type: string
+          enum: [REASON, OBJECTION, REPLY, CONCEDED]
+          description: REPLY answers a question asked about the reasoning; CONCEDED grants its point
+        id: {type: string, format: uuid, description: 'Of the argument, the objection or the question'}
+        state: {$ref: '#/components/schemas/MoveState'}
+        nature:
+          type: string
+          enum: [EMPIRICAL, INFERENTIAL, AXIOLOGICAL, DEFINITIONAL]
+          description: 'What an objection is about: facts, reasoning, values or the meaning of words'
+        points: {type: array, description: The claims it is made of, items: {$ref: '#/components/schemas/SynthesisPoint'}}
+        reasoning: {type: array, description: What is said of how an argument concludes, items: {$ref: '#/components/schemas/SynthesisThread'}}
+    SynthesisClaim:
+      type: object
+      required: [id, text, kind, sources]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        kind: {$ref: '#/components/schemas/StatementKind'}
+        sources: {type: array, items: {$ref: '#/components/schemas/SourceRef'}}
+    SourceRef:
+      type: object
+      required: [id, role]
+      properties:
+        id: {type: string, format: uuid}
+        role: {type: string, description: 'SUPPORTS, CONTESTS or CONTEXT'}
+    ResearchRef:
+      type: object
+      required: [id, title]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+
     GraphNode:
       type: object
       required: [id, type, label]
@@ -3121,7 +3309,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}
@@ -3335,8 +3523,8 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to)'}
-        about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, or the research'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened)'}
+        about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, or the debate'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}
     DeletionResult:

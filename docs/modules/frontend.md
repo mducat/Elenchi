@@ -10,6 +10,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `/` | Debates |
 | `/debates/[id]` | A debate |
 | `/debates/[id]/graph` | Interactive argument graph |
+| `/debates/[id]/synthesis` | What the debate comes to, as an article; concluding it and reopening it. `?n=` shows an earlier synthesis |
 | `/debates/[id]/focus` | One suggested action at a time (prototype) |
 | `/statements/[id]`, `/users/[handle]` | Statement and profile |
 | `/accepted` | What the reader accepts, by debate; only they see it |
@@ -23,12 +24,14 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 |---|---|
 | `api.ts`, `types.ts` | API client and its hand-maintained types |
 | `session.svelte.ts` | Current user, `dev` or `oidc` mode |
+| `writing.svelte.ts` | Who can write in what is on screen: nobody, in a concluded debate |
 | `live.svelte.ts` | Live updates, using `fetch` so the dev identity header can be sent |
 | `focus.ts` | Builds and ranks the focus-mode cards |
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
 | `components/GraphView.svelte` | Cytoscape graph of a debate |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
+| `components/SynthesisArticle.svelte` | The synthesis: each point first with what leaves it unsettled, then with the whole exchange |
 | `components/AnswerFields.svelte`, `DebateAnswers.svelte`, `LinkClaims.svelte` | Possible answers: writing the first ones, proposed from the question, then linking claims to them |
 | `components/Discussion.svelte`, `ContributionEditor.svelte` | The posts, each under the one it answers; writing one, editing it, withdrawing it |
 | `breakdown.ts`, `components/BreakdownReview.svelte` | What was read in a post: its author corrects it, then publishes it in one go. Once the post is edited, only what changes in the debate |
@@ -55,6 +58,9 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   fails the type-check.
 - A debate reloads whenever somebody writes in it. What a person is filling in must be read once,
   with `onMount`: an `$effect` that reads a prop runs again at each reload.
+- What lets somebody write in a debate depends on `writer`, not on `session`: a concluded debate is
+  read by everybody the way a guest reads it. What a person makes of it for themselves (accepting,
+  reporting) stays on `session`.
 - A claim gets another id when it is reworded, maybe while somebody answers it. Its `canonical_id`
   stays: key what shows it on that (`first` in `argumentTree.ts`), or an open form is lost.
 - A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both

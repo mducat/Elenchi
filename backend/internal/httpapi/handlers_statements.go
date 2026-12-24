@@ -236,7 +236,7 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 		} else if err != nil {
 			return nil, err
 		}
-		detail.Debates = append(detail.Debates, api.DebateRef{Id: d.ID, Title: d.Title})
+		detail.Debates = append(detail.Debates, api.DebateRef{Id: d.ID, Title: d.Title, ConcludedAt: pg.TimePtr(d.ConcludedAt)})
 	}
 	rels, err := q.ListStatementRelations(ctx, ids)
 	if err != nil {

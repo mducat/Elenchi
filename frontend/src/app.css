@@ -81,7 +81,7 @@ button, .btn {
 	border: 1px solid var(--rule); background: var(--surface); color: var(--ink); cursor: pointer;
 }
 a.btn { display: inline-block; text-decoration: none; white-space: nowrap; }
-button.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+button.primary, a.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
 button.danger { color: var(--attack); border-color: var(--attack); }
 button:disabled { opacity: .55; cursor: not-allowed; }
 input, textarea, select {

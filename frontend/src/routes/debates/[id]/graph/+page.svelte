@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { api, errorMessage } from '$lib/api';
-	import { session } from '$lib/session.svelte';
+	import { readOnlyWhen, writer } from '$lib/writing.svelte';
 	import type { Debate, Graph, GraphNode } from '$lib/types';
 	import GraphView, { LAYOUT_NAMES, type LayoutName } from '$lib/components/GraphView.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
@@ -43,6 +43,7 @@
 	});
 
 	let debate = $state<Debate | null>(null);
+	readOnlyWhen(() => !!debate?.concluded_at);
 	let graph = $state<Graph | null>(null);
 	let error = $state('');
 	let selected = $state<GraphNode | null>(null);
@@ -137,7 +138,8 @@
 			clearTimeout(timer);
 			timer = setTimeout(async () => {
 				try {
-					const g = await api.graph(id);
+					const [d, g] = await Promise.all([api.getDebate(id), api.graph(id)]);
+					debate = d;
 					incoming = signature(g) === signature(graph) ? null : g;
 				} catch {
 					/* keep the current graph */
@@ -413,7 +415,7 @@
 			{/if}
 			{#if selected.type === 'STATEMENT'}
 				<a class="primary-link" href={`/statements/${selected.id}`}>{t('graph.openStatement')}</a>
-				{#if session.handle}<a class="primary-link" href={`/debates/${id}?tab=arguments&point=${selected.id}&reply=1`}>{t('reply.button')}</a>{/if}
+				{#if writer.handle}<a class="primary-link" href={`/debates/${id}?tab=arguments&point=${selected.id}&reply=1`}>{t('reply.button')}</a>{/if}
 				{#if graph?.edges.some((e) => e.type === 'HAS_CONCLUSION' && e.target === selected?.id)}
 					<a class="primary-link whatif-link" href={`/debates/${id}?tab=analysis&whatif=${selected.id}`}>{t('whatif.fromGraph')}</a>
 				{/if}

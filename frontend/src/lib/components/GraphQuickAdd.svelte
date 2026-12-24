@@ -8,6 +8,7 @@
 	// PROPOSED and still need another participant's review.
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
+	import { onScreen } from '$lib/writing.svelte';
 	import { i18n, t, tOr, kindLabel } from '$lib/i18n.svelte';
 	import type { ConflictKind, Graph, GraphNode, Scheme, StatementKind } from '$lib/types';
 
@@ -147,8 +148,8 @@
 
 <div class="quick" style:left={`${left}px`} style:top={`${top}px`} style:width={`${width}px`} role="dialog" tabindex="-1" aria-label={t('quick.menu')}
 	oncontextmenu={(e) => !(e.target as Element).closest('input, textarea, select') && e.preventDefault()}>
-	{#if !session.handle}
-		<p class="muted small">{t('debate.needIdentity')}</p>
+	{#if onScreen.concluded || !session.handle}
+		<p class="muted small">{t(onScreen.concluded ? 'err.debate_concluded' : 'debate.needIdentity')}</p>
 	{:else if !action}
 		<p class="head">{t('quick.menu')}</p>
 		{#if actions.length}

@@ -23,7 +23,7 @@ func (s *Server) CreateTask(ctx context.Context, req api.CreateTaskRequestObject
 		return nil, err
 	}
 	b := req.Body
-	if _, err := s.readableDebate(ctx, b.DebateId); err != nil {
+	if _, err := s.openDebate(ctx, b.DebateId); err != nil {
 		return nil, err
 	}
 	title, until := strings.TrimSpace(b.Title), strings.TrimSpace(b.ClosureCriteria)
@@ -106,8 +106,13 @@ func (s *Server) changeTask(ctx context.Context, id uuid.UUID, do func(q *db.Que
 		if err != nil {
 			return err
 		}
-		return do(q, t, u, t.Status == db.TaskStatusDONE || t.Status == db.TaskStatusABANDONED)
+		return do(q, t, u, over(t))
 	})
+}
+
+// over tells whether nobody looks for it any more.
+func over(t db.ResearchTask) bool {
+	return t.Status == db.TaskStatusDONE || t.Status == db.TaskStatusABANDONED
 }
 
 func (s *Server) EndTask(ctx context.Context, req api.EndTaskRequestObject) (api.EndTaskResponseObject, error) {

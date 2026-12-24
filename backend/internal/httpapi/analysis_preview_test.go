@@ -76,6 +76,20 @@ func TestPreviewFindsThePublicDebateOnly(t *testing.T) {
 		t.Fatalf("offsets: %q", got)
 	}
 
+	// Nobody is sent to write in a debate that is concluded.
+	var over, argument idOnly
+	call(t, h, a, "POST", "/api/v1/debates", `{"title":"Preview concluded","question":"Quelle loi ?","kind":"DELIBERATION"}`, 201, &over)
+	reason, claim := add(over.ID, "Le trafic pollue l'air."), add(over.ID, "Il faut fermer le centre-ville aux voitures.")
+	call(t, h, a, "POST", "/api/v1/debates/"+over.ID+"/inferences", js(map[string]any{"scheme": "consequences", "premise_ids": []string{reason}, "conclusion_id": claim}), 201, &argument)
+	call(t, h, reader, "POST", "/api/v1/inferences/"+argument.ID+"/review", `{"decision":"VALIDATE"}`, 200, nil)
+	if p = preview(text); p.Debate == nil || p.Debate.ID != over.ID {
+		t.Fatalf("the latest debate: %+v", p)
+	}
+	call(t, h, a, "POST", "/api/v1/debates/"+over.ID+"/conclusions", js(map[string]string{"snapshot_hash": synthesisOf(t, h, a, over.ID, "").Hash}), 201, nil)
+	if p = preview(text); p.Debate == nil || p.Debate.ID != public.ID {
+		t.Fatalf("once it is concluded: %+v", p)
+	}
+
 	// Hidden by moderation: no longer shown.
 	var report idOnly
 	call(t, h, reader, "POST", "/api/v1/reports", `{"target_type":"statement","target_id":"`+open+`","reason":"SPAM"}`, 201, &report)

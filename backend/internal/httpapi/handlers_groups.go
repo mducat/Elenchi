@@ -239,7 +239,7 @@ func (s *Server) RemoveGroupMember(ctx context.Context, req api.RemoveGroupMembe
 	return api.RemoveGroupMember204Response{}, nil
 }
 
-// debateView adds the group the debate belongs to and the viewer's role in it.
+// debateView adds the group the debate belongs to, the viewer's role in it and what they may do.
 func (s *Server) debateView(ctx context.Context, d db.Debate) api.Debate {
 	return s.debateViews(ctx, []db.Debate{d})[0]
 }
@@ -251,6 +251,7 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 	out := make([]api.Debate, 0, len(ds))
 	for _, d := range ds {
 		v := toDebate(d)
+		v.CanConclude = signedIn && (d.CreatedBy == viewer.ID || isReviewer(viewer))
 		if d.GroupID.Valid {
 			gid := d.GroupID.UUID
 			if _, ok := names[gid]; !ok {
@@ -267,6 +268,7 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 			}
 			if r := roles[gid]; r != "" {
 				v.MyGroupRole = &r
+				v.CanConclude = v.CanConclude || debateAccess{groupRole: r}.groupModerator()
 			}
 		}
 		out = append(out, v)

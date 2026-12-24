@@ -372,6 +372,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 		"canonical statements and their version history (anonymized authorship) to preserve citation integrity",
 		"the reasons given for objections and reviews (anonymized authorship), which explain where the arguments stand",
 		"what was looked for and what it came to (anonymized authorship)",
+		"why debates were reopened, and the synthesis of those that were concluded (anonymized authorship)",
 		"append-only audit events (identifiers only, no free text)",
 	}
 	return api.DeleteMe202JSONResponse(api.DeletionResult{Status: "ANONYMIZED", RedactedContributions: n, Retained: &retained}), nil

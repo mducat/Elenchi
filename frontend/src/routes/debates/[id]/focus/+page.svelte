@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { api, errorMessage, HttpError } from '$lib/api';
 	import { session } from '$lib/session.svelte';
-	import { t, i18n } from '$lib/i18n.svelte';
+	import { day, i18n, t } from '$lib/i18n.svelte';
 	import { argOf, buildDeck, changes, tone, type Card, type Claim } from '$lib/focus';
 	import ReviewHistory from '$lib/components/ReviewHistory.svelte';
 	import SayWhy from '$lib/components/SayWhy.svelte';
@@ -122,7 +122,10 @@
 			if (e instanceof HttpError && ['self_review', 'self_assessment', 'already_reviewed', 'second_reviewer', 'not_open', 'review_not_allowed'].includes(e.body?.code ?? '')) {
 				leave(c);
 				impact = { tone: 'neutral', title: t('focus.yours'), lines: [], claims: [], links: [] };
-			} else cardError = errorMessage(e);
+			} else {
+				cardError = errorMessage(e);
+				if (e instanceof HttpError && e.body?.code === 'debate_concluded') await load();
+			}
 		} finally {
 			busy = false;
 		}
@@ -226,6 +229,12 @@
 		<p class="error" role="alert">{error}</p>
 	{:else if queue === null}
 		<div class="card sk" aria-hidden="true"></div>
+	{:else if debate?.concluded_at}
+		<section class="card end">
+			<h2>{t('conclude.since', { date: day(debate.concluded_at) })}</h2>
+			<p>{t('err.debate_concluded')}</p>
+			<div class="actions"><a class="btn primary" href={`/debates/${id}/synthesis`}>{t('synthesis.open')}</a></div>
+		</section>
 	{:else if impact}
 		<section class={`impact i-${impact.tone}`} in:scale={{ start: 0.92, duration: 220 }} aria-live="polite">
 			<div class="burst" aria-hidden="true">

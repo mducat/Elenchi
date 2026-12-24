@@ -48,6 +48,8 @@ const (
 	DebateCreated               = "DebateCreated"
 	DebateAnswerAdded           = "DebateAnswerAdded"
 	DebateAnswerRemoved         = "DebateAnswerRemoved"
+	DebateConcluded             = "DebateConcluded"
+	DebateReopened              = "DebateReopened"
 	UserExportRequested         = "UserExportRequested"
 	UserDeletionRequested       = "UserDeletionRequested"
 )

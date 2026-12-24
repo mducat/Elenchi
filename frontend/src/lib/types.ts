@@ -13,6 +13,8 @@ export interface Debate {
 	id: UUID; title: string; question: string; kind: 'INQUIRY' | 'DELIBERATION';
 	language: string; visibility: 'PUBLIC' | 'PRIVATE'; created_by: UUID; created_at: string;
 	group_id?: UUID; group_name?: string; my_group_role?: GroupRole;
+	/** Nothing changes in it from then on, until somebody reopens it. */
+	concluded_at?: string; can_conclude: boolean;
 }
 
 /** What the rules read in a text, and the public debate closest to it. */
@@ -140,7 +142,8 @@ export interface VocabularyDefinition {
 }
 export type VocabularyRelation = 'SAME_AS' | 'BROADER' | 'PART_OF' | 'NEW';
 export interface SimilarStatement { id: UUID; text: string; kind: StatementKind; score: number; method: string }
-export interface DebateRef { id: UUID; title: string }
+/** `concluded_at`: on the page of a claim only. */
+export interface DebateRef { id: UUID; title: string; concluded_at?: string }
 export interface StatementDetail {
 	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
 	relations: StatementRelation[]; similar: SimilarStatement[];
@@ -241,7 +244,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
@@ -319,3 +322,27 @@ export interface DebateAnswer {
 export interface UnlinkedClaim { statement_id: UUID; text: string; kind: StatementKind; author?: string; with: number }
 /** `suggested`: only while the debate lists no answer. */
 export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClaim[]; suggested: { text: string; statement_id?: UUID }[] }
+
+export type AnswerStanding = DebateAnswer['standing'];
+/** A claim, with what is said of it. `elsewhere`: that is told at another place. */
+export interface SynthesisPoint { claim: UUID; threads?: SynthesisThread[]; elsewhere?: boolean }
+/** One thing said of a claim. A reply answers a question asked about the reasoning, and a conceded question grants its point. */
+export interface SynthesisThread {
+	kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'CONCEDED'; id: UUID; state: AnswerMove['state'];
+	nature?: 'EMPIRICAL' | 'INFERENTIAL' | 'AXIOLOGICAL' | 'DEFINITIONAL'; points?: SynthesisPoint[];
+	/** What is said of how an argument concludes. */
+	reasoning?: SynthesisThread[];
+}
+export interface SynthesisClaim { id: UUID; text: string; kind: StatementKind; sources: { id: UUID; role: string }[] }
+export interface Conclusion { number: number; concluded_at: string; concluded_by: string; reopened_at?: string; reopened_by?: string; reopened_for?: string }
+/** What a debate comes to. Without its `conclusion`, it changes with the debate. */
+export interface Synthesis {
+	engine: string; snapshot_hash: string; conclusion?: Conclusion; conclusions: Conclusion[];
+	/** The answers are those the debate lists. Otherwise, the claims it argues for. */
+	listed: boolean; answers: (SynthesisPoint & { standing: AnswerStanding })[]; definitions: SynthesisPoint[];
+	/** Still open. `decisive`: the answer would change what holds. */
+	questions: { id: UUID; claim: UUID; decisive: boolean }[];
+	unlinked: UUID[]; research: { id: UUID; title: string }[]; people: string[];
+	counts: { claims: number; arguments: number; objections: number; pending: number };
+	claims: SynthesisClaim[]; prompts: Record<UUID, string>; sources: Source[];
+}

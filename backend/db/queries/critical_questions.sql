@@ -40,6 +40,10 @@ JOIN inference i ON i.id = cq.inference_id
 WHERE i.debate_id = $1 AND NOT argument_withdrawn(i.id)
 ORDER BY cq.created_at, cq.id;
 
+-- name: ListCriticalQuestions :many
+-- These, whatever became of their arguments since.
+SELECT * FROM critical_question WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: UpsertAssessment :one
 INSERT INTO cq_assessment (id, critical_question_id, answer_statement_id, assessor_id, verdict, note)
 VALUES ($1, $2, $3, $4, $5, $6)

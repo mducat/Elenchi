@@ -1,10 +1,10 @@
 <script lang="ts">
-	// "More" menu of a debate: export the argument graph (AIF / JSON-LD) and import a
-	// published fact-check (schema.org ClaimReview) as a source.
+	// "More" menu of a debate: its synthesis, export the argument graph (AIF / JSON-LD) and import
+	// a published fact-check (schema.org ClaimReview) as a source.
 	import { api, errorMessage } from '$lib/api';
-	import { session } from '$lib/session.svelte';
 	import { t } from '$lib/i18n.svelte';
 	import type { ClaimReviewImportResult } from '$lib/types';
+	import { writer } from '$lib/writing.svelte';
 
 	let { debateId, title, onimported }: { debateId: string; title: string; onimported?: () => void } = $props();
 
@@ -74,6 +74,9 @@
 	</button>
 	{#if open}
 		<div class="menu" role="menu">
+			<a role="menuitem" href={`/debates/${debateId}/synthesis`}>
+				<strong>{t('synthesis.title')}</strong><span>{t('synthesis.short')}</span>
+			</a>
 			<p class="label">{t('tools.export')}</p>
 			<button role="menuitem" onclick={() => download('aif')}>
 				<strong>AIF</strong><span>{t('tools.aif')}</span>
@@ -81,7 +84,7 @@
 			<button role="menuitem" onclick={() => download('jsonld')}>
 				<strong>JSON-LD</strong><span>{t('tools.jsonld')}</span>
 			</button>
-			{#if session.handle}
+			{#if writer.handle}
 				<p class="label">{t('tools.import')}</p>
 				<button role="menuitem" onclick={() => { importing = true; open = false; result = null; error = ''; }}>
 					<strong>ClaimReview</strong><span>{t('tools.claimReview')}</span>
@@ -124,8 +127,9 @@
 		background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 4px 24px rgb(0 0 0 / .12);
 	}
 	.label { margin: .4rem .5rem .2rem; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-	.menu button { display: grid; gap: .1rem; width: 100%; text-align: left; border: none; background: none; padding: .45rem .55rem; border-radius: 7px; }
-	.menu button:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+	.menu button, .menu a { display: grid; gap: .1rem; width: 100%; text-align: left; border: none; background: none; padding: .45rem .55rem; border-radius: 7px; }
+	.menu a { color: inherit; font-size: .9rem; text-decoration: none; }
+	.menu button:hover, .menu a:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 	.menu span { font-size: .8rem; color: var(--ink-3); }
 	.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / .3); z-index: 50; }
 	.dialog { position: fixed; z-index: 51; left: 50%; top: 10vh; transform: translateX(-50%); width: min(40rem, calc(100vw - 32px)); }

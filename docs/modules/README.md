@@ -9,7 +9,7 @@ The design rationale (the `§`, `P1`–`P8`, `ADR-…` references in the code) i
 | HTTP API | [http-api.md](http-api.md) | `api/`, `backend/cmd/api`, `backend/internal/httpapi` |
 | Extraction | [extraction.md](extraction.md) | `backend/internal/extraction`, `internal/pipeline/extract.go` |
 | Text analysis | [analysis.md](analysis.md) | `analysis/`, `backend/internal/vocabulary` |
-| Argumentation engine | [argumentation.md](argumentation.md) | `backend/internal/argumentation`, `trust`, `summary`, `snapshot` |
+| Argumentation engine | [argumentation.md](argumentation.md) | `backend/internal/argumentation`, `trust`, `summary`, `synthesis`, `snapshot` |
 | Data and jobs | [data.md](data.md) | `backend/db`, `backend/internal/{store,queue,events,live}`, `cmd/worker`, `cmd/migrate` |
 | Frontend | [frontend.md](frontend.md) | `frontend/` |
 
@@ -28,6 +28,8 @@ browser (SvelteKit SPA) ── /api/v1 ──► cmd/api ──► PostgreSQL �
    and *conflicts*. Other participants validate the last two.
 4. An evaluation freezes the debate into a hashed *snapshot* and computes which
    statements stand under a chosen semantics.
+5. A debate is *concluded* on its *synthesis*, computed from its snapshot and kept with its date.
+   Nothing changes in it from then on, until somebody reopens it.
 
 ## Vocabulary
 

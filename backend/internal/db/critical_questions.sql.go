@@ -183,6 +183,45 @@ func (q *Queries) ListAnswerVerdicts(ctx context.Context, arg ListAnswerVerdicts
 	return items, nil
 }
 
+const listCriticalQuestions = `-- name: ListCriticalQuestions :many
+SELECT id, inference_id, scheme, catalog_id, prompt, status, answer_statement_id, answered_by, answer_assessment, task_id, created_at, updated_at, withdrawn_answer_id FROM critical_question WHERE id = ANY($1::uuid[])
+`
+
+// These, whatever became of their arguments since.
+func (q *Queries) ListCriticalQuestions(ctx context.Context, ids []uuid.UUID) ([]CriticalQuestion, error) {
+	rows, err := q.db.Query(ctx, listCriticalQuestions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CriticalQuestion{}
+	for rows.Next() {
+		var i CriticalQuestion
+		if err := rows.Scan(
+			&i.ID,
+			&i.InferenceID,
+			&i.Scheme,
+			&i.CatalogID,
+			&i.Prompt,
+			&i.Status,
+			&i.AnswerStatementID,
+			&i.AnsweredBy,
+			&i.AnswerAssessment,
+			&i.TaskID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.WithdrawnAnswerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDebateAssessmentCounts = `-- name: ListDebateAssessmentCounts :many
 SELECT a.critical_question_id, a.verdict, count(*)::int AS n
 FROM cq_assessment a

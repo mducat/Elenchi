@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { api, errorMessage } from '$lib/api';
+	import { session } from '$lib/session.svelte';
 	import type { Debate, Graph, GraphNode } from '$lib/types';
 	import GraphView, { LAYOUT_NAMES, type LayoutName } from '$lib/components/GraphView.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
@@ -412,6 +413,7 @@
 			{/if}
 			{#if selected.type === 'STATEMENT'}
 				<a class="primary-link" href={`/statements/${selected.id}`}>{t('graph.openStatement')}</a>
+				{#if session.handle}<a class="primary-link" href={`/debates/${id}?tab=arguments&point=${selected.id}&reply=1`}>{t('reply.button')}</a>{/if}
 				{#if graph?.edges.some((e) => e.type === 'HAS_CONCLUSION' && e.target === selected?.id)}
 					<a class="primary-link whatif-link" href={`/debates/${id}?tab=analysis&whatif=${selected.id}`}>{t('whatif.fromGraph')}</a>
 				{/if}

@@ -46,11 +46,17 @@ export interface PlatformMetrics {
 
 export interface Contribution {
 	id: UUID; debate_id: UUID; author_id: UUID; author_handle?: string; text: string; language: string;
-	extraction_consent: boolean; extraction_job_id?: UUID; created_at: string; redacted: boolean;
+	extraction_consent: boolean; extraction_job_id?: UUID; created_at: string; redacted: boolean; reply_to?: RepliedTo;
 }
+export interface ClaimRef { id: UUID; text: string }
+/** What a post answers. */
+export interface RepliedTo { contribution_id?: UUID; author_handle?: string; text?: string; claim?: ClaimRef }
 
 export interface FeedAnswer { question_id: UUID; prompt: string; conclusion_id: UUID; conclusion: string }
-export interface FeedItem { contribution: Contribution; signals: string[]; occurrence_count: number; answers?: FeedAnswer[] }
+/** `claims`: published from the post. `pending`: for its author, how many still await their decision. */
+export interface FeedItem {
+	contribution: Contribution; signals: string[]; occurrence_count: number; answers?: FeedAnswer[]; claims?: ClaimRef[]; pending?: number;
+}
 export interface Feed { mode: string; items: FeedItem[]; open_questions?: CriticalQuestion[]; next_cursor?: string }
 
 export interface ContributionAccepted { contribution_id: UUID; job_id?: UUID; status: 'PROCESSING' | 'STORED'; accepted_at: string }
@@ -66,6 +72,14 @@ export interface Suggestion {
 	ref: string; payload: Record<string, any>; confidence?: number; provenance: Record<string, any>;
 	status: 'PENDING' | 'ACCEPTED' | 'EDITED' | 'REJECTED' | 'DEFERRED'; result_id?: UUID; review_note?: string;
 }
+
+export type Side = 'FOR' | 'AGAINST';
+/** What the author of a post keeps of its breakdown. Ends of links are refs of claims, or ids of claims of the debate. */
+export interface BreakdownReview {
+	claims: { ref: string; text?: string; kind?: StatementKind; statement_id?: UUID }[];
+	links: { side: Side; from: string[]; to: string; scheme?: string }[];
+}
+export interface BreakdownResult { claims: Record<string, UUID>; inferences: UUID[]; conflicts: UUID[] }
 
 export interface Statement {
 	id: UUID; canonical_id: UUID; text: string; kind: StatementKind; language: string;
@@ -175,7 +189,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;

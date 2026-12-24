@@ -139,6 +139,7 @@
 		</div>
 		{#if session.handle}
 			<div class="actions">
+				{#if firstDebate && !s.superseded}<a class="btn" href={`/debates/${firstDebate.id}?tab=arguments&point=${headId}&reply=1`}>{t('reply.button')}</a>{/if}
 				<button class:on={attaching} aria-expanded={attaching} onclick={() => { attaching = !attaching; revising = false; }}>{t('stmt.attachToggle')}</button>
 				{#if !s.superseded}
 					<button class:on={revising} aria-expanded={revising} onclick={() => { revising = !revising; attaching = false; }}>{t('stmt.reviseToggle')}</button>

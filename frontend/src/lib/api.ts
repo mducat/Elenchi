@@ -4,7 +4,7 @@ import { track } from './pending';
 import type {
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
-	ContributionVersion, Job, ResearchTask, Scheme, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
@@ -146,10 +146,12 @@ export const api = {
 	unaccept: (kind: 'statements' | 'inferences', id: string) => request<void>('DELETE', `/${kind}/${id}/acceptance`),
 	/** What the caller accepts in a debate, as a whole. */
 	position: (debateId: string) => request<Position>('GET', `/debates/${debateId}/position`),
+	/** The groups that people show in a debate, against what the caller accepts. */
+	shownSets: (debateId: string) => request<ShownSet[]>('GET', `/debates/${debateId}/shown-sets`),
 	/** Holding together both sides of an objection. */
 	reconcile: (conflict: string, on: boolean) => request<void>(on ? 'PUT' : 'DELETE', `/users/me/reconciliations/${conflict}`),
 	nameClaims: (debate_id: string, name: string, claims: string[]) => request<{ id: string }>('POST', '/users/me/claim-sets', { debate_id, name, claims }),
-	changeClaimSet: (id: string, b: { name?: string; claims?: string[] }) => request<void>('PUT', `/users/me/claim-sets/${id}`, b),
+	changeClaimSet: (id: string, b: { name?: string; claims?: string[]; shown?: boolean }) => request<void>('PUT', `/users/me/claim-sets/${id}`, b),
 	deleteClaimSet: (id: string) => request<void>('DELETE', `/users/me/claim-sets/${id}`),
 	answerQuestion: (id: string, b: { mode: 'ANSWER' | 'CONCEDE'; answer?: { text: string; kind: StatementKind; language: string; occurrence?: { contribution_id: string; start: number; end: number } } }) =>
 		request<CriticalQuestion>('POST', `/critical-questions/${id}/answers`, b),
@@ -172,7 +174,7 @@ export const api = {
 	notifications: () => request<NotificationList>('GET', '/notifications'),
 	markNotificationsRead: (ids?: string[]) => request<null>('POST', '/notifications/read', ids ? { ids } : {}),
 
-	report: (b: { target_type: 'contribution' | 'statement' | 'conflict' | 'user'; target_id: string; reason: ReportReason; details?: string }) =>
+	report: (b: { target_type: 'contribution' | 'statement' | 'conflict' | 'claim_set' | 'user'; target_id: string; reason: ReportReason; details?: string }) =>
 		request<{ id: string }>('POST', '/reports', b),
 	moderationReports: (status: 'OPEN' | 'ACTIONED' | 'DISMISSED' | 'ALL' = 'OPEN') =>
 		request<ModerationReportView[]>('GET', `/moderation/reports?status=${status}`),

@@ -6,7 +6,7 @@
 	import { t } from '$lib/i18n.svelte';
 	import type { ReportReason } from '$lib/types';
 
-	let { targetType, targetId }: { targetType: 'contribution' | 'statement' | 'conflict' | 'user'; targetId: string } = $props();
+	let { targetType, targetId }: { targetType: 'contribution' | 'statement' | 'conflict' | 'claim_set' | 'user'; targetId: string } = $props();
 	const REASONS: ReportReason[] = ['HARASSMENT', 'SPAM', 'MISINFORMATION_PROCESS', 'PRIVACY', 'OTHER'];
 
 	let open = $state(false);

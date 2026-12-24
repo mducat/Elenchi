@@ -27,6 +27,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0020` | Debates concluded, the synthesis of each time, and why they were reopened |
 | `0021` | The claims and the arguments somebody accepts, for themselves |
 | `0022` | The objections somebody holds both sides of, and the groups of claims they named |
+| `0023` | When somebody chose to show a group they named |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

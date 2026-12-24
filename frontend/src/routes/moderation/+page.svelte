@@ -14,6 +14,7 @@
 		contribution: ['HIDE', 'RESTORE', 'WARN', 'SUSPEND', 'REINSTATE', 'DISMISS'],
 		statement: ['HIDE', 'RESTORE', 'WARN', 'SUSPEND', 'REINSTATE', 'DISMISS'],
 		conflict: ['RETRACT', 'WARN', 'SUSPEND', 'REINSTATE', 'DISMISS'],
+		claim_set: ['HIDE', 'RESTORE', 'WARN', 'SUSPEND', 'REINSTATE', 'DISMISS'],
 		user: ['WARN', 'SUSPEND', 'REINSTATE', 'DISMISS']
 	};
 	type Tab = 'reports' | 'appeals' | 'log' | 'signals' | 'roles' | 'metrics';
@@ -91,7 +92,7 @@
 		}
 	}
 	const targetHref = (r: ModerationReportView) =>
-		r.target_type === 'statement' ? `/statements/${r.target_id}` : r.debate_id ? `/debates/${r.debate_id}?tab=discussion` : null;
+		r.target_type === 'statement' ? `/statements/${r.target_id}` : !r.debate_id ? null : r.target_type === 'claim_set' ? `/debates/${r.debate_id}/positions` : `/debates/${r.debate_id}?tab=discussion`;
 </script>
 
 <h1>{t('mod.title')}</h1>

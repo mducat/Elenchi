@@ -1,5 +1,5 @@
 <script lang="ts">
-	// "I accept this", for a claim or for an argument with its claims. Only the reader sees it.
+	// "I accept this", for a claim or for an argument with its claims. Only the reader sees it, unless they show a group it is in.
 	import { acceptances, loadAcceptances } from '$lib/acceptances.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';

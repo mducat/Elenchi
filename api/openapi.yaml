@@ -1866,6 +1866,25 @@ paths:
               schema: {$ref: '#/components/schemas/Position'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/shown-sets:
+    get:
+      operationId: listShownSets
+      tags: [acceptances]
+      description: >-
+        The groups of claims that people chose to show in a debate, read against what the caller
+        accepts there: those with the most in common first. A group only has what its author still
+        accepts. The caller's own are among them, as others see them.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The 100 shown last, at most
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ShownSet'}
+        default: {$ref: '#/components/responses/Error'}
+
   /users/me/reconciliations/{conflictId}:
     put:
       operationId: reconcile
@@ -1917,7 +1936,9 @@ paths:
     put:
       operationId: changeClaimSet
       tags: [acceptances]
-      description: Gives a set another name, or other claims.
+      description: >-
+        Gives a set another name, or other claims, or shows it to whoever can read the debate. A set
+        is private until then, and again once it is not shown any more.
       parameters: [{$ref: '#/components/parameters/SetId'}]
       requestBody:
         required: true
@@ -1928,6 +1949,7 @@ paths:
               properties:
                 name: {type: string, minLength: 1, maxLength: 80}
                 claims: {type: array, minItems: 1, maxItems: 500, items: {type: string, format: uuid}}
+                shown: {type: boolean}
       responses:
         '204': {description: Changed}
         default: {$ref: '#/components/responses/Error'}
@@ -2538,7 +2560,7 @@ components:
           items: {$ref: '#/components/schemas/AcceptedClaim'}
     Position:
       type: object
-      required: [starting_points, oppositions, groups, former_sets, complete]
+      required: [starting_points, oppositions, groups, former_sets, complete, others]
       properties:
         starting_points:
           type: array
@@ -2556,6 +2578,7 @@ components:
           description: Named sets that none of the groups takes up any more
           items: {$ref: '#/components/schemas/ClaimSet'}
         complete: {type: boolean, description: False when there are more groups than those given}
+        others: {type: integer, description: How many groups other people show in the debate}
     Opposition:
       type: object
       required: [conflict_ids, claim, against, pending, reconciled]
@@ -2574,20 +2597,42 @@ components:
         named: {$ref: '#/components/schemas/GroupName'}
     GroupName:
       type: object
-      required: [id, name, added, missing]
+      required: [id, name, shown, added, missing]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
+        shown: {type: boolean, description: Others can see it}
         added: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: What the group has besides what was named}
         missing: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: What was named and is not in it any more}
     ClaimSet:
       type: object
-      required: [id, debate_id, name, claims]
+      required: [id, debate_id, name, shown, claims]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
         name: {type: string}
+        shown: {type: boolean, description: Others can see it}
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
+    ShownSet:
+      type: object
+      required: [id, name, author_handle, own, claims]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        author_handle: {type: string}
+        own: {type: boolean, description: It is the caller's}
+        claims: {type: array, items: {$ref: '#/components/schemas/ShownClaim'}}
+    ShownClaim:
+      type: object
+      required: [id, text, accepted, against]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        accepted: {type: boolean, description: The caller accepts it too}
+        against:
+          type: array
+          description: What the caller accepts and an objection of the debate opposes to it. Empty for what they accept too.
+          items: {$ref: '#/components/schemas/ClaimRef'}
     AcceptedArgument:
       type: object
       required: [id, scheme, review_status, premises, conclusion, accepted_at]
@@ -3459,7 +3504,7 @@ components:
       type: object
       required: [target_type, target_id, reason]
       properties:
-        target_type: {type: string, enum: [contribution, statement, conflict, user]}
+        target_type: {type: string, enum: [contribution, statement, conflict, claim_set, user]}
         target_id: {type: string, format: uuid}
         reason: {type: string, enum: [HARASSMENT, SPAM, MISINFORMATION_PROCESS, PRIVACY, OTHER]}
         details: {type: string, maxLength: 2000}

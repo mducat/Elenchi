@@ -49,7 +49,7 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Plain-language debate summary** | M | State of the debate — agreed, disputed (and why), missing — every sentence linked to its nodes, nothing invented (§11.5). |
 | ✅ | **Accepted arguments in one view** | M | "I accept" on a claim or on an argument with its claims; `/accepted` gathers them by debate, and says what was reworded or withdrawn since. Only the person sees it. |
 | ✅ | **Coherent sets of starting points** | M | On `/accepted`, for the person alone: the accepted claims that no accepted argument supports ("axioms"), the objections between two things they accept, which they settle, and the largest sets without any, which they can name. |
-| ⬜ | The sets other people accept | M | Comparing them, each person choosing what others see. |
+| ✅ | **The sets other people accept** | M | Each person chooses, one named set at a time, what others see: `/debates/{id}/positions` sets it against what the reader accepts (in common, opposed, not accepted). Private by default. |
 
 ## Discovery and community
 

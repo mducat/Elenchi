@@ -65,12 +65,16 @@ export interface AcceptedInDebate { debate: DebateRef; arguments: AcceptedArgume
 /** An objection of the debate between two things that somebody accepts. `argument_id`: only its reasoning for `against` is contested. */
 export interface Opposition { conflict_ids: UUID[]; claim: ClaimRef; against: ClaimRef; argument_id?: UUID; pending: boolean; reconciled: boolean }
 /** Starting points that go together. `added`, `missing`: what changed since it was named. */
-export interface CoherentGroup { claims: UUID[]; named?: { id: UUID; name: string; added: ClaimRef[]; missing: ClaimRef[] } }
-/** What somebody accepts in a debate, as a whole. `former_sets`: names whose claims are in no group any more. */
+export interface CoherentGroup { claims: UUID[]; named?: { id: UUID; name: string; shown: boolean; added: ClaimRef[]; missing: ClaimRef[] } }
+/** What somebody accepts in a debate, as a whole. `former_sets`: names whose claims are in no group any more. `others`: how many groups other people show there. */
 export interface Position {
-	starting_points: ClaimRef[]; oppositions: Opposition[]; groups: CoherentGroup[]; complete: boolean;
-	former_sets: { id: UUID; debate_id: UUID; name: string; claims: ClaimRef[] }[];
+	starting_points: ClaimRef[]; oppositions: Opposition[]; groups: CoherentGroup[]; complete: boolean; others: number;
+	former_sets: { id: UUID; debate_id: UUID; name: string; shown: boolean; claims: ClaimRef[] }[];
 }
+/** `accepted`: by the reader too. `against`: what they accept that an objection opposes to it. */
+export interface ShownClaim { id: UUID; text: string; accepted: boolean; against: ClaimRef[] }
+/** A group that somebody shows in a debate. */
+export interface ShownSet { id: UUID; name: string; author_handle: string; own: boolean; claims: ShownClaim[] }
 /** What a post answers. */
 export interface RepliedTo { contribution_id?: UUID; author_handle?: string; text?: string; claim?: ClaimRef }
 
@@ -265,7 +269,7 @@ export interface NotificationList { items: Notification[]; unread: number; await
 
 export type ModerationActionKind = 'HIDE' | 'RESTORE' | 'RETRACT' | 'WARN' | 'SUSPEND' | 'REINSTATE' | 'DISMISS';
 export interface ModerationReportView {
-	id: UUID; target_type: 'contribution' | 'statement' | 'conflict' | 'user'; target_id: UUID; reason: string; details?: string;
+	id: UUID; target_type: 'contribution' | 'statement' | 'conflict' | 'claim_set' | 'user'; target_id: UUID; reason: string; details?: string;
 	status: string; created_at: string; reporter_handle: string; reports_on_target: number; target_text: string; edited_since?: boolean;
 	target_author?: string; target_hidden?: boolean; debate_id?: UUID;
 }

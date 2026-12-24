@@ -1,5 +1,5 @@
 // What the reader accepts: claims, and arguments with the claims they link. Theirs alone: nobody
-// else can read it. It holds for the words they accepted; reworded since, a claim is to be read again.
+// else can read it, except for the groups they choose to show. It holds for the words they accepted; reworded since, a claim is to be read again.
 import { api } from './api';
 import { session } from './session.svelte';
 import type { AcceptedArgument, AcceptedClaim, AcceptedInDebate } from './types';

@@ -3,17 +3,21 @@
 	// the point being read; on the right, every point of the debate as a tree to choose from.
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { api, errorMessage } from '$lib/api';
 	import { inOrder, isObjection, pathTo, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
-	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint } from '$lib/typeColours.svelte';
+	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
 	import { t, tOr } from '$lib/i18n.svelte';
+	import { session } from '$lib/session.svelte';
 	import type { Standing } from '$lib/types';
 	import ArgumentTree from './ArgumentTree.svelte';
 	import ClaimArrow from './ClaimArrow.svelte';
 	import PointDot from './PointDot.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
-	let { debateId, reading, standing, onquestions }: {
+	let { debateId, reading, standing, onquestions, onchange }: {
 		debateId: string; reading: Reading; standing: Standing | null; onquestions: () => void;
+		/** Reloads the debate. */
+		onchange: () => unknown;
 	} = $props();
 
 	const all = $derived(inOrder([...reading.theses, ...reading.loose]));
@@ -31,6 +35,7 @@
 	async function show(id: string, focus = false) {
 		const before = new Set(way.map((p) => p.key));
 		at = id;
+		failed = '';
 		kept = way.filter((p) => before.has(p.key)).length;
 		const url = new URL(location.href);
 		url.searchParams.set('point', id);
@@ -102,22 +107,51 @@
 		}
 		return out;
 	});
+	/** The type its points share or, when they differ, that of the argument: the others say theirs. */
+	function typeFor(g: Group): string {
+		const own = new Set(g.points.filter((p) => p.link === 'supports').map(typeOf));
+		return own.size === 1 ? [...own][0] : (g.argument?.scheme ?? '');
+	}
 
 	const types = $derived([...new Set(all.map(typeOf).filter(Boolean))]);
 	const typeName = (type: string) => (type === 'objection' ? t('steps.objection') : tOr(`scheme.${type}`, type));
 	const role = (p: Point) => (typeOf(p) ? typeName(typeOf(p)) : p.link ? '' : p.answer ? t('steps.possibleAnswer') : p.children.length ? t('steps.thesis') : t('steps.loose'));
+
+	// ---- A point can be given another type than its argument, for every reader: by who proposed
+	// the argument and by those who may review it.
+	const canType = (p: Point) =>
+		p.link === 'supports' && !!session.user && (session.user.id === p.argument!.by || (session.user.capabilities?.review ?? true));
+	let failed = $state('');
+	async function setType(p: Point, list: HTMLSelectElement) {
+		failed = '';
+		try {
+			await api.setPremiseScheme(p.argument!.id, p.id, list.value);
+			onchange();
+		} catch (e) {
+			list.value = typeOf(p);
+			failed = errorMessage(e);
+		}
+	}
+
 	const MARK: Record<string, 'mark.stands' | 'mark.fails' | 'mark.undecided'> = {
 		ACCEPTED: 'mark.stands', REJECTED: 'mark.fails', UNDECIDED: 'mark.undecided'
 	};
 	const mark = $derived(current && MARK[standing?.statuses[current.id] ?? '']);
 </script>
 
+{#snippet swatch(type: string)}
+	<input type="color" list="type-colours" value={colourOf(type)} aria-label={t('steps.changeColour', { type: typeName(type) })}
+		title={t('steps.changeColour', { type: typeName(type) })} oninput={(e) => setColour(type, e.currentTarget.value)} />
+{/snippet}
 {#snippet colour(type: string)}
-	<label class="colour" title={t('steps.changeColour', { type: typeName(type) })}>
-		<input type="color" list="type-colours" value={colourOf(type)} aria-label={t('steps.changeColour', { type: typeName(type) })}
-			oninput={(e) => setColour(type, e.currentTarget.value)} />
-		<span aria-hidden="true">{typeName(type)}</span>
-	</label>
+	<label class="colour">{@render swatch(type)}<span aria-hidden="true">{typeName(type)}</span></label>
+{/snippet}
+{#snippet chooser(p: Point)}
+	<span class="chooser">
+		<select value={typeOf(p)} aria-label={t('steps.changeType')} title={t('steps.changeType')} onchange={(e) => setType(p, e.currentTarget)}>
+			{#each TYPES as type}<option value={type} style={tint(type)}>{typeName(type)}</option>{/each}
+		</select>
+	</span>
 {/snippet}
 
 {#if !current && !reading.discarded.length}
@@ -146,9 +180,12 @@
 						{/if}
 						{#if p === current}
 							<div class="claim-box now" class:thesis={!p.link} style={tint(typeOf(p))} tabindex="-1" bind:this={here}>
-								{#if typeOf(p)}{@render colour(typeOf(p))}{:else}<span class="type">{role(p)}</span>{/if}
+								{#if canType(p)}<span class="colour">{@render swatch(typeOf(p))}{@render chooser(p)}</span>
+								{:else if typeOf(p)}{@render colour(typeOf(p))}
+								{:else}<span class="type">{role(p)}</span>{/if}
 								<p>{p.text}</p>
 							</div>
+							{#if failed}<p class="error" role="alert">{failed}</p>{/if}
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
 								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
@@ -166,10 +203,11 @@
 			{#if groups.length}
 				<h2>{t('steps.continue')}</h2>
 				{#each groups as g (g.key)}
+					{@const type = typeFor(g)}
 					<div class="group">
 						{#if g.argument}
 							<p class="head">
-								<strong>{t(g.argument.size > 1 ? 'steps.together' : 'steps.supports')}</strong><span class="scheme">{typeName(g.argument.scheme)}</span>
+								<strong>{t(g.argument.size > 1 ? 'steps.together' : 'steps.supports')}</strong><span class="scheme">{typeName(type)}</span>
 								{#if g.argument.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
 								{#if g.argument.openQuestions}<button class="linkish" onclick={onquestions}>{t('count.openQuestions', { n: g.argument.openQuestions })}</button>{/if}
 							</p>
@@ -183,6 +221,10 @@
 									{#if p.pending && !g.argument?.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
 								</span>
 							</button>
+							<!-- A point developed elsewhere opens there: its type in this argument is changed here. -->
+							{#if p.link === 'supports' && (typeOf(p) !== type || (p.elsewhere && canType(p)))}
+								<p class="own">{#if canType(p)}{@render chooser(p)}{:else}{typeName(typeOf(p))}{/if}</p>
+							{/if}
 						{/each}
 					</div>
 				{/each}
@@ -266,6 +308,7 @@
 	.next:hover, .next:focus-visible { background: var(--t); color: var(--t-ink); }
 	.next:hover .pending, .next:focus-visible .pending { color: inherit; }
 	.next .pending { font-size: .9rem; white-space: nowrap; }
+	.own { margin: -8px 0 6px 46px; font-size: .92rem; color: var(--ink-3); }
 	.end { margin: 28px 0 0; color: var(--ink-3); }
 
 	/* ---- The whole debate. */
@@ -281,6 +324,19 @@
 	.colour:hover span { text-decoration: underline; text-underline-offset: 3px; }
 	.now .colour { min-height: 32px; margin-bottom: 10px; padding: 0 14px 0 6px; border-radius: 999px; background: rgb(255 255 255 / .62); color: var(--claim-ink); font-weight: 500; }
 	.now .colour input { width: 20px; height: 20px; border-color: var(--claim-ink); }
+	.now .colour:has(.chooser) { padding-right: 10px; }
+	/* A list that reads as text, with a small arrow. */
+	.chooser { display: inline-grid; align-items: center; }
+	.chooser::after {
+		content: ''; grid-area: 1 / 1; justify-self: end; width: 7px; height: 7px; margin: 0 3px 4px 0; pointer-events: none;
+		border: solid; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+	}
+	.chooser select {
+		appearance: none; field-sizing: content; grid-area: 1 / 1; width: auto; padding: 3px 20px 3px 0; border: none; border-radius: 4px;
+		background: none; color: inherit; cursor: pointer;
+	}
+	.chooser select:hover { text-decoration: underline; text-underline-offset: 3px; }
+	.chooser option { background: var(--t); color: var(--t-ink); }
 
 	.aside { margin-top: 16px; padding: 16px 22px; border-radius: 14px; background: var(--surface); }
 	.aside summary { cursor: pointer; font-weight: 600; }

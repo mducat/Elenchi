@@ -113,6 +113,7 @@ export const api = {
 	createInference: (debateId: string, b: { scheme: string; premise_ids: string[]; conclusion_id: string; value_ids?: string[] }) =>
 		request<Inference>('POST', `/debates/${debateId}/inferences`, b),
 	reviewInference: (id: string, decision: 'VALIDATE' | 'REJECT', note?: string) => request<Inference>('POST', `/inferences/${id}/review`, { decision, note }),
+	setPremiseScheme: (inference: string, statement: string, scheme: string) => request<void>('POST', `/inferences/${inference}/premises/${statement}`, { scheme }),
 	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string }) =>
 		request<Conflict>('POST', '/conflicts', b),
 	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', note?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, note }),

@@ -141,8 +141,9 @@ export type Verdict = 'SETTLES' | 'PARTLY' | 'DOES_NOT_SETTLE';
 
 export interface ResearchTask { id: UUID; title: string; description: string; closure_criteria: string; status: string; due_at?: string }
 
-export interface GraphNode { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'SOURCE'; label: string; kind?: string; status?: string }
-export interface GraphEdge { id: string; source: string; target: string; type: string; status?: string }
+export interface GraphNode { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'SOURCE'; label: string; kind?: string; status?: string; created_by?: UUID }
+/** `scheme`: the type of a premise that has its own. */
+export interface GraphEdge { id: string; source: string; target: string; type: string; status?: string; scheme?: string }
 export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean }
 
 export interface Value { id: UUID; name: string; domain: string; definition: string }

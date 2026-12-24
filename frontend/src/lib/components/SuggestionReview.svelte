@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, errorMessage, waitForJob } from '$lib/api';
+	import ArgumentFigure from './ArgumentFigure.svelte';
 	import Skeleton from './Skeleton.svelte';
 	import type { Job, StatementKind, Suggestion } from '$lib/types';
 	import { t, tOr, kindLabel, statusLabel } from '$lib/i18n.svelte';
@@ -92,14 +93,13 @@
 	const isObjection = (s: Suggestion) => s.kind === 'RELATION' && ['REBUT', 'UNDERMINE'].includes(s.payload.kind);
 	const pending = (s: Suggestion) => s.status === 'PENDING' || s.status === 'DEFERRED';
 
-	// A long post gives dozens of claims: its reasoning comes first, isolated claims last.
-	const MANY = 8;
+	// The reasoning read in the post comes first, then its claims: a long post gives dozens.
+	const FEW = 3;
 	const claims = $derived(items.filter((s) => s.kind === 'SPAN'));
 	const links = $derived(items.filter((s) => s.kind !== 'SPAN' && s.kind !== 'DUPLICATE'));
 	const linkedRefs = $derived(new Set(links.flatMap(refsOf)));
 	const linked = $derived(claims.filter((s) => linkedRefs.has(s.ref)));
 	const isolated = $derived(claims.filter((s) => !linkedRefs.has(s.ref)));
-	const long = $derived(claims.length > MANY && links.length > 0);
 	const notes = $derived(((job?.result?.warnings as string[] | undefined) ?? []).filter((w) => !w.startsWith('heuristic segmentation')));
 </script>
 
@@ -127,6 +127,7 @@
 			<div class="row">
 				<span class="badge">{isObjection(s) ? t('sr.objection') : tOr(`suggestion.${s.kind}`, s.kind)}</span>
 				<span class="badge">{statusLabel(s.status)}</span>
+				{#if s.kind === 'INFERENCE'}<span class="small">{tOr(`scheme.${s.payload.scheme}`, s.payload.scheme)}</span>{/if}
 				{#if s.confidence !== undefined}<span class="small muted">{t('sr.confidence', { c: s.confidence.toFixed(2) })}</span>{/if}
 			</div>
 
@@ -147,7 +148,8 @@
 					<p class="small muted">{t('sr.missing', { x: s.payload.missing_information.join(', ') })}</p>
 				{/if}
 			{:else if s.kind === 'INFERENCE'}
-				<p><strong>{tOr(`scheme.${s.payload.scheme}`, s.payload.scheme)}</strong> {t('sr.reconstructedTag')}: {s.payload.premise_refs.map(label).join(' + ')} ⟹ {label(s.payload.conclusion_ref)}</p>
+				<ArgumentFigure claim={{ text: label(s.payload.conclusion_ref) }} word={t('steps.supports')}
+					from={s.payload.premise_refs.map((r: string) => ({ text: label(r), type: s.payload.scheme }))} />
 				{#if pending(s) && blocked(s)}<p class="small muted">{t('sr.blocked')}</p>{/if}
 			{:else if s.kind === 'DUPLICATE'}
 				<p>{t('sr.duplicate')} “{s.payload.candidate_text}”{#if s.payload.score !== undefined}{' '}<span class="small muted">({s.payload.method}, {Number(s.payload.score).toFixed(2)})</span>{/if}</p>
@@ -158,7 +160,8 @@
 					<p class="small muted">{s.payload.note}</p>
 				{/if}
 			{:else if isObjection(s)}
-				<p>“{label(s.payload.from_ref)}” <strong>{t('sr.objectsTo')}</strong> “{s.payload.to_text ?? label(s.payload.to_ref)}”</p>
+				<ArgumentFigure claim={{ text: s.payload.to_text ?? label(s.payload.to_ref) }} word={t('steps.objects')} dashed
+					from={[{ text: label(s.payload.from_ref), type: 'objection' }]} />
 				{#if s.payload.reasons?.length}
 					<ul class="small muted reasons">{#each s.payload.reasons as r}<li>{r}</li>{/each}</ul>
 				{:else}
@@ -189,7 +192,7 @@
 		{#each duplicatesOf(s.ref) as d (d.id)}{@render card(d)}{/each}
 	{/snippet}
 
-	{#if long}
+	{#if links.length}
 		<h4>{t('sr.reasoning', { n: links.length })}</h4>
 		{#each links as s (s.id)}{@render card(s)}{/each}
 		<details>
@@ -197,14 +200,13 @@
 			{#each linked as s (s.id)}{@render claim(s)}{/each}
 		</details>
 		{#if isolated.length}
-			<details>
+			<details open={isolated.length <= FEW}>
 				<summary>{t('sr.isolatedClaims', { n: isolated.length })}</summary>
 				{#each isolated as s (s.id)}{@render claim(s)}{/each}
 			</details>
 		{/if}
 	{:else if items.length}
 		{#each claims as s (s.id)}{@render claim(s)}{/each}
-		{#each links as s (s.id)}{@render card(s)}{/each}
 	{:else}
 		{#if !loaded && !error}<Skeleton variant="cards" count={2} />{/if}
 		{#if job?.status === 'SUCCEEDED'}<p class="muted">{t('sr.abstained')}</p>{/if}
@@ -212,7 +214,8 @@
 </section>
 
 <style>
-	.sugg { border-top: 1px solid var(--rule); padding-top: .6rem; }
+	.sugg { display: grid; gap: 12px; border-top: 1px solid var(--rule); padding: 20px 0 8px; }
+	.sugg > :global(p) { margin: 0; }
 	blockquote { margin: .4rem 0; padding-left: .7rem; border-left: 3px solid var(--rule); }
 	h4 { margin: .6rem 0 0; }
 	summary { cursor: pointer; padding: .5rem 0; }

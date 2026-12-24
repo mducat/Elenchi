@@ -3,8 +3,9 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { i18n, t, tOr, ago, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, Feed, Graph, ResearchTask } from '$lib/types';
-	import ArgumentMap from '$lib/components/ArgumentMap.svelte';
+	import type { CriticalQuestion, Debate, Feed, Graph, ResearchTask, Standing } from '$lib/types';
+	import { readDebate } from '$lib/argumentTree';
+	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import ContributionEditor from '$lib/components/ContributionEditor.svelte';
 	import SuggestionReview from '$lib/components/SuggestionReview.svelte';
@@ -18,6 +19,7 @@
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
+	import { hue } from '$lib/avatar';
 
 	const id = $derived(page.params.id as string);
 	const TABS = ['overview', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
@@ -38,6 +40,7 @@
 		requestAnimationFrame(() => document.getElementById(`c-${m[1]}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
 	});
 	let graph = $state<Graph>({ nodes: [], edges: [], truncated: false });
+	let standing = $state<Standing | null>(null); // what holds for now
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let reviewing = $state<{ contributionId: string; jobId?: string } | null>(null);
@@ -47,8 +50,8 @@
 
 	async function refresh() {
 		try {
-			[debate, feed, graph, questions, tasks] = await Promise.all([
-				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id)
+			[debate, feed, graph, questions, tasks, standing] = await Promise.all([
+				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id), api.standing(id).catch(() => null)
 			]);
 			version++;
 		} catch (e) {
@@ -74,12 +77,21 @@
 		};
 	});
 
-	function go(t: Tab) {
-		tab = t;
+	function go(t: Tab, point?: string) {
 		const url = new URL(location.href);
 		url.searchParams.set('tab', t);
+		if (point) url.searchParams.set('point', point);
 		history.replaceState(history.state, '', url);
+		tab = t;
 	}
+	// On a phone the tabs do not all fit: the selected one is kept in view.
+	let tabs = $state<HTMLElement | null>(null);
+	$effect(() => {
+		void tab;
+		const on = tabs?.querySelector<HTMLElement>('[aria-selected="true"]');
+		if (tabs && on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
+	});
+	const reading = $derived(readDebate(graph, standing?.answers ? standing.main_claims : []));
 	function contribute() {
 		go('discussion');
 		composing = true;
@@ -87,7 +99,6 @@
 
 	const isAttack = (t: string) => t === 'REBUT' || t === 'UNDERCUT' || t === 'UNDERMINE';
 	const stats = $derived({
-		claims: new Set(graph.edges.filter((e) => e.type === 'HAS_CONCLUSION').map((e) => e.target)).size,
 		args: graph.nodes.filter((n) => n.type === 'INFERENCE' && n.status !== 'REJECTED').length,
 		objections: graph.edges.filter((e) => isAttack(e.type) && e.status !== 'REJECTED').length,
 		open: questions.filter((q) => q.status === 'OPEN').length,
@@ -107,36 +118,34 @@
 {#if debate}
 	<header class="head">
 		<a class="crumb" href="/">{t('debate.all')}</a>
-		<p class="eyebrow">
-			{debate.kind === 'INQUIRY' ? t('debate.eyebrowInquiry') : t('debate.eyebrowDeliberation')} · {debate.title}
-			{#if debate.group_id}
-				<a class="group-badge" class:private={debate.visibility === 'PRIVATE'} href={`/groups/${debate.group_id}`}
-					title={debate.visibility === 'PRIVATE' ? t('groups.privateHint') : t('groups.publicHint')}>
-					{#if debate.visibility === 'PRIVATE'}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{/if}
-					{debate.group_name ?? t('groups.group')}{#if debate.visibility === 'PRIVATE'}{' · '}{t('groups.private')}{/if}
-				</a>
-			{/if}
-			{#if liveState.connected}<span class="live" title={t('live.hint')}><span class="dot" aria-hidden="true"></span>{t('live.on')}</span>{/if}
-		</p>
-		<div class="title-row">
-			<h1>{debate.question}</h1>
+		<h1 class:long={debate.question.length > 80}>
+			{#each debate.question.split(' ') as word}{#if word.includes('-') && word.length < 20}<span class="whole">{word}</span>{:else}{word}{/if}{' '}{/each}
+		</h1>
+		<div class="under">
+			<p class="summary">
+				{debate.title}
+				{#if debate.group_id}
+					<a class="group-badge" class:private={debate.visibility === 'PRIVATE'} href={`/groups/${debate.group_id}`}
+						title={debate.visibility === 'PRIVATE' ? t('groups.privateHint') : t('groups.publicHint')}>
+						{#if debate.visibility === 'PRIVATE'}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{/if}
+						{debate.group_name ?? t('groups.group')}{#if debate.visibility === 'PRIVATE'}{' · '}{t('groups.private')}{/if}
+					</a>
+				{/if}
+				· <span class="whole">{count('count.arguments', stats.args)}</span> · <span class="whole">{count('count.objections', stats.objections)}</span>
+				{#if liveState.connected}<span class="live" title={t('live.hint')}><span class="dot" aria-hidden="true"></span>{t('live.on')}</span>{/if}
+			</p>
 			<div class="actions">
-				<a class="btn focus-btn" href={`/debates/${id}/focus`}>
+				<button class="primary" onclick={contribute} disabled={!session.handle} title={session.handle ? '' : t('debate.needIdentity')}>{t('debate.contribute')}</button>
+				<a class="btn" href={`/debates/${id}/focus`}>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></svg>{t('focus.enter')}
 				</a>
 				<a class="btn" href={`/debates/${id}/graph`}>{t('debate.graphView')}</a>
 				<DebateTools debateId={id} title={debate.title} onimported={refresh} />
-				<button class="primary" onclick={contribute} disabled={!session.handle} title={session.handle ? '' : t('debate.needIdentity')}>{t('debate.contribute')}</button>
 			</div>
 		</div>
-		<p class="summary">
-			{count('count.claims', stats.claims)} · {count('count.arguments', stats.args)} ·
-			<span class:hot={stats.objections}>{count('count.objections', stats.objections)}</span> ·
-			<button class="linkish" onclick={() => go('questions')}>{count('count.openQuestions', stats.open)}</button>
-		</p>
 	</header>
 
-	<div class="tabs" role="tablist" aria-label={t('debate.sections')}>
+	<div class="tabs" role="tablist" aria-label={t('debate.sections')} bind:this={tabs}>
 		{#each TABS as key}
 			<button role="tab" aria-selected={tab === key} onclick={() => go(key)}>
 				{t(`tab.${key}`)}{#if counts[key]}<span class="count" class:alert={key === 'review'}>{counts[key]}</span>{/if}
@@ -144,11 +153,11 @@
 		{/each}
 	</div>
 
-	<div role="tabpanel">
+	<div role="tabpanel" class="panel">
 		{#if tab === 'overview'}
-			<DebateSummary debateId={id} {version} onquestions={() => go('questions')} onarguments={() => go('arguments')} />
+			<DebateSummary debateId={id} {version} {reading} {standing} onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
 		{:else if tab === 'arguments'}
-			<ArgumentMap {graph} onquestions={() => go('questions')} />
+			{#key id}<ArgumentSteps debateId={id} {reading} {standing} onquestions={() => go('questions')} />{/key}
 			<div class="more">
 				{#if building}
 					<div class="panel-head"><h2>{t('debate.buildByHand')}</h2><button onclick={() => (building = false)}>{t('common.close')}</button></div>
@@ -173,7 +182,7 @@
 				{#each feed?.items ?? [] as item (item.contribution.id)}
 					{@const c = item.contribution}
 					<article class="post" id={`c-${c.id}`} class:flash={flashed === c.id}>
-						<div class="avatar" aria-hidden="true">{(c.author_handle ?? '?').slice(0, 1).toUpperCase()}</div>
+						<div class="avatar" aria-hidden="true" style:--hue={hue(c.author_handle ?? '?')}>{(c.author_handle ?? '?').slice(0, 1).toUpperCase()}</div>
 						<div class="post-body">
 							<p class="meta">{#if c.author_handle}<a class="author" href={`/users/${c.author_handle}`}><strong>{c.author_handle}</strong></a>{:else}<strong>{t('debate.participant')}</strong>{/if} <span class="muted">· {ago(c.created_at)}</span></p>
 							{#each item.answers ?? [] as a (a.question_id)}
@@ -217,60 +226,61 @@
 {/if}
 
 <style>
-	.group-badge { display: inline-flex; align-items: center; gap: .25rem; margin-left: .5rem; padding: .05rem .5rem; border-radius: 999px;
-		font-size: .72rem; letter-spacing: .02em; text-transform: none; text-decoration: none; color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 10%, transparent); }
+	.head { display: grid; gap: 18px; padding-top: 4px; }
+	.crumb { justify-self: start; text-decoration: none; color: var(--ink-3); }
+	.crumb:hover { color: var(--ink); }
+	h1 { margin: 0; font-size: clamp(2rem, 4vw, 3.2rem); line-height: 1.06; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
+	.whole { white-space: nowrap; }
+	h1.long { font-size: clamp(1.7rem, 2.9vw, 2.35rem); line-height: 1.14; letter-spacing: -.028em; }
+	.under { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center; justify-content: space-between; }
+	.summary { margin: 0; flex: 1 1 320px; color: var(--ink-3); }
+	.group-badge { display: inline-flex; align-items: center; gap: .25rem; margin: 0 .2rem; padding: .1rem .6rem; border-radius: 999px;
+		font-size: .85rem; text-decoration: none; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 	.group-badge.private { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
 	.group-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; }
-	.live { display: inline-flex; align-items: center; gap: .3rem; margin-left: .6rem; font-size: .72rem; text-transform: none; letter-spacing: 0; color: var(--ok); }
-	.live .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: live-pulse 2s ease-in-out infinite; }
+	.live { display: inline-flex; align-items: center; gap: .35rem; margin-left: .15rem; color: var(--ok); }
+	.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: live-pulse 2s ease-in-out infinite; }
 	@keyframes live-pulse { 50% { opacity: .35; } }
 	@media (prefers-reduced-motion: reduce) { .live .dot { animation: none; } }
-	.sk-tabs { display: flex; gap: 1.2rem; margin: 0 0 1.4rem; padding-bottom: .7rem; border-bottom: 1px solid var(--rule); }
+
+	.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+	.actions > .btn, .actions > button, .actions :global(.more) { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: 0 16px; font-size: 1rem; font-weight: 600; }
+	.actions > .btn, .actions :global(.more) { border-color: var(--field); background: transparent; }
+	.actions > .btn svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+
+	.sk-tabs { display: flex; gap: 1.6rem; margin: 0 0 1.4rem; padding-bottom: .9rem; border-bottom: 1px solid var(--rule); }
 	.sk-tabs .sk { height: .9rem; width: 5.5rem; }
-	.head { margin-bottom: .5rem; }
-	.crumb { font-size: .85rem; text-decoration: none; color: var(--ink-3); }
-	.eyebrow { margin: .9rem 0 .25rem; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-	.title-row { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
-	.title-row h1 { font-size: clamp(1.5rem, 3.2vw, 2.1rem); max-width: 46rem; margin: 0; }
-	.actions { display: flex; gap: .5rem; padding-top: .3rem; }
-	.summary { color: var(--ink-2); margin: .6rem 0 0; }
-	.summary .hot { color: var(--attack); }
-	.linkish { border: none; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+	.tabs { margin: 22px 0 24px; }
+	.tabs .count { margin-left: .45rem; font-weight: 500; color: var(--ink-3); }
+	.tabs .count.alert { padding: .05rem .45rem; border-radius: 999px; font-size: .85rem; font-weight: 700; background: var(--warn); color: var(--surface); }
 
-	.tabs .count {
-		display: inline-block; min-width: 1.4em; margin-left: .4rem; padding: 0 .35em; border-radius: 999px;
-		font-size: .75rem; font-weight: 600; background: var(--rule); color: var(--ink-2); text-align: center;
-	}
-	.tabs .count.alert { background: var(--warn); color: var(--surface); }
+	.panel :global(.card) { padding: clamp(18px, 2.4vw, 28px); border: none; border-radius: 14px; }
 
-	.more { margin-top: 1.25rem; }
+	.more { margin-top: 16px; }
+	.more > button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }
 	.panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
 
-	.discussion { max-width: 46rem; display: grid; gap: .75rem; }
-	.composer-prompt {
-		text-align: left; padding: .9rem 1rem; border-radius: 10px; color: var(--ink-3);
-		border: 1px solid var(--rule); background: var(--surface); cursor: text;
-	}
+	.discussion { max-width: 48rem; display: grid; gap: 12px; }
+	.composer-prompt { text-align: left; min-height: 64px; padding: 0 22px; border: 2px solid var(--ink); border-radius: 14px; font-size: 1.06rem; color: var(--ink-3); cursor: text; }
 	.done { justify-self: start; }
-	.post { display: flex; gap: .8rem; padding: .9rem 0; border-bottom: 1px solid var(--rule); }
+	.post { display: flex; gap: 16px; padding: 20px 22px; border-radius: 14px; background: var(--surface); }
 	.avatar {
-		flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
-		background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); font-weight: 700;
+		flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+		background: hsl(var(--hue) 55% 88%); color: hsl(var(--hue) 50% 28%);
 	}
+	:global(:root[data-theme='dark']) .avatar { background: hsl(var(--hue) 35% 28%); color: hsl(var(--hue) 60% 85%); }
 	.post-body { min-width: 0; }
-	.replyto { display: flex; gap: .4rem; align-items: flex-start; margin: .35rem 0 0; padding: .35rem .6rem; border-left: 3px solid var(--warn);
-		background: color-mix(in srgb, var(--warn) 7%, transparent); border-radius: 0 8px 8px 0; font-size: .82rem; color: var(--ink-2); text-decoration: none; }
-	.replyto:hover span { text-decoration: underline; }
-	.replyto svg { width: .95rem; height: .95rem; flex: none; margin-top: .1rem; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-	.post.flash { animation: flash 2.4s ease; border-radius: 12px; }
-	@keyframes flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 12%, transparent); } }
-	.meta { margin: 0; font-size: .85rem; display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-	.focus-btn { display: inline-flex; align-items: center; gap: .35rem; border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); font-weight: 600; }
-	.focus-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+	.replyto { display: flex; gap: .5rem; align-items: flex-start; margin: .5rem 0 0; padding: .5rem .8rem; border-radius: 10px;
+		background: var(--paper); font-size: .95rem; line-height: 1.4; color: var(--ink-2); text-decoration: none; }
+	.replyto:hover span { text-decoration: underline; text-underline-offset: 3px; }
+	.replyto svg { width: 1rem; height: 1rem; flex: none; margin-top: .15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+	.post.flash { animation: flash 2.4s ease; }
+	@keyframes flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); } }
+	.meta { margin: 0; font-size: .92rem; display: flex; gap: .2rem .6rem; flex-wrap: wrap; align-items: center; }
 	.author { color: inherit; text-decoration: none; }
 	.author:hover { text-decoration: underline; }
-	.text { font-size: 1.05rem; line-height: 1.55; white-space: pre-wrap; margin: .3rem 0 .4rem; }
-	.chip { font-size: .72rem; padding: .05rem .5rem; border-radius: 999px; background: var(--rule); color: var(--ink-2); }
+	.text { font-size: 1.12rem; line-height: 1.55; white-space: pre-wrap; margin: .35rem 0 .5rem; overflow-wrap: anywhere; }
+	.chip { padding: .05rem .6rem; border-radius: 999px; background: var(--paper); color: var(--ink-2); }
+	.linkish { border: none; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 	.empty { padding: 2rem 0; }
 </style>

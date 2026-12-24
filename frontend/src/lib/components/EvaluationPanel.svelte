@@ -143,5 +143,5 @@
 <style>
 	.modes { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; gap: 2px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 6%, transparent); align-self: flex-start; }
 	.modes button { border: none; border-radius: 999px; background: transparent; padding: .3rem .9rem; font-size: .85rem; font-weight: 600; color: var(--ink-3); }
-	.modes button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+	.modes button.on { background: var(--ink); color: var(--paper); }
 </style>

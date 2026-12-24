@@ -5,6 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { t, ago, i18n } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
+	import { hue } from '$lib/avatar';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import type { ReputationDomain, ReputationMeasure, ReputationTask, UserProfile } from '$lib/types';
 
@@ -29,7 +30,6 @@
 		return TASKS.map((task) => ({ task, cells: DOMAINS.map((d) => by.get(`${task}/${d}`)) })).filter((r) => r.cells.some(Boolean));
 	});
 	const usedDomains = $derived(DOMAINS.filter((d) => profile?.reputation.some((m) => m.domain === d)));
-	const hue = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 	const joined = (iso: string) => new Date(iso).toLocaleDateString(i18n.locale, { year: 'numeric', month: 'long' });
 </script>
 

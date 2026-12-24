@@ -1,0 +1,265 @@
+// A debate read point by point: a thesis, what supports it, what objects to it, and so on
+// down. The graph is not a tree (a point can serve several arguments, two claims can object
+// to each other), so each point is developed once, where it is closest to the thesis; any
+// other place only refers to it.
+import type { Graph, GraphEdge, GraphNode } from './types';
+
+export interface Argument {
+	id: string;
+	scheme: string;
+	/** How many points support the claim together. */
+	size: number;
+	pending: boolean;
+	openQuestions: number;
+}
+
+/** How a point bears on the one above it. `opposes`: each objects to the other. */
+export type Link = 'supports' | 'objects' | 'opposes' | 'undercuts' | 'answers' | 'refines' | 'repeats';
+
+export interface Point {
+	/** Its place in the tree. */
+	key: string;
+	/** The statement. */
+	id: string;
+	text: string;
+	kind: string;
+	sources: number;
+	depth: number;
+	parent: Point | null;
+	/** None for the thesis. */
+	link?: Link;
+	/** The argument it belongs to, contests, or answers a question about. */
+	argument?: Argument;
+	/** The question it answers. */
+	question?: string;
+	/** The link still waits for a review. */
+	pending: boolean;
+	/** Developed closer to the thesis; here it has no children. */
+	elsewhere: boolean;
+	children: Point[];
+}
+
+/** An argument or an objection that did not pass the review. */
+export interface Discarded {
+	id: string;
+	kind: 'argument' | 'objection';
+	points: GraphNode[];
+	on: GraphNode;
+}
+
+export interface Reading {
+	/** The claims a reading starts from, the one with the most under it first. */
+	theses: Point[];
+	/** Statements linked to nothing yet, proposals first. */
+	loose: Point[];
+	discarded: Discarded[];
+}
+
+const ATTACKS = new Set(['REBUT', 'UNDERCUT', 'UNDERMINE']);
+const OBJECTIONS = new Set<Link | undefined>(['objects', 'opposes', 'undercuts']);
+const live = (status?: string) => status !== 'REJECTED' && status !== 'RETRACTED';
+
+export const isObjection = (p: Point) => OBJECTIONS.has(p.link);
+/** What gives a point its colour: the pattern of its argument, or being an objection. */
+export const typeOf = (p: Point): string => (p.link === 'supports' ? p.argument!.scheme : isObjection(p) ? 'objection' : '');
+
+interface Incoming { from: string; link: Link; argument?: Argument; question?: string; pending: boolean }
+
+/** `answers`: the claims put forward as answers to the question, when the debate lists them. */
+export function readDebate(graph: Graph, answers: string[] = []): Reading {
+	const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+	const push = <V>(map: Map<string, V[]>, key: string, value: V) => void (map.get(key)?.push(value) ?? map.set(key, [value]));
+
+	const conclusionOf = new Map<string, string>();
+	const premisesOf = new Map<string, string[]>();
+	const questionsOf = new Map<string, GraphNode[]>();
+	const answersTo = new Map<string, string[]>();
+	const sources = new Map<string, number>();
+	const attacksOn = new Map<string, GraphEdge[]>();
+	const related: GraphEdge[] = [];
+	for (const e of graph.edges) {
+		if (e.type === 'HAS_CONCLUSION') conclusionOf.set(e.source, e.target);
+		else if (e.type === 'HAS_PREMISE') push(premisesOf, e.target, e.source);
+		else if (e.type === 'HAS_QC') push(questionsOf, e.source, nodes.get(e.target)!);
+		else if (e.type === 'ANSWERS') push(answersTo, e.target, e.source);
+		else if (e.type === 'CITES') sources.set(e.source, (sources.get(e.source) ?? 0) + 1);
+		else if (ATTACKS.has(e.type)) push(attacksOn, e.target, e);
+		else if (live(e.status)) related.push(e);
+	}
+	// An objection made by a whole argument is read through what the argument concludes.
+	const speaker = (id: string) => (nodes.get(id)?.type === 'INFERENCE' ? conclusionOf.get(id) : id);
+
+	// ---- What bears on each statement, in reading order: its arguments, then the objections.
+	const incoming = new Map<string, Incoming[]>();
+	const bear = (on: string, x: Incoming) => {
+		if (x.from !== on && !incoming.get(on)?.some((y) => y.from === x.from && y.argument?.id === x.argument?.id)) push(incoming, on, x);
+	};
+	const discarded: Discarded[] = [];
+	const discard = (id: string, kind: Discarded['kind'], points: (string | undefined)[], on: string) =>
+		discarded.push({ id, kind, points: points.map((p) => nodes.get(p ?? '')).filter((n) => n !== undefined), on: nodes.get(on)! });
+
+	const claims = new Set<string>(); // conclusions of live arguments…
+	const used = new Set<string>(); // …and what they rest on
+	const statements = graph.nodes.filter((n) => n.type === 'STATEMENT');
+	for (const n of graph.nodes) {
+		const claim = conclusionOf.get(n.id);
+		if (n.type !== 'INFERENCE' || !claim) continue;
+		const premises = premisesOf.get(n.id) ?? [];
+		if (!live(n.status)) {
+			discard(n.id, 'argument', premises, claim);
+			continue;
+		}
+		const questions = questionsOf.get(n.id) ?? [];
+		const argument: Argument = {
+			id: n.id, scheme: n.label, size: premises.length, pending: n.status === 'PROPOSED',
+			openQuestions: questions.filter((q) => q.status === 'OPEN').length
+		};
+		claims.add(claim);
+		for (const p of premises) {
+			used.add(p);
+			bear(claim, { from: p, link: 'supports', argument, pending: argument.pending });
+		}
+		for (const e of attacksOn.get(n.id) ?? []) {
+			const from = speaker(e.source);
+			if (!live(e.status)) discard(e.id, 'objection', [from], claim);
+			else if (from) bear(claim, { from, link: 'undercuts', argument, pending: e.status === 'PROPOSED' });
+		}
+		for (const q of questions) {
+			for (const from of answersTo.get(q.id) ?? []) bear(claim, { from, link: 'answers', argument, question: q.label, pending: false });
+		}
+	}
+	const objectsTo = (from: string, to: string) => (attacksOn.get(to) ?? []).some((e) => live(e.status) && speaker(e.source) === from);
+	for (const n of statements) {
+		for (const e of attacksOn.get(n.id) ?? []) {
+			const from = speaker(e.source);
+			if (!live(e.status)) discard(e.id, 'objection', [from], n.id);
+			else if (from) bear(n.id, { from, link: objectsTo(n.id, from) ? 'opposes' : 'objects', pending: e.status === 'PROPOSED' });
+		}
+	}
+	for (const e of related) bear(e.target, { from: e.source, link: e.type === 'REFINES' ? 'refines' : 'repeats', pending: e.status === 'PROPOSED' });
+
+	// ---- Where to start: the claims no argument rests on, the one with the most under it first.
+	const mains = statements.filter((n) => claims.has(n.id) && !used.has(n.id));
+	const isMain = new Set(mains.map((n) => n.id));
+	/** Every statement under one, stopping at those `stop` holds. */
+	const under = (id: string, stop?: Set<string>) => {
+		const seen = new Set([id]);
+		for (const s of seen) {
+			for (const x of incoming.get(s) ?? []) if (!stop?.has(x.from)) seen.add(x.from);
+		}
+		return seen;
+	};
+	const own = new Map(mains.map((n) => [n.id, under(n.id, isMain).size]));
+	const starts: string[] = [];
+	const covered = new Set<string>();
+	const start = (id: string) => {
+		starts.push(id);
+		under(id).forEach((x) => covered.add(x));
+	};
+	answers.filter((id) => nodes.has(id)).forEach(start); // in the order they were given
+	mains
+		.filter((n) => !answers.includes(n.id))
+		.sort((a, b) => own.get(b.id)! - own.get(a.id)! || Number(b.kind === 'NORM') - Number(a.kind === 'NORM'))
+		// Reached from another thesis, a claim is one of its points; a rival is a thesis too.
+		.forEach((n) => (!covered.has(n.id) || starts.some((id) => objectsTo(n.id, id) && objectsTo(id, n.id))) && start(n.id));
+	// The rest is discussed apart from any argument (two definitions, say).
+	const speaks = new Set([...incoming.values()].flat().map((x) => x.from));
+	statements
+		.filter((n) => incoming.has(n.id))
+		.sort((a, b) => Number(speaks.has(a.id)) - Number(speaks.has(b.id)))
+		.forEach((n) => !covered.has(n.id) && start(n.id));
+
+	// ---- The trees, breadth first, so that the first place found is the closest to a thesis.
+	const point = (id: string, parent: Point | null, x?: Incoming): Point => ({
+		key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${id}` : id,
+		id, text: nodes.get(id)?.label ?? '', kind: nodes.get(id)?.kind ?? '', sources: sources.get(id) ?? 0,
+		depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, argument: x?.argument, question: x?.question,
+		pending: x?.pending ?? false, elsewhere: false, children: []
+	});
+	const theses = starts.map((id) => point(id, null));
+	const placed = new Set(starts);
+	const queue = [...theses];
+	for (const p of queue) {
+		for (const x of incoming.get(p.id) ?? []) {
+			if (x.link === 'opposes' && x.from === p.parent?.id) continue; // said once, on the way down
+			const child = point(x.from, p, x);
+			child.elsewhere = placed.has(x.from);
+			p.children.push(child);
+			if (child.elsewhere) continue;
+			placed.add(x.from);
+			queue.push(child);
+		}
+	}
+	const inDiscarded = new Set(discarded.flatMap((d) => [d.on, ...d.points]).map((n) => n.id));
+	const loose = statements
+		.filter((n) => !covered.has(n.id) && !inDiscarded.has(n.id))
+		.sort((a, b) => Number(b.kind === 'NORM') - Number(a.kind === 'NORM'))
+		.map((n) => point(n.id, null));
+	return { theses, loose, discarded };
+}
+
+/** Every point, each followed by what is under it. */
+export function inOrder(tops: Point[]): Point[] {
+	return tops.flatMap((p) => [p, ...inOrder(p.children)]);
+}
+
+/** From the thesis down to a point. */
+export function pathTo(p: Point): Point[] {
+	const out = [p];
+	for (let up = p.parent; up; up = up.parent) out.unshift(up);
+	return out;
+}
+
+/**
+ * The points whose children are drawn, by key. The way to the current point is always open;
+ * the rest opens from the theses down, as long as the drawing stays within `rows` lines.
+ */
+export function openPoints(theses: Point[], current: Point, rows: number): Set<string> {
+	const open = new Set(pathTo(current).map((p) => p.key));
+	const lines = (ps: Point[]): number => ps.reduce((n, p) => n + (open.has(p.key) && p.children.length ? lines(p.children) : 1), 0);
+	let used = lines(theses);
+	const queue = [...theses];
+	for (const p of queue) {
+		if (!open.has(p.key) && p.children.length) {
+			if (used + p.children.length - 1 > rows) continue;
+			open.add(p.key);
+			used += p.children.length - 1;
+		}
+		if (open.has(p.key)) queue.push(...p.children);
+	}
+	return open;
+}
+
+export interface Placed {
+	point: Point;
+	/** Line it sits on; a point is level with the middle of its children. */
+	row: number;
+	/** Points under it that are not drawn. */
+	folded: number;
+}
+
+/** Lines left empty between two theses. */
+const GAP = 0.7;
+
+/** The points to draw, in reading order, and how many lines they take. */
+export function placePoints(theses: Point[], open: Set<string>): { placed: Placed[]; rows: number } {
+	const placed: Placed[] = [];
+	let next = 0;
+	const place = (point: Point): number => {
+		const at: Placed = { point, row: 0, folded: 0 };
+		placed.push(at);
+		if (point.children.length && open.has(point.key)) {
+			const rows = point.children.map(place);
+			at.row = (rows[0] + rows[rows.length - 1]) / 2;
+		} else {
+			at.folded = inOrder(point.children).length;
+			at.row = next++;
+		}
+		return at.row;
+	};
+	theses.forEach((p, i) => {
+		if (i) next += GAP;
+		place(p);
+	});
+	return { placed, rows: next };
+}

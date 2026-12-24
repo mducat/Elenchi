@@ -43,3 +43,8 @@
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	<div><button class="primary" type="submit" disabled={busy || !text.trim()}>{busy ? t('contrib.posting') : t('contrib.post')}</button></div>
 </form>
+
+<style>
+	textarea { margin: 0; font-size: 1.06rem; min-height: 8rem; }
+	.primary { min-height: 44px; padding: 0 22px; font-size: 1rem; }
+</style>

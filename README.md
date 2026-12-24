@@ -253,20 +253,19 @@ consequential first, and after each action what it changed for the main claims. 
 
 ## Browser tests
 
-`frontend/e2e` holds Playwright journeys (identity and posting, language, private groups,
-moderation, live updates, graph, search). They need the API in development auth mode with
-an admin handle — CI only, never a public deployment:
+`frontend/e2e` holds Playwright journeys: posting, answering, correcting oneself, arguments,
+groups, moderation, live updates, search… CI runs them for every change. They need the API in
+development auth mode, never on a public deployment, with an admin handle, and the worker:
 
 ```sh
 # terminal 1 (backend/)
-ELENCHI_AUTH_MODE=dev ELENCHI_ADMIN_HANDLES=e2eadmin go run ./cmd/api
-# terminal 2 (frontend/)
+ELENCHI_AUTH_MODE=dev ELENCHI_ADMIN_HANDLES=e2eadmin ELENCHI_WRITES_PER_MINUTE=6000 ELENCHI_WRITE_BURST=2000 go run ./cmd/api
+# terminal 2 (backend/)
+go run ./cmd/worker
+# terminal 3 (frontend/)
 npm install && npx playwright install chromium
 npm run build && npm run test:e2e        # or E2E_BASE_URL=http://localhost:5173 against `npm run dev`
 ```
-
-The CI job that runs them is in [`docs/ci-with-e2e.yml`](docs/ci-with-e2e.yml): copy it over
-`.github/workflows/ci.yml` to enable it.
 
 The full list of possible next features is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

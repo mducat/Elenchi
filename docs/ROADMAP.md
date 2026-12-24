@@ -25,7 +25,7 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Moderation tools** | M | Triage queue for reports, actions (hide, warn, suspend), appeals, audit view (F-11). |
 | ✅ | **Reviewer roles and review policy** | S–M | Who may validate inferences/objections; when several reviewers are needed (ADR-007, open question 4). |
 | ✅ | **Notifications** | M | "Your argument was objected to", "your question was answered", "a proposal awaits review". |
-| ✅ | **Frontend tests and CI** | S–M | Playwright journeys (`frontend/e2e`) against the real API and database. CI does not run them yet: the job is ready in `docs/ci-with-e2e.yml`. |
+| ✅ | **Frontend tests and CI** | S–M | Playwright journeys (`frontend/e2e`) against the real API and database, for every change. |
 
 ## Making arguments better
 
@@ -132,8 +132,7 @@ changed? If yes, the rest of the interface can be simplified around this loop.
    moderator can dismiss a pattern with a reason (stored, migration 0009); nothing is
    sanctioned automatically.
 
-Also: the browser suite gained two journeys (what-if, discover/profile/signals); the CI
-job is in `docs/ci-with-e2e.yml` because the workflow file could not be written remotely.
+Also: the browser suite gained two journeys (what-if, discover/profile/signals).
 
 Natural follow-ups: what-if moves on sources (a source retracted, an independent one
 added); signals for evaluation patterns and request spikes; per-domain reputation by topic

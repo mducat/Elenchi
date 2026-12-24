@@ -326,16 +326,17 @@
 	.now .colour input { width: 20px; height: 20px; border-color: var(--claim-ink); }
 	.now .colour:has(.chooser) { padding-right: 10px; }
 	/* A list that reads as text, with a small arrow. */
-	.chooser { display: inline-grid; align-items: center; }
+	.chooser { display: inline-grid; align-items: center; margin-left: -6px; }
 	.chooser::after {
 		content: ''; grid-area: 1 / 1; justify-self: end; width: 7px; height: 7px; margin: 0 3px 4px 0; pointer-events: none;
 		border: solid; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
 	}
 	.chooser select {
-		appearance: none; field-sizing: content; grid-area: 1 / 1; width: auto; padding: 3px 20px 3px 0; border: none; border-radius: 4px;
+		appearance: none; field-sizing: content; grid-area: 1 / 1; width: auto; padding: 3px 20px 3px 6px; border: none; border-radius: 4px;
 		background: none; color: inherit; cursor: pointer;
 	}
 	.chooser select:hover { text-decoration: underline; text-underline-offset: 3px; }
+	.chooser select:focus-visible { outline-offset: -1px; }
 	.chooser option { background: var(--t); color: var(--t-ink); }
 
 	.aside { margin-top: 16px; padding: 16px 22px; border-radius: 14px; background: var(--surface); }

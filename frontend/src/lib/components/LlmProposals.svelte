@@ -31,7 +31,7 @@
 </script>
 
 {#if items.length || added || error}
-<section class="stack" aria-labelledby="llm-h">
+<section aria-labelledby="llm-h">
 	<h2 id="llm-h">{t('llm.title')}</h2>
 	<p class="intro">{t('llm.intro')}</p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -62,7 +62,7 @@
 {/if}
 
 <style>
-	section { margin-bottom: 2.5rem; }
+	section { display: grid; gap: 16px; margin-bottom: 2.5rem; }
 	h2, p { margin: 0; }
 	.intro { max-width: 46rem; color: var(--ink-3); }
 	.card { margin: 0; display: grid; gap: .7rem; }

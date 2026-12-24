@@ -28,6 +28,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0021` | The claims and the arguments somebody accepts, for themselves |
 | `0022` | The objections somebody holds both sides of, and the groups of claims they named |
 | `0023` | When somebody chose to show a group they named |
+| `0024` | The keys of language models, what they propose, and who dismissed it |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

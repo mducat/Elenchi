@@ -67,11 +67,11 @@
 	</form>
 
 	{#if made}
-		<section class="card stack" aria-labelledby="made-h">
+		<section class="card" aria-labelledby="made-h">
 			<h2 id="made-h">{t('llm.created', { model: made.key.model })}</h2>
 			<p><strong>{t('llm.once')}</strong> {t('llm.reach', { url })}</p>
 			<label class="small">{t('llm.paste')}
-				<textarea readonly rows="6" value={prompt}></textarea>
+				<textarea readonly rows="4" value={prompt}></textarea>
 			</label>
 			<div class="row"><button onclick={copy}>{t(copied ? 'llm.copied' : 'llm.copy')}</button></div>
 		</section>
@@ -98,7 +98,7 @@
 	.intro { max-width: 46rem; color: var(--ink-3); }
 	form p, section p, section h2 { margin: 0; }
 	input { flex: 1; min-width: 12rem; }
-	section { margin-top: 1rem; }
+	section { margin-top: 1rem; display: grid; gap: .8rem; }
 	textarea { overflow-wrap: anywhere; }
 	ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
 	li.card { margin: 0; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; }

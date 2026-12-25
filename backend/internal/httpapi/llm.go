@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -329,9 +330,18 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	out := api.LLMDebate{Participants: debateSettings(d).Participants, Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
 		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
 		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}}
-	for _, st := range snap.Statements {
-		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind), Model: models[first(st)]})
+	since, err := s.Store.Q.ListClaimDates(ctx, claims)
+	if err != nil {
+		return nil, err
 	}
+	written := map[uuid.UUID]time.Time{}
+	for _, c := range since {
+		written[c.ID] = ts(c.CreatedAt)
+	}
+	for _, st := range snap.Statements {
+		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind), Model: models[first(st)], CreatedAt: written[first(st)]})
+	}
+	slices.SortStableFunc(out.Claims, func(a, b api.LLMClaim) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	for _, i := range snap.Inferences {
 		if kept(i.Status) {
 			out.Arguments = append(out.Arguments, api.LLMArgument{Id: uuid.MustParse(i.ID), Scheme: i.Scheme, Premises: parseIDs(i.Premises),
@@ -395,6 +405,10 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			return errDebateConcluded()
 		}
 		among := modelsOnly(d)
+		turn, err := turnOf(ctx, q, key, d)
+		if err != nil {
+			return err
+		}
 		snap, o, err := s.openingsNow(ctx, q, d)
 		if err != nil {
 			return err
@@ -402,6 +416,9 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		o.gaps = leftToModels(d, o.gaps)
 		claim, err := claimWorded(ctx, q, snap, d, text)
 		if err != nil {
+			return err
+		}
+		if err := turn.may(req.Body.Kind, target, snap); err != nil {
 			return err
 		}
 		// A claim that leads nowhere can be linked where there is something already.
@@ -448,7 +465,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			return errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
 		}
 		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
-			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note)})
+			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Role: turn.stored()})
 		if err != nil || !among {
 			return err
 		}
@@ -456,8 +473,10 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if err != nil {
 			return err
 		}
-		p, err = s.publish(ctx, q, d, u, p)
-		return err
+		if p, err = s.publish(ctx, q, d, u, p); err != nil || turn == nil || turn.exchange.StatementID.Valid {
+			return err
+		}
+		return q.SetExchangeAnswer(ctx, db.SetExchangeAnswerParams{ID: turn.exchange.ID, StatementID: p.StatementID})
 	})
 	if err != nil {
 		return nil, err
@@ -626,12 +645,13 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 	return st, link, err
 }
 
-// llmClaims tells which claims a model proposed, by the first version of each.
+// llmClaims tells which claims a model proposed, by the first version of each, with its role if it had one.
 func llmClaims(ctx context.Context, q *db.Queries, claims []uuid.UUID) (map[uuid.UUID]*string, error) {
 	rows, err := q.ListLLMClaims(ctx, claims)
 	out := map[uuid.UUID]*string{}
 	for _, r := range rows {
-		out[r.CanonicalID] = &r.Model
+		name := inRole(ctx, r.Model, r.Role.String)
+		out[r.CanonicalID] = &name
 	}
 	return out, err
 }

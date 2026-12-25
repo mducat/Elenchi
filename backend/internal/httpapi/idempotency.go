@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -19,12 +20,12 @@ const maxBodyBytes = 1 << 20
 // idempotency implements replay-safe creation commands (§10.1, App. E #7):
 // the first request with a key is executed and its 2xx response stored; replays
 // with the same key and body return the stored response; a different body under
-// the same key is rejected. It leaves out the routes of models, which nobody is signed in to, and the
-// making of their keys, whose secret must not be stored.
+// the same key is rejected. It leaves out the routes of models, which nobody is signed in to, and what
+// makes a key for them, whose secret must not be stored.
 func (s *Server) idempotency(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.Header.Get("Idempotency-Key")
-		if key == "" || (r.Method != http.MethodPost && r.Method != http.MethodDelete) || isLLMRoute(r) || r.URL.Path == llmKeysRoute {
+		if key == "" || (r.Method != http.MethodPost && r.Method != http.MethodDelete) || isLLMRoute(r) || r.URL.Path == llmKeysRoute || strings.HasSuffix(r.URL.Path, "/exchanges") {
 			next.ServeHTTP(w, r)
 			return
 		}

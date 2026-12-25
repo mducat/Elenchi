@@ -1451,6 +1451,18 @@ type Job struct {
 	TraceID     pgtype.Text        `json:"trace_id"`
 }
 
+type LlmExchange struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	KeyID       uuid.UUID          `json:"key_id"`
+	StatementID uuid.NullUUID      `json:"statement_id"`
+	Opening     bool               `json:"opening"`
+	MaxTurns    int32              `json:"max_turns"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	EndedAt     pgtype.Timestamptz `json:"ended_at"`
+	EndReason   pgtype.Text        `json:"end_reason"`
+}
+
 type LlmKey struct {
 	ID         uuid.UUID          `json:"id"`
 	UserID     uuid.UUID          `json:"user_id"`
@@ -1473,11 +1485,22 @@ type LlmProposal struct {
 	AcceptedBy  uuid.NullUUID      `json:"accepted_by"`
 	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
 	StatementID uuid.NullUUID      `json:"statement_id"`
+	Role        pgtype.Text        `json:"role"`
 }
 
 type LlmProposalRefusal struct {
 	ProposalID uuid.UUID `json:"proposal_id"`
 	UserID     uuid.UUID `json:"user_id"`
+}
+
+type LlmTurn struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	DebateID   uuid.UUID          `json:"debate_id"`
+	Number     int32              `json:"number"`
+	Role       string             `json:"role"`
+	Written    int32              `json:"written"`
+	Note       pgtype.Text        `json:"note"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type ModerationAction struct {

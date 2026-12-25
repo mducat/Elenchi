@@ -109,7 +109,7 @@
 		const on = tabs?.querySelector<HTMLElement>('[aria-selected="true"]');
 		if (tabs && on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
 	});
-	const reading = $derived(readDebate(graph, standing?.answers ? standing.main_claims : []));
+	const reading = $derived(readDebate(graph, standing?.answers ? standing.main_claims : [], session.user?.settings?.list_order === 'WRITTEN'));
 	function contribute() {
 		go('discussion');
 		composing = true;
@@ -178,7 +178,7 @@
 	<div role="tabpanel" class="panel">
 		{#if graph.truncated}<p class="notice closed">{t('debate.partial', { n: graph.nodes.filter((n) => n.type === 'INFERENCE').length, total: graph.total_arguments })}</p>{/if}
 		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
-			<p class="notice closed">{t('conclude.closed')}{#if session.handle}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
+			<p class="notice closed">{t('conclude.closed')}{#if debate.can_reopen}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
 		{/if}
 		{#if tab === 'overview'}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}

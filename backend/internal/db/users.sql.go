@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 )
@@ -72,6 +73,31 @@ func (q *Queries) ListHandles(ctx context.Context, ids []uuid.UUID) ([]ListHandl
 		return nil, err
 	}
 	return items, nil
+}
+
+const setUserSettings = `-- name: SetUserSettings :one
+UPDATE app_user SET settings = $2 WHERE id = $1 RETURNING id, handle, oidc_subject, role, moderation_status, settings, created_at, deleted_at
+`
+
+type SetUserSettingsParams struct {
+	ID       uuid.UUID       `json:"id"`
+	Settings json.RawMessage `json:"settings"`
+}
+
+func (q *Queries) SetUserSettings(ctx context.Context, arg SetUserSettingsParams) (AppUser, error) {
+	row := q.db.QueryRow(ctx, setUserSettings, arg.ID, arg.Settings)
+	var i AppUser
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.OidcSubject,
+		&i.Role,
+		&i.ModerationStatus,
+		&i.Settings,
+		&i.CreatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
 }
 
 const upsertUserByHandle = `-- name: UpsertUserByHandle :one

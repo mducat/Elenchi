@@ -35,6 +35,7 @@ type sameness struct {
 	said    []db.ListDebateRepeatsRow
 	into    map[uuid.UUID]uuid.UUID // confirmed: the claim that stands for each one replaced
 	argued  []db.ListArguedPairsRow
+	rule    api.DebateSettingsRepeats // what it takes to confirm it
 }
 
 func loadSameness(ctx context.Context, q *db.Queries, debate uuid.UUID) (*sameness, error) {
@@ -248,13 +249,15 @@ func (s *Server) changeSameness(ctx context.Context, debate uuid.UUID, do func(*
 		return err
 	}
 	return s.Store.InTx(ctx, func(q *db.Queries) error {
-		if _, err := q.LockDebate(ctx, debate); err != nil {
+		d, err := q.LockDebate(ctx, debate)
+		if err != nil {
 			return err
 		}
 		x, err := loadSameness(ctx, q, debate)
 		if err != nil {
 			return err
 		}
+		x.rule = debateSettings(d).Repeats
 		return do(q, u, x)
 	})
 }
@@ -319,7 +322,8 @@ func (s *Server) CompareClaims(ctx context.Context, req api.CompareClaimsRequest
 				}
 				mine = !held
 			}
-			if mine || can && !refused && len(found) > 0 {
+			alone := can && !refused && (len(found) > 0 || x.rule == api.ONE)
+			if x.rule != api.TWO && (mine || alone) {
 				said.ReviewStatus, said.DecidedBy, event = db.ReviewStatusVALIDATED, pg.UUID(u.ID), events.StatementMerged
 			}
 		} else {

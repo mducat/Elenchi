@@ -25,28 +25,33 @@ func (q *Queries) CountUnreadNotifications(ctx context.Context, userID uuid.UUID
 
 const createNotification = `-- name: CreateNotification :exec
 INSERT INTO notification (id, user_id, type, debate_id, subject_type, subject_id, actor_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+SELECT $1, u.id, $2, $3, $4, $5, $6
+FROM app_user u
+WHERE u.id = $7
+  AND NOT ($2::text IN ('DEBATE_CONCLUDED', 'DEBATE_REOPENED') AND u.settings->'tell_conclusions' IS NOT DISTINCT FROM 'false'::jsonb)
+  AND NOT ($2::text = 'CLAIM_REPEATS' AND u.settings->'tell_repeats' IS NOT DISTINCT FROM 'false'::jsonb)
 `
 
 type CreateNotificationParams struct {
 	ID          uuid.UUID     `json:"id"`
-	UserID      uuid.UUID     `json:"user_id"`
 	Type        string        `json:"type"`
 	DebateID    uuid.NullUUID `json:"debate_id"`
 	SubjectType string        `json:"subject_type"`
 	SubjectID   uuid.UUID     `json:"subject_id"`
 	ActorID     uuid.NullUUID `json:"actor_id"`
+	UserID      uuid.UUID     `json:"user_id"`
 }
 
+// Unless this person asked not to be told of it.
 func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotificationParams) error {
 	_, err := q.db.Exec(ctx, createNotification,
 		arg.ID,
-		arg.UserID,
 		arg.Type,
 		arg.DebateID,
 		arg.SubjectType,
 		arg.SubjectID,
 		arg.ActorID,
+		arg.UserID,
 	)
 	return err
 }

@@ -7,6 +7,9 @@ RETURNING *;
 -- name: GetUser :one
 SELECT * FROM app_user WHERE id = $1;
 
+-- name: SetUserSettings :one
+UPDATE app_user SET settings = $2 WHERE id = $1 RETURNING *;
+
 -- name: AnonymizeUser :exec
 UPDATE app_user
 SET handle = 'deleted-' || substr(id::text, 1, 8),

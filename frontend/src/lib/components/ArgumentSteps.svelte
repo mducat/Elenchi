@@ -133,7 +133,7 @@
 		return out;
 	});
 	// When there are many, the first ones only, and one side at a time if the reader wants to.
-	const SHOWN = 8;
+	const first = $derived(session.user?.settings?.list_length ?? 8);
 	type Side = 'all' | 'for' | 'against';
 	const many = $derived((current?.children.length ?? 0) > MANY);
 	let side = $state<Side>('all');
@@ -142,7 +142,7 @@
 	const ON: Record<Side, (p: Point) => boolean> = { all: () => true, for: (p) => p.link === 'supports', against: isObjection };
 	const sides = $derived((['all', 'for', 'against'] as const).map((s) => ({ s, n: current?.children.filter(ON[s]).length ?? 0 })));
 	const listed = $derived(many ? groups.filter((g) => g.points.some(ON[side])) : groups);
-	const shown = $derived(many && !whole ? listed.slice(0, SHOWN) : listed);
+	const shown = $derived(many && !whole ? listed.slice(0, first) : listed);
 	/** The type its points share or, when they differ, that of the argument: the others say theirs. */
 	function typeFor(g: Group): string {
 		const own = new Set(g.points.filter((p) => p.link === 'supports').map(typeOf));
@@ -402,7 +402,7 @@
 							<button aria-pressed={side === s} disabled={!n} onclick={() => { side = s; whole = false; }}>{t(`steps.side.${s}`)} <span>{n}</span></button>
 						{/each}
 					</div>
-					<p class="note order">{t('steps.manyOrder')}</p>
+					<p class="note order">{t(session.user?.settings?.list_order === 'WRITTEN' ? 'steps.manyWritten' : 'steps.manyOrder')}</p>
 				{/if}
 				{#each shown as g (g.key)}
 					{@const type = typeFor(g)}

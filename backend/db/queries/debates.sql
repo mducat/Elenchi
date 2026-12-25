@@ -6,6 +6,9 @@ RETURNING *;
 -- name: SetDebateThemes :one
 UPDATE debate SET themes = $2 WHERE id = $1 RETURNING *;
 
+-- name: SetDebateSettings :one
+UPDATE debate SET settings = $2 WHERE id = $1 RETURNING *;
+
 -- name: GetDebate :one
 SELECT * FROM debate WHERE id = $1;
 

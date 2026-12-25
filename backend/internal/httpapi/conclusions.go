@@ -284,7 +284,7 @@ func (s *Server) ConcludeDebate(ctx context.Context, req api.ConcludeDebateReque
 		return nil, err
 	}
 	if !s.debateView(ctx, d).CanConclude {
-		return nil, errForbidden("cannot_conclude", "only whoever opened the debate, a reviewer or a moderator of its group can conclude it")
+		return nil, errForbidden("cannot_conclude", "the rules of this debate do not let you conclude it")
 	}
 	var number int32
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
@@ -333,8 +333,12 @@ func (s *Server) ReopenDebate(ctx context.Context, req api.ReopenDebateRequestOb
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
 		return nil, err
+	}
+	if !s.debateView(ctx, d).CanReopen {
+		return nil, errForbidden("cannot_reopen", "the rules of this debate do not let you reopen it")
 	}
 	reason := strings.TrimSpace(req.Body.Reason)
 	if len([]rune(reason)) < minReason {

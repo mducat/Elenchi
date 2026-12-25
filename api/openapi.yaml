@@ -251,8 +251,8 @@ paths:
       operationId: setDebateThemes
       tags: [debates]
       description: |
-        Says what a debate is about, in place of what was said before. For those who may conclude it;
-        a concluded debate can still be filed.
+        Says what a debate is about, in place of what was said before. For those that its settings
+        name; a concluded debate can still be filed.
       parameters: [{$ref: '#/components/parameters/DebateId'}]
       requestBody:
         required: true
@@ -263,6 +263,27 @@ paths:
               required: [themes]
               properties:
                 themes: {$ref: '#/components/schemas/Themes'}
+      responses:
+        '200':
+          description: The debate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/settings:
+    put:
+      operationId: setDebateSettings
+      tags: [debates]
+      description: |
+        Changes the rules of an open debate, for everybody and from now on: what was done before stays
+        as it is. For whoever opened it, the reviewers and the moderators of its group.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DebateSettings'}
       responses:
         '200':
           description: The debate
@@ -2061,6 +2082,24 @@ paths:
               schema: {$ref: '#/components/schemas/DeletionResult'}
         default: {$ref: '#/components/responses/Error'}
 
+  /users/me/settings:
+    put:
+      operationId: setMySettings
+      tags: [users]
+      description: Changes how the application works for the caller, and for nobody else.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserSettings'}
+      responses:
+        '200':
+          description: The caller
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+        default: {$ref: '#/components/responses/Error'}
+
   /users/me/acceptances:
     get:
       operationId: listAcceptances
@@ -2294,9 +2333,46 @@ components:
         theme: {$ref: '#/components/schemas/Theme'}
         debates: {type: integer}
 
+    WhoMay:
+      type: string
+      enum: [RUNNERS, ANYONE]
+      description: |
+        RUNNERS: whoever opened the debate, the reviewers and the moderators of its group. ANYONE:
+        whoever is signed in and can read it.
+    DebateSettings:
+      type: object
+      required: [conclude, reopen, themes, repeats, llm_gaps]
+      properties:
+        conclude: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may conclude the debate. RUNNERS by default.}
+        reopen: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may reopen it. ANYONE by default.}
+        themes: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may choose its themes. RUNNERS by default.}
+        repeats:
+          type: string
+          enum: [RULES, TWO, ONE]
+          description: |
+            What it takes for two claims to count as one. TWO: somebody else than who says so. RULES,
+            the default: a reviewer alone too when the rules had found it, and the author of the claim
+            replaced when nobody else rests on it. ONE: a reviewer alone in any case, and that author.
+        llm_gaps:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/LLMGapKind'}
+          description: What language models may propose. All by default; with none, they do not see the debate.
+    UserSettings:
+      type: object
+      required: [accept_own, reviewed_oppositions, show_named, llm_proposals, tell_conclusions, tell_repeats, list_order, list_length]
+      properties:
+        accept_own: {type: boolean, description: What they write from now on is accepted too. No by default.}
+        reviewed_oppositions: {type: boolean, description: Only the objections that somebody validated oppose what they accept. No by default.}
+        show_named: {type: boolean, description: A group is shown to others as soon as they name it. No by default.}
+        llm_proposals: {type: boolean, description: They see what language models propose. Yes by default.}
+        tell_conclusions: {type: boolean, description: They are told when a debate is concluded or reopened. Yes by default.}
+        tell_repeats: {type: boolean, description: They are told when another claim replaces theirs. Yes by default.}
+        list_order: {type: string, enum: [DEVELOPED, WRITTEN], description: 'Order of a long list of arguments: the most developed first, the default, or as they were written'}
+        list_length: {type: integer, enum: [8, 20, 50], description: How many of them are shown at first. 8 by default.}
     Debate:
       type: object
-      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude, themes]
+      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude, can_reopen, can_choose_themes, can_set, settings, themes]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -2310,7 +2386,11 @@ components:
         group_name: {type: string}
         my_group_role: {type: string, description: The viewer's role in that group, when a member}
         concluded_at: {type: string, format: date-time, description: 'Since when nothing changes in the debate, until somebody reopens it'}
-        can_conclude: {type: boolean, description: 'The viewer may conclude the debate, and choose its themes'}
+        can_conclude: {type: boolean, description: The viewer may conclude the debate}
+        can_reopen: {type: boolean, description: The viewer may reopen it once it is concluded}
+        can_choose_themes: {type: boolean, description: The viewer may choose its themes}
+        can_set: {type: boolean, description: The viewer may change its settings as long as it is open}
+        settings: {$ref: '#/components/schemas/DebateSettings'}
         themes: {$ref: '#/components/schemas/Themes'}
     AnalysisRequest:
       type: object
@@ -4135,6 +4215,7 @@ components:
         role: {type: string}
         created_at: {type: string, format: date-time}
         capabilities: {$ref: '#/components/schemas/Capabilities'}
+        settings: {$ref: '#/components/schemas/UserSettings'}
     Capabilities:
       type: object
       description: What this user may do under the current policies (for the interface; the API enforces them).

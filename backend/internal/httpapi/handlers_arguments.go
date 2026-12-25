@@ -107,8 +107,10 @@ func (s *Server) CreateInference(ctx context.Context, req api.CreateInferenceReq
 	var premises []uuid.UUID
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		var err error
-		inf, premises, err = createInference(ctx, q, ni)
-		return err
+		if inf, premises, err = createInference(ctx, q, ni); err != nil {
+			return err
+		}
+		return acceptOwnArgument(ctx, q, u, inf.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -320,6 +322,9 @@ func (s *Server) AnswerCriticalQuestion(ctx context.Context, req api.AnswerCriti
 		case b.Answer != nil:
 			st, err := createStatement(ctx, q, statementFromCreate(inf.DebateID, u.ID, *b.Answer))
 			if err != nil {
+				return err
+			}
+			if err := acceptOwnClaim(ctx, q, u, st); err != nil {
 				return err
 			}
 			answerID = st.ID

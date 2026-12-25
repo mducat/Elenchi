@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,7 +16,7 @@ import (
 const createDebate = `-- name: CreateDebate :one
 INSERT INTO debate (id, title, question, kind, language, visibility, created_by, group_id, themes)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes
+RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings
 `
 
 type CreateDebateParams struct {
@@ -55,12 +56,13 @@ func (q *Queries) CreateDebate(ctx context.Context, arg CreateDebateParams) (Deb
 		&i.GroupID,
 		&i.ConcludedAt,
 		&i.Themes,
+		&i.Settings,
 	)
 	return i, err
 }
 
 const getDebate = `-- name: GetDebate :one
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes FROM debate WHERE id = $1
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate WHERE id = $1
 `
 
 func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
@@ -78,6 +80,7 @@ func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
 		&i.GroupID,
 		&i.ConcludedAt,
 		&i.Themes,
+		&i.Settings,
 	)
 	return i, err
 }
@@ -133,7 +136,7 @@ func (q *Queries) ListDebateAuthorship(ctx context.Context, debateID uuid.UUID) 
 }
 
 const listDebates = `-- name: ListDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes FROM debate
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate
 WHERE visibility = 'PUBLIC'
   AND ($2::timestamptz IS NULL OR created_at < $2)
 ORDER BY created_at DESC
@@ -166,6 +169,7 @@ func (q *Queries) ListDebates(ctx context.Context, arg ListDebatesParams) ([]Deb
 			&i.GroupID,
 			&i.ConcludedAt,
 			&i.Themes,
+			&i.Settings,
 		); err != nil {
 			return nil, err
 		}
@@ -177,8 +181,37 @@ func (q *Queries) ListDebates(ctx context.Context, arg ListDebatesParams) ([]Deb
 	return items, nil
 }
 
+const setDebateSettings = `-- name: SetDebateSettings :one
+UPDATE debate SET settings = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings
+`
+
+type SetDebateSettingsParams struct {
+	ID       uuid.UUID       `json:"id"`
+	Settings json.RawMessage `json:"settings"`
+}
+
+func (q *Queries) SetDebateSettings(ctx context.Context, arg SetDebateSettingsParams) (Debate, error) {
+	row := q.db.QueryRow(ctx, setDebateSettings, arg.ID, arg.Settings)
+	var i Debate
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Question,
+		&i.Kind,
+		&i.Language,
+		&i.Visibility,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.GroupID,
+		&i.ConcludedAt,
+		&i.Themes,
+		&i.Settings,
+	)
+	return i, err
+}
+
 const setDebateThemes = `-- name: SetDebateThemes :one
-UPDATE debate SET themes = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes
+UPDATE debate SET themes = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings
 `
 
 type SetDebateThemesParams struct {
@@ -201,6 +234,7 @@ func (q *Queries) SetDebateThemes(ctx context.Context, arg SetDebateThemesParams
 		&i.GroupID,
 		&i.ConcludedAt,
 		&i.Themes,
+		&i.Settings,
 	)
 	return i, err
 }

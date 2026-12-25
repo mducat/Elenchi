@@ -25,6 +25,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `repeats.go` | Claims of one debate that say the same: those the rules find, proposing, confirming and separating them |
 | `handlers_links.go` | What other debates say of the claims of a debate, linking two claims by hand, and the questions close to a new one |
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
+| `settings.go` | The rules that a debate or a person can change, with their defaults |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |
 | `handlers_discovery.go` | Search, discovery, what-if, profiles, signals |
@@ -58,6 +59,10 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   (`Authorization: Bearer elk_…`) and ignores who is signed in; a key opens nothing else. Its owner is
   not the current user there, so only public debates are readable: keep it so. A route added under
   `/llm/` is described in `llm_guide.md`, which is all that a model knows.
+- A rule that can change is a field of `DebateSettings` (one for everybody in the debate) or of
+  `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give
+  the defaults. Changing one never touches what was done before. What a synthesis means and what stays
+  private are not settings.
 - A proposal of a model names a *gap* (`openingsOf`), worked out on each request. It is listed as long as
   its gap has a place in the debate, which does not say the same thing there already (`placeOf`). Who accepts it becomes the author of the claim, whose page says
   which model wrote it; the link is reviewed by somebody else, like any other.

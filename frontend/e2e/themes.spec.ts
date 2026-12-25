@@ -21,7 +21,7 @@ test('a debate is filed under themes, by which others find it', async ({ browser
 	await expect(page.getByRole('link', { name: 'Environnement et énergie' })).toBeVisible();
 	await page.getByRole('button', { name: 'Changer les thèmes' }).click();
 	await page.getByLabel('Politique et institutions', { exact: true }).uncheck();
-	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Politique et institutions' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Changer les thèmes' })).toBeFocused();
 	const debate = page.url();

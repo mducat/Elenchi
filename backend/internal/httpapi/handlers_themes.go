@@ -56,8 +56,8 @@ func (s *Server) SetDebateThemes(ctx context.Context, req api.SetDebateThemesReq
 	if err != nil {
 		return nil, err
 	}
-	if !s.debateView(ctx, d).CanConclude {
-		return nil, errForbidden("cannot_choose_themes", "only whoever opened the debate, a reviewer or a moderator of its group can choose its themes")
+	if !s.debateView(ctx, d).CanChooseThemes {
+		return nil, errForbidden("cannot_choose_themes", "the rules of this debate do not let you choose its themes")
 	}
 	themes := themeCodes(&req.Body.Themes)
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {

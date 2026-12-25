@@ -1,6 +1,6 @@
 <script lang="ts">
-	// What a debate is about: each theme leads to the other debates that have it. Whoever may conclude
-	// the debate can change them, even once it is concluded.
+	// What a debate is about: each theme leads to the other debates that have it. Whoever the
+	// rules of the debate let can change them, even once it is concluded.
 	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
@@ -39,10 +39,10 @@
 			<button type="button" onclick={close}>{t('home.cancel')}</button>
 		</div>
 	</form>
-{:else if debate.themes.length || debate.can_conclude}
+{:else if debate.themes.length || debate.can_choose_themes}
 	<p class="themes">
 		{#each byName(debate.themes) as x (x)}<a href={`/?theme=${x}#list-h`}>{themeName(x)}</a>{/each}
-		{#if debate.can_conclude}<button bind:this={opener} onclick={() => (chosen = [...debate.themes])}>{t(debate.themes.length ? 'themes.change' : 'themes.choose')}</button>{/if}
+		{#if debate.can_choose_themes}<button bind:this={opener} onclick={() => (chosen = [...debate.themes])}>{t(debate.themes.length ? 'themes.change' : 'themes.choose')}</button>{/if}
 	</p>
 {/if}
 

@@ -278,13 +278,29 @@ func (s *Server) ListLLMDebates(ctx context.Context, req api.ListLLMDebatesReque
 	return api.ListLLMDebates200JSONResponse(out), nil
 }
 
+// debateForModels is an open debate that lets models propose something.
+func (s *Server) debateForModels(ctx context.Context, id uuid.UUID) (db.Debate, error) {
+	d, err := s.openDebate(ctx, id)
+	if err == nil && len(debateSettings(d).LlmGaps) == 0 {
+		err = errForbidden("closed_to_models", "this debate takes no proposal from language models")
+	}
+	return d, err
+}
+
+// leftToModels keeps the gaps of the kinds that a debate leaves to models. What they proposed before
+// a kind was closed is still there for people to look at.
+func leftToModels(d db.Debate, gaps []gap) []gap {
+	open := debateSettings(d).LlmGaps
+	return slices.DeleteFunc(gaps, func(g gap) bool { return !slices.Contains(open, g.kind) })
+}
+
 // inItsLanguage makes the words that the server writes about a debate follow its language.
 func inItsLanguage(ctx context.Context, d db.Debate) context.Context {
 	return i18n.WithLang(ctx, i18n.Parse(d.Language))
 }
 
 func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestObject) (api.GetLLMDebateResponseObject, error) {
-	d, err := s.openDebate(ctx, req.DebateId)
+	d, err := s.debateForModels(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
 	}
@@ -293,6 +309,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	if err != nil {
 		return nil, err
 	}
+	o.gaps = leftToModels(d, o.gaps)
 	proposals, err := s.Store.Q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
 	if err != nil {
 		return nil, err
@@ -346,7 +363,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	if !ok {
 		return nil, errUnauthenticated()
 	}
-	d, err := s.openDebate(ctx, req.DebateId)
+	d, err := s.debateForModels(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
 	}
@@ -363,6 +380,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if err != nil {
 			return err
 		}
+		o.gaps = leftToModels(d, o.gaps)
 		claim, err := claimWorded(ctx, q, snap, d, text)
 		if err != nil {
 			return err
@@ -436,6 +454,9 @@ func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsR
 		return nil, err
 	}
 	out := api.ListLLMProposals200JSONResponse{}
+	if u, ok := currentUser(ctx); ok && !userSettings(u).LlmProposals {
+		return out, nil
+	}
 	rows, err := s.Store.Q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID, Viewer: viewerID(ctx)})
 	if err != nil || len(rows) == 0 || d.ConcludedAt.Valid {
 		return out, err

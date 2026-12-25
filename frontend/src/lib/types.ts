@@ -16,7 +16,25 @@ export interface Debate {
 	language: string; visibility: 'PUBLIC' | 'PRIVATE'; created_by: UUID; created_at: string;
 	group_id?: UUID; group_name?: string; my_group_role?: GroupRole;
 	/** Nothing changes in it from then on, until somebody reopens it. */
-	concluded_at?: string; can_conclude: boolean; themes: Theme[];
+	concluded_at?: string; themes: Theme[];
+	/** What the reader may do in it; `can_set`: change its settings. */
+	can_conclude: boolean; can_reopen: boolean; can_choose_themes: boolean; can_set: boolean;
+	settings: DebateSettings;
+}
+
+/** RUNNERS: whoever opened the debate, the reviewers and the moderators of its group. */
+export type WhoMay = 'RUNNERS' | 'ANYONE';
+export const LLM_GAPS = ['ANSWER', 'REASON', 'OBJECTION', 'REPLY', 'QUESTION'] as const;
+/** The rules that change from one debate to another… */
+export interface DebateSettings {
+	conclude: WhoMay; reopen: WhoMay; themes: WhoMay;
+	repeats: 'RULES' | 'TWO' | 'ONE'; llm_gaps: (typeof LLM_GAPS)[number][];
+}
+/** …and those that change from one person to another. */
+export interface UserSettings {
+	accept_own: boolean; reviewed_oppositions: boolean; show_named: boolean; llm_proposals: boolean;
+	tell_conclusions: boolean; tell_repeats: boolean;
+	list_order: 'DEVELOPED' | 'WRITTEN'; list_length: 8 | 20 | 50;
 }
 
 /** What the rules read in a text, and the public debate closest to it. */
@@ -277,7 +295,7 @@ export interface Capabilities {
 	/** platform: every report; groups: reports about the debates of groups one moderates. */
 	moderate_scope?: 'platform' | 'groups' | 'none';
 }
-export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities }
+export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
 export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'CLAIM_REPEATS' | 'MODERATION';
 export interface Notification {

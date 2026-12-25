@@ -271,7 +271,7 @@
 					<div class="drawn"><DebateMap theses={reading.theses} {statuses} current={current && reading.loose.includes(current) ? null : current} {lit} {news} onpick={pick} onmenu={(p, where) => add(p?.id, where)} /></div>
 				{/if}
 				{#if loose.length}
-					<section class="loose" class:alone={!reading.theses.length} aria-labelledby="loose-h">
+					<section class="loose" data-no-busy class:alone={!reading.theses.length} aria-labelledby="loose-h">
 						<h2 id="loose-h">{t('map.other')} <span>{t('map.otherNote')}</span></h2>
 						<ul>
 							{#each everyLoose || !reading.theses.length ? loose : loose.slice(0, LOOSE) as p (p.key)}
@@ -305,7 +305,7 @@
 				{#if p.question}<p>{t('steps.answers')} : {p.question}</p>{/if}
 				{#if together.length}
 					<h2>{t('graph.together')}</h2>
-					<ul class="others">{#each together as other (other.key)}<li><button onclick={() => look(other.first)}>{other.text}</button></li>{/each}</ul>
+					<ul class="others" data-no-busy>{#each together as other (other.key)}<li><button onclick={() => look(other.first)}>{other.text}</button></li>{/each}</ul>
 				{/if}
 				{#if p.kind === 'FACT' && trust}<TrustIndicator {trust} compact />{/if}
 				<div class="actions">

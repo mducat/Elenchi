@@ -33,7 +33,7 @@ RETURNING i.*;
 UPDATE inference SET review_status = 'RETRACTED', reviewed_by = NULL, withdrawn_at = now() WHERE id = $1;
 
 -- name: ListDebateInferences :many
-SELECT * FROM inference WHERE debate_id = $1 ORDER BY created_at LIMIT $2;
+SELECT * FROM inference WHERE debate_id = $1 ORDER BY created_at, id LIMIT $2;
 
 -- name: ListDebatePremises :many
 SELECT p.* FROM inference_premise p

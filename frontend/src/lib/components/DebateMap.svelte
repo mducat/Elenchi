@@ -269,8 +269,9 @@
 
 <div class="frame" bind:this={frame} bind:clientWidth={wide} bind:clientHeight={high}>
 	{#if drawing}
+		<!-- Choosing a point fetches what its card says: the point itself has nothing to wait for. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<div class="map" bind:this={canvas} role="tree" tabindex="-1" aria-label={t('graphView.aria')} style:width={`${drawing.width}px`} style:height={`${drawing.height}px`}
+		<div class="map" data-no-busy bind:this={canvas} role="tree" tabindex="-1" aria-label={t('graphView.aria')} style:width={`${drawing.width}px`} style:height={`${drawing.height}px`}
 			onclick={click} oncontextmenu={menu} onkeydown={move}
 			onpointermove={(e) => e.pointerType === 'mouse' && (pointed = closest(e, 14)?.key ?? null)} onpointerleave={() => (pointed = null)}>
 			<svg width={drawing.width} height={drawing.height} aria-hidden="true">

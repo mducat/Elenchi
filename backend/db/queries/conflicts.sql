@@ -22,4 +22,4 @@ RETURNING k.*;
 UPDATE conflict SET review_status = 'RETRACTED', reviewed_by = NULL, reviewed_at = NULL, withdrawn_at = now() WHERE id = $1;
 
 -- name: ListDebateConflicts :many
-SELECT * FROM conflict WHERE debate_id = $1 ORDER BY created_at LIMIT $2;
+SELECT * FROM conflict WHERE debate_id = $1 ORDER BY created_at, id LIMIT $2;

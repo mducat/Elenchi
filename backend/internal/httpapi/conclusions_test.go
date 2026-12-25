@@ -218,7 +218,7 @@ func TestConcludedDebateStays(t *testing.T) {
 		"/tasks":     js(map[string]string{"debate_id": d, "title": "Find the wind too", "closure_criteria": "a table is quoted"}),
 	}
 	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess.
-	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates acceptStatement unacceptStatement
+	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe reconcile unreconcile nameClaims changeClaimSet deleteClaimSet

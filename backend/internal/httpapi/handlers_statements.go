@@ -12,6 +12,7 @@ import (
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/db"
+	"elenchi/internal/doi"
 	"elenchi/internal/domain"
 	"elenchi/internal/events"
 	"elenchi/internal/extraction"
@@ -482,12 +483,21 @@ func (s *Server) AttachSource(ctx context.Context, req api.AttachSourceRequestOb
 		return nil, err
 	}
 	b := req.Body
-	if b.Source.Uri != nil && *b.Source.Uri != "" {
+	correction := "UNKNOWN"
+	if b.Source.Uri != nil && doi.Parse(*b.Source.Uri) != "" {
+		id := doi.Parse(*b.Source.Uri)
+		address := doi.Address(id)
+		b.Source.Uri = &address
+		if s.isRetracted(ctx, id) {
+			correction = "RETRACTED"
+		}
+	} else if b.Source.Uri != nil && *b.Source.Uri != "" {
 		pu, err := url.Parse(*b.Source.Uri)
 		if err != nil || (pu.Scheme != "https" && pu.Scheme != "http" && pu.Scheme != "doi" && pu.Scheme != "urn") {
 			return nil, errBadRequest("invalid_uri", "source URI must be http(s), doi: or urn:")
 		}
-		// URIs are stored as data and never fetched by the API (SSRF, §12.7).
+		// URIs are stored as data and never fetched by the API (SSRF, §12.7): of a DOI, only the
+		// registry is asked.
 	}
 	var link api.SourceLink
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
@@ -498,7 +508,7 @@ func (s *Server) AttachSource(ctx context.Context, req api.AttachSourceRequestOb
 			ID: uuid.New(), SourceType: string(b.Source.SourceType), HierarchyLevel: pg.Int2(b.Source.HierarchyLevel),
 			Title: strings.TrimSpace(b.Source.Title), Publisher: pg.TextPtr(b.Source.Publisher), Uri: pg.TextPtr(b.Source.Uri),
 			PublishedAt: pg.Time(b.Source.PublishedAt), RetrievedAt: pg.Time(b.Source.RetrievedAt),
-			Citation: fromMap(b.Source.Citation), CreatedBy: pg.UUID(u.ID),
+			Citation: fromMap(b.Source.Citation), CreatedBy: pg.UUID(u.ID), CorrectionStatus: correction,
 		})
 		if err != nil {
 			return err

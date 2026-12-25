@@ -67,6 +67,7 @@ jobs:
       ELENCHI_AUTH_MODE: dev
       ELENCHI_HTTP_ADDR: 127.0.0.1:8080
       ELENCHI_ADMIN_HANDLES: e2eadmin
+      ELENCHI_DOI_LOOKUP: 'false' # no test asks the real registry
       ELENCHI_WRITES_PER_MINUTE: '6000'
       ELENCHI_WRITE_BURST: '2000'
       ELENCHI_API: http://127.0.0.1:8080

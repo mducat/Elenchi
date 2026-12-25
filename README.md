@@ -202,6 +202,10 @@ in the debate in other words.
   debate, with the handle of its author and only what they still accept of it. The page sets it
   against what the reader accepts: in common, opposed by an objection, not accepted. Shown groups
   can be reported and hidden like posts.
+- **Sources from a DOI** (`POST /analysis/source`, `internal/doi`): the address of a source can be a
+  DOI, which fills in its title, authors, journal and date from Crossref. A retracted publication is
+  said so, and does not count as support. Only the DOI is sent, to `api.crossref.org`, by the server;
+  `ELENCHI_DOI_LOOKUP=false` turns it off.
 - **Editing one's post** (`internal/httpapi/posts.go`, `internal/pipeline/reread.go`, migration
   0018): its author checks only what the new text changes in the debate, which waits for them. A
   post can be withdrawn too, with what it brought, and put back. Anyone can read what it said.

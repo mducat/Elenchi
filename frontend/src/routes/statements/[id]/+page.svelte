@@ -7,9 +7,11 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { onScreen, readOnlyWhen, writer } from '$lib/writing.svelte';
-	import type { ClaimElsewhere, Graph, StatementDetail } from '$lib/types';
+	import type { ClaimElsewhere, Graph, SourceFound, StatementDetail } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
+	import { reference, sourceHref } from '$lib/sources';
 	import AcceptButton from '$lib/components/AcceptButton.svelte';
+	import DoiLookup from '$lib/components/DoiLookup.svelte';
 	import Elsewhere from '$lib/components/Elsewhere.svelte';
 	import ReviseClaim from '$lib/components/ReviseClaim.svelte';
 	import StatementConnections from '$lib/components/StatementConnections.svelte';
@@ -34,6 +36,7 @@
 	let sType = $state('STATISTICAL_AGENCY');
 	let sTitle = $state('');
 	let sUri = $state('');
+	let sFound = $state<SourceFound | null>(null); // what its DOI says it is
 	let sLevel = $state<number | undefined>(undefined);
 	let sRole = $state('SUPPORTS');
 	let sLocator = $state('');
@@ -80,7 +83,7 @@
 		info = '';
 		try {
 			await api.attachSource(id, {
-				source: { source_type: sType, title: sTitle, uri: sUri || undefined, hierarchy_level: sLevel },
+				source: { ...sFound?.source, source_type: sType, title: sTitle, uri: sUri.trim() || undefined, hierarchy_level: sLevel },
 				role: sRole, locator: sLocator ? { text: sLocator } : undefined, independence_group: sGroup || undefined
 			});
 			sTitle = '';
@@ -197,8 +200,9 @@
 	{:else if open === 'source'}
 		<form class="form panel stack" onsubmit={attach}>
 			<h2 class="label">{t('stmt.attach')}</h2>
-			<input aria-label={t('common.title')} placeholder={t('common.title')} bind:value={sTitle} required />
-			<input aria-label={t('stmt.uri')} placeholder="https://… or doi:…" bind:value={sUri} />
+			<input aria-label={t('stmt.uri')} placeholder={t('source.uriPh')} bind:value={sUri} />
+			<DoiLookup uri={sUri} bind:title={sTitle} bind:found={sFound} onfound={(f) => (sType = f.source.source_type)} />
+			<input aria-label={t('common.title')} placeholder={t('common.title')} bind:value={sTitle} required maxlength="500" />
 			<div class="row">
 				<select aria-label={t('stmt.sourceType')} bind:value={sType} style="width:auto">
 					{#each SOURCE_TYPES as st}<option value={st}>{sourceType(st)}</option>{/each}
@@ -244,8 +248,9 @@
 					<div class="source">
 						<span class={`role r-${l.role}`}>{tOr(`role.${l.role}`, l.role)}</span>
 						<div>
-							<strong>{l.source.title}</strong>{l.source.publisher ? ` — ${l.source.publisher}` : ''}
-							{#if l.source.uri}<a href={l.source.uri} rel="noopener noreferrer nofollow" target="_blank">{t('stmt.link')}</a>{/if}
+							<strong>{l.source.title}</strong> {reference(l.source)}
+							{#if l.source.correction_status === 'RETRACTED'}<strong class="retracted">{t('source.retracted')}</strong>{/if}
+							{#if l.source.uri}<a href={sourceHref(l.source.uri)} rel="noopener noreferrer nofollow" target="_blank">{t('stmt.link')}</a>{/if}
 							<p class="small muted">
 								{sourceType(l.source.source_type)}{l.source.hierarchy_level ? ` · ${t('stmt.level', { n: l.source.hierarchy_level })}` : ''}{l.independence_group ? ` · ${t('stmt.group', { g: l.independence_group })}` : ''}
 								{#if Object.keys(l.locator).length} · {t('stmt.at')} {l.locator.text ?? JSON.stringify(l.locator)}{/if}
@@ -290,6 +295,7 @@
 {/if}
 
 <style>
+	.retracted { color: var(--attack); }
 	.trust-wrap { margin: 0 0 .9rem; max-width: 40rem; }
 	.sk-hero { max-width: 48rem; margin: 1rem 0 2rem; }
 	.crumb { margin: 0 0 1.5rem; }

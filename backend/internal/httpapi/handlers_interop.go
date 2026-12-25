@@ -468,7 +468,7 @@ func (s *Server) ImportClaimReview(ctx context.Context, req api.ImportClaimRevie
 			stmtID = st.ID
 		}
 		level := int16(2)
-		src, err := q.CreateSource(ctx, db.CreateSourceParams{ID: uuid.New(), SourceType: "FACT_CHECK",
+		src, err := q.CreateSource(ctx, db.CreateSourceParams{ID: uuid.New(), SourceType: "FACT_CHECK", CorrectionStatus: "UNKNOWN",
 			HierarchyLevel: pg.Int2(ptrInt(int(level))), Title: title, Publisher: pg.TextPtr(strPtrOrNil(publisher)), Uri: pg.TextPtr(uri),
 			PublishedAt: pg.Time(published), Citation: citation, CreatedBy: pg.UUID(u.ID)})
 		if err != nil {

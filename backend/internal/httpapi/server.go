@@ -20,8 +20,8 @@ import (
 	"elenchi/internal/integrity"
 	"elenchi/internal/live"
 	"elenchi/internal/metrics"
-	"elenchi/internal/trace"
 	"elenchi/internal/store"
+	"elenchi/internal/trace"
 )
 
 const service = "api"
@@ -30,8 +30,9 @@ type Server struct {
 	Store *store.Store
 	Log   *slog.Logger
 	Cfg   config.Config
-	OIDC  *auth.OIDC // nil unless AuthMode == "oidc"
-	Live  *live.Hub  // debate change notifications; nil disables /debates/{id}/events
+	OIDC  *auth.OIDC   // nil unless AuthMode == "oidc"
+	Live  *live.Hub    // debate change notifications; nil disables /debates/{id}/events
+	DOI   Publications // nil when DOIs are not looked for
 	// Metrics, when set, instruments requests and serves /metrics (Prometheus).
 	Metrics *APIMetrics
 

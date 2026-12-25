@@ -19,6 +19,15 @@ func devServer(t *testing.T) http.Handler { return devServerWith(t, nil) }
 
 // devServerWith lets a test adjust the configuration (e.g. the review policy).
 func devServerWith(t *testing.T, adjust func(*config.Config)) http.Handler {
+	return devServerOf(t, func(s *Server) {
+		if adjust != nil {
+			adjust(&s.Cfg)
+		}
+	})
+}
+
+// devServerOf lets a test adjust the server itself.
+func devServerOf(t *testing.T, adjust func(*Server)) http.Handler {
 	dbURL := os.Getenv("ELENCHI_TEST_DATABASE_URL")
 	if dbURL == "" {
 		t.Skip("set ELENCHI_TEST_DATABASE_URL to run database-backed tests")
@@ -34,9 +43,7 @@ func devServerWith(t *testing.T, adjust func(*config.Config)) http.Handler {
 	t.Cleanup(st.Close)
 	s := &Server{Store: st, Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Cfg: config.Config{AuthMode: "dev", PublicURL: "http://app.test", WritesPerMinute: 1000, WriteBurst: 1000, SessionTTL: time.Hour}}
-	if adjust != nil {
-		adjust(&s.Cfg)
-	}
+	adjust(s)
 	h, err := s.Router()
 	if err != nil {
 		t.Fatal(err)

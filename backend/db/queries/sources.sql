@@ -1,7 +1,7 @@
 -- name: CreateSource :one
 INSERT INTO source (id, source_type, hierarchy_level, title, publisher, uri, published_at,
-                    retrieved_at, citation, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                    retrieved_at, citation, created_by, correction_status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: AttachSource :exec

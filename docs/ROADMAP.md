@@ -58,6 +58,7 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Information-value feed** | M | `/discover`: new independent sources, answers, objections to key points, clarifications — kinds take turns, no score (§12.5). |
 | ✅ | **Search across debates** | S–M | Debates and claims, accent-insensitive with fuzzy matching; "appears in…"; Ctrl/⌘ K. |
 | 🚧 | **Reusing claims across debates** | M | A claim leads to the other debates that have it too and to what they made of it, so does the synthesis, and two claims can be linked by hand. A question close to one already asked is signalled. Sources and history of linked claims are not shared yet. |
+| ✅ | **Themes** | S | Up to three per debate, from a fixed list in both languages, chosen by whoever opens it. The home page lists the debates of one theme. |
 | ⬜ | Similar reasoning elsewhere | L | Analogous schemes across debates and where the analogy breaks (§11.1). |
 | ✅ | **Profiles and per-domain reputation** | M | How someone's work was received, per task and kind of claim, judged by others only (§4.1, §10.4). |
 | 🚧 | Private consistency check | M | Hints about one's own conflicting positions (§11.3): within a debate, from the objections made there (`/accepted`). Not yet across debates, nor for contradictions nobody pointed out. |

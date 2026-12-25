@@ -95,7 +95,7 @@ SELECT s.id, s.text, s.kind::text AS kind, s.created_at, COALESCE(s.revision_rea
        (s.supersedes IS NOT NULL)::bool AS revised,
        d.id AS debate_id, d.title AS debate_title, COALESCE(u.handle, '')::text AS actor_handle
 FROM statement s
-JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
+JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
               ORDER BY ds.added_at LIMIT 1) d ON true
@@ -251,7 +251,7 @@ SELECT ss.statement_id, ss.role, ss.created_at, src.title AS source_title, src.h
 FROM statement_source ss
 JOIN source src ON src.id = ss.source_id
 JOIN statement s ON s.id = ss.statement_id
-JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
+JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
               ORDER BY ds.added_at LIMIT 1) d ON true

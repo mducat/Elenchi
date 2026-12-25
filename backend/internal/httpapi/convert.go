@@ -83,7 +83,7 @@ func limitOr(l *int, def int) int32 {
 func toDebate(d db.Debate) api.Debate {
 	return api.Debate{Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind),
 		Language: d.Language, Visibility: api.DebateVisibility(d.Visibility), CreatedBy: d.CreatedBy, CreatedAt: ts(d.CreatedAt),
-		ConcludedAt: pg.TimePtr(d.ConcludedAt)}
+		ConcludedAt: pg.TimePtr(d.ConcludedAt), Themes: toThemes(d.Themes)}
 }
 
 func toContribution(c db.Contribution, handle string) api.Contribution {

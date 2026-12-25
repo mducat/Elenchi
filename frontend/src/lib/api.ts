@@ -7,7 +7,7 @@ import type {
 	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, Exchange, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, Deduction, Exchange, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { Participants } from './types';
 import type { Theme } from './themes';
@@ -50,7 +50,7 @@ export const api = {
 	setMySettings: (s: UserSettings) => request<User>('PUT', '/users/me/settings', s),
 	themes: () => request<{ theme: Theme; debates: number }[]>('GET', '/themes'),
 	setThemes: (id: string, themes: Theme[]) => request<Debate>('PUT', `/debates/${id}/themes`, { themes }),
-	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; participants?: Participants; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
+	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; participants?: Participants; defining?: boolean; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
 		request<Debate>('POST', '/debates', b),
 	previewAnalysis: (text: string, language: string) => request<AnalysisPreview>('POST', '/analysis/preview', { text, language }, false),
 	exportDebate: (id: string, format: 'aif' | 'jsonld') => request<Record<string, unknown>>('GET', `/debates/${id}/export?format=${format}`),
@@ -78,6 +78,21 @@ export const api = {
 	/** Published as an argument or an objection that someone else reviews. */
 	linkToAnswer: (debateId: string, answer: string, side: Side, claim: { text: string } | { statement_id: string }) =>
 		request<{ statement_id: string }>('POST', `/debates/${debateId}/answers/${answer}/claims`, { side, ...claim }),
+	/** What its words mean. */
+	concepts: (debateId: string) => request<DebateConcepts>('GET', `/debates/${debateId}/concepts`),
+	addConcept: (debateId: string, b: { name: string; meaning?: string }) => request<{ id: string; statement_id?: string }>('POST', `/debates/${debateId}/concepts`, b),
+	removeConcept: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/concepts/${id}`),
+	addMeaning: (debateId: string, id: string, b: { text: string } | { statement_id: string }) =>
+		request<{ statement_id: string }>('POST', `/debates/${debateId}/concepts/${id}/meanings`, b),
+	removeMeaning: (debateId: string, id: string, meaning: string) => request<void>('DELETE', `/debates/${debateId}/concepts/${id}/meanings/${meaning}`),
+	/** Published as an argument or an objection that someone else reviews. */
+	linkToMeaning: (debateId: string, id: string, meaning: string, b: { as: 'IMPLICATION' | 'FOR' | 'AGAINST'; text: string }) =>
+		request<{ statement_id: string }>('POST', `/debates/${debateId}/concepts/${id}/meanings/${meaning}/claims`, b),
+	/** In which sense a claim takes the word; without one, it is not known any more. */
+	setConceptUse: (debateId: string, id: string, claim: string, meaning_id?: string) =>
+		request<void>('PUT', `/debates/${debateId}/concepts/${id}/uses/${claim}`, { meaning_id }),
+	/** Ends the step where only its concepts are discussed. */
+	startArguing: (debateId: string) => request<Debate>('POST', `/debates/${debateId}/arguing`),
 	standing: (debateId: string) => request<Standing>('GET', `/debates/${debateId}/standing`),
 	whatIf: (debateId: string, statement: string, o: { semantics?: Semantics; profile?: string; max?: number } = {}) => {
 		const p = new URLSearchParams({ statement });

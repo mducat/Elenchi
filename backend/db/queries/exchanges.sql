@@ -18,7 +18,7 @@ SELECT * FROM llm_exchange WHERE key_id = $1;
 UPDATE llm_exchange SET statement_id = $2 WHERE id = $1;
 
 -- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note) VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining) VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: CountWrittenSinceTurn :one
 -- What the agent whose turn it is has published.

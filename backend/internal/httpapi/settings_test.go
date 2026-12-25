@@ -20,8 +20,8 @@ type settledDebate struct {
 }
 
 func debateRules(change map[string]any) string {
-	v := map[string]any{"participants": "BOTH", "conclude": "RUNNERS", "reopen": "ANYONE", "themes": "RUNNERS", "repeats": "RULES",
-		"llm_gaps": []string{"ANSWER", "REASON", "OBJECTION", "REPLY", "QUESTION"}}
+	v := map[string]any{"participants": "BOTH", "defining": false, "conclude": "RUNNERS", "reopen": "ANYONE", "themes": "RUNNERS", "repeats": "RULES",
+		"llm_gaps": []string{"ANSWER", "REASON", "OBJECTION", "REPLY", "QUESTION", "MEANING", "IMPLICATION"}}
 	maps.Copy(v, change)
 	return js(v)
 }
@@ -52,7 +52,7 @@ func TestDebateSettings(t *testing.T) {
 	}
 
 	v := is(ben)
-	if v.CanSet || v.CanConclude || !v.CanReopen || v.CanChooseThemes || v.Settings.Repeats != "RULES" || len(v.Settings.Gaps) != 5 {
+	if v.CanSet || v.CanConclude || !v.CanReopen || v.CanChooseThemes || v.Settings.Repeats != "RULES" || len(v.Settings.Gaps) != 7 {
 		t.Errorf("by default: %+v", v)
 	}
 	if v := is(""); v.CanSet || v.CanConclude || v.CanReopen || v.CanChooseThemes {

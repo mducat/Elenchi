@@ -4,9 +4,10 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
+	import Concepts from '$lib/components/Concepts.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
@@ -27,7 +28,7 @@
 	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
-	const TABS = ['overview', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
+	const TABS = ['overview', 'concepts', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
 	type Tab = (typeof TABS)[number];
 
 	const tabOf = (url?: URL) => TABS.find((x) => x === url?.searchParams.get('tab')) ?? 'overview';
@@ -37,11 +38,13 @@
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
 	const closed = $derived(closedBy(debate));
-	readOnlyWhen(() => closed);
+	const defining = $derived(!!debate?.settings.defining && !debate.concluded_at);
+	readOnlyWhen(() => closed, () => defining);
 	let feed = $state<Feed | null>(null);
 	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false, total_arguments: 0 });
 	let standing = $state<Standing | null>(null); // what holds for now
 	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
+	let concepts = $state<DebateConcepts | null>(null);
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let proposed = $state<LlmProposal[]>([]); // by language models
@@ -53,9 +56,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => [])
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null)
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -112,6 +115,16 @@
 		if (tabs && on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
 	});
 	const reading = $derived(readDebate(graph, standing?.answers ? standing.main_claims : [], session.user?.settings?.list_order === 'WRITTEN'));
+	async function startArguing() {
+		error = '';
+		try {
+			debate = await api.startArguing(id);
+			await refresh();
+			go('overview');
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
 	function contribute() {
 		go('discussion');
 		composing = true;
@@ -129,10 +142,25 @@
 		posts: feed?.items.length ?? 0
 	});
 	const counts: Record<Tab, number> = $derived({
-		overview: 0, arguments: stats.args, discussion: stats.posts, questions: stats.open, review: stats.review, analysis: 0
+		overview: 0, concepts: concepts?.concepts.length ?? 0, arguments: stats.args, discussion: stats.posts, questions: stats.open, review: stats.review, analysis: 0
 	});
 	const count = (key: MessageKey, n: number) => t(key, { n });
 </script>
+
+{#snippet words({ concepts, suggested, clashes }: DebateConcepts)}
+	<section class="card words" aria-labelledby="words-h">
+		<div>
+			<h2 id="words-h">{t('concepts.title')}</h2>
+			{#if concepts.length}
+				<ul>{#each concepts as c (c.id)}<li><strong>{c.name}</strong> <span class="muted">{c.meanings.length ? t('concepts.count', { n: c.meanings.length }) : t('concepts.notYet')}</span></li>{/each}</ul>
+				{#if clashes.length}<p>{t('concepts.clashes', { n: clashes.length })}</p>{/if}
+			{:else}
+				<p>{t('concepts.invite', { x: suggested.slice(0, 3).map((s) => s.name).join(', ') })}</p>
+			{/if}
+		</div>
+		<button onclick={() => go('concepts')}>{t(concepts.length ? 'concepts.open' : 'concepts.go')}</button>
+	</section>
+{/snippet}
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -159,6 +187,8 @@
 					<a class="btn primary" href={`/debates/${id}/synthesis`}>{t('synthesis.open')}</a>
 				{:else if closed}
 					{#if debate.can_set}<a class="btn primary" href={`/debates/${id}/settings`}>{t('participants.open')}</a>{/if}
+				{:else if defining}
+					{#if tab !== 'concepts'}<button class="primary" onclick={() => go('concepts')}>{t('concepts.go')}</button>{/if}
 				{:else}
 					<button class="primary" onclick={contribute} disabled={!session.handle} title={session.handle ? '' : t('debate.needIdentity')}>{t('debate.contribute')}</button>
 					<a class="btn" href={`/debates/${id}/focus`}>
@@ -185,13 +215,24 @@
 		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
 			<p class="notice closed">{t('conclude.closed')}{#if debate.can_reopen}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
 		{/if}
+		{#if defining}
+			<div class="step card">
+				<div>
+					<h2>{t('concepts.step')}</h2>
+					<p>{t('concepts.stepHint')}</p>
+				</div>
+				{#if concepts?.can_start_arguing}<button class:primary={concepts.concepts.some((c) => c.meanings.length)} onclick={startArguing}>{t('concepts.next')}</button>{/if}
+			</div>
+		{/if}
 		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} />{/key}
 			{/if}
+			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
+			{#if concepts && !concepts.concepts.length && concepts.suggested.length && !closed}{@render words(concepts)}{/if}
 			{#if !debate.concluded_at && stats.args + stats.objections}
 				<div class="card synthesis">
 					<p>{t('synthesis.what')}{#if debate.can_conclude}{' '}{t('conclude.fromThere')}{/if}</p>
@@ -201,6 +242,8 @@
 			{#if links.length}
 				<section class="card linked"><h2>{t('links.title')}</h2><p class="muted">{t('links.hint')}</p><LinkedDebates {links} /></section>
 			{/if}
+		{:else if tab === 'concepts'}
+			{#if concepts}{#key id}<Concepts debateId={id} {concepts} onchange={refresh} />{/key}{/if}
 		{:else if tab === 'arguments'}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			<div class="more">
@@ -276,6 +319,17 @@
 	.linked { margin: 20px 0 0; }
 	.linked h2 { margin: 0; font-size: 1.3rem; }
 	.linked .muted { margin: 2px 0 14px; }
+	.step, .words { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: center; justify-content: space-between; margin: 0 0 20px; }
+	.step > div, .words > div { flex: 1 1 320px; }
+	.step h2, .words h2 { margin: 0 0 4px; font-size: 1.3rem; }
+	.step p, .words p { margin: 0; color: var(--ink-3); }
+	.step { box-shadow: inset 0 0 0 2px var(--ink); }
+	.words ul { display: flex; flex-wrap: wrap; gap: 4px 24px; margin: 0; padding: 0; list-style: none; }
+	.words strong { display: inline-block; }
+	.words strong::first-letter { text-transform: uppercase; }
+	.step button, .words button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }
+	.step button:not(.primary), .words button { border-color: var(--field); background: transparent; }
+	.panel :global(.overview + .words) { margin: 20px 0 0; }
 	.closed { margin: 0 0 16px; }
 
 	.more { margin-top: 16px; }

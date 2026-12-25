@@ -24,6 +24,7 @@
 	let question = $state('');
 	let answers = $state<string[]>([]);
 	let themes = $state<Theme[]>([]);
+	let defining = $state(true);
 	let kind = $state<'INQUIRY' | 'DELIBERATION'>('DELIBERATION');
 
 	/** The only one listed, from the address. */
@@ -68,6 +69,7 @@
 	let firstText = '';
 	async function start(text = '') {
 		firstText = text;
+		if (text) defining = false; // it is the first argument
 		creating = true;
 		await tick();
 		titleInput?.focus();
@@ -86,10 +88,10 @@
 		e.preventDefault();
 		try {
 			const [gid, vis] = where === 'public' ? [undefined, undefined] : where.split(':');
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), themes, participants,
+			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), themes, participants, defining,
 				group_id: gid, visibility: vis as 'PUBLIC' | 'PRIVATE' | undefined });
 			keepDraft(firstText);
-			goto(`/debates/${d.id}${firstText ? '?tab=discussion&write=1' : ''}`);
+			goto(`/debates/${d.id}${firstText && !defining ? '?tab=discussion&write=1' : defining ? '?tab=concepts' : ''}`);
 		} catch (err) {
 			error = errorMessage(err);
 		}
@@ -136,6 +138,10 @@
 					</div>
 				{/if}
 				<ParticipantsField bind:value={participants} isPrivate={where.endsWith(':PRIVATE')} />
+				<div>
+					<label class="inline"><input type="checkbox" bind:checked={defining} aria-describedby="defining-hint" /> {t('concepts.first')}</label>
+					<p id="defining-hint" class="small muted">{t('concepts.firstHint')}</p>
+				</div>
 				<button class="primary" type="submit">{t('home.create')}</button>
 			</form>
 		</div>

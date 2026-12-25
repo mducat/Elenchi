@@ -1207,6 +1207,23 @@ type ClaimSetMember struct {
 	StatementID uuid.UUID `json:"statement_id"`
 }
 
+type ConceptMeaning struct {
+	ConceptID   uuid.UUID          `json:"concept_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	CreatedBy   uuid.NullUUID      `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type ConceptUse struct {
+	ConceptID   uuid.UUID          `json:"concept_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	MeaningID   uuid.UUID          `json:"meaning_id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	CreatedBy   uuid.NullUUID      `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type Conclusion struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	Number      int32              `json:"number"`
@@ -1310,6 +1327,14 @@ type DebateAnswer struct {
 	Position    int32              `json:"position"`
 	CreatedBy   uuid.NullUUID      `json:"created_by"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type DebateConcept struct {
+	ID        uuid.UUID          `json:"id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.NullUUID      `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type DebateGroup struct {
@@ -1486,6 +1511,7 @@ type LlmProposal struct {
 	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
 	StatementID uuid.NullUUID      `json:"statement_id"`
 	Role        pgtype.Text        `json:"role"`
+	Concept     pgtype.Text        `json:"concept"`
 }
 
 type LlmProposalRefusal struct {
@@ -1501,6 +1527,7 @@ type LlmTurn struct {
 	Written    int32              `json:"written"`
 	Note       pgtype.Text        `json:"note"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Defining   bool               `json:"defining"`
 }
 
 type ModerationAction struct {

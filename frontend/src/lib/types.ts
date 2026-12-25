@@ -24,13 +24,15 @@ export interface Debate {
 
 /** RUNNERS: whoever opened the debate, the reviewers and the moderators of its group. */
 export type WhoMay = 'RUNNERS' | 'ANYONE';
-export const LLM_GAPS = ['ANSWER', 'REASON', 'OBJECTION', 'REPLY', 'QUESTION'] as const;
+export const LLM_GAPS = ['ANSWER', 'REASON', 'OBJECTION', 'REPLY', 'QUESTION', 'MEANING', 'IMPLICATION'] as const;
 /** MODELS: only language models write; PEOPLE: they do not see the debate. */
 export const PARTICIPANTS = ['BOTH', 'PEOPLE', 'MODELS'] as const;
 export type Participants = (typeof PARTICIPANTS)[number];
 /** The rules that change from one debate to another… */
 export interface DebateSettings {
 	participants: Participants;
+	/** It is at its first step: only what bears on its concepts can be argued. */
+	defining: boolean;
 	conclude: WhoMay; reopen: WhoMay; themes: WhoMay;
 	repeats: 'RULES' | 'TWO' | 'ONE'; llm_gaps: (typeof LLM_GAPS)[number][];
 }
@@ -164,7 +166,9 @@ export interface Deduction {
 }
 /** What a language model proposes for a gap of the debate (see /llm/guide). */
 export interface LlmProposal {
-	id: UUID; kind: 'ANSWER' | 'REASON' | 'OBJECTION' | 'QUESTION' | 'REPLY'; claim?: { id: UUID; text: string }; question?: string;
+	id: UUID; kind: (typeof LLM_GAPS)[number]; claim?: { id: UUID; text: string }; question?: string;
+	/** What is defined. */
+	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
 /** Three agents that debate in turn, run by scripts/agents.py. */
@@ -172,7 +176,7 @@ export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
 	max_turns: number; turns: { number: number; role: LlmRole; written: number; note?: string; created_at: string }[];
-	next?: { number: number; role: LlmRole; last: boolean };
+	next?: { number: number; role: LlmRole; phase: 'DEFINE' | 'ARGUE'; last: boolean };
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
@@ -387,6 +391,22 @@ export interface DebateAnswer {
 export interface UnlinkedClaim { statement_id: UUID; text: string; kind: StatementKind; author?: string; with: number }
 /** `suggested`: only while the debate lists no answer. */
 export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClaim[]; suggested: { text: string; statement_id?: UUID }[] }
+
+/** What people take a word to mean: a claim, with what is said of it and what follows from it. */
+export interface ConceptMeaning {
+	statement_id: UUID; canonical_id: UUID; text: string; author?: string; model?: string; reasons: AnswerMove[]; objections: AnswerMove[];
+	implications: { id: UUID; claim: { id: UUID; text: string }; author?: string; reviewed: boolean }[]; removable: boolean;
+}
+/** A claim that uses the word. `follows`: nobody said in which sense, but it follows from that meaning. */
+export interface ConceptUse { claim: { id: UUID; text: string }; meaning_id?: UUID; follows: boolean; settable: boolean }
+export interface Concept { id: UUID; name: string; author?: string; meanings: ConceptMeaning[]; uses: ConceptUse[]; removable: boolean }
+export interface DebateConcepts {
+	concepts: Concept[];
+	/** Arguments and objections whose two sides take a word in different senses. */
+	clashes: { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }[];
+	suggested: { name: string; definition?: string }[];
+	can_start_arguing: boolean;
+}
 
 export type AnswerStanding = DebateAnswer['standing'];
 /** A claim, with what is said of it. `elsewhere`: that is told at another place. */

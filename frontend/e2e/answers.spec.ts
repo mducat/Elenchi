@@ -20,6 +20,7 @@ test('a debate starts from the answers its question names', async ({ browser, re
 	await fields.nth(1).press('Enter');
 	await expect(fields.nth(2)).toBeFocused();
 	await fields.nth(2).fill('Il ne faut rien changer');
+	await page.getByLabel('Commencer par définir les concepts').uncheck();
 	await page.getByRole('button', { name: 'Créer', exact: true }).click();
 
 	await expect(answers(page)).toHaveText([CLOSE, TOLL, 'Il ne faut rien changer']);

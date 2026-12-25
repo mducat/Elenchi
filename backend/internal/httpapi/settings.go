@@ -17,7 +17,8 @@ import (
 // never changed has the defaults below, which can then evolve. Rules that decide what a synthesis
 // means or what stays private are no settings: they are the same everywhere.
 
-var allGaps = []api.LLMGapKind{api.LLMGapKindANSWER, api.LLMGapKindREASON, api.LLMGapKindOBJECTION, api.LLMGapKindREPLY, api.LLMGapKindQUESTION}
+var allGaps = []api.LLMGapKind{api.LLMGapKindANSWER, api.LLMGapKindREASON, api.LLMGapKindOBJECTION, api.LLMGapKindREPLY, api.LLMGapKindQUESTION,
+	api.LLMGapKindMEANING, api.LLMGapKindIMPLICATION}
 
 func debateSettings(d db.Debate) api.DebateSettings {
 	out := api.DebateSettings{Participants: api.BOTH, Conclude: api.RUNNERS, Reopen: api.ANYONE, Themes: api.RUNNERS, Repeats: api.RULES}

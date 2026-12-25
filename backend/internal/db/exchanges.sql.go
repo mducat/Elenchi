@@ -13,7 +13,7 @@ import (
 )
 
 const addTurn = `-- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining) VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type AddTurnParams struct {
@@ -23,6 +23,7 @@ type AddTurnParams struct {
 	Role       string      `json:"role"`
 	Written    int32       `json:"written"`
 	Note       pgtype.Text `json:"note"`
+	Defining   bool        `json:"defining"`
 }
 
 func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
@@ -33,6 +34,7 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 		arg.Role,
 		arg.Written,
 		arg.Note,
+		arg.Defining,
 	)
 	return err
 }
@@ -131,7 +133,7 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -151,6 +153,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Written,
 			&i.Note,
 			&i.CreatedAt,
+			&i.Defining,
 		); err != nil {
 			return nil, err
 		}

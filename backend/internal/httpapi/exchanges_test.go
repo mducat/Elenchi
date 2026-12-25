@@ -9,15 +9,16 @@ import (
 )
 
 func TestNextTurn(t *testing.T) {
-	// Each letter is a turn that is over, in lower case when nothing was written in it.
+	// Each letter is a turn that is over, in lower case when nothing was written in it. D and
+	// E are those where each side defines the concepts.
 	turns := func(s string) (out []db.LlmTurn) {
 		for _, r := range s {
-			role := map[string]string{"f": "FOR", "a": "AGAINST", "m": "MODERATOR"}[strings.ToLower(string(r))]
+			role := map[string]string{"f": "FOR", "a": "AGAINST", "m": "MODERATOR", "d": "FOR", "e": "AGAINST"}[strings.ToLower(string(r))]
 			written := int32(1)
 			if strings.ToLower(string(r)) == string(r) {
 				written = 0
 			}
-			out = append(out, db.LlmTurn{Role: role, Written: written})
+			out = append(out, db.LlmTurn{Role: role, Written: written, Defining: strings.ContainsRune("dDeE", r)})
 		}
 		return out
 	}
@@ -39,8 +40,11 @@ func TestNextTurn(t *testing.T) {
 		{"FAfaM", false, "FOR"},                // after what the moderator asked
 		{"FAFAMFAFA", false, "MODERATOR last"}, // two more turns and a summary would not fit
 		{"MFAFAMFAFA", true, "MODERATOR last"},
+		{"MDE", true, "FOR"}, // these turns count like the others
+		{"MDEFA", true, "MODERATOR"},
+		{"de", false, "FOR"}, // nothing to define is not nothing to say
 	} {
-		next := nextTurn(turns(c.before), 12, c.opening)
+		next := nextTurn(turns(c.before), 12, c.opening, false)
 		got := string(next.Role)
 		if next.Last {
 			got += " last"
@@ -48,6 +52,35 @@ func TestNextTurn(t *testing.T) {
 		if got != c.want || next.Number != len(c.before)+1 {
 			t.Errorf("after %q: turn %d of %s, want %s", c.before, next.Number, got, c.want)
 		}
+	}
+}
+
+func TestDefiningTurns(t *testing.T) {
+	of := func(written ...int32) (out []db.LlmTurn) {
+		for i, n := range written {
+			out = append(out, db.LlmTurn{Role: []string{"FOR", "AGAINST"}[i%2], Written: n, Defining: true})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		turns []db.LlmTurn
+		limit int
+		want  bool
+	}{
+		{nil, 12, false}, {of(1), 12, false}, {of(1, 1), 12, true}, {of(1, 1), 24, false},
+		{of(0, 0), 24, true}, // neither has a word to define
+		{of(1, 1, 1, 0), 24, true},
+		{append(of(1), db.LlmTurn{Role: "AGAINST", Written: 1}), 12, false},
+	} {
+		if got := defined(c.turns, c.limit); got != c.want {
+			t.Errorf("after %v of %d turns: %v", c.turns, c.limit, got)
+		}
+	}
+	if n := nextTurn(of(1), 12, false, true); n.Role != "AGAINST" || n.Phase != "DEFINE" {
+		t.Errorf("while defining: %+v", n)
+	}
+	if n := nextTurn(nil, 12, true, true); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
+		t.Errorf("the opening: %+v", n)
 	}
 }
 
@@ -61,6 +94,7 @@ type exchangeView struct {
 	Next *struct {
 		Number int
 		Role   string
+		Phase  string
 		Last   bool
 	}
 	EndReason string `json:"end_reason"`
@@ -181,9 +215,61 @@ func TestExchange(t *testing.T) {
 	if code := asModel(t, h, key, "POST", "/api/v1/llm/debates/"+debate("MODELS")+"/proposals", `{"kind":"ANSWER","text":"Cities should tax cars"}`, 403, nil); code != "exchange_elsewhere" {
 		t.Errorf("elsewhere: %s", code)
 	}
-	call(t, h, ana, "PUT", "/api/v1/debates/"+d+"/settings", `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":["REASON"]}`, 200, nil)
+	call(t, h, ana, "PUT", "/api/v1/debates/"+d+"/settings", `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":["REASON"],"defining":false}`, 200, nil)
 	var all []exchangeView
 	if call(t, h, "", "GET", exchanges, "", 200, &all); len(all) != 3 || all[0].EndReason != "STOPPED" || all[2].EndReason != "DONE" || len(all[2].Turns) != 6 {
 		t.Errorf("exchanges: %+v", all)
 	}
+}
+
+func TestExchangeDefinesFirst(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Liberté", "question": "La liberté suppose-t-elle des lois ?", "kind": "DELIBERATION", "language": "fr",
+		"participants": "MODELS", "defining": true, "answers": []string{"La liberté suppose des lois"}}), 201, &d)
+	var made struct {
+		Exchange exchangeView
+		Secret   string
+	}
+	call(t, h, ana, "POST", "/api/v1/debates/"+d.ID+"/exchanges", `{"model":"Model X","max_turns":6}`, 201, &made)
+	x := made.Exchange
+	if x.Next.Phase != "DEFINE" || x.Next.Role != "FOR" {
+		t.Fatalf("starts with %+v", x.Next)
+	}
+	say := func(m map[string]string, code int) (string, idOnly) {
+		t.Helper()
+		var out idOnly
+		return asModel(t, h, made.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(m), code, &out), out
+	}
+	end := func(n int) (x exchangeView) {
+		t.Helper()
+		asModel(t, h, made.Secret, "POST", "/api/v1/llm/exchange/turns", fmt.Sprintf(`{"number":%d}`, n), 200, &x)
+		return x
+	}
+	thesis := x.Answer.ID
+	if code, _ := say(map[string]string{"kind": "REASON", "target": thesis, "text": "Sans loi le plus fort décide"}, 409); code == "" {
+		t.Error("it argues before the concepts are defined")
+	}
+	say(map[string]string{"kind": "MEANING", "concept": "liberté", "text": "Être libre, c’est obéir à des règles qu’on s’est données"}, 201)
+	if x = end(1); x.Next.Phase != "DEFINE" || x.Next.Role != "AGAINST" {
+		t.Fatalf("then %+v", x.Next)
+	}
+	var read struct {
+		Defining bool
+		Concepts []struct {
+			ID, Name string
+			Meanings []string
+		}
+	}
+	asModel(t, h, made.Secret, "GET", "/api/v1/llm/debates/"+d.ID, "", 200, &read)
+	if !read.Defining || len(read.Concepts) != 1 || len(read.Concepts[0].Meanings) != 1 {
+		t.Fatalf("the concepts: %+v", read)
+	}
+	say(map[string]string{"kind": "MEANING", "target": read.Concepts[0].ID, "text": "Être libre, c’est ne pas être contraint par autrui"}, 201)
+	say(map[string]string{"kind": "OBJECTION", "target": read.Concepts[0].Meanings[0], "text": "Une règle qu’on s’est donnée peut devenir une prison"}, 201)
+	if x = end(2); x.Next.Phase != "ARGUE" || x.Next.Role != "FOR" {
+		t.Fatalf("once both have defined: %+v", x.Next)
+	}
+	say(map[string]string{"kind": "REASON", "target": thesis, "text": "Sans loi le plus fort décide"}, 201)
 }

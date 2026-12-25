@@ -69,6 +69,7 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 	if req.Body.Participants != nil {
 		settings.Participants = *req.Body.Participants
 	}
+	settings.Defining = req.Body.Defining != nil && *req.Body.Defining
 	if err := checkParticipants(settings, visibility); err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}}); err != nil {
 			return err
 		}
-		if settings.Participants != api.BOTH {
+		if settings.Participants != api.BOTH || settings.Defining {
 			raw, err := json.Marshal(settings)
 			if err != nil {
 				return err
@@ -129,8 +130,10 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.readableDebate(ctx, req.DebateId); err != nil {
+	if d, err := s.readableDebate(ctx, req.DebateId); err != nil {
 		return nil, err
+	} else if debateSettings(d).Defining {
+		return nil, errDefineFirst()
 	}
 	if err := validText(req.Body.Text); err != nil {
 		return nil, err

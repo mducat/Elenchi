@@ -78,12 +78,7 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 	if err != nil {
 		return nil, err
 	}
-	author := map[string]*string{}
-	for _, w := range written {
-		if !strings.HasPrefix(w.Handle, "deleted-") {
-			author[w.ID.String()] = &w.Handle
-		}
-	}
+	author := authorsOf(written)
 	oldestFirst(snap, written)
 	statements := snap.StatementByID()
 
@@ -92,22 +87,11 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 	if err != nil {
 		return nil, err
 	}
-	moves := func(ms []argumentation.Move) []api.AnswerMove {
-		out := []api.AnswerMove{}
-		for _, m := range ms {
-			v := api.AnswerMove{Id: uuid.MustParse(m.ID), Claims: []api.ClaimRef{}, Author: author[m.ID], State: api.MoveState(m.State)}
-			for _, id := range m.Claims {
-				v.Claims = append(v.Claims, api.ClaimRef{Id: uuid.MustParse(id), Text: statements[id].Text})
-			}
-			out = append(out, v)
-		}
-		return out
-	}
 	out := api.DebateAnswers{Answers: []api.DebateAnswer{}, Unlinked: []api.UnlinkedClaim{}, Suggested: []api.SuggestedAnswer{}}
 	for _, a := range answers {
 		out.Answers = append(out.Answers, api.DebateAnswer{StatementId: uuid.MustParse(a.ID), Text: statements[a.ID].Text,
 			Kind: api.StatementKind(statements[a.ID].Kind), Author: author[a.ID], Standing: api.AnswerStanding(a.Standing),
-			Reasons: moves(a.Reasons), Objections: moves(a.Objections), Removable: removable[a.ID]})
+			Reasons: moveViews(a.Reasons, statements, author), Objections: moveViews(a.Objections, statements, author), Removable: removable[a.ID]})
 	}
 	for _, u := range unlinked {
 		if statements[u.ID].Text == hiddenText(ctx) { // nothing to read in it
@@ -122,6 +106,29 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 		}
 	}
 	return api.ListDebateAnswers200JSONResponse(out), nil
+}
+
+// authorsOf gives the handle of who wrote each thing of a debate, unless their account is deleted.
+func authorsOf(written []db.ListDebateAuthorshipRow) map[string]*string {
+	author := map[string]*string{}
+	for _, w := range written {
+		if !strings.HasPrefix(w.Handle, "deleted-") {
+			author[w.ID.String()] = &w.Handle
+		}
+	}
+	return author
+}
+
+func moveViews(ms []argumentation.Move, statements map[string]snapshot.Statement, author map[string]*string) []api.AnswerMove {
+	out := []api.AnswerMove{}
+	for _, m := range ms {
+		v := api.AnswerMove{Id: uuid.MustParse(m.ID), Claims: []api.ClaimRef{}, Author: author[m.ID], State: api.MoveState(m.State)}
+		for _, id := range m.Claims {
+			v.Claims = append(v.Claims, *claimRef(statements, id))
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // suggestAnswers proposes the first answers of a debate: those its question names, in the

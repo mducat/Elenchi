@@ -13,6 +13,7 @@ const DEFAULTS: Record<string, [string, string]> = {
 	correlation_to_cause: ['#a3e6ee', '#7fd8e4'],
 	analogy: ['#f6c3ee', '#efa6e4'],
 	sign: ['#ddeb8c', '#cde06a'],
+	definition: ['#ffc9a3', '#ffb380'],
 	objection: ['#ffb3ad', '#ff9c94']
 };
 /** The types a point can be given. */

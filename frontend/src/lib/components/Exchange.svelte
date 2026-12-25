@@ -67,6 +67,7 @@
 			{#if last.next}{t('agents.waiting', { n: last.next.number, max: last.max_turns, role: t(`agents.role.${last.next.role}`) })}
 			{:else if last.end_reason}{t(`agents.end.${last.end_reason}`, { n: last.turns.length })}{/if}
 		</strong></p>
+		{#if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>{/if}
 		{#if command && last.next}
 			<label>{t('agents.command')}
 				<textarea readonly rows="3" value={command}></textarea>

@@ -26,14 +26,16 @@ import (
 // make it last. The three share one key, made for the exchange: the turn says which of them writes.
 
 const (
-	maxPerTurn      = 3 // claims
-	turnsPerSummary = 4 // of the two sides, between two turns of the moderator
+	maxPerTurn      = 3  // claims
+	turnsPerSummary = 4  // of the two sides, between two turns of the moderator
+	longExchange    = 20 // turns: from there, each side has two turns to define the concepts, instead of one
 )
 
 // nextTurn tells who speaks after some turns, and whether that turn is the last. With an opening, the
-// moderator speaks first.
-func nextTurn(turns []db.LlmTurn, limit int, opening bool) api.LLMNextTurn {
-	next := api.LLMNextTurn{Number: len(turns) + 1, Role: api.RoleModerator}
+// moderator speaks first. In a debate that defines its concepts first, so do the two sides, and these
+// turns count like the others.
+func nextTurn(turns []db.LlmTurn, limit int, opening, defining bool) api.LLMNextTurn {
+	next := api.LLMNextTurn{Number: len(turns) + 1, Role: api.RoleModerator, Phase: api.PhaseArgue}
 	sides := 0 // since the moderator spoke
 	for _, t := range turns {
 		if sides++; api.LLMRole(t.Role) == api.RoleModerator {
@@ -52,14 +54,27 @@ func nextTurn(turns []db.LlmTurn, limit int, opening bool) api.LLMNextTurn {
 	default:
 		next.Role = api.RoleAgainst
 	}
+	if defining && next.Role != api.RoleModerator {
+		next.Phase = api.PhaseDefine
+	}
 	return next
 }
 
-// silent tells whether neither side had anything to add when they last spoke.
+// defined tells whether the two sides have said what the concepts mean, and can argue.
+func defined(turns []db.LlmTurn, limit int) bool {
+	turns = slices.DeleteFunc(slices.Clone(turns), func(t db.LlmTurn) bool { return !t.Defining })
+	n, most := len(turns), 2
+	if limit >= longExchange {
+		most = 4
+	}
+	return n > 0 && n%2 == 0 && (n >= most || turns[n-1].Written+turns[n-2].Written == 0)
+}
+
+// silent tells whether neither side had anything to add when they last argued.
 func silent(turns []db.LlmTurn) bool {
 	n := len(turns)
 	return n >= 2 && !slices.ContainsFunc(turns[n-2:], func(t db.LlmTurn) bool {
-		return t.Written > 0 || api.LLMRole(t.Role) == api.RoleModerator
+		return t.Written > 0 || t.Defining || api.LLMRole(t.Role) == api.RoleModerator
 	})
 }
 
@@ -82,6 +97,7 @@ func turnsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.LlmTurn
 type turn struct {
 	exchange db.LlmExchange
 	next     api.LLMNextTurn
+	turns    []db.LlmTurn
 	silent   bool // both sides were, before it
 	written  int
 }
@@ -106,7 +122,7 @@ func turnOf(ctx context.Context, q *db.Queries, key db.LlmKey, d db.Debate) (*tu
 		return nil, err
 	}
 	written, err := q.CountWrittenSinceTurn(ctx, db.CountWrittenSinceTurnParams{KeyID: key.ID, ExchangeID: x.ID})
-	return &turn{x, nextTurn(turns, int(x.MaxTurns), x.Opening), silent(turns), int(written)}, err
+	return &turn{x, nextTurn(turns, int(x.MaxTurns), x.Opening, debateSettings(d).Defining), turns, silent(turns), int(written)}, err
 }
 
 // may refuses what the role whose turn it is does not write.
@@ -189,7 +205,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			reason := api.LLMExchangeEndReason(x.EndReason.String)
 			v.EndReason = &reason
 		} else {
-			next := nextTurn(his, int(x.MaxTurns), x.Opening)
+			next := nextTurn(his, int(x.MaxTurns), x.Opening, debateSettings(d).Defining)
 			v.Next, v.CanStop = &next, signedIn && (runs || r.UserID == u.ID)
 		}
 		out = append(out, v)
@@ -360,9 +376,16 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		if moderates && req.Body.Note != nil {
 			note = pg.Text(strings.TrimSpace(*req.Body.Note))
 		}
-		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
-			Role: string(t.next.Role), Written: int32(t.written), Note: note}); err != nil {
+		over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
+			Role: string(t.next.Role), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
+		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
+			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining}); err != nil {
 			return err
+		}
+		if over.Defining && defined(append(t.turns, over), int(t.exchange.MaxTurns)) {
+			if _, err := startArguing(ctx, q, d, key.UserID); err != nil {
+				return err
+			}
 		}
 		reason := api.ExchangeDone
 		switch {

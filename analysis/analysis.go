@@ -18,6 +18,7 @@ import (
 
 // Analyzer is safe for concurrent use.
 type Analyzer struct {
+	lexicon   *lexicon.Lexicon
 	graph     *concept.Graph
 	parser    *frame.Parser
 	questions *question.Reader
@@ -26,7 +27,7 @@ type Analyzer struct {
 // New builds an analyzer from a word lexicon and a concept graph.
 func New(lex *lexicon.Lexicon, g *concept.Graph) *Analyzer {
 	p := frame.NewParser(lex, g)
-	return &Analyzer{graph: g, parser: p, questions: question.French(lex, p.HasVerb)}
+	return &Analyzer{lexicon: lex, graph: g, parser: p, questions: question.French(lex, p.HasVerb)}
 }
 
 // French uses the embedded dictionaries, plus optional extra vocabulary such as that of a debate.

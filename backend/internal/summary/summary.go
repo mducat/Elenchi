@@ -228,9 +228,18 @@ func Build(in Input) Summary {
 	claimsSec = capped(claimsSec)
 
 	// --- common ground -------------------------------------------------------------------
+	// What a word means here is one sense among others: nobody objecting to it is no agreement.
+	sense := map[string]bool{}
+	for _, inf := range s.Inferences {
+		if inf.Scheme == "definition" {
+			for _, prem := range inf.Premises {
+				sense[prem] = true
+			}
+		}
+	}
 	agreed := Section{Key: "agreed", Title: p.titleAgreed}
 	for _, st := range s.Statements {
-		if !premise[st.ID] || attacked[st.ID] || status[st.ID] != "ACCEPTED" {
+		if !premise[st.ID] || sense[st.ID] || attacked[st.ID] || status[st.ID] != "ACCEPTED" {
 			continue
 		}
 		segs := []Segment{txt(p.nobodyDisputes), stmt(st.ID)}

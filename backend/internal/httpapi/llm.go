@@ -85,10 +85,12 @@ func currentLLM(ctx context.Context) (db.LlmKey, bool) {
 type gap struct {
 	kind     api.LLMGapKind
 	target   uuid.NullUUID // a possible answer, a critical question or an objection
-	claim    string        // what the proposal is about; none for a new answer
+	claim    string        // what the proposal is about; none for a new answer or a meaning
+	concept  string        // to define; none for one to add
 	question string
 	argument string
-	empty    bool // nothing is there yet: models are asked to fill it
+	means    []string // the claims that define the concept already
+	empty    bool     // nothing is there yet: models are asked to fill it
 }
 
 func (g gap) is(kind string, target uuid.NullUUID) bool {
@@ -98,10 +100,18 @@ func (g gap) is(kind string, target uuid.NullUUID) bool {
 // openings is where a debate can be completed.
 type openings struct {
 	gaps     []gap
+	concepts []debateConcept
 	unlinked []string // claims that bear on no possible answer, those that bring the most others first
 }
 
 func (o openings) at(p db.LlmProposal) int {
+	if p.Concept.Valid { // to add, unless it was added since
+		if i := slices.IndexFunc(o.gaps, func(g gap) bool {
+			return g.kind == api.LLMGapKindMEANING && strings.EqualFold(g.concept, p.Concept.String)
+		}); i >= 0 {
+			return i
+		}
+	}
 	return slices.IndexFunc(o.gaps, func(g gap) bool { return g.is(p.Gap, p.TargetID) })
 }
 
@@ -184,6 +194,27 @@ func openingsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.
 		}
 	}
 
+	concepts, err := conceptsOf(ctx, q, d.ID, snap)
+	if err != nil {
+		return o, err
+	}
+	if len(concepts) < maxConcepts {
+		out = append(out, gap{kind: api.LLMGapKindMEANING, empty: len(concepts) == 0})
+	}
+	for _, c := range concepts {
+		var means []string
+		for _, m := range c.meanings {
+			means = append(means, m.claim)
+		}
+		if len(means) < maxMeanings {
+			out = append(out, gap{kind: api.LLMGapKindMEANING, target: pg.UUID(c.ID), concept: c.Name, means: means, empty: len(means) == 0})
+		}
+		for _, m := range c.meanings {
+			out = append(out, gap{kind: api.LLMGapKindIMPLICATION, target: pg.UUID(uuid.MustParse(m.claim)), claim: m.claim, empty: len(implied(snap, m.claim)) == 0})
+		}
+	}
+	o.concepts = concepts
+
 	questions, err := q.ListDebateCriticalQuestions(ctx, d.ID)
 	if err != nil {
 		return o, err
@@ -195,7 +226,16 @@ func openingsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.
 		}
 	}
 	// Nothing is asked about words that moderation hid.
-	o.gaps = slices.DeleteFunc(out, func(g gap) bool { return g.kind != api.LLMGapKindANSWER && hidden(g.claim) })
+	o.gaps = slices.DeleteFunc(out, func(g gap) bool {
+		return g.kind != api.LLMGapKindANSWER && g.kind != api.LLMGapKindMEANING && hidden(g.claim)
+	})
+	if debateSettings(d).Defining {
+		bound, err := boundToConcepts(ctx, q, d.ID, snap)
+		if err != nil {
+			return o, err
+		}
+		o.gaps = slices.DeleteFunc(o.gaps, func(g gap) bool { return g.claim != "" && !bound[g.claim] })
+	}
 	return o, nil
 }
 
@@ -226,6 +266,10 @@ func (g gap) holds(snap *snapshot.Snapshot, claim string) bool {
 		return false
 	case g.kind == api.LLMGapKindANSWER:
 		return slices.Contains(argumentation.AnswerIDs(snap), claim)
+	case g.kind == api.LLMGapKindMEANING:
+		return slices.Contains(g.means, claim)
+	case g.kind == api.LLMGapKindIMPLICATION:
+		return claim == g.claim || linked(snap, g.claim, claim, api.FOR)
 	}
 	return claim == g.claim || linked(snap, claim, g.claim, g.side())
 }
@@ -245,7 +289,7 @@ func claimRef(statements map[string]snapshot.Statement, id string) *api.ClaimRef
 }
 
 func attemptOf(p db.LlmProposal, refused bool) api.LLMAttempt {
-	a := api.LLMAttempt{Id: p.ID, Text: p.Text, Status: api.LLMAttemptStatusWAITING}
+	a := api.LLMAttempt{Id: p.ID, Text: p.Text, Concept: pg.StrPtr(p.Concept), Status: api.LLMAttemptStatusWAITING}
 	if p.StatementID.Valid {
 		a.Status = api.LLMAttemptStatusADDED
 	} else if refused {
@@ -329,7 +373,14 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	}
 	out := api.LLMDebate{Participants: debateSettings(d).Participants, Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
 		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
-		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}}
+		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}, Defining: debateSettings(d).Defining, Concepts: []api.LLMConcept{}}
+	for _, c := range o.concepts {
+		v := api.LLMConcept{Id: c.ID, Name: c.Name, Meanings: []uuid.UUID{}}
+		for _, m := range c.meanings {
+			v.Meanings = append(v.Meanings, uuid.MustParse(m.claim))
+		}
+		out.Concepts = append(out.Concepts, v)
+	}
 	since, err := s.Store.Q.ListClaimDates(ctx, claims)
 	if err != nil {
 		return nil, err
@@ -360,7 +411,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		if !g.empty {
 			continue
 		}
-		v := api.LLMGap{Kind: g.kind, Target: pg.UUIDOrNil(g.target), Claim: claimRef(statements, g.claim),
+		v := api.LLMGap{Kind: g.kind, Target: pg.UUIDOrNil(g.target), Claim: claimRef(statements, g.claim), Concept: pg.StrPtr(pg.Text(g.concept)),
 			Question: pg.StrPtr(pg.Text(g.question)), Argument: idOrNil(g.argument), Attempts: []api.LLMAttempt{}}
 		for _, p := range proposals {
 			if g.is(p.LlmProposal.Gap, p.LlmProposal.TargetID) {
@@ -396,6 +447,13 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	if len([]rune(text)) < minProposal {
 		return nil, errBadRequest("invalid_text", "a proposal says something")
 	}
+	name := ""
+	if req.Body.Concept != nil {
+		name = strings.Join(strings.Fields(*req.Body.Concept), " ")
+	}
+	if (name != "") != (req.Body.Kind == api.LLMGapKindMEANING && !target.Valid) {
+		return nil, errBadRequest("concept_required", "a MEANING without a target names the concept to add, and nothing else does")
+	}
 	var p db.LlmProposal
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
@@ -422,9 +480,11 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			return err
 		}
 		// A claim that leads nowhere can be linked where there is something already.
-		loose := slices.Contains(o.unlinked, claim) && req.Body.Kind != api.LLMGapKindREPLY && req.Body.Kind != api.LLMGapKindQUESTION
-		at := o.at(db.LlmProposal{Gap: string(req.Body.Kind), TargetID: target})
-		if at < 0 || !o.gaps[at].empty && !loose && !among {
+		loose := slices.Contains(o.unlinked, claim) && (req.Body.Kind == api.LLMGapKindANSWER || req.Body.Kind == api.LLMGapKindREASON || req.Body.Kind == api.LLMGapKindOBJECTION ||
+			req.Body.Kind == api.LLMGapKindIMPLICATION)
+		at := o.at(db.LlmProposal{Gap: string(req.Body.Kind), TargetID: target, Concept: pg.Text(name)})
+		// Nor is the meaning of a concept ever settled: others can compete.
+		if at < 0 || !o.gaps[at].empty && !loose && !among && req.Body.Kind != api.LLMGapKindMEANING {
 			return errConflict("gap_closed", "this is not, or no longer, a gap of the debate: read it again")
 		}
 		if o.gaps[at].holds(snap, claim) {
@@ -436,7 +496,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		}
 		here, mine, published := 0, 0, 0
 		for _, x := range proposals {
-			same := x.LlmProposal.Gap == string(req.Body.Kind) && x.LlmProposal.TargetID == target
+			same := x.LlmProposal.Gap == string(req.Body.Kind) && x.LlmProposal.TargetID == target && strings.EqualFold(x.LlmProposal.Concept.String, name)
 			if same && strings.EqualFold(x.LlmProposal.Text, text) {
 				return errConflict("already_proposed", "this was already proposed for this gap")
 			}
@@ -465,7 +525,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			return errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
 		}
 		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
-			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Role: turn.stored()})
+			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored()})
 		if err != nil || !among {
 			return err
 		}
@@ -562,7 +622,10 @@ func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsR
 			continue
 		}
 		v := api.LLMProposal{Id: p.ID, Kind: g.kind, Claim: claimRef(statements, g.claim), Question: pg.StrPtr(pg.Text(g.question)),
-			Text: p.Text, InDebate: claim != "", Note: pg.StrPtr(p.Note), Model: r.Model, CreatedAt: ts(p.CreatedAt)}
+			Concept: pg.StrPtr(p.Concept), Text: p.Text, InDebate: claim != "", Note: pg.StrPtr(p.Note), Model: r.Model, CreatedAt: ts(p.CreatedAt)}
+		if v.Concept == nil {
+			v.Concept = pg.StrPtr(pg.Text(g.concept))
+		}
 		if !r.OwnerDeletedAt.Valid {
 			v.By = &r.Handle
 		}
@@ -625,6 +688,8 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 	g, kind, text := o.gaps[at], "", strings.TrimSpace(p.Text)
 	if g.kind == api.LLMGapKindANSWER {
 		kind = answerKind(d)
+	} else if g.kind == api.LLMGapKindMEANING {
+		kind = "DEF"
 	}
 	st, err := claimOf(ctx, q, d, u.ID, nil, &text, kind)
 	if err != nil {
@@ -636,6 +701,20 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 		if err == nil && !added {
 			err = errConflict("already_answer", "this claim is already a possible answer")
 		}
+		return st, link, err
+	case api.LLMGapKindMEANING:
+		var c db.DebateConcept
+		if g.target.Valid {
+			c, err = conceptIn(ctx, q, d.ID, g.target.UUID)
+		} else {
+			c, err = createConcept(ctx, q, d.ID, p.Concept.String, u.ID)
+		}
+		if err == nil {
+			err = addMeaning(ctx, q, c, st.ID, u.ID)
+		}
+		return st, link, err
+	case api.LLMGapKindIMPLICATION:
+		link, err = implies(ctx, q, d, snap, g.claim, st, u.ID)
 		return st, link, err
 	case api.LLMGapKindQUESTION:
 		_, err = answerQuestion(ctx, q, u, p.TargetID.UUID, st.ID)

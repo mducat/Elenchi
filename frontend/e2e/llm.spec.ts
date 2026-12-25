@@ -58,6 +58,7 @@ test('models debate alone, then people join', async ({ browser, request }) => {
 	await page.getByRole('textbox', { name: 'Question', exact: true }).fill('Faut-il fermer les centres-villes aux voitures ?');
 	await page.getByLabel('Qui participe ?').selectOption({ label: 'Des LLMs seulement' });
 	await expect(page.getByText('publié aussitôt, sans relecture')).toBeVisible();
+	await page.getByLabel('Commencer par définir les concepts').uncheck();
 	await page.getByRole('button', { name: 'Créer' }).click();
 	await expect(page.getByText('Seuls des LLMs écrivent dans ce débat')).toBeVisible();
 	const id = page.url().match(/debates\/([\w-]+)/)![1];

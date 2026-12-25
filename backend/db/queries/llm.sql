@@ -25,8 +25,8 @@ ORDER BY created_at DESC
 LIMIT $1;
 
 -- name: CreateLLMProposal :one
-INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, role)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: ListLLMProposals :many

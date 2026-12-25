@@ -9,9 +9,9 @@ import (
 
 // Crucial questions (§11.2). An open critical question matters as much as what would
 // change if it were answered against the argument it targets. That is simulated by
-// adding one validated, unattacked undercut on the argument and re-running the grounded
-// semantics (polynomial): the statements whose status changes are what hangs on the
-// question. Questions that change nothing — because the argument is already defeated,
+// defeating the argument and those built on it, as one validated, unattacked undercut
+// would, and re-running the grounded semantics (polynomial): the statements whose status changes are what hangs on the
+// question, the same for every question on one argument. Questions that change nothing — because the argument is already defeated,
 // not yet validated, or backed by another derivation — rank last.
 
 // Crucial describes one open question and what depends on it.
@@ -26,7 +26,18 @@ type Crucial struct {
 
 // CrucialQuestions ranks the open critical questions of a snapshot, most crucial first.
 func CrucialQuestions(ctx context.Context, s *snapshot.Snapshot) ([]Crucial, error) {
-	base := groundedStatuses(s)
+	m := Build(s)
+	f := m.framework(m.raw())
+	resting := make([][]int, len(s.Statements)) // statement -> its arguments
+	for i, st := range s.Statements {
+		for _, a := range m.argsByConclusion[st.ID] {
+			resting[i] = append(resting[i], f.index[a])
+		}
+	}
+	status := func(labels []Label, statement int) string {
+		return groundedStatus(resting[statement], func(arg int) Label { return labels[arg] })
+	}
+	base := f.groundedWithout(nil)
 
 	infs := map[string]snapshot.Inference{}
 	usedBy := map[string][]snapshot.Inference{} // statement -> live inferences using it as a premise
@@ -44,7 +55,32 @@ func CrucialQuestions(ctx context.Context, s *snapshot.Snapshot) ([]Crucial, err
 		main[id] = true
 	}
 
+	// simulate tells what a question on an argument is worth.
+	simulate := func(inf snapshot.Inference) Crucial {
+		c := Crucial{InferenceID: inf.ID, ConclusionID: inf.ConclusionID, WouldChange: []string{},
+			Dependents: dependents(inf.ConclusionID, usedBy)}
+		id := inferenceArg(inf.ID)
+		arg, ok := m.Arguments[id]
+		if !ok { // not validated: it carries nothing yet
+			return c
+		}
+		defeated := []int{f.index[id]}
+		for _, a := range m.superArgs(arg.ConclusionID, map[string]bool{id: true}) {
+			defeated = append(defeated, f.index[a])
+		}
+		after := f.groundedWithout(defeated)
+		for i, st := range s.Statements {
+			if status(after, i) != status(base, i) {
+				c.WouldChange = append(c.WouldChange, st.ID)
+				c.AffectsMainClaim = c.AffectsMainClaim || main[st.ID]
+			}
+		}
+		sort.Strings(c.WouldChange)
+		return c
+	}
+
 	out := []Crucial{}
+	simulated := map[string]Crucial{}
 	for _, q := range s.CriticalQuestions {
 		if q.Status != "OPEN" || q.InferenceID == "" {
 			continue
@@ -56,22 +92,12 @@ func CrucialQuestions(ctx context.Context, s *snapshot.Snapshot) ([]Crucial, err
 		if !ok {
 			continue
 		}
-		c := Crucial{QuestionID: q.ID, InferenceID: inf.ID, ConclusionID: inf.ConclusionID, WouldChange: []string{},
-			Dependents: dependents(inf.ConclusionID, usedBy)}
-
-		alt := *s
-		sim := "crucial-sim:" + q.ID
-		alt.Statements = append(append([]snapshot.Statement{}, s.Statements...), snapshot.Statement{ID: sim, Kind: "FACT", Status: "UNVERIFIED"})
-		alt.Conflicts = append(append([]snapshot.Conflict{}, s.Conflicts...), snapshot.Conflict{
-			ID: sim, Kind: "UNDERCUT", SourceStatementID: sim, TargetInferenceID: inf.ID, Status: "VALIDATED"})
-		after := groundedStatuses(&alt)
-		for _, st := range s.Statements {
-			if after[st.ID] != base[st.ID] {
-				c.WouldChange = append(c.WouldChange, st.ID)
-				c.AffectsMainClaim = c.AffectsMainClaim || main[st.ID]
-			}
+		c, done := simulated[inf.ID]
+		if !done {
+			c = simulate(inf)
+			simulated[inf.ID] = c
 		}
-		sort.Strings(c.WouldChange)
+		c.QuestionID = q.ID
 		out = append(out, c)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -112,29 +138,26 @@ func dependents(conclusion string, usedBy map[string][]snapshot.Inference) int {
 	return len(seen)
 }
 
-// groundedStatuses is the statement-level grounded status, without value preferences
-// (a question's weight should not depend on whose priorities are selected).
-func groundedStatuses(s *snapshot.Snapshot) map[string]string {
-	m := Build(s)
-	return m.statuses(s, m.grounded())
+// raw lists the attacks of a mapping, every one succeeding.
+func (m *Mapping) raw() []Attack {
+	raw := make([]Attack, 0, len(m.Attacks))
+	for _, a := range m.Attacks {
+		raw = append(raw, Attack{From: a.From, To: a.To})
+	}
+	return raw
 }
 
+// statuses is the statement-level grounded status under a labelling.
 func (m *Mapping) statuses(s *snapshot.Snapshot, grounded map[string]Label) map[string]string {
 	out := map[string]string{}
-	for _, r := range statementStatuses(s, m, grounded, nil, SemGrounded, true) {
-		out[r.StatementID] = r.Status
+	for _, st := range s.Statements {
+		out[st.ID] = groundedStatus(m.argsByConclusion[st.ID], func(a string) Label { return grounded[a] })
 	}
 	return out
 }
 
 // grounded labels the arguments with every attack succeeding.
-func (m *Mapping) grounded() map[string]Label {
-	raw := make([]Attack, 0, len(m.Attacks))
-	for _, a := range m.Attacks {
-		raw = append(raw, Attack{From: a.From, To: a.To})
-	}
-	return m.framework(raw).Grounded()
-}
+func (m *Mapping) grounded() map[string]Label { return m.framework(m.raw()).Grounded() }
 
 // GroundedStatuses is the statement-level grounded status of a snapshot, without value
 // preferences: the reference reading shown while people work on a debate. An answer that is

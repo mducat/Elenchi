@@ -11,19 +11,20 @@ import (
 	"elenchi/internal/snapshot"
 )
 
-// MaxSnapshotStatements bounds snapshot size (adversarial-graph protection).
-const MaxSnapshotStatements = 5000
+// MaxSnapshotRows bounds the claims, the arguments and the objections of a snapshot
+// (adversarial-graph protection). The first ones written are kept.
+const MaxSnapshotRows = 20_000
 
 // LoadSnapshot assembles the immutable computation input for a debate. References to
 // superseded statement versions are resolved to the current head of their chain so a
 // revision never silently detaches an inference. A claim that was withdrawn is left out, and
-// the links it has a part in are withdrawn with it.
+// the links it has a part in are withdrawn with it. So is one beyond MaxSnapshotRows.
 func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snapshot.Snapshot, error) {
-	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: debateID, Limit: MaxSnapshotStatements})
+	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: debateID, Limit: MaxSnapshotRows})
 	if err != nil {
 		return nil, err
 	}
-	infs, err := q.ListDebateInferences(ctx, db.ListDebateInferencesParams{DebateID: debateID, Limit: MaxSnapshotStatements})
+	infs, err := q.ListDebateInferences(ctx, db.ListDebateInferencesParams{DebateID: debateID, Limit: MaxSnapshotRows})
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +32,7 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	if err != nil {
 		return nil, err
 	}
-	confs, err := q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: debateID, Limit: MaxSnapshotStatements})
+	confs, err := q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: debateID, Limit: MaxSnapshotRows})
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +126,20 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 			Status: string(st.Status), Version: int(st.Version),
 		})
 	}
+	if len(stmts) == MaxSnapshotRows {
+		listed := map[uuid.UUID]bool{}
+		for _, st := range stmts {
+			listed[st.ID] = true
+		}
+		for _, id := range refs {
+			if c, ok := current[id]; ok {
+				id = c
+			}
+			if !listed[id] {
+				withdrawn[id.String()] = true
+			}
+		}
+	}
 	premisesOf := map[uuid.UUID][]string{}
 	schemesOf := map[uuid.UUID]map[string]string{}
 	for _, p := range prems {
@@ -151,6 +166,19 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		}
 		withdrawn[si.ID] = si.Status == string(db.ReviewStatusRETRACTED)
 		s.Inferences = append(s.Inferences, si)
+	}
+	if len(infs) == MaxSnapshotRows {
+		listed := map[uuid.UUID]bool{}
+		for _, i := range infs {
+			listed[i.ID] = true
+		}
+		for _, c := range confs {
+			for _, id := range []uuid.NullUUID{c.SourceInferenceID, c.TargetInferenceID} {
+				if id.Valid && !listed[id.UUID] {
+					withdrawn[id.UUID.String()] = true
+				}
+			}
+		}
 	}
 	for _, c := range confs {
 		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind)}

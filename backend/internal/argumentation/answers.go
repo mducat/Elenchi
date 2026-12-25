@@ -112,7 +112,7 @@ func (r *reading) reason(inf snapshot.Inference) Move {
 	if inf.Status == "VALIDATED" {
 		c := r.conclusion[inf.ID]
 		if r.alone[c] == nil {
-			r.alone[c] = unopposed(r.Snapshot, r.labels, r.find, c)
+			r.alone[c] = r.unopposed(c)
 		}
 		mv.State = moveState(r.alone[c], []string{inferenceArg(inf.ID)})
 	}
@@ -250,14 +250,24 @@ func (r *reading) answers(ids []string) []Answer {
 
 // unopposed labels the arguments as if nothing objected to the claim itself: such an objection
 // defeats every argument that concludes it, and says nothing of what those rest on.
-func unopposed(s *snapshot.Snapshot, labels map[string]Label, find func(string) string, claim string) map[string]Label {
-	objects := func(c snapshot.Conflict) bool { return c.TargetStatementID != "" && find(c.TargetStatementID) == claim }
-	if !slices.ContainsFunc(s.Conflicts, objects) {
-		return labels
+func (r *reading) unopposed(claim string) map[string]Label {
+	objects := map[string]bool{}
+	for _, c := range r.Conflicts {
+		if c.TargetStatementID != "" && r.find(c.TargetStatementID) == claim {
+			objects[c.ID] = true
+		}
 	}
-	without := *s
-	without.Conflicts = slices.DeleteFunc(slices.Clone(s.Conflicts), objects)
-	return Build(&without).grounded()
+	// The arguments do not depend on the conflicts: only the attacks change.
+	var raw []Attack
+	for _, a := range r.m.Attacks {
+		if !objects[a.ConflictID] {
+			raw = append(raw, Attack{From: a.From, To: a.To})
+		}
+	}
+	if len(raw) == len(r.m.Attacks) {
+		return r.labels
+	}
+	return r.m.framework(raw).Grounded()
 }
 
 // moveState tells whether one of the arguments a move rests on stands.

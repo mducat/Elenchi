@@ -64,7 +64,7 @@ func (s *Server) ListDeductions(ctx context.Context, req api.ListDeductionsReque
 	for _, k := range keys {
 		decided[k] = true
 	}
-	conflicts, err := s.Store.Q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: debate.ID, Limit: 2000})
+	conflicts, err := s.Store.Q.ListDebateConflicts(ctx, db.ListDebateConflictsParams{DebateID: debate.ID, Limit: maxGraphRows})
 	if err != nil {
 		return nil, err
 	}

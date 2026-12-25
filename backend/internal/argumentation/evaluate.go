@@ -10,7 +10,7 @@ import (
 )
 
 // EngineVersion is recorded with every evaluation (App. E #8).
-const EngineVersion = "argeng-0.1.1"
+const EngineVersion = "argeng-0.2.0"
 
 // Semantics names an acceptability semantics; the API never says "accepted" alone (§7.2).
 type Semantics string
@@ -29,6 +29,14 @@ type Budget struct {
 
 func DefaultBudget() Budget { return Budget{ExtensionSteps: 200_000, PivotChecks: 64} }
 
+const (
+	// maxListedMembers bounds the extensions a result lists, in arguments: independent clashes
+	// multiply them, and every status is known without the list.
+	maxListedMembers = 50_000
+	// pivotSearches is how many full extension searches the pivot checks may cost in all.
+	pivotSearches = 4
+)
+
 // Argument is a node of the abstract computation graph, derived from the editorial graph.
 type Argument struct {
 	ID           string `json:"id"`
@@ -41,8 +49,8 @@ type Argument struct {
 type ArgumentResult struct {
 	Argument
 	Label     Label   `json:"label,omitempty"`     // grounded
-	Credulous *bool   `json:"credulous,omitempty"` // preferred/stable: in at least one extension
-	Skeptical *bool   `json:"skeptical,omitempty"` // preferred/stable: in every extension
+	Credulous *bool   `json:"credulous,omitempty"` // preferred/stable: in at least one extension; left out when the search stopped before it could tell
+	Skeptical *bool   `json:"skeptical,omitempty"` // preferred/stable: in every extension; same
 	Strength  float64 `json:"strength"`            // h-categorizer (dimension, not a verdict)
 }
 
@@ -121,6 +129,7 @@ type Mapping struct {
 	Attacks          []MappedAttack
 	Notes            []string
 	argsByConclusion map[string][]string
+	users            map[string][]string // statement -> inference arguments that use it as a premise
 }
 
 func premiseArg(stmt string) string  { return "P:" + stmt }
@@ -138,7 +147,7 @@ func inferenceArg(inf string) string { return "I:" + inf }
 //     when that premise has a single derivation (sub-argument propagation). With
 //     several derivations, propagation is skipped and noted (documented limitation).
 func Build(s *snapshot.Snapshot) *Mapping {
-	m := &Mapping{Arguments: map[string]Argument{}, argsByConclusion: map[string][]string{}}
+	m := &Mapping{Arguments: map[string]Argument{}, argsByConclusion: map[string][]string{}, users: map[string][]string{}}
 
 	resolve, merged := resolver(s)
 	if merged > 0 {
@@ -176,33 +185,13 @@ func Build(s *snapshot.Snapshot) *Mapping {
 		sort.Strings(m.argsByConclusion[k])
 	}
 
-	// users[stmt] = inference args that use stmt as a premise.
-	users := map[string][]string{}
 	for aid, ps := range premisesOf {
 		for _, p := range ps {
-			users[p] = append(users[p], aid)
+			m.users[p] = append(m.users[p], aid)
 		}
 	}
-	// superArgs returns args transitively depending on statement stmt.
-	var superArgs func(stmt string, seen map[string]bool) []string
-	superArgs = func(stmt string, seen map[string]bool) []string {
-		var out []string
-		if len(m.argsByConclusion[stmt]) > 1 {
-			if !seen["note:"+stmt] {
-				seen["note:"+stmt] = true
-				m.Notes = append(m.Notes, "statement "+stmt+" has several derivations; attacks on it are not propagated to super-arguments")
-			}
-			return nil
-		}
-		for _, a := range users[stmt] {
-			if seen[a] {
-				continue
-			}
-			seen[a] = true
-			out = append(out, a)
-			out = append(out, superArgs(m.Arguments[a].ConclusionID, seen)...)
-		}
-		return out
+	for k := range m.users {
+		sort.Strings(m.users[k])
 	}
 
 	for _, c := range s.Conflicts {
@@ -231,18 +220,18 @@ func Build(s *snapshot.Snapshot) *Mapping {
 				continue
 			}
 			targets = append(targets, t)
-			targets = append(targets, superArgs(m.Arguments[t].ConclusionID, map[string]bool{t: true})...)
+			targets = append(targets, m.superArgs(m.Arguments[t].ConclusionID, map[string]bool{t: true})...)
 		case "UNDERMINE":
 			st := resolve(c.TargetStatementID)
 			if _, ok := m.Arguments[premiseArg(st)]; !ok {
 				m.Notes = append(m.Notes, "conflict "+c.ID+": undermined statement is not an ordinary premise; treated as a rebuttal")
 			}
 			targets = append(targets, m.argsByConclusion[st]...)
-			targets = append(targets, superArgs(st, map[string]bool{})...)
+			targets = append(targets, m.superArgs(st, map[string]bool{})...)
 		default: // REBUT
 			st := resolve(c.TargetStatementID)
 			targets = append(targets, m.argsByConclusion[st]...)
-			targets = append(targets, superArgs(st, map[string]bool{})...)
+			targets = append(targets, m.superArgs(st, map[string]bool{})...)
 		}
 		for _, a := range attackers {
 			for _, t := range targets {
@@ -251,6 +240,28 @@ func Build(s *snapshot.Snapshot) *Mapping {
 		}
 	}
 	return m
+}
+
+// superArgs returns the arguments that depend on statement stmt, directly or not, except those
+// already seen.
+func (m *Mapping) superArgs(stmt string, seen map[string]bool) []string {
+	var out []string
+	if len(m.argsByConclusion[stmt]) > 1 {
+		if !seen["note:"+stmt] {
+			seen["note:"+stmt] = true
+			m.Notes = append(m.Notes, "statement "+stmt+" has several derivations; attacks on it are not propagated to super-arguments")
+		}
+		return nil
+	}
+	for _, a := range m.users[stmt] {
+		if seen[a] {
+			continue
+		}
+		seen[a] = true
+		out = append(out, a)
+		out = append(out, m.superArgs(m.Arguments[a].ConclusionID, seen)...)
+	}
+	return out
 }
 
 // resolver maps a statement to the one that stands for all its confirmed duplicates, and
@@ -342,28 +353,41 @@ func Evaluate(ctx context.Context, s *snapshot.Snapshot, sem Semantics, profile 
 	}
 
 	f := m.framework(defeats)
-	labels, exts, steps, err := computeSemantics(ctx, f, sem, budget)
-	res.StepsUsed = steps
-	if errors.Is(err, ErrBudgetExhausted) {
-		res.Complete = false
-		res.Explanation = append(res.Explanation, "extension search budget exhausted: results are PARTIAL")
-	} else if err != nil {
+	sol, err := solve(ctx, f, sem, budget.ExtensionSteps)
+	if err != nil && !errors.Is(err, ErrBudgetExhausted) {
 		return nil, err
 	}
-	res.Extensions = exts
+	res.StepsUsed = sol.steps
+	res.Complete = sol.complete
+	if !sol.complete {
+		res.Explanation = append(res.Explanation, "extension search budget exhausted: results are PARTIAL")
+	}
+	if sem != SemGrounded {
+		all := true
+		res.Extensions, all = sol.list(maxListedMembers)
+		if !all {
+			res.Explanation = append(res.Explanation, fmt.Sprintf(
+				"only the first %d extensions are listed; the statuses take every extension found into account", len(res.Extensions)))
+		}
+	}
 	strength := f.HCategorizer(100, 1e-9)
 
-	for _, id := range f.Args {
+	for i, id := range f.Args {
 		ar := ArgumentResult{Argument: m.Arguments[id], Strength: strength[id]}
 		if sem == SemGrounded {
-			ar.Label = labels[id]
+			ar.Label = sol.labels[i]
 		} else {
-			cred, skep := membership(id, exts)
-			ar.Credulous, ar.Skeptical = &cred, &skep
+			a := sol.accepted[i]
+			if a.credulous || a.settled {
+				ar.Credulous = &a.credulous
+			}
+			if a.skeptical || a.settled {
+				ar.Skeptical = &a.skeptical
+			}
 		}
 		res.Arguments = append(res.Arguments, ar)
 	}
-	res.Statements = statementStatuses(s, m, labels, exts, sem, res.Complete)
+	res.Statements = statementStatuses(s, m, sol)
 	res.Disagreements = classifyDisagreements(s, m)
 	res.Dependencies = detectDependencies(s)
 	res.Dimensions = dimensions(s, res)
@@ -371,53 +395,21 @@ func Evaluate(ctx context.Context, s *snapshot.Snapshot, sem Semantics, profile 
 		fmt.Sprintf("semantics=%s profile=%q engine=%s snapshot=%s", sem, profile.ID, EngineVersion, hash[:12]),
 		"dialectical status is a model output for this snapshot, not a verdict on truth (P6)",
 	)
-	res.Pivots = findPivots(ctx, s, m, sem, profile, budget, res.Statements)
-	if res.Pivots == nil {
-		res.Pivots = []Pivot{}
+	res.Pivots = []Pivot{}
+	if !res.Complete {
+		// Nothing certain to compare with, and each check would exhaust the budget again.
+		res.Explanation = append(res.Explanation, "pivots are not searched when the results are PARTIAL")
+		return res, nil
+	}
+	pivots, all := findPivots(ctx, s, m, sem, budget, res.Statements)
+	res.Pivots = append(res.Pivots, pivots...)
+	if !all {
+		res.Explanation = append(res.Explanation, "pivot search budget exhausted: some pivots may be missing")
 	}
 	return res, nil
 }
 
-func computeSemantics(ctx context.Context, f *Framework, sem Semantics, b Budget) (map[string]Label, [][]string, int, error) {
-	switch sem {
-	case SemGrounded:
-		return f.Grounded(), nil, len(f.Args), nil
-	case SemPreferred, SemStable:
-		exts, steps, err := f.Preferred(ctx, b.ExtensionSteps)
-		if sem == SemStable {
-			exts = f.Stable(exts)
-		}
-		if exts == nil {
-			exts = [][]string{}
-		}
-		// The grounded labelling is returned too: when the search is cut short it is
-		// what can still be said with certainty (see statementStatuses).
-		return f.Grounded(), exts, steps, err
-	default:
-		return nil, nil, 0, fmt.Errorf("unknown semantics %q", sem)
-	}
-}
-
-func membership(id string, exts [][]string) (cred, skep bool) {
-	if len(exts) == 0 {
-		return false, false
-	}
-	skep = true
-	for _, e := range exts {
-		found := false
-		for _, a := range e {
-			if a == id {
-				found = true
-				break
-			}
-		}
-		cred = cred || found
-		skep = skep && found
-	}
-	return
-}
-
-func statementStatuses(s *snapshot.Snapshot, m *Mapping, labels map[string]Label, exts [][]string, sem Semantics, complete bool) []StatementResult {
+func statementStatuses(s *snapshot.Snapshot, m *Mapping, sol *solution) []StatementResult {
 	var out []StatementResult
 	for _, st := range s.Statements {
 		args := m.argsByConclusion[st.ID]
@@ -425,53 +417,7 @@ func statementStatuses(s *snapshot.Snapshot, m *Mapping, labels map[string]Label
 		if r.Arguments == nil {
 			r.Arguments = []string{}
 		}
-		switch {
-		case len(args) == 0:
-			r.Status = "NOT_EVALUATED"
-		case sem == SemGrounded:
-			anyIn, allOut := false, true
-			for _, a := range args {
-				anyIn = anyIn || labels[a] == In
-				allOut = allOut && labels[a] == Out
-			}
-			r.Status = map[bool]string{true: "ACCEPTED", false: map[bool]string{true: "REJECTED", false: "UNDECIDED"}[allOut]}[anyIn]
-		case !complete:
-			// Search cut short: the extensions found are not all of them, so absence
-			// from them proves nothing. Grounded IN is in every preferred extension and
-			// grounded OUT in none; an argument found in an admissible set is credulously
-			// accepted; anything else is honestly UNDECIDED (never silently REJECTED).
-			anyIn, allOut, cred := false, true, false
-			for _, a := range args {
-				anyIn = anyIn || labels[a] == In
-				allOut = allOut && labels[a] == Out
-				c, _ := membership(a, exts)
-				cred = cred || c
-			}
-			switch {
-			case anyIn:
-				r.Status = "SKEPTICALLY_ACCEPTED"
-			case allOut:
-				r.Status = "REJECTED"
-			case cred:
-				r.Status = "CREDULOUSLY_ACCEPTED"
-			default:
-				r.Status = "UNDECIDED"
-			}
-		default:
-			cred, skep := false, false
-			for _, a := range args {
-				c, sk := membership(a, exts)
-				cred, skep = cred || c, skep || sk
-			}
-			switch {
-			case skep:
-				r.Status = "SKEPTICALLY_ACCEPTED"
-			case cred:
-				r.Status = "CREDULOUSLY_ACCEPTED"
-			default:
-				r.Status = "REJECTED"
-			}
-		}
+		r.Status = sol.status(args)
 		out = append(out, r)
 	}
 	return out
@@ -580,39 +526,40 @@ func dimensions(s *snapshot.Snapshot, r *Result) Dimensions {
 }
 
 // findPivots searches single-change pivots (§7.5): removing one validated conflict.
-// Bounded by budget.PivotChecks; not finding a pivot is not proof of robustness.
-func findPivots(ctx context.Context, s *snapshot.Snapshot, m *Mapping, sem Semantics, p Profile, b Budget, base []StatementResult) []Pivot {
-	baseStatus := map[string]string{}
-	for _, r := range base {
-		baseStatus[r.StatementID] = r.Status
-	}
+// Bounded by budget.PivotChecks, and by pivotSearches times the budget of one search for all the
+// checks together; reports whether that was enough. Not finding a pivot is not proof of robustness.
+func findPivots(ctx context.Context, s *snapshot.Snapshot, m *Mapping, sem Semantics, b Budget, base []StatementResult) ([]Pivot, bool) {
 	var out []Pivot
-	checks := 0
-	for i, c := range s.Conflicts {
-		if c.Status != "VALIDATED" || checks >= b.PivotChecks || ctx.Err() != nil {
+	left := pivotSearches * b.ExtensionSteps
+	checks, incomplete := 0, false
+	for _, c := range s.Conflicts {
+		if c.Status != "VALIDATED" {
 			continue
 		}
-		checks++
-		alt := *s
-		alt.Conflicts = append(append([]snapshot.Conflict{}, s.Conflicts[:i]...), s.Conflicts[i+1:]...)
-		am := Build(&alt)
-		values := map[string][]string{}
-		for _, inf := range alt.Inferences {
-			values[inferenceArg(inf.ID)] = inf.Values
+		if checks++; checks > b.PivotChecks {
+			break
 		}
-		raw := make([]Attack, 0, len(am.Attacks))
-		for _, a := range am.Attacks {
-			raw = append(raw, Attack{From: a.From, To: a.To})
+		// The arguments do not depend on the conflicts: only the attacks change.
+		var defeats []Attack
+		for _, a := range m.Attacks {
+			if a.Defeat && a.ConflictID != c.ID {
+				defeats = append(defeats, Attack{From: a.From, To: a.To})
+			}
 		}
-		defeats, _ := ApplyValuePreferences(raw, values, p)
-		f := am.framework(defeats)
-		labels, exts, _, err := computeSemantics(ctx, f, sem, b)
+		sol, err := solve(ctx, m.framework(defeats), sem, min(left, b.ExtensionSteps))
+		if sem != SemGrounded {
+			left -= sol.steps
+		}
 		if err != nil {
+			if left <= 0 || ctx.Err() != nil {
+				return out, false
+			}
+			incomplete = true
 			continue
 		}
 		var affected []string
-		for _, r := range statementStatuses(&alt, am, labels, exts, sem, true) { // err == nil: complete
-			if baseStatus[r.StatementID] != r.Status {
+		for i, r := range statementStatuses(s, m, sol) {
+			if base[i].Status != r.Status {
 				affected = append(affected, r.StatementID)
 			}
 		}
@@ -621,7 +568,7 @@ func findPivots(ctx context.Context, s *snapshot.Snapshot, m *Mapping, sem Seman
 				Description: "withdrawing or refuting this " + c.Kind + " changes the status of the listed statements"})
 		}
 	}
-	return out
+	return out, !incomplete
 }
 
 func keys(m map[string]bool) []string {

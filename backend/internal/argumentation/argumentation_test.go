@@ -7,10 +7,37 @@ import (
 	"math"
 	"math/rand"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"elenchi/internal/snapshot"
 )
+
+// Preferred and Stable list every extension: the tests are small enough for that.
+func (f *Framework) Preferred(ctx context.Context, budget int) ([][]string, int, error) {
+	return f.extensions(ctx, SemPreferred, budget)
+}
+
+func (f *Framework) extensions(ctx context.Context, sem Semantics, budget int) ([][]string, int, error) {
+	sol, err := solve(ctx, f, sem, budget)
+	exts, _ := sol.list(math.MaxInt)
+	return exts, sol.steps, err
+}
+
+// Stable is the definition: the preferred extensions that attack every argument outside.
+func (f *Framework) Stable(preferred [][]string) [][]string {
+	out := [][]string{}
+	for _, ext := range preferred {
+		if !slices.ContainsFunc(f.Args, func(a string) bool {
+			return !slices.Contains(ext, a) && !slices.ContainsFunc(f.AttackersOf(a), func(b string) bool { return slices.Contains(ext, b) })
+		}) {
+			out = append(out, ext)
+		}
+	}
+	return out
+}
 
 func TestGroundedChain(t *testing.T) {
 	// a -> b -> c : a IN, b OUT, c IN
@@ -71,19 +98,71 @@ func TestSelfAttackerNeverIn(t *testing.T) {
 	}
 }
 
-func TestPreferredBudget(t *testing.T) {
-	// 15 independent mutual attacks: 2^15 preferred extensions, a genuinely hard case.
+// tangle is one clash of n arguments: each is at odds with the next, and attacks one at random.
+func tangle(rng *rand.Rand, n int) *Framework {
 	var args []string
 	var attacks []Attack
-	for i := 0; i < 15; i++ {
-		a, b := fmt.Sprintf("a%02d", i), fmt.Sprintf("b%02d", i)
-		args = append(args, a, b)
-		attacks = append(attacks, Attack{a, b}, Attack{b, a})
+	for i := 0; i < n; i++ {
+		args = append(args, fmt.Sprintf("a%04d", i))
 	}
-	f := NewFramework(args, attacks)
-	_, _, err := f.Preferred(context.Background(), 50)
-	if err != ErrBudgetExhausted {
+	for i, a := range args {
+		attacks = append(attacks, Attack{a, args[(i+1)%n]}, Attack{args[(i+1)%n], a}, Attack{a, args[rng.Intn(n)]})
+	}
+	return NewFramework(args, attacks)
+}
+
+func TestPreferredBudget(t *testing.T) {
+	f := tangle(rand.New(rand.NewSource(1)), 60)
+	exts, steps, err := f.Preferred(context.Background(), 50)
+	if err != ErrBudgetExhausted || len(exts) == 0 || steps > 60 {
+		t.Fatalf("expected budget exhaustion with something found, got %d extensions in %d steps, %v", len(exts), steps, err)
+	}
+}
+
+// However large and tangled the debate, the search ends when its budget does.
+func TestPreferredStopsInTime(t *testing.T) {
+	f := tangle(rand.New(rand.NewSource(1)), 3000)
+	start := time.Now()
+	sol, err := solve(context.Background(), f, SemPreferred, DefaultBudget().ExtensionSteps)
+	if err != ErrBudgetExhausted || sol.complete {
 		t.Fatalf("expected budget exhaustion, got %v", err)
+	}
+	if d := time.Since(start); d > 20*time.Second {
+		t.Fatalf("took %s", d)
+	}
+}
+
+// Clashes that nothing links are solved one by one: 40 of them have 2^40 extensions.
+func TestIndependentClashes(t *testing.T) {
+	snap := &snapshot.Snapshot{}
+	for i := 0; i < 40; i++ {
+		a, b := fmt.Sprintf("a%02d", i), fmt.Sprintf("b%02d", i)
+		for _, id := range []string{a, b} {
+			snap.Statements = append(snap.Statements, snapshot.Statement{ID: id, Kind: "FACT", Status: "UNVERIFIED"})
+		}
+		snap.Conflicts = append(snap.Conflicts,
+			snapshot.Conflict{ID: "x" + a, Kind: "REBUT", SourceStatementID: a, TargetStatementID: b, Status: "VALIDATED"},
+			snapshot.Conflict{ID: "x" + b, Kind: "REBUT", SourceStatementID: b, TargetStatementID: a, Status: "VALIDATED"})
+	}
+	for _, sem := range []Semantics{SemPreferred, SemStable} {
+		res, err := Evaluate(context.Background(), snap, sem, Profile{}, DefaultBudget())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !res.Complete || res.StepsUsed > 400 || len(res.Pivots) == 0 {
+			t.Fatalf("%s: complete=%v steps=%d pivots=%d", sem, res.Complete, res.StepsUsed, len(res.Pivots))
+		}
+		for _, st := range res.Statements {
+			if st.Status != "CREDULOUSLY_ACCEPTED" {
+				t.Fatalf("%s: %+v", sem, st)
+			}
+		}
+		if n := len(res.Extensions); n == 0 || n*40 > maxListedMembers {
+			t.Fatalf("%s: %d extensions listed", sem, n)
+		}
+		if !slices.ContainsFunc(res.Explanation, func(e string) bool { return strings.Contains(e, "extensions are listed") }) {
+			t.Fatalf("%s: the list is cut without a word: %v", sem, res.Explanation)
+		}
 	}
 }
 
@@ -309,13 +388,13 @@ func bruteForcePreferred(f *Framework) map[string]bool {
 			if mask&(1<<i) == 0 {
 				continue
 			}
-			for _, b := range f.attackersOf[f.Args[i]] {
+			for _, b := range f.AttackersOf(f.Args[i]) {
 				if has(b) { // not conflict-free
 					ok = false
 					break
 				}
 				defended := false
-				for _, c := range f.attackersOf[b] {
+				for _, c := range f.AttackersOf(b) {
 					defended = defended || has(c)
 				}
 				if !defended {
@@ -379,6 +458,38 @@ func TestPreferredMatchesBruteForce(t *testing.T) {
 		want := bruteForcePreferred(f)
 		if fmt.Sprint(got) != fmt.Sprint(want) {
 			t.Fatalf("trial %d: args=%v attacks=%v\n got %v\nwant %v", trial, args, attacks, got, want)
+		}
+
+		// What is read off the clashes is what the full list of extensions says, for both semantics.
+		stable, _, err := f.extensions(context.Background(), SemStable, 1<<20)
+		if err != nil || fmt.Sprint(stable) != fmt.Sprint(f.Stable(exts)) {
+			t.Fatalf("trial %d: attacks=%v\nstable %v (%v)\n  want %v", trial, attacks, stable, err, f.Stable(exts))
+		}
+		for sem, exts := range map[Semantics][][]string{SemPreferred: exts, SemStable: stable} {
+			whole, _ := solve(context.Background(), f, sem, 1<<20)
+			for budget := 0; budget < 12; budget += 1 + rng.Intn(3) {
+				part, err := solve(context.Background(), f, sem, budget)
+				if part.complete != (err == nil) && sem == SemPreferred {
+					t.Fatalf("trial %d: complete=%v with %v", trial, part.complete, err)
+				}
+				for i, a := range f.Args {
+					in := 0
+					for _, e := range exts {
+						if slices.Contains(e, a) {
+							in++
+						}
+					}
+					want := acceptance{credulous: in > 0, skeptical: in > 0 && in == len(exts), settled: true}
+					if whole.accepted[i] != want {
+						t.Fatalf("trial %d %s: attacks=%v %s = %+v, want %+v", trial, sem, attacks, a, whole.accepted[i], want)
+					}
+					// Cut short, it may know less but never says anything false.
+					got := part.accepted[i]
+					if len(exts) > 0 && (got.credulous && !want.credulous || got.skeptical && !want.skeptical || got.settled && got != want) {
+						t.Fatalf("trial %d %s budget %d: attacks=%v %s = %+v, want %+v", trial, sem, budget, attacks, a, got, want)
+					}
+				}
+			}
 		}
 	}
 }

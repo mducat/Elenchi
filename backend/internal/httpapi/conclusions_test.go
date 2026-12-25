@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +13,7 @@ import (
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/config"
+	"elenchi/internal/store"
 )
 
 type conclusionView struct {
@@ -319,5 +322,27 @@ func TestSynthesisOfRewordedClaims(t *testing.T) {
 	}
 	if v.text(answer.ID) != "The agency published the figures" || v.Prompts[questions[0].ID] == "" {
 		t.Errorf("the answer to the question: %+v", v.Claims)
+	}
+}
+
+// Past the size that is read, the latest claims are left out with their arguments, and the
+// synthesis still reads.
+func TestSynthesisBeyondTheSizeRead(t *testing.T) {
+	h := devServer(t)
+	d, _, _ := newArgument(t, h, handles("ana")[0])
+	st, err := store.Open(context.Background(), os.Getenv("ELENCHI_TEST_DATABASE_URL"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.Pool.Exec(context.Background(), `WITH made AS (
+		INSERT INTO statement (id, text, kind, language, granularity, created_at)
+		SELECT gen_random_uuid(), 'Claim number ' || i, 'FACT', 'en', (SELECT granularity FROM statement LIMIT 1), now() - interval '1 day'
+		FROM generate_series(1, $2::int) i RETURNING id)
+		INSERT INTO debate_statement (debate_id, statement_id) SELECT $1::uuid, id FROM made`, d, store.MaxSnapshotRows); err != nil {
+		t.Fatal(err)
+	}
+	if v := synthesisOf(t, h, "", d, ""); v.Counts.Arguments != 0 || v.Counts.Claims != store.MaxSnapshotRows {
+		t.Fatalf("counts = %+v", v.Counts)
 	}
 }

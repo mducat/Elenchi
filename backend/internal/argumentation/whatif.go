@@ -78,12 +78,12 @@ func statuses(ctx context.Context, s *snapshot.Snapshot, sem Semantics, p Profil
 		raw = append(raw, Attack{From: a.From, To: a.To})
 	}
 	defeats, _ := ApplyValuePreferences(raw, values, p)
-	labels, exts, _, err := computeSemantics(ctx, m.framework(defeats), sem, b)
+	sol, err := solve(ctx, m.framework(defeats), sem, b.ExtensionSteps)
 	if err != nil {
 		return nil
 	}
 	out := map[string]string{}
-	for _, r := range statementStatuses(s, m, labels, exts, sem, true) {
+	for _, r := range statementStatuses(s, m, sol) {
 		out[r.StatementID] = r.Status
 	}
 	return out

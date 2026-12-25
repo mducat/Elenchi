@@ -5,7 +5,7 @@
 	import ClaimArrow from './ClaimArrow.svelte';
 
 	/**
-	 * `type`: what gives the box its colour (see typeColours); none for the claim itself.
+	 * `type`: what gives the box its colour (see typeColours); none for a thesis.
 	 * `own`: it is not the type of the argument, so the box says it.
 	 */
 	interface Box { text: string; type?: string; own?: boolean; href?: string; onclick?: (e: MouseEvent) => void }
@@ -16,8 +16,8 @@
 	{#if b.own}<small>{tOr(`scheme.${b.type}`, b.type!)}</small>{/if}{b.text}
 {/snippet}
 {#snippet box(b: Box)}
-	{#if b.href}<a class="claim-box" class:thesis={!b.type} style={tint(b.type ?? '')} href={b.href} onclick={b.onclick}>{@render content(b)}</a>
-	{:else}<div class="claim-box" class:thesis={!b.type} style={tint(b.type ?? '')}>{@render content(b)}</div>{/if}
+	{#if b.href}<a class="claim-box" class:thesis={(b.type ?? 'thesis') === 'thesis'} style={tint(b.type ?? 'thesis')} href={b.href} onclick={b.onclick}>{@render content(b)}</a>
+	{:else}<div class="claim-box" class:thesis={(b.type ?? 'thesis') === 'thesis'} style={tint(b.type ?? 'thesis')}>{@render content(b)}</div>{/if}
 {/snippet}
 
 <div class="figure">

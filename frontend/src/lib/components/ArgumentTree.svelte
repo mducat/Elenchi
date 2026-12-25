@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The points of a debate as trees, the theses on the left. One dot per point: its text
 	// shows next to it, and choosing it opens it in the step-by-step reading.
-	import { isObjection, openPoints, pathTo, placePoints, typeOf, type Placed, type Point } from '$lib/argumentTree';
-	import { t, tOr } from '$lib/i18n.svelte';
+	import { isObjection, lookOf, openPoints, pathTo, placePoints, typeOf, type Placed, type Point } from '$lib/argumentTree';
+	import { t } from '$lib/i18n.svelte';
+	import { lookName } from '$lib/typeColours.svelte';
 	import PointDot from './PointDot.svelte';
 
 	let { theses, loose, current, read, onpick }: {
@@ -61,8 +62,8 @@
 		return shown.y < height / 2 ? { w, left, top: shown.y + 20 } : { w, left, bottom: height - shown.y + 20 };
 	});
 	const role = (p: Point) =>
-		p.link ? t(`steps.${p.link}`) + (p.link === 'supports' ? ` · ${tOr(`scheme.${typeOf(p)}`, typeOf(p))}` : '')
-		: p.answer ? t('steps.possibleAnswer') : p.children.length ? t('steps.thesis') : t('steps.loose');
+		p.link ? t(`steps.${p.link}`) + (p.link === 'supports' ? ` · ${lookName(typeOf(p))}` : '')
+		: lookName(lookOf(p)) + (p.children.length || p.answer ? '' : `, ${t('steps.loose')}`);
 
 	// ---- One tab stop; the arrows follow the drawing: right goes deeper, down to the next line.
 	let box = $state<HTMLElement | null>(null);
@@ -105,7 +106,7 @@
 					onclick={() => { pointed = null; onpick(p); }}
 					onpointerenter={(e) => e.pointerType === 'mouse' && (pointed = p.key)}
 					onfocus={() => { focused = p.key; pointed = p.key; }} onblur={() => (pointed = null)}>
-					<PointDot type={typeOf(p)} square={isObjection(p)} read={read.has(p.id)} thesis={!p.parent} current={p.key === current.key} />
+					<PointDot type={lookOf(p)} square={isObjection(p)} read={read.has(p.id)} current={p.key === current.key} />
 					{#if d.folded}<span class="folded">+{d.folded}</span>{/if}
 				</button>
 			{/each}

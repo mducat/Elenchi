@@ -3,9 +3,10 @@
 	// is said for and against them come from the graph; what is agreed, disputed or missing is
 	// picked and worded by the server.
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, typeOf, type Point, type Reading } from '$lib/argumentTree';
+	import { inOrder, isObjection, lookOf, type Point, type Reading } from '$lib/argumentTree';
 	import type { AnswerMove, DebateAnswers as Answers, DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
-	import { i18n, t, tOr } from '$lib/i18n.svelte';
+	import { i18n, t } from '$lib/i18n.svelte';
+	import { lookName } from '$lib/typeColours.svelte';
 	import { writer } from '$lib/writing.svelte';
 	import AddLine from './AddLine.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
@@ -89,7 +90,7 @@
 		const shown = theses.slice(0, MANY).flatMap((p) => sides(p).flatMap((s) => s.points.slice(0, s.show).map(({ c }) => c)));
 		const agreed = (section('agreed')?.items ?? []).slice(0, 5).flatMap((it) => points.get(quoted(it)[0]?.ref?.id ?? '') ?? []);
 		return {
-			types: [...new Set([...shown, ...agreed].filter((c) => !isObjection(c)).map(typeOf))].filter((type) => type),
+			types: [...new Set([...shown, ...agreed].filter((c) => !isObjection(c)).map(lookOf))].filter((type) => type),
 			objections: shown.some(isObjection)
 		};
 	});
@@ -134,7 +135,7 @@
 	});
 	const box = (s: SummarySegment) => {
 		const p = points.get(s.ref!.id);
-		return { text: text(s), type: p ? typeOf(p) || (p.link ? 'other' : '') : 'other', href: href(s.ref!.id), onclick: (e: MouseEvent) => follow(e, s.ref!.id) };
+		return { text: text(s), type: (p && lookOf(p)) || 'other', href: href(s.ref!.id), onclick: (e: MouseEvent) => follow(e, s.ref!.id) };
 	};
 </script>
 
@@ -148,7 +149,7 @@
 {#snippet row(p: Point | undefined, id: string, words: string, note = '', context = '')}
 	<li>
 		<a class="point" href={href(id)} onclick={(e) => follow(e, id)}>
-			<PointDot type={p ? typeOf(p) : ''} square={!!p && isObjection(p)} read />
+			<PointDot type={p ? lookOf(p) : ''} square={!!p && isObjection(p)} read />
 			<span>{words}{#if note}{' '}<small>{note}</small>{/if}{#if context}<span class="context">{context}</span>{/if}</span>
 		</a>
 	</li>
@@ -176,7 +177,7 @@
 				{#each theses.slice(0, MANY) as p (p.key)}
 					{@const s = stand(p)}
 					<li class="card">
-						<h3><a href={href(p.id)} onclick={(e) => follow(e, p.id)}>{p.text}</a></h3>
+						<h3><PointDot type={lookOf(p)} read /><a href={href(p.id)} onclick={(e) => follow(e, p.id)}>{p.text}</a></h3>
 						{#if s}<p class="stand {s.tone}">{t(s.key, { n: s.n ?? 0 })}</p>{/if}
 						{#each sides(p) as side}
 							{@const { add: more } = side}
@@ -201,7 +202,7 @@
 			{#if legend.types.length || legend.objections}
 				<ul class="legend" aria-label={t('summary.legend')}>
 					{#if legend.types.length}<li aria-hidden="true">{t('summary.legend')}</li>{/if}
-					{#each legend.types as type}<li><PointDot {type} read />{tOr(`scheme.${type}`, type)}</li>{/each}
+					{#each legend.types as type}<li><PointDot {type} read />{lookName(type)}</li>{/each}
 					{#if legend.objections}<li><PointDot type="objection" square read />{t('summary.legendObjection')}</li>{/if}
 				</ul>
 			{/if}
@@ -283,7 +284,8 @@
 	.theses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; }
 	.theses:has(> :nth-child(3):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 	.theses .card { display: flex; flex-direction: column; }
-	.theses h3 { font-size: clamp(1.25rem, 1.8vw, 1.5rem); line-height: 1.25; margin-bottom: 8px; text-wrap: pretty; }
+	.theses h3 { display: flex; gap: 11px; font-size: clamp(1.25rem, 1.8vw, 1.5rem); line-height: 1.25; margin-bottom: 8px; text-wrap: pretty; }
+	.theses h3 :global(.dot) { margin-top: 5px; }
 	h3 a { color: inherit; text-decoration: none; }
 	h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
 	.stand { margin: 0; color: var(--ink-3); }

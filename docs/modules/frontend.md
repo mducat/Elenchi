@@ -9,7 +9,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 |---|---|
 | `/` | Debates |
 | `/debates/[id]` | A debate |
-| `/debates/[id]/graph` | The debate on one map: the points most discussed are written out, the others are dots; choosing one opens what bears on it |
+| `/debates/[id]/graph` | The debate on one map: the points most discussed are written out, the others are dots; choosing one opens what bears on it. « Tout réduire » (`?reduced=1`) shows all of it in the frame, as dots |
 | `/debates/[id]/synthesis` | What the debate comes to, as an article; concluding it and reopening it. `?n=` shows an earlier synthesis |
 | `/debates/[id]/focus` | One suggested action at a time (prototype) |
 | `/statements/[id]`, `/users/[handle]` | Statement and profile |
@@ -29,7 +29,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `focus.ts` | Builds and ranks the focus-mode cards |
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
-| `argumentMap.ts`, `components/DebateMap.svelte` | Graph view: which points of the debate are written out, drawn as dots or folded, and where. Same trees as the Arguments tab. A point glides from where it was seen to its new place, and what was just added or changed is ringed; nothing moves when the system asks for reduced motion |
+| `argumentMap.ts`, `components/DebateMap.svelte` | Graph view: which points of the debate are written out, drawn as dots or folded, and where. Same trees as the Arguments tab, plus one per concept: its definitions, and what follows from them alone. `drawMap` writes the main points out and may be higher than the frame, `fitMap` never is. A point glides from where it was seen to its new place, and what was just added or changed is ringed; nothing moves when the system asks for reduced motion |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/SynthesisArticle.svelte` | The synthesis: each point first with what leaves it unsettled, then with the whole exchange |
 | `themes.ts`, `components/ThemePicker.svelte`, `DebateThemes.svelte` | What a debate is about, from a fixed list: choosing up to three themes, and what leads from one to the debates that have it |
@@ -50,7 +50,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `routes/settings`, `routes/debates/[id]/settings`, `components/SettingsForm.svelte`, `ChoiceField.svelte` | What somebody changes for themselves, and the rules of a debate |
 | `components/CriticalQuestions.svelte`, `Research.svelte` | The questions each argument leaves open, and what is being looked for to answer them |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
-| `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`) |
+| `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`). Possible answers, theses, concepts and definitions have a colour of their own, the same everywhere (`lookOf`) |
 | `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
 | `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |

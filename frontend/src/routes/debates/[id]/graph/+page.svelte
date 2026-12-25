@@ -3,15 +3,16 @@
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, readDebate, saidIn, typeOf, type Point } from '$lib/argumentTree';
+	import { inOrder, isObjection, lookOf, looksOf, readDebate, saidIn, typeOf, type Point } from '$lib/argumentTree';
 	import DebateMap from '$lib/components/DebateMap.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
 	import PointDot from '$lib/components/PointDot.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import TrustIndicator from '$lib/components/TrustIndicator.svelte';
-	import { i18n, t, tOr } from '$lib/i18n.svelte';
+	import { i18n, t } from '$lib/i18n.svelte';
+	import { lookName, tint } from '$lib/typeColours.svelte';
 	import { followDebate } from '$lib/live.svelte';
-	import type { CriticalQuestion, Debate, Graph, GraphNode, Standing, TrustIndicator as Trust } from '$lib/types';
+	import type { Concept, CriticalQuestion, Debate, Graph, GraphNode, Standing, TrustIndicator as Trust } from '$lib/types';
 	import { session } from '$lib/session.svelte';
 	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
@@ -19,13 +20,13 @@
 
 	let debate = $state<Debate | null>(null);
 	readOnlyWhen(() => closedBy(debate));
-	interface Loaded { graph: Graph; standing: Standing | null }
+	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[] }
 	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');
 
 	const fetchMap = async (): Promise<Loaded> => {
-		const [graph, standing] = await Promise.all([api.graph(id), api.standing(id).catch(() => null)]);
-		return { graph, standing };
+		const [graph, standing, words] = await Promise.all([api.graph(id), api.standing(id).catch(() => null), api.concepts(id).catch(() => null)]);
+		return { graph, standing, concepts: words?.concepts ?? [] };
 	};
 	$effect(() => {
 		void id;
@@ -35,7 +36,7 @@
 			.catch((e) => (error = errorMessage(e)));
 	});
 
-	const reading = $derived(shown && readDebate(shown.graph, shown.standing?.answers ? shown.standing.main_claims : [], session.user?.settings?.list_order === 'WRITTEN'));
+	const reading = $derived(shown && readDebate(shown.graph, shown.standing?.answers ? shown.standing.main_claims : [], session.user?.settings?.list_order === 'WRITTEN', shown.concepts));
 	const all = $derived(reading ? inOrder(reading.theses) : []);
 	/** By the id a claim keeps when it is reworded. */
 	const places = $derived(new Map([...(reading?.loose ?? []), ...all.filter((p) => !p.elsewhere)].map((p) => [p.first, p])));
@@ -62,12 +63,21 @@
 	// ---- The point being looked at, kept in the address so that a link opens the map on it.
 	let at = $state('');
 	const current = $derived(places.get(at) ?? null);
+	function note(key: string, value: string) {
+		const url = new URL(location.href);
+		if (value) url.searchParams.set(key, value);
+		else url.searchParams.delete(key);
+		history.replaceState(history.state, '', url);
+	}
 	function look(first: string) {
 		at = first;
-		const url = new URL(location.href);
-		if (first) url.searchParams.set('select', first);
-		else url.searchParams.delete('select');
-		history.replaceState(history.state, '', url);
+		note('select', first);
+	}
+	/** The whole debate in the frame, as dots. */
+	let reduced = $state(page.url.searchParams.has('reduced'));
+	function reduce() {
+		reduced = !reduced;
+		note('reduced', reduced ? '1' : '');
 	}
 	/** Choosing the current point again goes back up. */
 	const pick = (p: Point) => look(p.first === at ? (p.parent?.first ?? '') : p.first);
@@ -119,11 +129,11 @@
 	let searchInput = $state<HTMLInputElement | null>(null);
 
 	// ---- What the card says of the current point.
-	const typeName = (type: string) => (type === 'objection' ? t('steps.objection') : tOr(`scheme.${type}`, type));
-	const types = $derived([...new Set(all.map(typeOf).filter(Boolean))]);
+	const looks = $derived(looksOf([...all, ...(reading?.loose ?? [])]));
 	const role = (p: Point) =>
-		p.link ? [t(`steps.${p.link}`), typeOf(p) === 'objection' ? '' : typeOf(p) && typeName(typeOf(p))].filter(Boolean).join(' · ')
-		: t(p.answer ? 'steps.possibleAnswer' : p.children.length ? 'steps.thesis' : 'steps.loose');
+		p.link === 'supports' ? `${t('steps.supports')} · ${lookName(typeOf(p))}`
+		: p.link ? t(`steps.${p.link}`)
+		: lookName(lookOf(p)) + (p.children.length || p.answer || p.kind === 'CONCEPT' ? '' : `, ${t('steps.loose')}`);
 	const MARK: Record<string, 'mark.stands' | 'mark.fails' | 'mark.undecided'> = { ACCEPTED: 'mark.stands', REJECTED: 'mark.fails', UNDECIDED: 'mark.undecided' };
 	/** The other reasons of the same argument: it needs them all. */
 	const together = $derived(current?.link === 'supports' ? current.parent!.children.filter((p) => p !== current && p.link === 'supports' && p.argument!.id === current.argument!.id) : []);
@@ -193,7 +203,7 @@
 	// Live updates. Redrawing the map under the reader's eyes would lose their place, so changes
 	// by others are offered, not applied.
 	let incoming = $state.raw<Loaded | null>(null);
-	const signature = (g?: Graph) => (g ? [...g.nodes.map((n) => n.id + n.status), ...g.edges.map((e) => e.id + e.status)].sort().join('|') : '');
+	const signature = (m: Loaded | null) => (m ? [...m.graph.nodes.map((n) => n.id + n.status), ...m.graph.edges.map((e) => e.id + e.status), ...m.concepts.flatMap((c) => [c.id, ...c.meanings.map((x) => c.id + x.canonical_id)])].sort().join('|') : '');
 	$effect(() => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const stop = followDebate(id, () => {
@@ -202,7 +212,7 @@
 				try {
 					const [d, m] = await Promise.all([api.getDebate(id), fetchMap()]);
 					debate = d;
-					incoming = signature(m.graph) === signature(shown?.graph) ? null : m;
+					incoming = signature(m) === signature(shown) ? null : m;
 				} catch {
 					/* keep the current map */
 				}
@@ -253,6 +263,12 @@
 			{/each}
 			<span class="found" role="status">{lit ? (matches ? t('graph.matches', { n: matches }) : t('graph.noMatch')) : ''}</span>
 		</div>
+		{#if reading?.theses.length}
+			<button class="reduce" title={t(reduced ? 'graph.enlargeHint' : 'graph.reduceHint')} onclick={reduce}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d={reduced ? 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7' : 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7'} /></svg>
+				{t(reduced ? 'graph.enlarge' : 'graph.reduce')}
+			</button>
+		{/if}
 	</header>
 
 	<main class:with-card={current}>
@@ -268,23 +284,23 @@
 				</div>
 			{:else}
 				{#if reading.theses.length}
-					<div class="drawn"><DebateMap theses={reading.theses} {statuses} current={current && reading.loose.includes(current) ? null : current} {lit} {news} onpick={pick} onmenu={(p, where) => add(p?.id, where)} /></div>
+					<div class="drawn"><DebateMap theses={reading.theses} loose={reading.loose} {reduced} {statuses} current={current && !reduced && reading.loose.includes(current) ? null : current} {lit} {news} onpick={pick} onmenu={(p, where) => add(p?.kind === 'CONCEPT' ? undefined : p?.id, where)} /></div>
 				{/if}
-				{#if loose.length}
+				{#if loose.length && !(reduced && reading.theses.length)}
 					<section class="loose" data-no-busy class:alone={!reading.theses.length} aria-labelledby="loose-h">
 						<h2 id="loose-h">{t('map.other')} <span>{t('map.otherNote')}</span></h2>
 						<ul>
 							{#each everyLoose || !reading.theses.length ? loose : loose.slice(0, LOOSE) as p (p.key)}
-								<li><button class:current={p === current} class:added={news.has(p.first)} aria-pressed={p === current} onclick={() => pick(p)} oncontextmenu={(e) => { e.preventDefault(); add(p.id, { x: e.clientX, y: e.clientY }); }}>{p.text}</button></li>
+								<li><button style={tint(lookOf(p))} class:current={p === current} class:added={news.has(p.first)} aria-pressed={p === current} onclick={() => pick(p)} oncontextmenu={(e) => { e.preventDefault(); add(p.id, { x: e.clientX, y: e.clientY }); }}>{p.text}</button></li>
 							{/each}
 							{#if reading.theses.length && loose.length > LOOSE}<li><button class="more" onclick={() => (everyLoose = !everyLoose)}>{everyLoose ? t('graph.fewer') : t('graph.others', { n: loose.length - LOOSE })}</button></li>{/if}
 						</ul>
 					</section>
 				{/if}
-				{#if types.length}
+				{#if looks.length}
 					<ul class="legend" aria-label={t('graph.howToRead')}>
-						{#each types as type}<li><PointDot {type} square={type === 'objection'} read />{typeName(type)}</li>{/each}
-						<li>{t('graph.legend')}</li>
+						{#each looks as type}<li><PointDot {type} square={type === 'objection'} read />{lookName(type)}</li>{/each}
+						<li>{t('graph.legend')}{#if !reduced}{' '}{t('graph.legendFolded')}{/if}</li>
 					</ul>
 				{/if}
 			{/if}
@@ -294,7 +310,7 @@
 			{@const p = current}
 			<aside aria-live="polite" aria-label={t('graph.selected')}>
 				<header>
-					<p class="role">{role(p)}</p>
+					<p class="role"><PointDot type={lookOf(p)} square={isObjection(p)} read /><span>{role(p)}</span></p>
 					<button class="close" aria-label={t('graph.seeAll')} title={t('graph.seeAll')} onclick={() => look('')}>×</button>
 				</header>
 				<p class="full">{p.text}</p>
@@ -308,19 +324,24 @@
 					<ul class="others" data-no-busy>{#each together as other (other.key)}<li><button onclick={() => look(other.first)}>{other.text}</button></li>{/each}</ul>
 				{/if}
 				{#if p.kind === 'FACT' && trust}<TrustIndicator {trust} compact />{/if}
-				<div class="actions">
-					{#if writer.handle}
-						<button class="primary" onclick={(e) => add(p.id, under(e))}>{t('quick.menu')}</button>
-						{#if p.link === 'supports'}<button onclick={(e) => add(p.argument!.id, under(e))}>{t('quick.undercut')}</button>{/if}
-						<a class="btn" href={`/debates/${id}?tab=arguments&point=${p.id}&reply=1`}>{t('reply.button')}</a>
-					{/if}
-					<a class="btn" href={`/debates/${id}?tab=arguments&point=${p.id}`}>{t('summary.readOn')}</a>
-				</div>
-				<ul class="links">
-					{#if p.link === 'supports' && p.argument!.openQuestions}<li><a href={`/debates/${id}?tab=questions`}>{t('graph.openQuestions', { n: p.argument!.openQuestions })}</a></li>{/if}
-					<li><a href={`/statements/${p.id}`}>{t('graph.openStatement')}</a></li>
-					{#if p.children.some((c) => c.link === 'supports')}<li><a href={`/debates/${id}?tab=analysis&whatif=${p.id}`}>{t('whatif.fromGraph')}</a></li>{/if}
-				</ul>
+				{#if p.kind === 'CONCEPT'}
+					<p>{p.children.length ? t('concepts.count', { n: p.children.length }) : t('concepts.notYet')}</p>
+					<div class="actions"><a class="btn" href={`/debates/${id}?tab=concepts`}>{t('graph.openConcept')}</a></div>
+				{:else}
+					<div class="actions">
+						{#if writer.handle}
+							<button class="primary" onclick={(e) => add(p.id, under(e))}>{t('quick.menu')}</button>
+							{#if p.link === 'supports'}<button onclick={(e) => add(p.argument!.id, under(e))}>{t('quick.undercut')}</button>{/if}
+							<a class="btn" href={`/debates/${id}?tab=arguments&point=${p.id}&reply=1`}>{t('reply.button')}</a>
+						{/if}
+						<a class="btn" href={`/debates/${id}?tab=arguments&point=${p.id}`}>{t('summary.readOn')}</a>
+					</div>
+					<ul class="links">
+						{#if p.link === 'supports' && p.argument!.openQuestions}<li><a href={`/debates/${id}?tab=questions`}>{t('graph.openQuestions', { n: p.argument!.openQuestions })}</a></li>{/if}
+						<li><a href={`/statements/${p.id}`}>{t('graph.openStatement')}</a></li>
+						{#if p.children.some((c) => c.link === 'supports')}<li><a href={`/debates/${id}?tab=analysis&whatif=${p.id}`}>{t('whatif.fromGraph')}</a></li>{/if}
+					</ul>
+				{/if}
 			</aside>
 		{/if}
 	</main>
@@ -352,10 +373,12 @@
 	.search input:focus { outline: none; }
 	.clear { padding: 0 6px; border: none; background: none; font-size: 1.4rem; line-height: 1; }
 	kbd { padding: 0 .4em; border: 1px solid var(--rule); border-radius: 4px; font: .8rem var(--mono); }
-	.filters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+	.filters { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.filters button { min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: .95rem; }
 	.filters button.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
 	.found { color: var(--ink-3); }
+	.reduce { display: flex; align-items: center; gap: 8px; justify-self: end; min-height: 40px; padding: 0 16px; border-color: var(--ink); border-radius: 999px; font-size: .95rem; white-space: nowrap; }
+	.reduce svg { width: 17px; height: 17px; }
 
 	main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 0 20px 16px; }
 	main.with-card { grid-template-columns: minmax(0, 1fr) 21rem; }
@@ -369,8 +392,8 @@
 	.loose h2 span { font-weight: 400; color: var(--ink-3); }
 	.loose ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 	.loose li { max-width: 100%; }
-	.loose button { max-width: 22rem; min-height: 40px; text-align: left; border-color: var(--field); }
-	.loose button.current { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+	.loose button { max-width: 22rem; min-height: 40px; text-align: left; border-color: transparent; background: var(--t); color: var(--t-ink); }
+	.loose button.current { outline: 3px solid var(--ink); outline-offset: 2px; }
 	.loose .added { animation: arrive .4s ease-out, call 1s ease-out .4s 3; }
 	@keyframes arrive { from { opacity: 0; transform: scale(.8); } }
 	@keyframes call { from { outline: 3px solid var(--accent); outline-offset: 0; } to { outline: 3px solid transparent; outline-offset: 8px; } }
@@ -378,14 +401,15 @@
 
 	.legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--rule); list-style: none; font-size: .9rem; color: var(--ink-3); }
 	.legend li { display: flex; align-items: center; gap: 7px; }
-	.legend :global(.dot) { width: 14px; height: 14px; }
+	.legend :global(.dot), .role :global(.dot) { width: 14px; height: 14px; }
+	.legend :global(.dot.concept), .role :global(.dot.concept) { width: 21px; }
 
 	aside { min-height: 0; overflow-y: auto; padding: 18px 20px; border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }
 	aside { animation: open .3s ease-out; }
 	@keyframes open { from { opacity: 0; transform: translateY(8px); } }
 	aside header { display: flex; align-items: flex-start; gap: 8px; }
-	.role { flex: 1; margin: 0; color: var(--ink-3); }
-	.role::first-letter, .state::first-letter { text-transform: uppercase; }
+	.role { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-3); }
+	.role span::first-letter, .state::first-letter { text-transform: uppercase; }
 	.close { width: 44px; height: 44px; margin: -10px -12px 0 0; padding: 0; border: none; background: none; font-size: 1.6rem; line-height: 1; color: var(--ink-3); }
 	.full { margin: 4px 0 8px; font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
 	.state { color: var(--ink-2); }
@@ -407,9 +431,12 @@
 	.toast .later { border: none; background: none; color: inherit; }
 
 	@media (max-width: 760px) {
-		.screen > header { grid-template-columns: auto minmax(0, 1fr); padding: 8px 12px; }
+		.screen > header { grid-template-columns: auto minmax(0, 1fr) auto; padding: 8px 12px; }
+		h1 { grid-column: 2 / 4; }
 		h1 { font-size: 1.05rem; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
-		.search { grid-column: 1 / -1; }
+		.search { grid-column: 1 / 3; }
+		.reduce { grid-area: 2 / 3; min-height: 44px; }
+		.filters { grid-column: 1 / -1; }
 		kbd { display: none; }
 		.filters { flex-wrap: nowrap; margin: 0 -12px; padding: 2px 12px; overflow-x: auto; }
 		.filters > * { flex: none; }

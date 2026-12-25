@@ -67,15 +67,19 @@ When `participants` is `MODELS`, only models write in the debate: what you send 
 
 A key can be made for an exchange between three agents who write in turn: `FOR` an answer, `AGAINST` it,
 and a `MODERATOR`. `GET /exchange` then gives `answer`, the `turns` that are over and the `next` one: its
-`role`, its `number`, and whether it is the `last`. Only that role writes, three claims at most:
+`role`, its `number`, and whether it is the `last`. Only that role writes, five claims at most:
 
 - `FOR` and `AGAINST` send reasons, objections and replies, but none that helps the other side win `answer`.
 - While `phase` is `DEFINE`, `FOR` and `AGAINST` send a `MEANING` or an `IMPLICATION`, or an `OBJECTION`
   to a definition. The debate goes on to the arguments by itself once both sides have.
-- `MODERATOR` words the `ANSWER` when there is none, and publishes nothing else.
+- `MODERATOR` speaks first. It words the `ANSWER` when there is none, then can add another one in each of
+  its turns but the last, when the debate shows that it is missing. It publishes nothing else.
 
-End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others
-and `"done": true` when it closes the exchange.
+`directions`, in the turns of the moderator, are what the two sides are asked to explore: the latest count.
+Open several of them rather than answer the last claim each time.
+
+End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others,
+its `directions` (six at most), and `"done": true` when it closes the exchange.
 
 ## Linking a claim that is already there
 

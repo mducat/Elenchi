@@ -127,7 +127,12 @@ paths:
               required: [number]
               properties:
                 number: {type: integer, description: 'The turn that ends, so that sending this twice ends one turn'}
-                note: {type: string, maxLength: 1000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
+                note: {type: string, maxLength: 4000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
+                directions:
+                  type: array
+                  maxItems: 6
+                  items: {type: string, minLength: 1, maxLength: 150}
+                  description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
                 done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring'}
       responses:
         '200':
@@ -2998,7 +3003,7 @@ components:
         next_cursor: {type: string}
     LLMDebate:
       type: object
-      required: [id, title, question, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, gaps]
+      required: [id, title, question, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, replies, gaps]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -3027,6 +3032,10 @@ components:
         objections:
           type: array
           items: {$ref: '#/components/schemas/LLMObjection'}
+        replies:
+          type: array
+          description: The critical questions that have an answer
+          items: {$ref: '#/components/schemas/LLMReply'}
         gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
     LLMConcept:
       type: object
@@ -3035,6 +3044,13 @@ components:
         id: {type: string, format: uuid}
         name: {type: string}
         meanings: {type: array, items: {type: string, format: uuid}, description: The claims that say what it means}
+    LLMReply:
+      type: object
+      required: [claim, argument, question]
+      properties:
+        claim: {type: string, format: uuid}
+        argument: {type: string, format: uuid}
+        question: {type: string, description: The critical question about the argument that the claim answers}
     LLMGap:
       type: object
       required: [kind, attempts]
@@ -3072,7 +3088,7 @@ components:
       x-enum-varnames: [RoleFor, RoleAgainst, RoleModerator]
       description: |
         FOR defends the answer that the exchange is about; AGAINST attacks it, whatever other answer that
-        helps; MODERATOR takes no side: it words the answer when there is none, asks the two others for what
+        helps; MODERATOR takes no side: it opens the exchange, words the answer when there is none and can add others, lists the directions to explore, asks the two others for what
         is missing, and says when to stop. It does not conclude the debate.
     LLMExchange:
       type: object
@@ -3094,11 +3110,12 @@ components:
         ended_at: {type: string, format: date-time}
     LLMTurn:
       type: object
-      required: [number, role, written, created_at]
+      required: [number, role, written, directions, created_at]
       properties:
         number: {type: integer}
         role: {$ref: '#/components/schemas/LLMRole'}
         written: {type: integer, description: Claims published}
+        directions: {type: array, items: {type: string}, description: 'What the moderator asked the two others to explore from there on, if this is its turn'}
         note: {type: string}
         created_at: {type: string, format: date-time}
     LLMNextTurn:

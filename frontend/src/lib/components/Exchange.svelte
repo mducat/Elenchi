@@ -16,9 +16,9 @@
 	let busy = $state(false);
 	let answer = $state('');
 	let model = $state('sonnet');
-	let turns = $state(12);
+	let turns = $state(24);
 	const last = $derived(all?.[0]);
-	const notes = $derived(last?.turns.filter((x) => x.note) ?? []);
+	const notes = $derived(last?.turns.filter((x) => x.note || x.directions.length) ?? []);
 	const canStart = $derived(!!session.handle && open && !last?.next);
 
 	async function act(work: () => Promise<unknown>) {
@@ -81,16 +81,26 @@
 			</div>
 		{/if}
 		{#if notes.length}
-			<dl>
-				{#each notes as n (n.number)}
-					<dt>{!last.next && last.end_reason !== 'STOPPED' && n === last.turns.at(-1) ? t('agents.summary') : t('agents.note', { n: n.number })}</dt>
-					<dd>{n.note}</dd>
-				{/each}
-			</dl>
+			{@const latest = notes.at(-1)!}
+			{@render said([latest])}
+			{#if notes.length > 1}
+				<details><summary>{t('agents.earlier', { n: notes.length - 1 })}</summary>{@render said(notes.slice(0, -1))}</details>
+			{/if}
 		{/if}
 	{:else}
 		<p class="muted">{t('agents.intro')}</p>
 	{/if}
+	{#snippet said(list: Exchange['turns'])}
+		<dl>
+			{#each list as n (n.number)}
+				<dt>{!last?.next && last?.end_reason !== 'STOPPED' && n === last?.turns.at(-1) ? t('agents.summary') : t('agents.note', { n: n.number })}</dt>
+				<dd>
+					{n.note}
+					{#if n.directions.length}<ul aria-label={t('agents.directions')}>{#each n.directions as d}<li>{d}</li>{/each}</ul>{/if}
+				</dd>
+			{/each}
+		</dl>
+	{/snippet}
 	{#snippet form()}
 		<form onsubmit={(e) => { e.preventDefault(); start(); }}>
 			{#if answers.length > 1}
@@ -104,7 +114,7 @@
 				<select bind:value={model}>{#each MODELS as [name, id] (id)}<option value={id}>{name}</option>{/each}</select>
 			</label>
 			<label>{t('agents.turns')}
-				<select bind:value={turns}>{#each [6, 12, 24] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
+				<select bind:value={turns}>{#each [12, 24, 40] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
 			</label>
 			<p class="muted wide">{t('agents.cost')}</p>
 			<button class="primary" type="submit" disabled={busy}>{t('agents.start')}</button>
@@ -122,7 +132,7 @@
 	h2 { font-size: 1.3rem; }
 	.muted { max-width: 46rem; }
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; }
-	details form { margin-top: 14px; }
+	details form, details dl { margin-top: 14px; }
 	summary { cursor: pointer; font-weight: 600; }
 	form .wide { flex: 1 0 100%; max-width: 100%; }
 	label { display: grid; gap: 4px; }
@@ -131,5 +141,6 @@
 	textarea { font-family: ui-monospace, monospace; font-size: .9rem; overflow-wrap: anywhere; min-height: 0; }
 	dl { display: grid; gap: 4px; max-width: 46rem; }
 	dt { font-weight: 650; }
-	dd { margin-bottom: 10px; overflow-wrap: anywhere; }
+	ul { margin: 4px 0 0; padding-left: 1.2rem; }
+	dd { margin-bottom: 10px; white-space: pre-line; overflow-wrap: anywhere; }
 </style>

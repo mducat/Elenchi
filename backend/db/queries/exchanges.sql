@@ -1,5 +1,5 @@
 -- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, opening, max_turns) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns) VALUES ($1, $2, $3, $4, $5) RETURNING *;
 
 -- name: ListExchanges :many
 -- Those of a debate, the latest first, with who answers for them.
@@ -18,7 +18,7 @@ SELECT * FROM llm_exchange WHERE key_id = $1;
 UPDATE llm_exchange SET statement_id = $2 WHERE id = $1;
 
 -- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining) VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: CountWrittenSinceTurn :one
 -- What the agent whose turn it is has published.

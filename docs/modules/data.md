@@ -34,6 +34,8 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0027` | What a debate is about, as codes of the list in `openapi.yaml` |
 | `0028` | The rules of a debate that differ from the defaults. Those of a person are in `app_user.settings`, since `0001` |
 | `0029` | The exchanges between three agents, their turns, and the role in which a claim was proposed |
+| `0030` | The concepts of a debate and their definitions, and whether it defines them before arguing |
+| `0031` | The directions that the moderator of an exchange gives to the two sides |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

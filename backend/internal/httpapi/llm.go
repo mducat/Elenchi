@@ -37,7 +37,7 @@ const (
 	minProposal        = 3  // runes
 	maxWaitingPerGap   = 3
 	maxWaitingPerModel = 30  // in a debate
-	maxPublished       = 100 // by a key in a debate of models
+	maxPublished       = 100 // by a key in a debate of models, unless it was made for an exchange, which has its own limits
 )
 
 //go:embed llm_guide.md
@@ -101,6 +101,7 @@ func (g gap) is(kind string, target uuid.NullUUID) bool {
 type openings struct {
 	gaps     []gap
 	concepts []debateConcept
+	replies  []api.LLMReply
 	unlinked []string // claims that bear on no possible answer, those that bring the most others first
 }
 
@@ -223,6 +224,10 @@ func openingsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.
 		if i, ok := arguments[cq.InferenceID.UUID.String()]; ok && cq.Status == db.QcStatusOPEN {
 			out = append(out, gap{kind: api.LLMGapKindQUESTION, target: pg.UUID(cq.ID), claim: find(i.ConclusionID),
 				question: cqPrompt(i18n.FromContext(ctx), cq), argument: i.ID, empty: true})
+		} else if ok && cq.AnswerStatementID.Valid {
+			if claim := find(cq.AnswerStatementID.UUID.String()); !hidden(claim) {
+				o.replies = append(o.replies, api.LLMReply{Claim: uuid.MustParse(claim), Argument: uuid.MustParse(i.ID), Question: cqPrompt(i18n.FromContext(ctx), cq)})
+			}
 		}
 	}
 	// Nothing is asked about words that moderation hid.
@@ -373,7 +378,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	}
 	out := api.LLMDebate{Participants: debateSettings(d).Participants, Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
 		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
-		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}, Defining: debateSettings(d).Defining, Concepts: []api.LLMConcept{}}
+		Objections: []api.LLMObjection{}, Replies: []api.LLMReply{}, Gaps: []api.LLMGap{}, Defining: debateSettings(d).Defining, Concepts: []api.LLMConcept{}}
 	for _, c := range o.concepts {
 		v := api.LLMConcept{Id: c.ID, Name: c.Name, Meanings: []uuid.UUID{}}
 		for _, m := range c.meanings {
@@ -406,6 +411,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 				AgainstClaim: idOrNil(c.TargetStatementID), AgainstArgument: idOrNil(c.TargetInferenceID)})
 		}
 	}
+	out.Replies = append(out.Replies, o.replies...)
 	statements := snap.StatementByID()
 	for _, g := range o.gaps {
 		if !g.empty {
@@ -521,7 +527,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if here >= maxWaitingPerGap || mine >= maxWaitingPerModel {
 			return errConflict("too_many_waiting", "enough proposals wait for somebody to read them here")
 		}
-		if among && published >= maxPublished {
+		if among && turn == nil && published >= maxPublished {
 			return errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
 		}
 		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,

@@ -1,6 +1,11 @@
 -- name: CreateNotification :exec
+-- Unless this person asked not to be told of it.
 INSERT INTO notification (id, user_id, type, debate_id, subject_type, subject_id, actor_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+SELECT sqlc.arg('id'), u.id, sqlc.arg('type'), sqlc.narg('debate_id'), sqlc.arg('subject_type'), sqlc.arg('subject_id'), sqlc.narg('actor_id')
+FROM app_user u
+WHERE u.id = sqlc.arg('user_id')
+  AND NOT (sqlc.arg('type')::text IN ('DEBATE_CONCLUDED', 'DEBATE_REOPENED') AND u.settings->'tell_conclusions' IS NOT DISTINCT FROM 'false'::jsonb)
+  AND NOT (sqlc.arg('type')::text = 'CLAIM_REPEATS' AND u.settings->'tell_repeats' IS NOT DISTINCT FROM 'false'::jsonb);
 
 -- name: ListNotifications :many
 SELECT n.*, a.handle AS actor_handle

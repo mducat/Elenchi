@@ -3,10 +3,10 @@ import { i18n, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
 	AcceptedInDebate, AnalysisPreview,
-	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
+	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
-	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
+	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { Theme } from './themes';
@@ -45,6 +45,8 @@ export const api = {
 	listDebates: (theme?: Theme | null, cursor?: string) =>
 		request<{ items: Debate[]; next_cursor?: string }>('GET', `/debates?${new URLSearchParams({ ...(theme && { theme }), ...(cursor && { cursor }) })}`),
 	/** Those of the debates that the reader sees, most first. */
+	setDebateSettings: (id: string, s: DebateSettings) => request<Debate>('PUT', `/debates/${id}/settings`, s),
+	setMySettings: (s: UserSettings) => request<User>('PUT', '/users/me/settings', s),
 	themes: () => request<{ theme: Theme; debates: number }[]>('GET', '/themes'),
 	setThemes: (id: string, themes: Theme[]) => request<Debate>('PUT', `/debates/${id}/themes`, { themes }),
 	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>

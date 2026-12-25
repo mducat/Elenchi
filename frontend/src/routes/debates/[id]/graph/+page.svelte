@@ -12,6 +12,7 @@
 	import { i18n, t, tOr } from '$lib/i18n.svelte';
 	import { followDebate } from '$lib/live.svelte';
 	import type { CriticalQuestion, Debate, Graph, GraphNode, Standing, TrustIndicator as Trust } from '$lib/types';
+	import { session } from '$lib/session.svelte';
 	import { readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
@@ -34,7 +35,7 @@
 			.catch((e) => (error = errorMessage(e)));
 	});
 
-	const reading = $derived(shown && readDebate(shown.graph, shown.standing?.answers ? shown.standing.main_claims : []));
+	const reading = $derived(shown && readDebate(shown.graph, shown.standing?.answers ? shown.standing.main_claims : [], session.user?.settings?.list_order === 'WRITTEN'));
 	const all = $derived(reading ? inOrder(reading.theses) : []);
 	/** By the id a claim keeps when it is reworded. */
 	const places = $derived(new Map([...(reading?.loose ?? []), ...all.filter((p) => !p.elsewhere)].map((p) => [p.first, p])));

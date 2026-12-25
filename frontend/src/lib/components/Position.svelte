@@ -104,6 +104,7 @@
 								<button class="primary" type="submit">{t('position.save')}</button>
 								<button type="button" onclick={() => (naming = null)}>{t('quick.cancel')}</button>
 							</div>
+							{#if !g.named && session.user?.settings?.show_named}<p class="small muted">{t('position.shownAtOnce')}</p>{/if}
 						</form>
 					{:else if g.named}<h4>{g.named.name}</h4>
 					{:else if several}<p class="label">{t('position.group', { i: i + 1 })}</p>{/if}

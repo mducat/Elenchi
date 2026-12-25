@@ -137,6 +137,9 @@ func (s *Server) GetPosition(ctx context.Context, req api.GetPositionRequestObje
 			from = concludes[k.SourceInferenceID]
 		}
 		pending := k.Status == string(db.ReviewStatusPROPOSED)
+		if pending && userSettings(u).ReviewedOppositions {
+			continue
+		}
 		for _, c := range same[find(from)] {
 			if k.TargetInferenceID != "" {
 				if conclusion[k.TargetInferenceID] != "" {
@@ -333,6 +336,11 @@ func (s *Server) NameClaims(ctx context.Context, req api.NameClaimsRequestObject
 		if err := q.CreateClaimSet(ctx, db.CreateClaimSetParams{ID: id, UserID: u.ID, DebateID: d.ID, Name: name}); err != nil {
 			return err
 		}
+		if userSettings(u).ShowNamed {
+			if err := q.ShowClaimSet(ctx, db.ShowClaimSetParams{ID: id, Shown: true}); err != nil {
+				return err
+			}
+		}
 		return fill(ctx, q, id, req.Body.Claims)
 	})
 	if err != nil {
@@ -464,7 +472,7 @@ func (s *Server) ListShownSets(ctx context.Context, req api.ListShownSetsRequest
 		}
 	}
 	for _, k := range snap.Conflicts {
-		if !kept(k.Status) {
+		if !kept(k.Status) || known && userSettings(u).ReviewedOppositions && k.Status == string(db.ReviewStatusPROPOSED) {
 			continue
 		}
 		from := k.SourceStatementID

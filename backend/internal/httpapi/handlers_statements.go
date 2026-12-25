@@ -124,8 +124,10 @@ func (s *Server) CreateStatement(ctx context.Context, req api.CreateStatementReq
 	var st db.Statement
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		var err error
-		st, err = createStatement(ctx, q, ns)
-		return err
+		if st, err = createStatement(ctx, q, ns); err != nil {
+			return err
+		}
+		return acceptOwnClaim(ctx, q, u, st)
 	})
 	if err != nil {
 		return nil, err

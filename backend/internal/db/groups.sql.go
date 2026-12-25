@@ -262,7 +262,7 @@ func (q *Queries) IsGroupModerator(ctx context.Context, userID uuid.UUID) (bool,
 }
 
 const listGroupDebates = `-- name: ListGroupDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes FROM debate WHERE group_id = $1 ORDER BY created_at DESC
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate WHERE group_id = $1 ORDER BY created_at DESC
 `
 
 func (q *Queries) ListGroupDebates(ctx context.Context, groupID uuid.NullUUID) ([]Debate, error) {
@@ -286,6 +286,7 @@ func (q *Queries) ListGroupDebates(ctx context.Context, groupID uuid.NullUUID) (
 			&i.GroupID,
 			&i.ConcludedAt,
 			&i.Themes,
+			&i.Settings,
 		); err != nil {
 			return nil, err
 		}
@@ -388,7 +389,7 @@ func (q *Queries) ListUserGroups(ctx context.Context, userID uuid.UUID) ([]ListU
 }
 
 const listVisibleDebates = `-- name: ListVisibleDebates :many
-SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes FROM debate d
+SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings FROM debate d
 WHERE (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND ($3::timestamptz IS NULL OR d.created_at < $3)
@@ -431,6 +432,7 @@ func (q *Queries) ListVisibleDebates(ctx context.Context, arg ListVisibleDebates
 			&i.GroupID,
 			&i.ConcludedAt,
 			&i.Themes,
+			&i.Settings,
 		); err != nil {
 			return nil, err
 		}
@@ -483,7 +485,7 @@ func (q *Queries) RotateGroupInvite(ctx context.Context, arg RotateGroupInvitePa
 }
 
 const searchDebates = `-- name: SearchDebates :many
-SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes,
+SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings,
        GREATEST(similarity(d.title, $1::text), similarity(d.question, $1::text))::float8 AS score
 FROM debate d
 WHERE (d.visibility = 'PUBLIC'
@@ -533,6 +535,7 @@ func (q *Queries) SearchDebates(ctx context.Context, arg SearchDebatesParams) ([
 			&i.Debate.GroupID,
 			&i.Debate.ConcludedAt,
 			&i.Debate.Themes,
+			&i.Debate.Settings,
 			&i.Score,
 		); err != nil {
 			return nil, err

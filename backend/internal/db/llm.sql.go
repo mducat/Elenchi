@@ -164,8 +164,8 @@ func (q *Queries) ListLLMClaims(ctx context.Context, claims []uuid.UUID) ([]List
 }
 
 const listLLMDebates = `-- name: ListLLMDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes FROM debate
-WHERE visibility = 'PUBLIC' AND concluded_at IS NULL
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate
+WHERE visibility = 'PUBLIC' AND concluded_at IS NULL AND settings->'llm_gaps' IS DISTINCT FROM '[]'::jsonb
   AND ($2::timestamptz IS NULL OR created_at < $2)
 ORDER BY created_at DESC
 LIMIT $1
@@ -176,7 +176,7 @@ type ListLLMDebatesParams struct {
 	Before pgtype.Timestamptz `json:"before"`
 }
 
-// The debates that models may complete: public, and not concluded.
+// The debates that models may complete: public, not concluded, and not closed to them.
 func (q *Queries) ListLLMDebates(ctx context.Context, arg ListLLMDebatesParams) ([]Debate, error) {
 	rows, err := q.db.Query(ctx, listLLMDebates, arg.Limit, arg.Before)
 	if err != nil {
@@ -198,6 +198,7 @@ func (q *Queries) ListLLMDebates(ctx context.Context, arg ListLLMDebatesParams) 
 			&i.GroupID,
 			&i.ConcludedAt,
 			&i.Themes,
+			&i.Settings,
 		); err != nil {
 			return nil, err
 		}

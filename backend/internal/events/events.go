@@ -51,6 +51,7 @@ const (
 	EvaluationComputed          = "EvaluationComputed"
 	ModerationReportCreated     = "ModerationReportCreated"
 	ModerationActionRecorded    = "ModerationActionRecorded"
+	DebateSettingsChanged       = "DebateSettingsChanged"
 	DebateCreated               = "DebateCreated"
 	DebateAnswerAdded           = "DebateAnswerAdded"
 	DebateAnswerRemoved         = "DebateAnswerRemoved"

@@ -251,7 +251,7 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 	out := make([]api.Debate, 0, len(ds))
 	for _, d := range ds {
 		v := toDebate(d)
-		v.CanConclude = signedIn && (d.CreatedBy == viewer.ID || isReviewer(viewer))
+		v.CanSet = signedIn && (d.CreatedBy == viewer.ID || isReviewer(viewer))
 		if d.GroupID.Valid {
 			gid := d.GroupID.UUID
 			if _, ok := names[gid]; !ok {
@@ -268,9 +268,12 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 			}
 			if r := roles[gid]; r != "" {
 				v.MyGroupRole = &r
-				v.CanConclude = v.CanConclude || debateAccess{groupRole: r}.groupModerator()
+				v.CanSet = v.CanSet || debateAccess{groupRole: r}.groupModerator()
 			}
 		}
+		v.Settings = debateSettings(d)
+		may := func(who api.WhoMay) bool { return v.CanSet || signedIn && who == api.ANYONE }
+		v.CanConclude, v.CanReopen, v.CanChooseThemes = may(v.Settings.Conclude), may(v.Settings.Reopen), may(v.Settings.Themes)
 		out = append(out, v)
 	}
 	return out

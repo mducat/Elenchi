@@ -3,7 +3,7 @@
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, readDebate, typeOf, type Point } from '$lib/argumentTree';
+	import { inOrder, isObjection, readDebate, saidIn, typeOf, type Point } from '$lib/argumentTree';
 	import DebateMap from '$lib/components/DebateMap.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
 	import PointDot from '$lib/components/PointDot.svelte';
@@ -56,11 +56,11 @@
 	// A link can name a claim, or an argument or a question: then the first reason of the argument.
 	async function find(node: string): Promise<string | undefined> {
 		const graph = shown!.graph;
-		const point = [...places.values()].find((p) => p.id === node || p.first === node);
+		const point = [...places.values()].find((p) => saidIn(p, node));
 		if (point) return point.first;
 		const question = graph.edges.find((e) => e.type === 'HAS_QC' && e.target === node)?.source ??
 			(graph.nodes.some((n) => n.id === node) ? undefined : (await api.criticalQuestions(id).catch(() => [])).find((q) => q.id === node)?.inference_id);
-		return [...places.values()].find((p) => p.argument?.id === (question ?? node))?.first;
+		return [...places.values()].find((p) => p.argument && [p.argument, ...p.argument.again].some((x) => x.id === (question ?? node)))?.first;
 	}
 	let asked = page.url.searchParams.get('select');
 	$effect(() => {

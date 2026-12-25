@@ -16,6 +16,8 @@ export interface Argument {
 	/** Validated, then reworded. */
 	toCheck: boolean;
 	openQuestions: number;
+	/** The other times it was proposed: the same type of argument, from the same claims to the same one. */
+	again: { id: string; by?: string }[];
 }
 
 export interface Objection {
@@ -60,6 +62,8 @@ export interface Point {
 	/** Developed closer to the thesis; here it has no children. */
 	elsewhere: boolean;
 	children: Point[];
+	/** The claims confirmed to say the same, which this one stands for. */
+	wordings: { id: string; first: string; text: string }[];
 }
 
 /** What is out of the debate: refused by a review, removed by moderation or withdrawn by its author. */
@@ -101,7 +105,21 @@ interface Incoming { from: string; link: Link; argument?: Argument; objection?: 
 /** `answers`: the claims put forward as answers to the question, when the debate lists them. */
 export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+	// A claim confirmed to repeat another is read as that one, as it is when the debate is evaluated.
+	const repeated = new Map(graph.edges.filter((e) => e.type === 'DUPLICATE_OF' && e.status === 'VALIDATED').map((e) => [e.source, e.target]));
+	const same = (id: string) => {
+		const seen = new Set<string>();
+		for (let to = repeated.get(id); to && !seen.has(id); to = repeated.get(id)) {
+			seen.add(id);
+			id = to;
+		}
+		return id;
+	};
 	const push = <V>(map: Map<string, V[]>, key: string, value: V) => void (map.get(key)?.push(value) ?? map.set(key, [value]));
+	const wordings = new Map<string, Point['wordings']>();
+	for (const n of graph.nodes) if (same(n.id) !== n.id) push(wordings, same(n.id), { id: n.id, first: n.canonical_id ?? n.id, text: n.label });
+	const edges = repeated.size ? graph.edges.map((e) => ({ ...e, source: same(e.source), target: same(e.target) })).filter((e) => e.source !== e.target) : graph.edges;
+	answers = [...new Set(answers.map(same))];
 
 	const conclusionOf = new Map<string, string>();
 	const premisesOf = new Map<string, GraphEdge[]>();
@@ -110,9 +128,11 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const sources = new Map<string, number>();
 	const attacksOn = new Map<string, GraphEdge[]>();
 	const related: GraphEdge[] = [];
-	for (const e of graph.edges) {
+	for (const e of edges) {
 		if (e.type === 'HAS_CONCLUSION') conclusionOf.set(e.source, e.target);
-		else if (e.type === 'HAS_PREMISE') push(premisesOf, e.target, e);
+		else if (e.type === 'HAS_PREMISE') {
+			if (!premisesOf.get(e.target)?.some((x) => x.source === e.source)) push(premisesOf, e.target, e);
+		}
 		else if (e.type === 'HAS_QC') push(questionsOf, e.source, nodes.get(e.target)!);
 		else if (e.type === 'ANSWERS') push(answersTo, e.target, e.source);
 		else if (e.type === 'CITES') sources.set(e.source, (sources.get(e.source) ?? 0) + 1);
@@ -140,32 +160,39 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 
 	const claims = new Set<string>(); // conclusions of live arguments…
 	const used = new Set<string>(); // …and what they rest on
-	const statements = graph.nodes.filter((n) => n.type === 'STATEMENT');
+	const statements = graph.nodes.filter((n) => n.type === 'STATEMENT' && same(n.id) === n.id);
+	// Many people give the same reason: the arguments that differ in nothing are read once.
+	const alike = new Map<string, GraphNode[]>();
 	for (const n of graph.nodes) {
 		const claim = conclusionOf.get(n.id);
 		if (n.type !== 'INFERENCE' || !claim) continue;
 		const premises = premisesOf.get(n.id) ?? [];
-		if (!live(n.status)) {
-			refuse(n, premises.map((e) => e.source), claim);
-			continue;
-		}
-		const questions = questionsOf.get(n.id) ?? [];
+		if (live(n.status)) push(alike, [claim, n.label, ...premises.map((e) => `${e.source} ${e.scheme ?? ''}`).sort()].join('|'), n);
+		else refuse(n, premises.map((e) => e.source), claim);
+	}
+	for (const times of alike.values()) {
+		const n = times.find((x) => x.status === 'VALIDATED') ?? times[0];
+		const again = times.filter((x) => x !== n);
+		const claim = conclusionOf.get(n.id)!;
+		const premises = premisesOf.get(n.id) ?? [];
 		const argument: Argument = {
-			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED', toCheck: toCheck(n),
-			openQuestions: n.open_questions ?? 0
+			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED', toCheck: times.some(toCheck),
+			openQuestions: times.reduce((sum, x) => sum + (x.open_questions ?? 0), 0), again: again.map((x) => ({ id: x.id, by: x.created_by }))
 		};
 		claims.add(claim);
 		for (const e of premises) {
 			used.add(e.source);
 			bear(claim, { from: e.source, link: 'supports', argument, scheme: e.scheme, pending: argument.pending });
 		}
-		for (const e of attacksOn.get(n.id) ?? []) {
-			const from = speaker(e.source);
-			if (!live(e.status)) refuse(e, [from], claim);
-			else if (from) bear(claim, { from, link: 'undercuts', argument, objection: objection(e), pending: e.status === 'PROPOSED' });
-		}
-		for (const q of questions) {
-			for (const from of answersTo.get(q.id) ?? []) bear(claim, { from, link: 'answers', argument, question: q.label, pending: false });
+		for (const x of [n, ...again]) {
+			for (const e of attacksOn.get(x.id) ?? []) {
+				const from = speaker(e.source);
+				if (!live(e.status)) refuse(e, [from], claim);
+				else if (from) bear(claim, { from, link: 'undercuts', argument, objection: objection(e), pending: e.status === 'PROPOSED' });
+			}
+			for (const q of questionsOf.get(x.id) ?? []) {
+				for (const from of answersTo.get(q.id) ?? []) bear(claim, { from, link: 'answers', argument, question: q.label, pending: false });
+			}
 		}
 	}
 	const objectsTo = (from: string, to: string) => (attacksOn.get(to) ?? []).some((e) => live(e.status) && speaker(e.source) === from);
@@ -218,7 +245,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 			id, first, text: n?.label ?? '', kind: n?.kind ?? '', by: n?.created_by, sources: sources.get(id) ?? 0,
 			depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id),
 			argument: x?.argument, objection: x?.objection, scheme: x?.scheme, question: x?.question,
-			pending: x?.pending ?? false, elsewhere: false, children: []
+			pending: x?.pending ?? false, elsewhere: false, children: [], wordings: wordings.get(id) ?? []
 		};
 	};
 	const theses = starts.map((id) => point(id, null));
@@ -274,6 +301,9 @@ function heaviestFirst(children: Point[]): Point[] {
 export function drawnUnder(p: Point, way: Set<string>): Point[] {
 	return p.children.length > MANY ? p.children.filter((c, i) => i < MANY || way.has(c.key)) : p.children;
 }
+
+/** Whether a claim, by its id or that of its first version, is read in a point. */
+export const saidIn = (p: Point, id: string) => [p, ...p.wordings].some((x) => x.id === id || x.first === id);
 
 /** Every point, each followed by what is under it. */
 export function inOrder(tops: Point[]): Point[] {

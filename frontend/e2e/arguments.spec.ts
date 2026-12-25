@@ -88,6 +88,23 @@ test('when a point has too many under it, the most developed come first and both
 	}
 });
 
+test('the same reason given several times is read once, and so are two claims confirmed to say the same', () => {
+	const g = graph('T a b c o p a2 T2', [['a', 'T', 'PROPOSED'], ['b', 'T'], ['a', 'T'], ['a2', 'T'], ['a b', 'T'], ['c', 'T2']], [['o', 'arg0'], ['p', 'arg3']]);
+	const twice = (s: string, status: Status = 'VALIDATED') => ({ id: `${s}2`, source: `${s}2`, target: s, type: 'DUPLICATE_OF', status });
+	// Only the arguments that differ in nothing: with another reason beside it, it is another argument.
+	expect(read(g)).toBe('T(a !o b a2 !p a* b*) T2(c)');
+	const { theses } = readDebate({ ...g, edges: [...g.edges, twice('a'), twice('T')] }, ['T2']);
+	expect(line(theses)).toBe('T(a !o !p b a* b* c)');
+	const [a] = theses[0].children;
+	expect([a.argument!.id, a.pending, a.argument!.again.map((x) => x.id)]).toEqual(['arg2', false, ['arg0', 'arg3']]);
+	expect([a.wordings, theses[0].wordings].map((ws) => ws.map((w) => w.text))).toEqual([['a2'], ['T2']]);
+	// Nobody confirmed it yet: a point of its own.
+	expect(read({ ...g, edges: [...g.edges, twice('a', 'PROPOSED')] })).toBe('T(a(a2*) !o b a2 !p a* b*) T2(c)');
+	// Two claims said to repeat each other.
+	expect(read({ ...graph('a b T', [['a b', 'T']]), edges: [...graph('a b T', [['a b', 'T']]).edges,
+		{ id: '1', source: 'a', target: 'b', type: 'DUPLICATE_OF', status: 'VALIDATED' }, { id: '2', source: 'b', target: 'a', type: 'DUPLICATE_OF', status: 'VALIDATED' }] })).toMatch(/^T\(/);
+});
+
 // ---- The same in the page.
 
 const THESIS = 'The city should build protected lanes';
@@ -228,4 +245,26 @@ test('each point can have another type than its argument', async ({ browser, req
 	await author.locator('.way button.claim-box').click();
 	await expect(author.locator('.next')).toHaveCount(2);
 	await expect(author.getByLabel(TYPE)).toHaveCount(0);
+});
+
+test('a reason that two people give is shown once, and each can take theirs back', async ({ browser, request }) => {
+	const [a, b] = [handle('ra'), handle('rb')];
+	const debate = await newDebate(request, a);
+	const st = async (text: string, kind = 'FACT') =>
+		(await api<{ id: string }>(request, a, 'POST', `/debates/${debate.id}/statements`, { text, kind, language: 'en' })).id;
+	const [thesis, reason] = [await st(THESIS, 'NORM'), await st(REASON)];
+	for (const who of [a, b]) {
+		await api(request, who, 'POST', `/debates/${debate.id}/inferences`, { scheme: 'consequences', premise_ids: [reason], conclusion_id: thesis });
+	}
+	const page = await pageAs(browser, b);
+	await page.goto(`/debates/${debate.id}?tab=arguments`);
+	const reasons = page.locator('.next', { hasText: REASON });
+	await expect(reasons).toHaveCount(1);
+	await expect(page.locator('.group .head')).toContainText('given 2 times');
+	await reasons.click();
+	await expect(page.locator('.facts')).toContainText(/given 2 times/i);
+	await page.locator('.facts').getByRole('button', { name: 'Withdraw' }).click();
+	await page.locator('.task').getByRole('button', { name: /withdraw/i }).last().click();
+	await expect(reasons).toHaveCount(1); // the other person still gives it
+	await expect(page.locator('.group .head')).not.toContainText('given');
 });

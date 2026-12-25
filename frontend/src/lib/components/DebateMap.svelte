@@ -329,7 +329,7 @@
 	.box small { display: block; min-height: 19px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.box.thesis { border-color: var(--ink); background: var(--surface); color: var(--ink); font-weight: 700; }
 	.box.thesis small { font-weight: 400; }
-	.box.current { border: 3px solid var(--ink); }
+	.box.current { z-index: 1; border: 3px solid var(--ink); }
 	.box.current .in { margin: -3px; }
 	.box:hover { border-color: var(--ink); }
 	.box.off { opacity: .45; }

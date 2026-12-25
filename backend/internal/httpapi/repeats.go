@@ -311,7 +311,15 @@ func (s *Server) CompareClaims(ctx context.Context, req api.CompareClaimsRequest
 			if len(found) > 0 {
 				said.Evidence, _ = json.Marshal(map[string]any{"rules": found[0].reasons})
 			}
-			if x.authors[from] == pg.UUID(u.ID) || can && !refused && len(found) > 0 {
+			mine := x.authors[from] == pg.UUID(u.ID)
+			if mine { // unless others rest on it
+				held, err := q.ClaimHeld(ctx, db.ClaimHeldParams{Claim: from, Author: u.ID})
+				if err != nil {
+					return err
+				}
+				mine = !held
+			}
+			if mine || can && !refused && len(found) > 0 {
 				said.ReviewStatus, said.DecidedBy, event = db.ReviewStatusVALIDATED, pg.UUID(u.ID), events.StatementMerged
 			}
 		} else {

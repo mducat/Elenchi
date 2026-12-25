@@ -181,7 +181,12 @@ func TestSayingTwoClaimsAreTheSame(t *testing.T) {
 	call(t, h, dan, "DELETE", path+"/"+r.ID, "", 204, nil)
 	a.want("taken back", r.ID, "")
 
-	// The author of the claim replaced needs nobody.
+	// The author of the claim replaced needs nobody, unless somebody else rests on it.
+	held := a.claim(ben, "La nuit, le quartier dormira mieux")
+	a.argue(ana, held, goal)
+	if r := a.say(ben, old, held, true); r.Status != "PROPOSED" {
+		t.Errorf("a claim that ana uses: %+v", r)
+	}
 	if r = a.say(ben, old, again, true); r.Status != "VALIDATED" {
 		t.Errorf("said by its author: %+v", r)
 	}

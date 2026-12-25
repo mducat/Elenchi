@@ -599,8 +599,8 @@ paths:
       description: |
         Says that two claims of the debate say the same thing, or that they do not. The same ones count
         as one: a claim among the answers stands for the other, or else the oldest. It is confirmed at
-        once when the author of the claim replaced says it, or a reviewer of a pair that the rules
-        find likely. Somebody else has to confirm it otherwise. Refused with 422 argued when one is a
+        once when the author of the claim replaced says it and nobody else rests on that claim, or
+        when a reviewer says it of a pair that the rules find likely. Somebody else has to confirm it otherwise. Refused with 422 argued when one is a
         reason for or against the other, and with 409 when they are the same already (already_same),
         when it awaits a review (already_proposed), or when somebody refused it to the caller (found_different).
       parameters:

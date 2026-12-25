@@ -193,9 +193,9 @@ in the debate in other words.
   tab ends with what was set aside or withdrawn, and why.
 - **Claims that say the same** (`/debates/{id}/repeats`, `internal/httpapi/repeats.go`, migration 0026):
   anyone can say that two claims of a debate are the same, and *To review* lists those that the text
-  analysis reads as such. Somebody else confirms it, unless the author of the claim replaced says so
-  or a reviewer agrees with the analysis. They then count as one, shown with the words of both, and
-  can be separated at any time.
+  analysis reads as such. Somebody else confirms it, unless the claim replaced is only that of who
+  says so, or a reviewer agrees with the analysis. They then count as one, shown with the words of
+  both, and can be separated at any time.
 - **What one accepts** (`/accepted`, `internal/httpapi/handlers_acceptances.go`, migration 0021):
   "I accept" on a claim, or on an argument with the claims it links. The page gathers them by debate
   and says what was reworded or withdrawn since. Nobody else can read it, except for the groups one shows, and it is not a review.

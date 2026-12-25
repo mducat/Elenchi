@@ -31,6 +31,8 @@ test('a language model gets a key, proposes, and a person decides', async ({ bro
 	await expect(reason).toContainText(`Proposé par Modèle X, avec la clé de ${ana}`);
 	await panel.getByRole('article', { name: 'Le péage pénalise' }).getByRole('button', { name: 'Écarter' }).click();
 	await expect(panel.getByRole('article')).toHaveCount(1);
+	await expect(reason.getByLabel('Formulation à publier')).toHaveCount(0); // only for who wants to change it
+	await reason.getByRole('button', { name: 'Reformuler avant d’ajouter' }).click();
 	await reason.getByLabel('Formulation à publier').fill('Un péage finance les bus');
 	await reason.getByRole('button', { name: 'Ajouter au débat' }).click();
 	await expect(other.getByText('Affirmation proposée par Modèle X')).toBeVisible(); // to those who review it

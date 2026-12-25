@@ -42,6 +42,7 @@
 {:else if writer.handle}
 	<form class="card" onsubmit={start} aria-labelledby="which-h">
 		<h3 id="which-h">{t('answers.which')}</h3>
+		{#if answers.suggested.length}<p class="muted"><strong>{t('answers.whichSuggested')}</strong></p>{/if}
 		<p class="muted">{t('answers.whichHint')}</p>
 		<AnswerFields bind:answers={first} suggested={answers.suggested.map((s) => s.text)} />
 		{#if written.length}<button class="start" type="submit">{t('answers.start', { n: written.length })}</button>{/if}

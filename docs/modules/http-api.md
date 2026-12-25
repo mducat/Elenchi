@@ -63,8 +63,8 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give
   the defaults. Changing one never touches what was done before. What a synthesis means and what stays
   private are not settings.
-- A proposal of a model names a *gap* (`gapsOf`), worked out on each request. It is listed as long as
-  its gap has a place in the debate. Who accepts it becomes the author of the claim, whose page says
+- A proposal of a model names a *gap* (`openingsOf`), worked out on each request. It is listed as long as
+  its gap has a place in the debate, which does not say the same thing there already (`placeOf`). Who accepts it becomes the author of the claim, whose page says
   which model wrote it; the link is reviewed by somebody else, like any other.
 - `postText` is what others read of a post that was withdrawn, erased or hidden. Anything that shows
   the text of a post, or a quotation of it, goes through it or leaves the post out.

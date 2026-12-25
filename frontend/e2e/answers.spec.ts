@@ -87,7 +87,7 @@ test('a debate without answers proposes its first ones', async ({ browser, reque
 	const page = await pageAs(browser, handle('ben'));
 	await page.goto(`/debates/${debate.id}`);
 	await expect(page.getByLabel('Answer 1', { exact: true })).toHaveValue('We should close the centre to cars');
-	await page.getByRole('button', { name: 'Start from this answer' }).click();
+	await page.getByRole('button', { name: 'Save this answer' }).click();
 	await expect(answers(page)).toHaveText(['We should close the centre to cars']);
 	await page.getByRole('button', { name: 'Suggest another answer' }).click();
 	await page.getByLabel('An answer to the question').fill('We should close the centre to cars');

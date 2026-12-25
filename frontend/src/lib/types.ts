@@ -161,7 +161,7 @@ export interface Deduction {
 /** What a language model proposes for a gap of the debate (see /llm/guide). */
 export interface LlmProposal {
 	id: UUID; kind: 'ANSWER' | 'REASON' | 'OBJECTION' | 'QUESTION' | 'REPLY'; claim?: { id: UUID; text: string }; question?: string;
-	text: string; note?: string; model: string; by?: string; created_at: string;
+	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
 export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }

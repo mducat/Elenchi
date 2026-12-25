@@ -59,7 +59,8 @@ test('somebody changes the application for themselves', async ({ browser, reques
 	await expect(page.getByText('Dans l’ordre où ils ont été écrits')).toBeVisible();
 	await api(request, ana, 'POST', `/debates/${d.id}/statements`, { text: 'Buses run all night', kind: 'FACT', language: 'en' });
 	await page.goto('/accepted');
-	await expect(page.getByText('Buses run all night')).toBeVisible();
+	// Told twice on the page, once each part of it is loaded: here, the list.
+	await expect(page.getByRole('link', { name: 'Buses run all night' })).toBeVisible();
 	await page.goto('/settings');
 	await expect(page.getByLabel('Accepter d’office ce que j’écris')).toBeChecked();
 

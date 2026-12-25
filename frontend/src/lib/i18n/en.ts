@@ -383,7 +383,7 @@ export const en = {
 	'graph.filter.objections': 'Objections that hold',
 	'graph.filter.review': 'To review',
 	'graph.filter.unsourced': 'Facts without a source',
-	'graph.legend': 'Hollow: does not hold, or written elsewhere. Thick outline: more points folded under it. Dashes: objection.',
+	'graph.legend': 'Hollow: does not hold, or written elsewhere. Thick outline: more points folded under it. Dashed outline: to review. Dashed line: objection.',
 	'graph.fails': 'does not hold',
 	'graph.toReview': 'to review',
 	'graph.folded': { one: '{n} point folded under it', other: '{n} points folded under it' },

@@ -382,7 +382,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'graph.filter.objections': 'Objections qui tiennent',
 	'graph.filter.review': 'À relire',
 	'graph.filter.unsourced': 'Faits sans source',
-	'graph.legend': 'Creux : ne tient pas, ou écrit ailleurs. Contour épais : d’autres points repliés dessous. Tirets : objection.',
+	'graph.legend': 'Creux : ne tient pas, ou écrit ailleurs. Contour épais : d’autres points repliés dessous. Contour en tirets : à relire. Trait en tirets : objection.',
 	'graph.fails': 'ne tient pas',
 	'graph.toReview': 'à relire',
 	'graph.folded': { one: '{n} point replié dessous', other: '{n} points repliés dessous' },

@@ -396,8 +396,16 @@ func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswe
 		if err != nil {
 			return err
 		}
-		out, err = linkClaim(ctx, q, d, snap, claim, id, req.Body.Side, u.ID)
-		return err
+		if out, err = linkClaim(ctx, q, d, snap, claim, id, req.Body.Side, u.ID); err != nil {
+			return err
+		}
+		if out.InferenceId != nil {
+			return acceptOwnArgument(ctx, q, u, *out.InferenceId)
+		}
+		if req.Body.Text != nil { // not one that somebody else wrote
+			return acceptOwnClaim(ctx, q, u, claim)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

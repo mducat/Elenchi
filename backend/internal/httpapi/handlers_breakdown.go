@@ -312,6 +312,11 @@ func (p *publication) claim(ctx context.Context, b api.BreakdownClaim) error {
 	if err != nil {
 		return err
 	}
+	if p.post.AuthorID == p.actor.ID {
+		if err := acceptOwnClaim(ctx, p.q, p.actor, st); err != nil {
+			return err
+		}
+	}
 	p.out.Claims[b.Ref] = st.ID
 	return p.decide(ctx, sg, status, pg.UUID(st.ID))
 }
@@ -557,6 +562,11 @@ func (p *publication) support(ctx context.Context, l api.BreakdownLink, from []u
 		inf, _, err := createInference(ctx, p.q, ni)
 		if err != nil {
 			return err
+		}
+		if p.post.AuthorID == p.actor.ID {
+			if err := acceptOwnArgument(ctx, p.q, p.actor, inf.ID); err != nil {
+				return err
+			}
 		}
 		id = inf.ID
 		p.debate.Inferences = append(p.debate.Inferences, snapshot.Inference{ID: id.String(), Premises: reasons, ConclusionID: to.String()})

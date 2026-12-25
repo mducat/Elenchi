@@ -113,5 +113,7 @@ func (s *Server) userView(ctx context.Context, u db.AppUser) api.User {
 		caps.ReviewReason = &why
 	}
 	out.Capabilities = &caps
+	settings := userSettings(u)
+	out.Settings = &settings
 	return out
 }

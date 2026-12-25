@@ -139,6 +139,7 @@
 								<a role="menuitem" href="/accepted" onclick={() => (accountOpen = false)}>{t('accept.title')}</a>
 								<a role="menuitem" href="/groups" onclick={() => (accountOpen = false)}>{t('nav.myGroups')}</a>
 								<a role="menuitem" href="/llm" onclick={() => (accountOpen = false)}>{t('llm.keys')}</a>
+								<a role="menuitem" href="/settings" onclick={() => (accountOpen = false)}>{t('settings.title')}</a>
 							{/if}
 							{#if session.mode === 'oidc' && session.user}
 								<button role="menuitem" class="out" onclick={logout}>{t('layout.signOut')}</button>

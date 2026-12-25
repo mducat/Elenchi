@@ -105,8 +105,11 @@ export const typeOf = (p: Point): string => (p.link === 'supports' ? (p.scheme ?
 
 interface Incoming { from: string; link: Link; argument?: Argument; objection?: Objection; scheme?: string; question?: string; pending: boolean }
 
-/** `answers`: the claims put forward as answers to the question, when the debate lists them. */
-export function readDebate(graph: Graph, answers: string[] = []): Reading {
+/**
+ * `answers`: the claims put forward as answers to the question, when the debate lists them.
+ * `asWritten`: the reader wants long lists in the order they were written.
+ */
+export function readDebate(graph: Graph, answers: string[] = [], asWritten = false): Reading {
 	const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
 	// A claim confirmed to repeat another is read as that one, as it is when the debate is evaluated.
 	const repeated = new Map(graph.edges.filter((e) => e.type === 'DUPLICATE_OF' && e.status === 'VALIDATED').map((e) => [e.source, e]));
@@ -269,7 +272,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 			queue.push(child);
 		}
 	}
-	for (const p of queue) if (p.children.length > MANY) p.children = heaviestFirst(p.children);
+	if (!asWritten) for (const p of queue) if (p.children.length > MANY) p.children = heaviestFirst(p.children);
 	const inRefused = new Set(refused.flatMap((d) => [d.on!, ...d.points]).map((c) => c.id));
 	const loose = statements
 		.filter((n) => !covered.has(n.id) && !inRefused.has(n.id))
@@ -281,7 +284,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	return { theses, loose, aside: [...refused, ...withdrawn] };
 }
 
-/** From here on, what bears on a point is too much to be read in the order it came. */
+/** From here on, what bears on a point is too much to be read in the order it came, unless the reader wants to. */
 export const MANY = 12;
 
 /**

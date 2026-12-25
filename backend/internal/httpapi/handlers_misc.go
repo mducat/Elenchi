@@ -318,7 +318,9 @@ func (s *Server) ExportMe(ctx context.Context, _ api.ExportMeRequestObject) (api
 	if err != nil {
 		return nil, err
 	}
-	out := api.UserExport{User: toUser(u), Accepted: accepted, ClaimSets: sets, Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
+	me, settings := toUser(u), userSettings(u)
+	me.Settings = &settings
+	out := api.UserExport{User: me, Accepted: accepted, ClaimSets: sets, Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
 	for _, c := range cs {
 		post := toContribution(c, u.Handle)
 		post.ReplyTo = replies[c.ID]

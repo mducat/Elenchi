@@ -63,7 +63,7 @@
 	].filter((x) => x.n) : []);
 
 	/** What the reader can do about it, and what they are about to do. */
-	const decision = $derived(own ? (!own.reopened_at && session.handle ? 'reopen' : null) : debate?.can_conclude ? 'conclude' : null);
+	const decision = $derived(own ? (!own.reopened_at && debate?.can_reopen ? 'reopen' : null) : debate?.can_conclude ? 'conclude' : null);
 	let deciding = $state<'conclude' | 'reopen' | null>(null);
 	async function conclude() {
 		error = '';

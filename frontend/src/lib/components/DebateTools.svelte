@@ -1,5 +1,5 @@
 <script lang="ts">
-	// "More" menu of a debate: its synthesis, what others accept, export the argument graph (AIF / JSON-LD) and import
+	// "More" menu of a debate: its synthesis, what others accept, its rules, export the argument graph (AIF / JSON-LD) and import
 	// a published fact-check (schema.org ClaimReview) as a source.
 	import { api, errorMessage } from '$lib/api';
 	import { download, slug } from '$lib/download';
@@ -71,6 +71,9 @@
 			</a>
 			<a role="menuitem" href={`/debates/${debateId}/positions`}>
 				<strong>{t('shown.title')}</strong><span>{t('shown.short')}</span>
+			</a>
+			<a role="menuitem" href={`/debates/${debateId}/settings`}>
+				<strong>{t('rules.title')}</strong><span>{t('rules.short')}</span>
 			</a>
 			<p class="label">{t('tools.export')}</p>
 			<button role="menuitem" onclick={() => save('aif')}>

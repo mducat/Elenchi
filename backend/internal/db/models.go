@@ -1301,6 +1301,7 @@ type Debate struct {
 	GroupID     uuid.NullUUID      `json:"group_id"`
 	ConcludedAt pgtype.Timestamptz `json:"concluded_at"`
 	Themes      []string           `json:"themes"`
+	Settings    json.RawMessage    `json:"settings"`
 }
 
 type DebateAnswer struct {

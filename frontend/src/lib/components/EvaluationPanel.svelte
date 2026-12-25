@@ -77,7 +77,7 @@
 			</select>
 			<label for="prof" class="small">{t('eval.profile')}</label>
 			<select id="prof" bind:value={profileId} style="width:auto">
-				<option value="">{t('common.none')}</option>
+				<option value="">{t('compare.noProfile')}</option>
 				{#each profiles as p}<option value={p.id}>{p.name}: {p.priorities.map((id) => valueName[id] ?? '?').join(' > ')}</option>{/each}
 			</select>
 			<button class="primary" onclick={() => track(run())} disabled={busy}>{busy ? t('eval.computing') : t('eval.compute')}</button>

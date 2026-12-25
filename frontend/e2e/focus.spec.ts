@@ -58,7 +58,7 @@ test('focus mode: one card, one action, and what it changed', async ({ browser, 
 		await page.getByRole('button', { name: /Next|Finish/ }).click();
 	}
 	expect(answered && sourced).toBeTruthy();
-	await expect(page.locator('.score')).toHaveText('3');
+	await expect(page.locator('.score')).toHaveText('3 contributions');
 
 	// The recap links to the answer, posted in the discussion with its context.
 	await page.locator('.recap a', { hasText: 'See it in the discussion' }).first().click();

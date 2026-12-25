@@ -99,7 +99,7 @@ func TestSummaryOfTheSwedishDebate(t *testing.T) {
 	for _, it := range missing.Items {
 		all += plain(it.Segments) + "\n"
 	}
-	for _, want := range []string{"What would emissions have been without the tax?", "awaits assessment", "have no source yet"} {
+	for _, want := range []string{"Open question on the argument “Sweden has taxed carbon since 1991” in support of “The tax caused part of the fall”: ", "What would emissions have been without the tax?", "awaits assessment", "have no source yet"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("missing section lacks %q:\n%s", want, all)
 		}

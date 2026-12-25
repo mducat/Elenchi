@@ -89,6 +89,7 @@ type exchangeView struct {
 		Role, Note string
 		Written    int
 		Directions []string
+		Granted    []struct{ Text string }
 	}
 	Next *struct {
 		Number int
@@ -177,17 +178,24 @@ func TestExchange(t *testing.T) {
 	say("REASON", thesis, "The air would be cleaner", "not_your_role")
 	say("OBJECTION", thesis, "Shops would lose customers", "")
 	var read struct {
-		Claims []struct{ Text, Model string }
+		Claims []struct{ ID, Text, Model string }
 	}
 	asModel(t, h, key, "GET", "/api/v1/llm/debates/"+d, "", 200, &read)
 	who := map[string]string{}
 	for _, c := range read.Claims {
-		who[c.Text] = c.Model
+		who[c.Text], who["id "+c.Text] = c.Model, c.ID
 	}
 	if who[answer] != "Model X (modérateur)" || who["Shops would lose customers"] != "Model X (contre)" {
 		t.Errorf("who wrote what: %v", who)
 	}
-	end(3, "")
+	for _, granted := range []string{who["id Shops would lose customers"], thesis} { // its own, and what the moderator wrote
+		if code := asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", fmt.Sprintf(`{"number":3,"granted":[%q]}`, granted), 400, nil); code != "not_theirs" {
+			t.Errorf("granted %s: %s", granted, code)
+		}
+	}
+	if x = end(3, fmt.Sprintf(`,"granted":[%q]`, who["id Reason 1 to close them"])); len(x.Turns[2].Granted) != 1 || x.Turns[2].Granted[0].Text != "Reason 1 to close them" {
+		t.Errorf("granted: %+v", x.Turns[2])
+	}
 	end(4, "")
 	x = end(5, "")
 	if x.Next == nil || !x.Next.Last || x.Next.Role != "MODERATOR" {

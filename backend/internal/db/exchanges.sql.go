@@ -13,7 +13,7 @@ import (
 )
 
 const addTurn = `-- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 `
 
 type AddTurnParams struct {
@@ -25,6 +25,7 @@ type AddTurnParams struct {
 	Note       pgtype.Text `json:"note"`
 	Defining   bool        `json:"defining"`
 	Directions []string    `json:"directions"`
+	Granted    []uuid.UUID `json:"granted"`
 }
 
 func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
@@ -37,8 +38,27 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 		arg.Note,
 		arg.Defining,
 		arg.Directions,
+		arg.Granted,
 	)
 	return err
+}
+
+const countWrittenAs = `-- name: CountWrittenAs :one
+SELECT count(DISTINCT statement_id) FROM llm_proposal WHERE key_id = $1 AND role = $2 AND statement_id = ANY($3::uuid[])
+`
+
+type CountWrittenAsParams struct {
+	KeyID  uuid.UUID   `json:"key_id"`
+	Role   pgtype.Text `json:"role"`
+	Claims []uuid.UUID `json:"claims"`
+}
+
+// How many of some claims were published with a key in a given role.
+func (q *Queries) CountWrittenAs(ctx context.Context, arg CountWrittenAsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countWrittenAs, arg.KeyID, arg.Role, arg.Claims)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countWrittenSinceTurn = `-- name: CountWrittenSinceTurn :one
@@ -131,7 +151,7 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -153,6 +173,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.CreatedAt,
 			&i.Defining,
 			&i.Directions,
+			&i.Granted,
 		); err != nil {
 			return nil, err
 		}

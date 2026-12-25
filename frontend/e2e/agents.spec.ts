@@ -21,8 +21,8 @@ elif "ends now" in asked:
     c = {t: i for i, t in re.findall(r"(c\\d+) \\[[^\\]]*\\]: (.*)", asked)}
     air, shops = c["L’air du centre serait plus sain"], c["Les commerces perdraient des clients"]
     out = {"conclusion": "Tout dépend des commerces.", "agreed": [{"text": "Le centre compte pour tous.", "by": [air, shops]}, {"text": "La voiture est finie.", "by": [air]}],
-           "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "unanswered": [shops, thesis[1]]}
-elif "You are FOR" in asked: out = said("L’air du centre serait plus sain") if "plus sain" not in asked else {"messages": []}
+           "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "unanswered": [air, shops, thesis[1]]}
+elif "You are FOR" in asked: out = said("L’air du centre serait plus sain") if "plus sain" not in asked else {"messages": [], "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
 elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
     *({"action": "object", "target": thesis[1], "text": f"Objection {i}"} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
 else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "answer": "Il faut un péage urbain", "done": False}
@@ -48,18 +48,20 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	expect(stdout).toContain('Échange terminé');
 
 	await expect(panel).toContainText('Terminé après 11 tours : plus rien à ajouter.');
-	expect(stdout).toContain('écarté (une objection de trop) Objection 2');
+	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
 	await expect(panel).toContainText('Bilan du modérateur');
 	await expect(panel).toContainText('Tout dépend des commerces.');
 	await expect(panel).toContainText('Le centre compte pour tous.');
-	await expect(panel).toContainText('Les commerces perdraient des clients (contre)');
+	await expect(panel.getByRole('list', { name: 'Points accordés' })).toHaveText('L’agent pour accorde : Les commerces perdraient des clients');
+	await expect(panel).toContainText('L’air du centre serait plus sain (pour)');
+	await expect(panel).not.toContainText('Les commerces perdraient des clients (contre)'); // granted is answered
 	await expect(panel).not.toContainText('La voiture est finie.'); // one side only said it
 	const claims = await api(request, ana, 'GET', `/debates/${d.id}/statements`);
 	expect(new Set(claims.map((c: any) => c.text))).toEqual(new Set(['Il faut fermer le centre aux voitures', 'L’air du centre serait plus sain', 'Les commerces perdraient des clients',
 		'Un centre est un lieu où l’on se rencontre', 'Un centre est un lieu où l’on travaille', 'On se rencontre aussi en banlieue',
-		'Le vent compte plus que les voitures', 'Objection 0', 'Objection 1', 'Il faut un péage urbain']));
+		'Le vent compte plus que les voitures', 'Il faut un péage urbain']));
 	const { concepts } = await api(request, ana, 'GET', `/debates/${d.id}/concepts`);
 	expect(concepts.map((c: any) => [c.name, c.meanings.length])).toEqual([['Centre', 2]]);
 	const objection = claims.find((c: any) => c.text.startsWith('Les commerces'));

@@ -36,6 +36,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0029` | The exchanges between three agents, their turns, and the role in which a claim was proposed |
 | `0030` | The concepts of a debate and their definitions, and whether it defines them before arguing |
 | `0031` | The directions that the moderator of an exchange gives to the two sides |
+| `0032` | What a side of an exchange grants to the other |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

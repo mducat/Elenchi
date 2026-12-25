@@ -208,6 +208,9 @@ in the debate in other words.
   debate, with the handle of its author and only what they still accept of it. The page sets it
   against what the reader accepts: in common, opposed by an objection, not accepted. Shown groups
   can be reported and hidden like posts.
+- **Themes** (`GET /themes`, `PUT /debates/{id}/themes`, migration 0027): up to three per debate, from
+  the list in `api/openapi.yaml`, by which the home page finds it (`GET /debates?theme=`). Whoever may
+  conclude a debate can change them, even once it is concluded. Numbers only count what the reader sees.
 - **Sources from a DOI** (`POST /analysis/source`, `internal/doi`): the address of a source can be a
   DOI, which fills in its title, authors, journal and date from Crossref. A retracted publication is
   said so, and does not count as support. Only the DOI is sent, to `api.crossref.org`, by the server;

@@ -32,6 +32,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `argumentMap.ts`, `components/DebateMap.svelte` | Graph view: which points of the debate are written out, drawn as dots or folded, and where. Same trees as the Arguments tab |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/SynthesisArticle.svelte` | The synthesis: each point first with what leaves it unsettled, then with the whole exchange |
+| `themes.ts`, `components/ThemePicker.svelte`, `DebateThemes.svelte` | What a debate is about, from a fixed list: choosing up to three themes, and what leads from one to the debates that have it |
 | `components/SynthesisFile.svelte`, `standalone.ts` | The synthesis as one HTML file, for people who do not have the application: the article drawn `still`, with the styles it uses, without scripts or handles |
 | `components/DoiLookup.svelte` | Under the address of a source: which publication its DOI is, its title filled in, whether it was retracted |
 | `components/Elsewhere.svelte`, `LinkedDebates.svelte`, `LinkElsewhere.svelte`, `SimilarDebates.svelte` | How debates lead to each other: from a claim, for a whole debate, linking by hand, and close questions when opening one |

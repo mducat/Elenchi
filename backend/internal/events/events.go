@@ -56,6 +56,7 @@ const (
 	DebateAnswerRemoved         = "DebateAnswerRemoved"
 	DebateConcluded             = "DebateConcluded"
 	DebateReopened              = "DebateReopened"
+	DebateThemesChosen          = "DebateThemesChosen"
 	UserExportRequested         = "UserExportRequested"
 	UserDeletionRequested       = "UserDeletionRequested"
 )

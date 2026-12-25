@@ -1,6 +1,8 @@
 // Hand-written mirror of api/openapi.yaml (subset used by the UI).
 // Regenerate full types with `npm run gen:api` (openapi-typescript) when the contract changes.
 
+import type { Theme } from './themes';
+
 export type UUID = string;
 export type StatementKind = 'FACT' | 'NORM' | 'DEF' | 'QUAL' | 'MODAL';
 export type ReviewStatus = 'PROPOSED' | 'VALIDATED' | 'REJECTED' | 'RETRACTED';
@@ -14,7 +16,7 @@ export interface Debate {
 	language: string; visibility: 'PUBLIC' | 'PRIVATE'; created_by: UUID; created_at: string;
 	group_id?: UUID; group_name?: string; my_group_role?: GroupRole;
 	/** Nothing changes in it from then on, until somebody reopens it. */
-	concluded_at?: string; can_conclude: boolean;
+	concluded_at?: string; can_conclude: boolean; themes: Theme[];
 }
 
 /** What the rules read in a text, and the public debate closest to it. */

@@ -28,7 +28,7 @@ func (s *Server) ListDebates(ctx context.Context, req api.ListDebatesRequestObje
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit, 50)
-	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx)})
+	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx), Theme: pg.TextPtr((*string)(req.Params.Theme))})
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +71,7 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		d, err = q.CreateDebate(ctx, db.CreateDebateParams{
 			ID: uuid.New(), Title: strings.TrimSpace(req.Body.Title), Question: strings.TrimSpace(req.Body.Question),
 			Kind: db.QuestionKind(req.Body.Kind), Language: lang, Visibility: visibility, CreatedBy: u.ID, GroupID: group,
+			Themes: themeCodes(req.Body.Themes),
 		})
 		if err != nil {
 			return err

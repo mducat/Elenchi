@@ -164,7 +164,7 @@ func (q *Queries) ListLLMClaims(ctx context.Context, claims []uuid.UUID) ([]List
 }
 
 const listLLMDebates = `-- name: ListLLMDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at FROM debate
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes FROM debate
 WHERE visibility = 'PUBLIC' AND concluded_at IS NULL
   AND ($2::timestamptz IS NULL OR created_at < $2)
 ORDER BY created_at DESC
@@ -197,6 +197,7 @@ func (q *Queries) ListLLMDebates(ctx context.Context, arg ListLLMDebatesParams) 
 			&i.CreatedAt,
 			&i.GroupID,
 			&i.ConcludedAt,
+			&i.Themes,
 		); err != nil {
 			return nil, err
 		}

@@ -204,6 +204,10 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
+        - name: theme
+          in: query
+          description: Only the debates that have this theme
+          schema: {$ref: '#/components/schemas/Theme'}
       responses:
         '200':
           description: Public debates, newest first
@@ -223,6 +227,45 @@ paths:
       responses:
         '201':
           description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /themes:
+    get:
+      operationId: listThemes
+      tags: [debates]
+      responses:
+        '200':
+          description: The themes of the debates the caller may read, and how many have each, most first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ThemeCount'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/themes:
+    put:
+      operationId: setDebateThemes
+      tags: [debates]
+      description: |
+        Says what a debate is about, in place of what was said before. For those who may conclude it;
+        a concluded debate can still be filed.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [themes]
+              properties:
+                themes: {$ref: '#/components/schemas/Themes'}
+      responses:
+        '200':
+          description: The debate
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Debate'}
@@ -2236,9 +2279,24 @@ components:
     QuestionKind: {type: string, enum: [INQUIRY, DELIBERATION]}
     Semantics: {type: string, enum: [GROUNDED, PREFERRED, STABLE]}
 
+    Theme:
+      type: string
+      enum: [CITIES, CULTURE, ECONOMY, EDUCATION, ENVIRONMENT, ETHICS, HEALTH, JUSTICE, POLITICS, SCIENCE, SOCIETY, TECHNOLOGY, WORLD]
+    Themes:
+      type: array
+      maxItems: 3
+      uniqueItems: true
+      items: {$ref: '#/components/schemas/Theme'}
+    ThemeCount:
+      type: object
+      required: [theme, debates]
+      properties:
+        theme: {$ref: '#/components/schemas/Theme'}
+        debates: {type: integer}
+
     Debate:
       type: object
-      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude]
+      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude, themes]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -2252,7 +2310,8 @@ components:
         group_name: {type: string}
         my_group_role: {type: string, description: The viewer's role in that group, when a member}
         concluded_at: {type: string, format: date-time, description: 'Since when nothing changes in the debate, until somebody reopens it'}
-        can_conclude: {type: boolean, description: The viewer may conclude the debate}
+        can_conclude: {type: boolean, description: 'The viewer may conclude the debate, and choose its themes'}
+        themes: {$ref: '#/components/schemas/Themes'}
     AnalysisRequest:
       type: object
       required: [text]
@@ -2317,6 +2376,7 @@ components:
           maxItems: 12
           items: {type: string, minLength: 3, maxLength: 500}
           description: The possible answers to the question, in order
+        themes: {$ref: '#/components/schemas/Themes'}
         group_id: {type: string, format: uuid, description: Create the debate inside one of your groups}
         visibility:
           type: string

@@ -20,6 +20,7 @@
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import LinkedDebates from '$lib/components/LinkedDebates.svelte';
+	import DebateThemes from '$lib/components/DebateThemes.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
 	import { readOnlyWhen, writer } from '$lib/writing.svelte';
@@ -163,6 +164,7 @@
 				<DebateTools debateId={id} title={debate.title} onimported={refresh} />
 			</div>
 		</div>
+		<DebateThemes {debate} onchange={(d) => (debate = d)} />
 	</header>
 
 	<div class="tabs" role="tablist" aria-label={t('debate.sections')} bind:this={tabs}>

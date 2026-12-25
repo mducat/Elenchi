@@ -559,8 +559,7 @@ func (s *Server) Search(ctx context.Context, req api.SearchRequestObject) (api.S
 	}
 	ds := make([]db.Debate, 0, len(drows))
 	for _, r := range drows {
-		ds = append(ds, db.Debate{ID: r.ID, Title: r.Title, Question: r.Question, Kind: r.Kind, Language: r.Language,
-			Visibility: r.Visibility, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, GroupID: r.GroupID})
+		ds = append(ds, r.Debate)
 	}
 	out.Debates = s.debateViews(ctx, ds)
 	srows, err := s.Store.Q.SearchStatements(ctx, db.SearchStatementsParams{Q: q, Pattern: pattern, Viewer: viewer, MaxResults: limit})

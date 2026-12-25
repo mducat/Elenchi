@@ -396,15 +396,16 @@ func (q *Queries) IsSuperseded(ctx context.Context, supersedes uuid.NullUUID) (b
 }
 
 const listClaimAuthors = `-- name: ListClaimAuthors :many
-SELECT DISTINCT root.id AS canonical_id, root.created_by FROM debate_statement ds
+SELECT DISTINCT root.id AS canonical_id, root.created_by, root.created_at FROM debate_statement ds
 JOIN statement s ON s.id = ds.statement_id
 JOIN statement root ON root.id = s.canonical_id
 WHERE ds.debate_id = $1
 `
 
 type ListClaimAuthorsRow struct {
-	CanonicalID uuid.UUID     `json:"canonical_id"`
-	CreatedBy   uuid.NullUUID `json:"created_by"`
+	CanonicalID uuid.UUID          `json:"canonical_id"`
+	CreatedBy   uuid.NullUUID      `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 // Who made each claim of a debate, whoever revised it since.
@@ -417,7 +418,7 @@ func (q *Queries) ListClaimAuthors(ctx context.Context, debateID uuid.UUID) ([]L
 	items := []ListClaimAuthorsRow{}
 	for rows.Next() {
 		var i ListClaimAuthorsRow
-		if err := rows.Scan(&i.CanonicalID, &i.CreatedBy); err != nil {
+		if err := rows.Scan(&i.CanonicalID, &i.CreatedBy, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

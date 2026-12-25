@@ -5,6 +5,7 @@ package analysis
 
 import (
 	"slices"
+	"strings"
 
 	"elenchi/analysis/argument"
 	"elenchi/analysis/concept"
@@ -119,9 +120,11 @@ func partly(r match.Result, more bool) match.Result {
 }
 
 // Keys returns the index keys of a text, for a candidate search in a database.
-func (a *Analyzer) Keys(text string) []string {
+func (a *Analyzer) Keys(text string) []string { return a.keys(a.Parse(text)) }
+
+func (a *Analyzer) keys(clauses []frame.Clause) []string {
 	var ks []string
-	for _, c := range a.Parse(text) {
+	for _, c := range clauses {
 		ks = append(ks, match.Keys(a.graph, c.Frame)...)
 	}
 	slices.Sort(ks)
@@ -182,6 +185,64 @@ func (ix *Index) Find(text string) []Link {
 		slices.SortStableFunc(links[from:], func(x, y Link) int { return rank(x.Verdict) - rank(y.Verdict) })
 	}
 	return links
+}
+
+// Repeat is a statement that says the same thing as an earlier one.
+type Repeat struct {
+	Of, By  Statement
+	Reasons []string
+}
+
+// maxAlike bounds how many statements about the same things one is compared with.
+const maxAlike = 20
+
+// Repeats lists the statements that say the same thing as an earlier one, whatever their words.
+// Every clause must be fully understood and find its equal: one word left out may change
+// everything. Statements without the same keys are not compared, since they cannot be the same.
+func (a *Analyzer) Repeats(statements []Statement) []Repeat {
+	type read struct {
+		Statement
+		clauses []frame.Clause
+	}
+	alike := map[string][]read{}
+	repeats := []Repeat{}
+	for _, s := range statements {
+		r := read{s, a.Parse(s.Text)}
+		if len(r.clauses) == 0 || slices.ContainsFunc(r.clauses, func(c frame.Clause) bool { return c.Frame == nil || len(c.Unread) > 0 }) {
+			continue
+		}
+		key := strings.Join(a.keys(r.clauses), " ")
+		earlier := alike[key]
+		for _, e := range earlier[:min(len(earlier), maxAlike)] {
+			if reasons, ok := a.equal(e.clauses, r.clauses); ok {
+				repeats = append(repeats, Repeat{Of: e.Statement, By: s, Reasons: reasons})
+			}
+		}
+		alike[key] = append(earlier, r)
+	}
+	return repeats
+}
+
+// equal tells whether two texts say the same things, in any order, and why.
+func (a *Analyzer) equal(s, t []frame.Clause) (reasons []string, ok bool) {
+	if len(s) != len(t) {
+		return nil, false
+	}
+	left := slices.Clone(t)
+	for _, x := range s {
+		i := slices.IndexFunc(left, func(y frame.Clause) bool {
+			r := match.Compare(a.graph, x.Frame, y.Frame)
+			if r.Verdict == match.Same {
+				reasons = append(reasons, r.Reasons...)
+			}
+			return r.Verdict == match.Same
+		})
+		if i < 0 {
+			return nil, false
+		}
+		left = slices.Delete(left, i, i+1)
+	}
+	return reasons, true
 }
 
 // Deduce returns what follows from statements and none of them says.

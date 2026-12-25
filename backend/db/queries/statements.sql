@@ -21,7 +21,7 @@ SELECT claim_withdrawn($1::uuid)::bool;
 
 -- name: ListClaimAuthors :many
 -- Who made each claim of a debate, whoever revised it since.
-SELECT DISTINCT root.id AS canonical_id, root.created_by FROM debate_statement ds
+SELECT DISTINCT root.id AS canonical_id, root.created_by, root.created_at FROM debate_statement ds
 JOIN statement s ON s.id = ds.statement_id
 JOIN statement root ON root.id = s.canonical_id
 WHERE ds.debate_id = $1;

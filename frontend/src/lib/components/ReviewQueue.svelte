@@ -9,16 +9,18 @@
 	import ReviewHistory from './ReviewHistory.svelte';
 	import SayWhy from './SayWhy.svelte';
 
-	let { graph, onchange }: { graph: Graph; onchange: () => unknown } = $props();
+	let { debateId, graph, onchange }: { debateId: string; graph: Graph; onchange: () => unknown } = $props();
 	const nodes = $derived(new Map(graph.nodes.map((n) => [n.id, n])));
 	const inferences = $derived(graph.nodes.filter((n) => n.type === 'INFERENCE'));
 	const attacks = $derived(graph.edges.filter((e) => ['REBUT', 'UNDERCUT', 'UNDERMINE'].includes(e.type)));
+	const repeats = $derived(graph.edges.filter((e) => e.type === 'DUPLICATE_OF'));
 	const proposed = (x: GraphNode | GraphEdge) => x.status === 'PROPOSED';
 	const groups = $derived([
-		{ title: t('rq.inferences'), inferences: inferences.filter(proposed), attacks: [] },
-		{ title: t('rq.objections'), inferences: [], attacks: attacks.filter(proposed) },
-		{ title: t('rq.toCheck'), hint: t('rq.toCheckHint'), inferences: inferences.filter(toCheck), attacks: attacks.filter(toCheck) }
-	].filter((g) => g.inferences.length || g.attacks.length));
+		{ title: t('rq.inferences'), inferences: inferences.filter(proposed), attacks: [], repeats: [] },
+		{ title: t('rq.objections'), inferences: [], attacks: attacks.filter(proposed), repeats: [] },
+		{ title: t('rq.repeats'), hint: t('rq.repeatsHint'), inferences: [], attacks: [], repeats: repeats.filter(proposed) },
+		{ title: t('rq.toCheck'), hint: t('rq.toCheckHint'), inferences: inferences.filter(toCheck), attacks: attacks.filter(toCheck), repeats: repeats.filter(toCheck) }
+	].filter((g) => g.inferences.length || g.attacks.length || g.repeats.length));
 
 	let refusing = $state(''); // the one being refused, until its reason is written
 	let error = $state('');
@@ -100,6 +102,22 @@
 				{@render verdict(e, t('rq.onTarget'), t('rq.offTarget'), (d, reason) => api.reviewConflict(e.id.slice(2), d, reason))}
 			</div>
 		{/each}
+		{#each g.repeats as e (e.id)}
+			{@const why = barred(e, writer.user?.id)}
+			<div class="card">
+				<ArgumentFigure claim={box(nodes.get(e.target))} from={[box(nodes.get(e.source))]} word={t('same.asked')} dashed />
+				{@render origin([nodes.get(e.source), nodes.get(e.target)])}
+				{#if why}
+					<p class="note">{t(`rq.barred.${why}`)}
+						{#if proposed(e)}<button class="linkish" onclick={() => accept(api.separateClaims(debateId, e.id.slice(2)))}>{t('same.takeBack')}</button>{/if}</p>
+				{:else if canReview}
+					<div class="row">
+						<button class="yes" onclick={() => accept(api.reviewRepeat(debateId, e.id.slice(2), true))}>{t('same.yes')}</button>
+						<button onclick={() => accept(api.reviewRepeat(debateId, e.id.slice(2), false))}>{t('same.no')}</button>
+					</div>
+				{/if}
+			</div>
+		{/each}
 	{:else}
 		<p class="card none">{t('rq.none')}</p>
 	{/each}
@@ -117,6 +135,7 @@
 	.step { margin: 16px 0 0; color: var(--ink-3); overflow-wrap: anywhere; }
 	.past, .why { margin-top: 20px; }
 	.note { margin: 20px 0 0; color: var(--ink-3); }
+	.note .linkish { margin-left: 8px; padding: 0; border: none; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 	.row { margin-top: 20px; }
 	.row button { min-height: 44px; padding: 0 20px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }
 	.row .yes { border: 2px solid var(--ink); font-weight: 700; }

@@ -31,6 +31,9 @@ export interface Objection {
 /** How a point bears on the one above it. `opposes`: each objects to the other. */
 export type Link = 'supports' | 'objects' | 'opposes' | 'undercuts' | 'answers' | 'refines' | 'repeats';
 
+/** A claim confirmed to say the same as another, and who said so. */
+export interface Wording { id: string; first: string; text: string; by?: string; repeat: { id: string; by?: string; toCheck: boolean } }
+
 export interface Point {
 	/** Its place in the tree: rewording a claim leaves it there. */
 	key: string;
@@ -63,7 +66,7 @@ export interface Point {
 	elsewhere: boolean;
 	children: Point[];
 	/** The claims confirmed to say the same, which this one stands for. */
-	wordings: { id: string; first: string; text: string }[];
+	wordings: Wording[];
 }
 
 /** What is out of the debate: refused by a review, removed by moderation or withdrawn by its author. */
@@ -106,18 +109,22 @@ interface Incoming { from: string; link: Link; argument?: Argument; objection?: 
 export function readDebate(graph: Graph, answers: string[] = []): Reading {
 	const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
 	// A claim confirmed to repeat another is read as that one, as it is when the debate is evaluated.
-	const repeated = new Map(graph.edges.filter((e) => e.type === 'DUPLICATE_OF' && e.status === 'VALIDATED').map((e) => [e.source, e.target]));
+	const repeated = new Map(graph.edges.filter((e) => e.type === 'DUPLICATE_OF' && e.status === 'VALIDATED').map((e) => [e.source, e]));
 	const same = (id: string) => {
 		const seen = new Set<string>();
-		for (let to = repeated.get(id); to && !seen.has(id); to = repeated.get(id)) {
+		for (let e = repeated.get(id); e && !seen.has(id); e = repeated.get(id)) {
 			seen.add(id);
-			id = to;
+			id = e.target;
 		}
 		return id;
 	};
 	const push = <V>(map: Map<string, V[]>, key: string, value: V) => void (map.get(key)?.push(value) ?? map.set(key, [value]));
-	const wordings = new Map<string, Point['wordings']>();
-	for (const n of graph.nodes) if (same(n.id) !== n.id) push(wordings, same(n.id), { id: n.id, first: n.canonical_id ?? n.id, text: n.label });
+	const wordings = new Map<string, Wording[]>();
+	for (const n of graph.nodes) {
+		const e = repeated.get(n.id);
+		if (!e || same(n.id) === n.id) continue;
+		push(wordings, same(n.id), { id: n.id, first: n.canonical_id ?? n.id, text: n.label, by: n.created_by, repeat: { id: e.id.replace('r:', ''), by: e.created_by, toCheck: toCheck(e) } });
+	}
 	const edges = repeated.size ? graph.edges.map((e) => ({ ...e, source: same(e.source), target: same(e.target) })).filter((e) => e.source !== e.target) : graph.edges;
 	answers = [...new Set(answers.map(same))];
 

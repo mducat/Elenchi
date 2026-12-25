@@ -618,6 +618,87 @@ paths:
               schema: {$ref: '#/components/schemas/DeductionReviewResult'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/repeats:
+    get:
+      operationId: listLikelyRepeats
+      tags: [statements]
+      description: |
+        Claims of the debate that likely say the same thing, for somebody signed in. Worked out by
+        rules on each request, in French only. Leaves out the pairs that somebody already decided or
+        proposed, and those argued for or against each other.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The pairs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LikelyRepeat'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: compareClaims
+      tags: [statements]
+      description: |
+        Says that two claims of the debate say the same thing, or that they do not. The same ones count
+        as one: a claim among the answers stands for the other, or else the oldest. It is confirmed at
+        once when the author of the claim replaced says it and nobody else rests on that claim, or
+        when a reviewer says it of a pair that the rules find likely. Somebody else has to confirm it otherwise. Refused with 422 argued when one is a
+        reason for or against the other, and with 409 when they are the same already (already_same),
+        when it awaits a review (already_proposed), or when somebody refused it to the caller (found_different).
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ClaimComparison'}
+      responses:
+        '200':
+          description: What was recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Repeat'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/repeats/{repeatId}:
+    parameters:
+      - $ref: '#/components/parameters/DebateId'
+      - $ref: '#/components/parameters/RepeatId'
+    delete:
+      operationId: separateClaims
+      tags: [statements]
+      description: |
+        Makes two claims distinct again, for who said they were the same, the authors of both and
+        reviewers. Takes back a proposal, for who made it.
+      responses:
+        '204': {description: They are distinct}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/repeats/{repeatId}/review:
+    post:
+      operationId: reviewRepeat
+      tags: [statements]
+      description: |
+        Decides whether two claims say the same thing, for somebody else than who proposed it. One
+        confirmed in other words than today's can be decided again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/RepeatId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [same]
+              properties:
+                same: {type: boolean}
+      responses:
+        '204': {description: Decided}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/answers:
     get:
       operationId: listDebateAnswers
@@ -2139,6 +2220,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    RepeatId:
+      name: repeatId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     StatementId:
       name: statementId
       in: path
@@ -2707,6 +2793,32 @@ components:
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
+    LikelyRepeat:
+      type: object
+      required: [claim, of, reasons]
+      properties:
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        of: {$ref: '#/components/schemas/ClaimRef'}
+        reasons:
+          type: array
+          description: What the rules read as the same in other words, in French
+          items: {type: string}
+    ClaimComparison:
+      type: object
+      required: [statement_id, other_id, same]
+      properties:
+        statement_id: {type: string, format: uuid}
+        other_id: {type: string, format: uuid}
+        same: {type: boolean}
+    Repeat:
+      type: object
+      description: One claim said to say the same as another.
+      required: [id, claim_id, of_id, status]
+      properties:
+        id: {type: string, format: uuid}
+        claim_id: {type: string, format: uuid, description: The claim replaced}
+        of_id: {type: string, format: uuid, description: The claim that stands for both}
+        status: {$ref: '#/components/schemas/ReviewStatus'}
     AcceptedInDebate:
       type: object
       required: [debate, arguments, claims]
@@ -3597,11 +3709,11 @@ components:
         type: {type: string, enum: [HAS_PREMISE, HAS_CONCLUSION, REBUT, UNDERCUT, UNDERMINE, HAS_QC, ANSWERS, CITES, DUPLICATE_OF, REFINES]}
         status: {type: string}
         scheme: {type: string, description: Type of the premise when it is not that of its argument (HAS_PREMISE only)}
-        created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE only, like rationale and reviews)'}
-        rationale: {type: string, description: 'Why it is an objection, in the words of its author'}
+        created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE), or said that two claims are the same (DUPLICATE_OF)'}
+        rationale: {type: string, description: 'Why it is an objection, in the words of its author (objections only)'}
         reviews:
           type: array
-          description: The decisions on the objection, oldest first
+          description: 'The decisions on the objection, oldest first, or the last one on two claims being the same'
           items: {$ref: '#/components/schemas/Review'}
     WithdrawnItem:
       type: object
@@ -3840,7 +3952,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, CLAIM_REPEATS, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}

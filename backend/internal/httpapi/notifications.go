@@ -123,6 +123,12 @@ func (s *Server) describeSubject(ctx context.Context, typ string, id uuid.UUID) 
 		return inf.ConclusionID
 	}
 	switch typ {
+	case "statement":
+		st, err := q.GetCurrentStatement(ctx, id)
+		if err != nil {
+			return "", uuid.Nil
+		}
+		return truncate(s.maskStatement(ctx, st.ID, st.Text), 140), st.ID
 	case "conflict":
 		c, err := q.GetConflict(ctx, id)
 		if err != nil {

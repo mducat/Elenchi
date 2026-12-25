@@ -135,7 +135,9 @@
 	const width = $derived(action ? 352 : 260);
 	// Offset from the cursor so the release of the right button does not land on the menu.
 	const left = $derived(Math.max(8, Math.min(at.x + 4, (typeof window === 'undefined' ? 1200 : window.innerWidth) - width - 8)));
-	const top = $derived(Math.max(8, Math.min(at.y + 4, (typeof window === 'undefined' ? 800 : window.innerHeight) - (action ? 420 : 240))));
+	// Its real height: the questions of an argument can arrive once the form is open.
+	let height = $state(240);
+	const top = $derived(Math.max(8, Math.min(at.y + 4, window.innerHeight - height - 8)));
 
 	function autofocus(el: HTMLElement) {
 		el.focus();
@@ -146,7 +148,7 @@
 	const short = (s: string) => (s.length > 90 ? s.slice(0, 89) + '…' : s);
 </script>
 
-<div class="quick" style:left={`${left}px`} style:top={`${top}px`} style:width={`${width}px`} role="dialog" tabindex="-1" aria-label={t('quick.menu')}
+<div class="quick" bind:offsetHeight={height} style:left={`${left}px`} style:top={`${top}px`} style:width={`${width}px`} role="dialog" tabindex="-1" aria-label={t('quick.menu')}
 	oncontextmenu={(e) => !(e.target as Element).closest('input, textarea, select') && e.preventDefault()}>
 	{#if onScreen.concluded || !session.handle}
 		<p class="muted small">{t(onScreen.concluded ? 'err.debate_concluded' : 'debate.needIdentity')}</p>
@@ -208,7 +210,7 @@
 
 <style>
 	.quick {
-		position: fixed; z-index: 30; padding: .5rem; background: var(--surface);
+		position: fixed; z-index: 30; max-height: calc(100dvh - 16px); overflow-y: auto; padding: .5rem; background: var(--surface);
 		border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 2px 6px rgb(0 0 0 / .1), 0 10px 30px rgb(0 0 0 / .15);
 		font-size: .9rem;
 	}

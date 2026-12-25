@@ -7,9 +7,10 @@
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t } from '$lib/i18n.svelte';
 	import { argOf, buildDeck, changes, tone, type Card, type Claim } from '$lib/focus';
+	import DoiLookup from '$lib/components/DoiLookup.svelte';
 	import ReviewHistory from '$lib/components/ReviewHistory.svelte';
 	import SayWhy from '$lib/components/SayWhy.svelte';
-	import type { CriticalQuestion, CrucialQuestion, Debate, Graph, Standing, TrustIndicator as Trust } from '$lib/types';
+	import type { CriticalQuestion, CrucialQuestion, Debate, Graph, SourceFound, Standing, TrustIndicator as Trust } from '$lib/types';
 
 	const id = $derived((page.params as Record<string, string>).id);
 
@@ -72,6 +73,7 @@
 	let answer = $state('');
 	let srcTitle = $state('');
 	let srcUrl = $state('');
+	let srcFound = $state<SourceFound | null>(null); // what its DOI says it is
 	let srcType = $state<'study' | 'official' | 'article'>('study');
 	let srcRole = $state<'SUPPORTS' | 'CONTESTS'>('SUPPORTS');
 	let trustBefore = $state<Trust | null>(null);
@@ -155,7 +157,7 @@
 	});
 	const doSource = (c: Extract<Card, { kind: 'source' }>) => act(async () => {
 		const [type, level] = SRC[srcType];
-		await api.attachSource(c.claim.id, { source: { source_type: type, title: srcTitle.trim(), uri: srcUrl.trim() || undefined, hierarchy_level: level }, role: srcRole });
+		await api.attachSource(c.claim.id, { source: { ...srcFound?.source, source_type: type, title: srcTitle.trim(), uri: srcUrl.trim() || undefined, hierarchy_level: level }, role: srcRole });
 		const after = (await api.statement(c.claim.id)).trust ?? null;
 		return { text: t('focus.log.source', { s: srcTitle.trim(), c: short(c.claim.label, 70) }), title: t('focus.sourced'), trust: [trustBefore, after],
 			links: [{ href: `/statements/${c.claim.id}`, label: t('focus.onClaim') }, onMap(c.claim.id)] };
@@ -313,15 +315,16 @@
 							<button type="button" class:on={srcRole === 'SUPPORTS'} aria-pressed={srcRole === 'SUPPORTS'} onclick={() => (srcRole = 'SUPPORTS')}>{t('focus.confirms')}</button>
 							<button type="button" class:on={srcRole === 'CONTESTS'} aria-pressed={srcRole === 'CONTESTS'} onclick={() => (srcRole = 'CONTESTS')}>{t('focus.contradicts')}</button>
 						</div>
-						<input bind:value={srcTitle} required minlength="3" placeholder={t('focus.srcTitle')} aria-label={t('focus.srcTitle')} disabled={!session.handle} />
+						<input bind:value={srcTitle} required minlength="3" maxlength="500" placeholder={t('focus.srcTitle')} aria-label={t('focus.srcTitle')} disabled={!session.handle} />
 						<div class="row2">
-							<input bind:value={srcUrl} type="url" placeholder="https://…" aria-label={t('focus.srcLink')} disabled={!session.handle} />
+							<input bind:value={srcUrl} inputmode="url" placeholder={t('source.uriPh')} aria-label={t('focus.srcLink')} disabled={!session.handle} />
 							<select bind:value={srcType} aria-label={t('focus.srcType')}>
 								<option value="study">{t('focus.type.study')}</option>
 								<option value="official">{t('focus.type.official')}</option>
 								<option value="article">{t('focus.type.article')}</option>
 							</select>
 						</div>
+						<DoiLookup uri={srcUrl} bind:title={srcTitle} bind:found={srcFound} onfound={() => (srcType = 'study')} />
 						<div class="actions">
 							<button class="primary" type="submit" disabled={busy || srcTitle.trim().length < 3}>{t('focus.addSource')}</button>
 							<button type="button" class="ghost" onclick={skip}>{t('focus.skip')}</button>

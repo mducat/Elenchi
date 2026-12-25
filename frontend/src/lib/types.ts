@@ -119,9 +119,16 @@ export interface Statement {
 	supersedes?: UUID; superseded: boolean;
 }
 
+/** Of a publication found from its DOI. `issued`: 2021, 2021-03 or 2021-03-09. */
+export type SourceCitation = { doi?: string; authors?: string[]; issued?: string } & Record<string, unknown>;
+export interface SourceCreate {
+	source_type: string; hierarchy_level?: number; title: string; publisher?: string; uri?: string;
+	published_at?: string; retrieved_at?: string; citation?: SourceCitation;
+}
+export interface SourceFound { source: SourceCreate; retracted: boolean }
 export interface Source {
 	id: UUID; source_type: string; hierarchy_level?: number; title: string; publisher?: string; uri?: string;
-	published_at?: string; retrieved_at?: string; citation: Record<string, unknown>; correction_status: string;
+	published_at?: string; retrieved_at?: string; citation: SourceCitation; correction_status: string;
 }
 export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; source: Source }
 export interface Occurrence { id: UUID; contribution_id: UUID; statement_id: UUID; start: number; end: number; quote: string }

@@ -14,6 +14,7 @@ import (
 	"elenchi/db/migrations"
 	"elenchi/internal/auth"
 	"elenchi/internal/config"
+	"elenchi/internal/doi"
 	"elenchi/internal/httpapi"
 	"elenchi/internal/live"
 	"elenchi/internal/store"
@@ -48,6 +49,9 @@ func main() {
 	hub := &live.Hub{URL: cfg.DatabaseURL, Log: log}
 	go hub.Run(ctx)
 	srv := &httpapi.Server{Store: st, Log: log, Cfg: cfg, Live: hub}
+	if cfg.DOILookup {
+		srv.DOI = doi.New()
+	}
 	if cfg.MetricsEnabled {
 		srv.Metrics = httpapi.NewAPIMetrics(srv)
 		if cfg.MetricsToken == "" {

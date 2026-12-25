@@ -57,6 +57,8 @@ type Config struct {
 
 	AGEProjection bool
 
+	DOILookup bool // ask Crossref what a publication is
+
 	// Observability (§12.9).
 	MetricsEnabled    bool   // serve /metrics on the API
 	MetricsToken      string // when set, scrapers must send it as a bearer token
@@ -106,6 +108,7 @@ func Load() (Config, error) {
 		RedactPII:           envBool("ELENCHI_REDACT_PII", true),
 		ExtractionEnabled:   envBool("ELENCHI_EXTRACTION_ENABLED", true),
 		AGEProjection:       envBool("ELENCHI_AGE_PROJECTION", false),
+		DOILookup:           envBool("ELENCHI_DOI_LOOKUP", true),
 		MetricsEnabled:      envBool("ELENCHI_METRICS_ENABLED", true),
 		MetricsToken:        os.Getenv("ELENCHI_METRICS_TOKEN"),
 		WorkerMetricsAddr:   os.Getenv("ELENCHI_WORKER_METRICS_ADDR"),

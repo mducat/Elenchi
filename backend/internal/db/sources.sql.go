@@ -41,22 +41,23 @@ func (q *Queries) AttachSource(ctx context.Context, arg AttachSourceParams) erro
 
 const createSource = `-- name: CreateSource :one
 INSERT INTO source (id, source_type, hierarchy_level, title, publisher, uri, published_at,
-                    retrieved_at, citation, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                    retrieved_at, citation, created_by, correction_status)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING id, source_type, hierarchy_level, title, publisher, uri, published_at, retrieved_at, citation, correction_status, created_by, created_at
 `
 
 type CreateSourceParams struct {
-	ID             uuid.UUID          `json:"id"`
-	SourceType     string             `json:"source_type"`
-	HierarchyLevel pgtype.Int2        `json:"hierarchy_level"`
-	Title          string             `json:"title"`
-	Publisher      pgtype.Text        `json:"publisher"`
-	Uri            pgtype.Text        `json:"uri"`
-	PublishedAt    pgtype.Timestamptz `json:"published_at"`
-	RetrievedAt    pgtype.Timestamptz `json:"retrieved_at"`
-	Citation       json.RawMessage    `json:"citation"`
-	CreatedBy      uuid.NullUUID      `json:"created_by"`
+	ID               uuid.UUID          `json:"id"`
+	SourceType       string             `json:"source_type"`
+	HierarchyLevel   pgtype.Int2        `json:"hierarchy_level"`
+	Title            string             `json:"title"`
+	Publisher        pgtype.Text        `json:"publisher"`
+	Uri              pgtype.Text        `json:"uri"`
+	PublishedAt      pgtype.Timestamptz `json:"published_at"`
+	RetrievedAt      pgtype.Timestamptz `json:"retrieved_at"`
+	Citation         json.RawMessage    `json:"citation"`
+	CreatedBy        uuid.NullUUID      `json:"created_by"`
+	CorrectionStatus string             `json:"correction_status"`
 }
 
 func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Source, error) {
@@ -71,6 +72,7 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 		arg.RetrievedAt,
 		arg.Citation,
 		arg.CreatedBy,
+		arg.CorrectionStatus,
 	)
 	var i Source
 	err := row.Scan(

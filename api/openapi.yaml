@@ -421,6 +421,33 @@ paths:
                 items: {$ref: '#/components/schemas/LinkedDebate'}
         default: {$ref: '#/components/responses/Error'}
 
+  /analysis/source:
+    post:
+      operationId: findSource
+      tags: [statements]
+      description: |
+        What a publication is, from its DOI: written alone, after `doi:` or as an address of doi.org.
+        Read in the public registry of Crossref; nothing is kept. 422 `not_a_doi`, 404 `doi_unknown`
+        when Crossref does not have it, 503 `doi_unavailable` when it does not answer or when the
+        server does not look for DOIs. Counted as a write by the rate limit. Do not send an
+        idempotency key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [uri]
+              properties:
+                uri: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '200':
+          description: The publication
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SourceFound'}
+        default: {$ref: '#/components/responses/Error'}
+
   /vocabulary/graph:
     get:
       operationId: getVocabularyGraph
@@ -3048,8 +3075,11 @@ components:
         uri: {type: string}
         published_at: {type: string, format: date-time}
         retrieved_at: {type: string, format: date-time}
-        citation: {type: object, additionalProperties: true}
-        correction_status: {type: string}
+        citation:
+          type: object
+          description: "For a publication found from its DOI: `doi`, `authors` (names) and `issued` (2021, 2021-03 or 2021-03-09)"
+          additionalProperties: true
+        correction_status: {type: string, description: '`RETRACTED` when the publication had been retracted as it was attached; such a source is not counted'}
         created_at: {type: string, format: date-time}
     SourceCreate:
       type: object
@@ -3065,6 +3095,12 @@ components:
         published_at: {type: string, format: date-time}
         retrieved_at: {type: string, format: date-time}
         citation: {type: object, additionalProperties: true}
+    SourceFound:
+      type: object
+      required: [source, retracted]
+      properties:
+        source: {$ref: '#/components/schemas/SourceCreate'}
+        retracted: {type: boolean, description: The publication was retracted or withdrawn since}
     SourceAttach:
       type: object
       required: [source, role]

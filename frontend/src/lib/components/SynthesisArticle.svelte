@@ -5,6 +5,7 @@
 	import { day, t, tOr, unbroken } from '$lib/i18n.svelte';
 	import type { ClaimElsewhere, Synthesis, SynthesisPoint, SynthesisThread } from '$lib/types';
 
+	import { reference, sourceHref } from '$lib/sources';
 	import LinkedDebates from './LinkedDebates.svelte';
 
 	let { synthesis: s, links = [] }: { synthesis: Synthesis; /** The claims of the debate that others have too, now. */ links?: ClaimElsewhere[] } = $props();
@@ -102,7 +103,8 @@
 		[...new Set(list.map((q) => q.claim))].map((claim) => ({ claim, questions: list.filter((q) => q.claim === claim) }));
 	const first = $derived(byClaim(s.questions.filter((q) => q.decisive)).slice(0, FEW.claims).map((x) => ({ ...x, questions: x.questions.slice(0, FEW.questions) })));
 	const others = $derived(s.questions.filter((q) => !first.some((x) => x.questions.includes(q))));
-	const unsourced = $derived(s.claims.filter((c) => c.kind === 'FACT' && !s.unlinked.includes(c.id) && !c.sources.some((x) => x.role !== 'CONTESTS')).map((c) => c.id));
+	const retracted = $derived(new Set(s.sources.filter((x) => x.correction_status === 'RETRACTED').map((x) => x.id)));
+	const unsourced = $derived(s.claims.filter((c) => c.kind === 'FACT' && !s.unlinked.includes(c.id) && !c.sources.some((x) => x.role !== 'CONTESTS' && !retracted.has(x.id))).map((c) => c.id));
 	const pending = $derived([...new Set([...s.answers, ...s.definitions].flatMap((p) => [...told(p.threads)]).filter((x) => x.thread.state === 'PENDING').map((x) => x.point.claim))]);
 	const nothing = $derived(!s.questions.length && !s.research.length && !unsourced.length && !pending.length && !s.unlinked.length);
 
@@ -256,7 +258,8 @@
 		<ol>
 			{#each sources as x, i (x.id)}
 				<li id={`s-${i + 1}`}>
-					{#if x.uri}<a href={x.uri} target="_blank" rel="noopener noreferrer nofollow">{x.title}</a>{:else}{x.title}{/if}{#if x.publisher}, {x.publisher}{/if}{#if x.published_at}, {x.published_at.slice(0, 4)}{/if}.
+					{#if x.uri}<a href={sourceHref(x.uri)} target="_blank" rel="noopener noreferrer nofollow">{x.title}</a>{:else}{x.title}{/if}{#if reference(x)}, {reference(x)}{/if}.
+					{#if retracted.has(x.id)}<strong class="retracted">{t('source.retracted')}</strong>{/if}
 				</li>
 			{/each}
 		</ol>
@@ -265,6 +268,7 @@
 
 <style>
 	section { margin-top: 40px; scroll-margin: 90px; }
+	.retracted { color: var(--attack); }
 	#also .hint { margin-bottom: 14px; }
 	h2 { margin: 0 0 4px; font-size: 1.5rem; }
 	h3 { margin: 0; font-size: 1rem; }

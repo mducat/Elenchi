@@ -4,7 +4,7 @@ import { track } from './pending';
 import type {
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
-	ClaimElsewhere, LinkedDebate, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	ClaimElsewhere, LinkedDebate, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
@@ -131,7 +131,9 @@ export const api = {
 	statement: (id: string) => request<StatementDetail>('GET', `/statements/${id}`),
 	reviseStatement: (id: string, b: { text?: string; kind?: StatementKind; status?: string; reason: string }) =>
 		request<Statement>('POST', `/statements/${id}/revisions`, b),
-	attachSource: (id: string, b: { source: { source_type: string; title: string; uri?: string; publisher?: string; hierarchy_level?: number }; role: string; locator?: Record<string, unknown>; independence_group?: string }) =>
+	/** What a publication is, from its DOI. */
+	findSource: (uri: string) => request<SourceFound>('POST', '/analysis/source', { uri }, false),
+	attachSource: (id: string, b: { source: SourceCreate; role: string; locator?: Record<string, unknown>; independence_group?: string }) =>
 		request<SourceLink>('POST', `/statements/${id}/sources`, b),
 
 	createInference: (debateId: string, b: { scheme: string; premise_ids: string[]; conclusion_id: string; value_ids?: string[] }) =>

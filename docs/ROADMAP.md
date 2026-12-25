@@ -35,7 +35,7 @@ What a run through a whole debate showed to be missing first.
 | ⬜ | Splitting a claim when it is objected to | M | Targeted split when an objection hits part of a statement (§5.3, F-15). |
 | ⬜ | Competing breakdowns | M | Alternative segmentation of someone's post without overwriting it (§5.5). |
 | ⬜ | Smarter duplicate detection | M | A wider dictionary of meanings for the [analysis module](modules/analysis.md), and other languages (§6.4). |
-| ⬜ | Source helpers | M | DOI/URL metadata via a safe fetcher (SSRF), citation chains, retraction flags (§9.3, §12.7). |
+| 🚧 | **Source helpers** | M | A DOI fills in the source from Crossref, and a publication retracted by then is flagged and not counted. Left: other registries, web pages (SSRF), citation chains, retractions that come later (§9.3, §12.7). |
 | ⬜ | Structured facts in the UI | S–M | Forms for figures and causal claims using the existing JSON Schemas. |
 
 ## Analysis and understanding

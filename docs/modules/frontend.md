@@ -9,7 +9,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 |---|---|
 | `/` | Debates |
 | `/debates/[id]` | A debate |
-| `/debates/[id]/graph` | Interactive argument graph |
+| `/debates/[id]/graph` | The debate on one map: the points most discussed are written out, the others are dots; choosing one opens what bears on it |
 | `/debates/[id]/synthesis` | What the debate comes to, as an article; concluding it and reopening it. `?n=` shows an earlier synthesis |
 | `/debates/[id]/focus` | One suggested action at a time (prototype) |
 | `/statements/[id]`, `/users/[handle]` | Statement and profile |
@@ -29,7 +29,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `focus.ts` | Builds and ranks the focus-mode cards |
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
-| `components/GraphView.svelte` | Cytoscape graph of a debate |
+| `argumentMap.ts`, `components/DebateMap.svelte` | Graph view: which points of the debate are written out, drawn as dots or folded, and where. Same trees as the Arguments tab |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/SynthesisArticle.svelte` | The synthesis: each point first with what leaves it unsettled, then with the whole exchange |
 | `components/DoiLookup.svelte` | Under the address of a source: which publication its DOI is, its title filled in, whether it was retracted |
@@ -50,7 +50,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
 | `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |
 | `theme.svelte.ts`, `app.html`, `app.css` | Light and dark: the system's choice until the header button is used, kept in the browser |
-| `canvas.ts` | What both graphs share: zoom, repeatable and layered layouts |
+| `canvas.ts` | Drawing with Cytoscape: zoom, repeatable and layered layouts |
 
 ## Watch for
 

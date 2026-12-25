@@ -1,4 +1,4 @@
-// What the Cytoscape views share (GraphView, VocabularyGraph).
+// Drawing a graph with Cytoscape (VocabularyGraph).
 import type { Core } from 'cytoscape';
 
 export const MIN_ZOOM = 0.08;

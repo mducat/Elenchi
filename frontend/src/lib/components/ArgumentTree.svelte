@@ -17,8 +17,8 @@
 	const ROW = 30;
 	const PAD = 18;
 
-	const drawing = $derived(placePoints(theses, openPoints(theses, current, ROWS)));
 	const way = $derived(new Set(pathTo(current).map((p) => p.key)));
+	const drawing = $derived(placePoints(theses, openPoints(theses, current, ROWS), way));
 	let width = $state(0);
 	const depth = $derived(Math.max(1, ...drawing.placed.map((d) => d.point.depth)));
 	const step = $derived(Math.min(104, (width - 2 * PAD - 18) / depth));
@@ -34,7 +34,6 @@
 			point, folded: 0, row: 0, x: PAD + (i % inLine) * 34, y: PAD + (looseRow + Math.floor(i / inLine) * 1.1) * ROW
 		}))
 	]);
-	const height = $derived(Math.max(0, ...dots.map((d) => d.y)) + PAD);
 
 	const lines = $derived.by(() => {
 		const at = new Map(dots.map((d) => [d.point.key, d]));
@@ -48,6 +47,9 @@
 			}];
 		}).sort((a, b) => Number(a.on) - Number(b.on)); // the current way is drawn over the rest
 	});
+
+	const rests = $derived(dots.flatMap((d) => (d.rest ? [{ of: d.point, n: d.rest.n, x: d.x + step, y: PAD + d.rest.row * ROW }] : [])));
+	const height = $derived(Math.max(0, ...[...dots, ...rests].map((d) => d.y)) + PAD);
 
 	// ---- Reading a dot without opening it: under the pointer, or with the keyboard.
 	let pointed = $state<string | null>(null);
@@ -108,6 +110,9 @@
 				</button>
 			{/each}
 		</div>
+		{#each rests as r (r.of.key)}
+			<button class="rest" style:left={`${r.x - 15}px`} style:top={`${r.y}px`} title={t('steps.restHint')} onclick={() => onpick(r.of)}>{t('summary.more', { n: r.n })}</button>
+		{/each}
 		{#if loose.length && drawing.rows}<p class="title" style:top={`${PAD + (drawing.rows - .1) * ROW}px`} bind:offsetHeight={titleHeight}>{t('map.other')} <span>{t('map.otherNote')}</span></p>{/if}
 		{#if shown && bubble}
 			<div class="bubble" aria-hidden="true" style:width={`${bubble.w}px`} style:left={`${bubble.left}px`}
@@ -128,6 +133,7 @@
 		position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; padding: 0; border: none; background: none;
 		display: grid; place-items: center; border-radius: 50%;
 	}
+	.rest { width: auto; margin-left: 0; padding: 0 6px; border-radius: 6px; font-size: .9rem; color: var(--accent); white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
 	button:hover :global(.dot) { outline: 2px solid var(--ink-3); outline-offset: 3px; }
 	button[aria-selected='true']:hover :global(.dot) { outline: 2.5px solid var(--ink); }
 	/* Developed at another place of the tree: a small sign towards it. */

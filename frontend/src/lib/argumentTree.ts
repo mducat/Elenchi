@@ -235,6 +235,7 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 			queue.push(child);
 		}
 	}
+	for (const p of queue) if (p.children.length > MANY) p.children = heaviestFirst(p.children);
 	const inRefused = new Set(refused.flatMap((d) => [d.on!, ...d.points]).map((c) => c.id));
 	const loose = statements
 		.filter((n) => !covered.has(n.id) && !inRefused.has(n.id))
@@ -244,6 +245,34 @@ export function readDebate(graph: Graph, answers: string[] = []): Reading {
 		id: w.id, kind: w.kind.toLowerCase() as SetAside['kind'], why: 'withdrawn', points: w.claims, on: w.about, by: w.withdrawn_by, reviews: [], at: w.withdrawn_at
 	}));
 	return { theses, loose, aside: [...refused, ...withdrawn] };
+}
+
+/** From here on, what bears on a point is too much to be read in the order it came. */
+export const MANY = 12;
+
+/**
+ * What bears on a point, argument by argument: those reviewed first, then those with the most
+ * under them. A reason and an objection take turns, so that neither side hides the other.
+ */
+function heaviestFirst(children: Point[]): Point[] {
+	const groups = new Map<string, { points: Point[]; side: 'for' | 'against' | 'other'; pending: boolean; size: number }>();
+	for (const p of children) {
+		// What is said about an argument stays with it.
+		const key = p.argument?.id ?? p.key;
+		const g = groups.get(key) ?? { points: [], side: p.argument ? 'for' : isObjection(p) ? 'against' : 'other', pending: p.argument?.pending ?? p.pending, size: 0 };
+		g.points.push(p);
+		g.size += inOrder([p]).length;
+		groups.set(key, g);
+	}
+	const sorted = [...groups.values()].sort((a, b) => Number(a.pending) - Number(b.pending) || b.size - a.size);
+	const [reasons, objections, others] = (['for', 'against', 'other'] as const).map((side) => sorted.filter((g) => g.side === side));
+	const turns = Array.from({ length: Math.max(reasons.length, objections.length) }, (_, i) => [reasons[i], objections[i]]).flat().filter((g) => !!g);
+	return [...turns, ...others].flatMap((g) => g.points);
+}
+
+/** The points drawn under one: when there are many, the first ones and the one on the way to the current point. */
+export function drawnUnder(p: Point, way: Set<string>): Point[] {
+	return p.children.length > MANY ? p.children.filter((c, i) => i < MANY || way.has(c.key)) : p.children;
 }
 
 /** Every point, each followed by what is under it. */
@@ -263,17 +292,19 @@ export function pathTo(p: Point): Point[] {
  * the rest opens from the theses down, as long as the drawing stays within `rows` lines.
  */
 export function openPoints(theses: Point[], current: Point, rows: number): Set<string> {
-	const open = new Set(pathTo(current).map((p) => p.key));
-	const lines = (ps: Point[]): number => ps.reduce((n, p) => n + (open.has(p.key) && p.children.length ? lines(p.children) : 1), 0);
+	const way = new Set(pathTo(current).map((p) => p.key));
+	const open = new Set(way);
+	const lines = (ps: Point[]): number => ps.reduce((n, p) => n + (open.has(p.key) && p.children.length ? lines(drawnUnder(p, way)) : 1), 0);
 	let used = lines(theses);
 	const queue = [...theses];
 	for (const p of queue) {
 		if (!open.has(p.key) && p.children.length) {
-			if (used + p.children.length - 1 > rows) continue;
+			const more = drawnUnder(p, way).length - 1;
+			if (used + more > rows) continue;
 			open.add(p.key);
-			used += p.children.length - 1;
+			used += more;
 		}
-		if (open.has(p.key)) queue.push(...p.children);
+		if (open.has(p.key)) queue.push(...drawnUnder(p, way));
 	}
 	return open;
 }
@@ -284,21 +315,27 @@ export interface Placed {
 	row: number;
 	/** Points under it that are not drawn. */
 	folded: number;
+	/** When only some of its points are drawn: how many are not, with what is under them, and the line that says so. */
+	rest?: { n: number; row: number };
 }
 
 /** Lines left empty between two theses. */
 const GAP = 0.7;
 
 /** The points to draw, in reading order, and how many lines they take. */
-export function placePoints(theses: Point[], open: Set<string>): { placed: Placed[]; rows: number } {
+export function placePoints(theses: Point[], open: Set<string>, way = new Set<string>()): { placed: Placed[]; rows: number } {
 	const placed: Placed[] = [];
 	let next = 0;
 	const place = (point: Point): number => {
 		const at: Placed = { point, row: 0, folded: 0 };
 		placed.push(at);
 		if (point.children.length && open.has(point.key)) {
-			const rows = point.children.map(place);
+			const drawn = drawnUnder(point, way);
+			const rows = drawn.map(place);
 			at.row = (rows[0] + rows[rows.length - 1]) / 2;
+			if (drawn.length < point.children.length) {
+				at.rest = { n: inOrder(point.children.filter((c) => !drawn.includes(c))).length, row: next++ };
+			}
 		} else {
 			at.folded = inOrder(point.children).length;
 			at.row = next++;

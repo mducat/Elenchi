@@ -3,6 +3,8 @@ package analysis
 import (
 	"bufio"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -393,5 +395,55 @@ func BenchmarkCompare(b *testing.B) {
 	a := analyzer(b)
 	for b.Loop() {
 		a.Compare("Fermer le centre aux voitures supprime l’essentiel de ce trafic", "Interdire les autos en ville fait disparaître la majorité de la circulation")
+	}
+}
+
+// TestRepeats checks that no pair of the test files is said to repeat the other when it does
+// not: two claims put together count as one.
+func TestRepeats(t *testing.T) {
+	a := analyzer(t)
+	found, same := 0, 0
+	for _, path := range []string{"pairs_dev", "pairs_holdout", "pairs_topics_dev", "pairs_topics_holdout"} {
+		for _, r := range rows(t, "testdata/"+path+".tsv") {
+			n := len(r)
+			said := len(a.Repeats([]Statement{{ID: "1", Text: r[n-2]}, {ID: "2", Text: r[n-1]}})) == 1
+			switch {
+			case r[n-3] == "same":
+				same++
+				if said {
+					found++
+				}
+			case said:
+				t.Errorf("%s: %q does not repeat %q", r[n-3], r[n-1], r[n-2])
+			}
+		}
+	}
+	t.Logf("%d of %d found", found, same)
+	if found < 19 {
+		t.Errorf("%d of %d found, 19 before", found, same)
+	}
+}
+
+func TestRepeatsOfOneClaim(t *testing.T) {
+	texts := []string{
+		"Il faut interdire le glyphosate.",
+		"Les bus sont trop rares le soir",
+		"Le péage urbain réduit la circulation, et les voitures sont interdites dans le centre-ville",
+		"Le glyphosate doit être interdit",
+		"Il n’y a pas assez de bus en soirée", // words it does not know: it says nothing
+		"Le centre-ville est fermé aux automobiles et un péage urbain fait baisser le trafic",
+		"Un péage urbain fait baisser le trafic", // only half of it
+		"Le glyphosate ne doit pas être interdit",
+	}
+	var statements []Statement
+	for i, x := range texts {
+		statements = append(statements, Statement{ID: strconv.Itoa(i), Text: x})
+	}
+	var got []string
+	for _, r := range analyzer(t).Repeats(statements) {
+		got = append(got, r.Of.ID+"="+r.By.ID)
+	}
+	if want := []string{"0=3", "2=5"}; !slices.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
 	}
 }

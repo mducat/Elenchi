@@ -237,6 +237,10 @@ export interface GraphEdge {
 	id: string; source: string; target: string; type: string; status?: string; scheme?: string;
 	created_by?: UUID; rationale?: string; reviews?: Review[];
 }
+/** Two claims that the rules read as the same. `of` would stand for both. */
+export interface LikelyRepeat { claim: ClaimRef; of: ClaimRef; reasons: string[] }
+/** A claim said to say the same as another. */
+export interface Repeat { id: UUID; claim_id: UUID; of_id: UUID; status: ReviewStatus }
 /** What its author took back. `claims`: the claim, the reasons of the argument, or the claim that objects. */
 export interface WithdrawnItem {
 	id: UUID; kind: 'CLAIM' | 'ARGUMENT' | 'OBJECTION'; claims: ClaimRef[]; about?: ClaimRef; withdrawn_by?: UUID; withdrawn_at: string;
@@ -273,7 +277,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'CLAIM_REPEATS' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;

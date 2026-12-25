@@ -434,7 +434,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	if err != nil {
 		return nil, err
 	}
-	rels, err := q.ListDebateStatementRelations(ctx, req.DebateId)
+	rels, err := q.ListDebateRepeats(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
 	}
@@ -475,6 +475,9 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		if c.AnswerStatementID.Valid {
 			refs = append(refs, c.AnswerStatementID.UUID)
 		}
+	}
+	for _, r := range rels {
+		refs = append(refs, r.FromID, r.ToID)
 	}
 	current := map[uuid.UUID]uuid.UUID{}
 	if len(refs) > 0 {
@@ -616,7 +619,16 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		addEdge(e)
 	}
 	for _, r := range rels {
-		addEdge(api.GraphEdge{Id: "r:" + r.ID.String(), Source: cur(r.FromID), Target: cur(r.ToID), Type: api.GraphEdgeType(r.Kind), Status: str(string(r.ReviewStatus))})
+		if r.ReviewStatus != db.ReviewStatusPROPOSED && r.ReviewStatus != db.ReviewStatusVALIDATED {
+			continue
+		}
+		e := api.GraphEdge{Id: "r:" + r.ID.String(), Source: cur(r.FromID), Target: cur(r.ToID), Type: api.GraphEdgeTypeDUPLICATEOF, Status: str(string(r.ReviewStatus)),
+			CreatedBy: pg.UUIDOrNil(r.CreatedBy)}
+		if r.ReviewStatus == db.ReviewStatusVALIDATED {
+			e.Reviews = &[]api.Review{{ReviewerId: r.DecidedBy.UUID, Reviewer: r.DecidedByHandle.String, Decision: api.ReviewStatusVALIDATED,
+				CreatedAt: ts(r.DecidedAt), Outdated: r.Outdated}}
+		}
+		addEdge(e)
 	}
 	if len(g.Nodes) > maxNodes {
 		var starts []string

@@ -16,6 +16,7 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import LlmProposals from '$lib/components/LlmProposals.svelte';
+	import LikelyRepeats from '$lib/components/LikelyRepeats.svelte';
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
 	import LinkedDebates from '$lib/components/LinkedDebates.svelte';
@@ -121,7 +122,7 @@
 		open: questions.filter((q) => q.status === 'OPEN').length,
 		review:
 			graph.nodes.filter((n) => n.type === 'INFERENCE' && n.status === 'PROPOSED').length +
-			graph.edges.filter((e) => isAttack(e.type) && e.status === 'PROPOSED').length + proposed.length,
+			graph.edges.filter((e) => (isAttack(e.type) || e.type === 'DUPLICATE_OF') && e.status === 'PROPOSED').length + proposed.length,
 		posts: feed?.items.length ?? 0
 	});
 	const counts: Record<Tab, number> = $derived({
@@ -212,7 +213,8 @@
 			<CriticalQuestions debateId={id} {questions} {tasks} {graph} onchange={refresh} />
 		{:else if tab === 'review'}
 			{#key id}<LlmProposals debateId={id} items={proposed} onchange={refresh} />{/key}
-			<ReviewQueue {graph} onchange={refresh} />
+			<ReviewQueue debateId={id} {graph} onchange={refresh} />
+			{#if debate.language.startsWith('fr')}{#key id}<LikelyRepeats debateId={id} onchange={refresh} />{/key}{/if}
 		{:else if tab === 'analysis'}
 			<EvaluationPanel debateId={id} {graph} whatif={page.url.searchParams.get('whatif') ?? ''} />
 			{#if debate.language.startsWith('fr')}

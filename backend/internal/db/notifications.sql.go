@@ -127,6 +127,11 @@ WITH mine AS (
     AND NOT claim_withdrawn(k.source_statement_id) AND NOT claim_withdrawn(k.target_statement_id)
     AND NOT argument_withdrawn(k.source_inference_id) AND NOT argument_withdrawn(k.target_inference_id)
     AND NOT EXISTS (SELECT 1 FROM refused r WHERE r.conflict_id = k.id)
+  UNION ALL
+  SELECT ds.debate_id FROM statement_relation r JOIN debate_statement ds ON ds.statement_id = r.from_id
+  WHERE ds.debate_id IN (SELECT debate_id FROM mine) AND r.kind = 'DUPLICATE_OF' AND r.review_status = 'PROPOSED' AND r.created_by IS DISTINCT FROM $1
+    AND EXISTS (SELECT 1 FROM debate_statement o WHERE o.debate_id = ds.debate_id AND o.statement_id = r.to_id)
+    AND NOT claim_withdrawn(r.from_id) AND NOT claim_withdrawn(r.to_id)
 )
 SELECT d.id, d.title, count(*)::int AS awaiting
 FROM pending p JOIN mine USING (debate_id) JOIN debate d ON d.id = p.debate_id

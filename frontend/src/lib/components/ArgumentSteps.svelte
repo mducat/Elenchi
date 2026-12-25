@@ -4,12 +4,12 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, MANY, pathTo, saidIn, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
+	import { inOrder, isObjection, MANY, pathTo, saidIn, typeOf, type Argument, type Point, type Reading, type Wording } from '$lib/argumentTree';
 	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { writer } from '$lib/writing.svelte';
-	import type { ClaimElsewhere, Standing } from '$lib/types';
+	import type { ClaimElsewhere, Repeat, Standing } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from './AcceptButton.svelte';
 	import ArgumentTree from './ArgumentTree.svelte';
@@ -20,6 +20,7 @@
 	import LinkElsewhere from './LinkElsewhere.svelte';
 	import PointDot from './PointDot.svelte';
 	import ReviseClaim from './ReviseClaim.svelte';
+	import SameClaim from './SameClaim.svelte';
 	import SetAside from './SetAside.svelte';
 	import WithdrawPanel, { type Withdrawal } from './WithdrawPanel.svelte';
 
@@ -42,7 +43,11 @@
 	// svelte-ignore state_referenced_locally
 	let at = $state(order.find((p) => saidIn(p, asked.searchParams.get('point') ?? ''))?.first ?? asked.searchParams.get('point') ?? '');
 	const current = $derived(points.get(at) ?? order[0]);
-	const others = $derived(links.filter((l) => points.get(l.canonical_id) === current));
+	const known = $derived(links.filter((l) => points.get(l.canonical_id) === current));
+	/** Each debate once, by the claim itself rather than by another that says the same. */
+	const others = $derived([...known]
+		.sort((a, b) => Number(b.canonical_id === current.first) - Number(a.canonical_id === current.first))
+		.filter((l, i, all) => all.findIndex((x) => x.debate.id === l.debate.id) === i));
 	const way = $derived(current ? pathTo(current) : []);
 	let here = $state<HTMLElement | null>(null);
 	let trail = $state<string[]>([]);
@@ -174,7 +179,7 @@
 	});
 
 	// ---- What the reader does about the current point, without leaving it.
-	type Task = { do: 'reply' | 'reword' | 'withdraw' | 'link' } | { do: 'check'; post: string; job: string };
+	type Task = { do: 'reply' | 'reword' | 'withdraw' | 'link' | 'same' } | { do: 'check'; post: string; job: string };
 	let task = $state<(Task & { on: string }) | null>(null);
 	let told = $state<{ text: string; undo?: () => Promise<unknown> } | null>(null);
 	function start(next: Task) {
@@ -249,6 +254,28 @@
 		};
 		await onchange();
 	}
+	// ---- Two claims that say the same thing are read as one point.
+	async function same(r: Repeat, p: Point) {
+		await onchange();
+		if (r.status === 'VALIDATED') show(points.get(p.first)?.first ?? p.first);
+		told = {
+			text: t(r.status === 'VALIDATED' ? 'same.done' : 'same.proposed'),
+			undo: async () => {
+				await api.separateClaims(debateId, r.id);
+				await onchange();
+				show(p.first);
+			}
+		};
+	}
+	const canSeparate = (w: Wording, p: Point) =>
+		!!writer.user && (mine(w.repeat.by) || mine(w.by) || mine(p.by) || (writer.user.capabilities?.review ?? true));
+	async function separate(w: Wording) {
+		await undo(async () => {
+			await api.separateClaims(debateId, w.repeat.id);
+			await onchange();
+			told = { text: t('same.separated') };
+		});
+	}
 	async function undo(work: () => Promise<unknown>) {
 		failed = '';
 		try {
@@ -312,8 +339,15 @@
 							</div>
 							{#if failed}<p class="error" role="alert">{failed}</p>{/if}
 							{#if p.wordings.length}
-								<p class="why">{t('steps.wordings')}
-									{#each p.wordings as w, i (w.id)}{i ? ', ' : ' '}<a href={`/statements/${w.id}`}>{w.text}</a>{/each}</p>
+								<div class="why">{t('steps.wordings')}
+									<ul>
+										{#each p.wordings as w (w.first)}
+											<li><a href={`/statements/${w.id}`}>{w.text}</a>
+												{#if w.repeat.toCheck}<span class="pending">{t('map.toCheck')}</span>{/if}
+												{#if canSeparate(w, p)}<button class="linkish" title={t('same.separateHint')} onclick={() => separate(w)}>{t('same.separate')}</button>{/if}</li>
+										{/each}
+									</ul>
+								</div>
 							{/if}
 							{#if p.objection?.reason}<p class="why">{t('steps.why', { x: p.objection.reason })}</p>{/if}
 							{#if session.handle}<div class="accept"><AcceptButton kind="statements" id={p.id} first={p.first} /></div>{/if}
@@ -324,6 +358,7 @@
 								{#if writer.handle && task?.on !== p.first}
 									<button class="linkish" onclick={() => start({ do: 'reply' })}>{t('reply.button')}</button>
 									{#if mine(p.by)}<button class="linkish" onclick={() => start({ do: 'reword' })}>{t('revise.button')}</button>{/if}
+									<button class="linkish" onclick={() => start({ do: 'same' })}>{t('same.button')}</button>
 									<button class="linkish" onclick={() => start({ do: 'link' })}>{t('links.do')}</button>
 									{#if mine(p.by) || ownLink(p)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}
 								{/if}
@@ -337,7 +372,9 @@
 									{:else if task.do === 'reword'}
 										<ReviseClaim id={p.id} text={p.text} onrevised={() => done(t('revise.done'))} onclose={() => close()} />
 									{:else if task.do === 'link'}
-										<LinkElsewhere {debateId} id={p.id} text={p.text} known={others} onlinked={() => done(t('links.done'))} onclose={() => close()} />
+										<LinkElsewhere {debateId} id={p.id} text={p.text} {known} onlinked={() => done(t('links.done'))} onclose={() => close()} />
+									{:else if task.do === 'same'}
+										<SameClaim {debateId} point={p} points={order} onsaid={(r) => { close(); return same(r, p); }} onclose={() => close()} />
 									{:else if task.do === 'withdraw'}
 										<WithdrawPanel choices={withdrawals(p)} onclose={() => close()} />
 									{:else if task.do === 'check'}
@@ -451,6 +488,8 @@
 	.facts .pending, .pending { color: var(--warn); }
 	.facts .linkish { margin: 0; font-size: 1rem; font-weight: 600; }
 	.why { margin: 12px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+	.why ul { display: grid; gap: 4px; margin: 4px 0 0; padding-left: 14px; border-left: 3px solid var(--accent); list-style: none; }
+	.why li .linkish { margin-left: 8px; font-size: 1rem; font-weight: 600; }
 	.now ~ .accept { margin-top: 14px; }
 	.group .accept { margin: 6px 0 8px; }
 	.others { margin-top: 16px; }

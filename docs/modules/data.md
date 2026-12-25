@@ -30,6 +30,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0023` | When somebody chose to show a group they named |
 | `0024` | The keys of language models, what they propose, and who dismissed it |
 | `0025` | Claims of different debates that somebody said are the same; no computation reads it |
+| `0026` | Announces that two claims were said to be the same, and finds these relations by claim |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

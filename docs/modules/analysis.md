@@ -36,7 +36,7 @@ dictionary.
 | `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
 | `question` | A question → the answers it names |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
-| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Keys`, `Deduce`, `Answers` |
+| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -253,6 +253,12 @@ lexicon, about 75 MB, at the first request.
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
 French post with the statements of the debate. Same or more specific claims are proposed as
 duplicates, contrary ones as objections, with the reasons. Someone always confirms.
+
+`Repeats` looks for claims already published that say the same thing, for the "À relire" tab. It
+is stricter: every clause must be fully understood and find its equal on the other side. Claims
+are compared only when they have the same keys, so that a debate of 3,000 arguments takes less
+than half a second. On the 209 pairs of `testdata/pairs_*.tsv` it finds 19 of the 60 pairs that
+say the same, and none of the others.
 
 ## Measured
 

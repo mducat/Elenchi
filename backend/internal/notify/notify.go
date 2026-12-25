@@ -14,13 +14,14 @@ const (
 	Objection         = "OBJECTION"          // someone objected to your statement or argument
 	QuestionAnswered  = "QUESTION_ANSWERED"  // a critical question on your argument was answered
 	AnswerAssessed    = "ANSWER_ASSESSED"    // someone judged your answer
-	ProposalValidated = "PROPOSAL_VALIDATED" // your argument or objection was validated
+	ProposalValidated = "PROPOSAL_VALIDATED" // what you proposed was validated
 	ProposalRejected  = "PROPOSAL_REJECTED"  // … or rejected as malformed / off target
 	BreakdownReady    = "BREAKDOWN_READY"    // the proposed breakdown of your post is ready
 	Reply             = "REPLY"              // someone answered your post, or a claim of yours
 	ResearchEnded     = "RESEARCH_ENDED"     // someone ended a research you started
 	DebateConcluded   = "DEBATE_CONCLUDED"   // a debate you took part in was concluded
 	DebateReopened    = "DEBATE_REOPENED"    // … or opened again
+	ClaimRepeats      = "CLAIM_REPEATS"      // your claim was confirmed to say the same as another, which stands for it
 	Moderation        = "MODERATION"         // a moderation action or appeal decision concerns you
 )
 

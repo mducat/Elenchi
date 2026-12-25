@@ -2,10 +2,12 @@
 	// What a debate comes to, as an article: its answers, what is agreed, what is still disputed, what
 	// is missing. A point first shows only what leaves it unsettled; the whole exchange opens under it.
 	import { tick } from 'svelte';
-	import { t, tOr, unbroken } from '$lib/i18n.svelte';
-	import type { Synthesis, SynthesisPoint, SynthesisThread } from '$lib/types';
+	import { day, t, tOr, unbroken } from '$lib/i18n.svelte';
+	import type { ClaimElsewhere, Synthesis, SynthesisPoint, SynthesisThread } from '$lib/types';
 
-	let { synthesis: s }: { synthesis: Synthesis } = $props();
+	import LinkedDebates from './LinkedDebates.svelte';
+
+	let { synthesis: s, links = [] }: { synthesis: Synthesis; /** The claims of the debate that others have too, now. */ links?: ClaimElsewhere[] } = $props();
 
 	const claims = $derived(new Map(s.claims.map((c) => [c.id, c])));
 	const sentence = (text: string) => unbroken(/[.!?…]\s*["»”’)]*$/.test(text.trim()) ? text : `${text}.`);
@@ -110,13 +112,20 @@
 		const ids = [...new Set(order.flatMap((id) => claims.get(id)?.sources.map((x) => x.id) ?? []))];
 		return ids.map((id) => s.sources.find((x) => x.id === id)!);
 	});
+
+	// ---- The claims told here that other debates have too.
+	const also = $derived(links.filter((l) => s.claims.some((c) => c.canonical_id === l.canonical_id)));
+	function alsoIn(first: string) {
+		const debates = new Map(also.filter((l) => l.canonical_id === first).map((l) => [l.debate.id, l.debate.question]));
+		return debates.size ? t('links.alsoIn', { n: debates.size, x: [...debates.values()][0] }) : '';
+	}
 	const number = $derived(new Map(sources.map((x, i) => [x.id, i + 1])));
 </script>
 
 {#snippet claim(id: string, elsewhere = true, link = false)}
 	{@const c = claims.get(id)}
 	{#if c}
-		<a class="claim" id={elsewhere ? undefined : `c-${id}`} href={`/statements/${id}`}>{sentence(c.text)}</a>{#each c.sources as x (x.id)}{@const n = number.get(x.id)!}{@const against = x.role === 'CONTESTS'}<sup class:against><a href={`#s-${n}`} title={t(against ? 'synthesis.contestedBy' : 'synthesis.source', { x: sources[n - 1].title })}>{against ? '≠' : ''}{n}</a></sup>{/each}
+		<a class="claim" id={elsewhere ? undefined : `c-${id}`} href={`/statements/${id}`}>{sentence(c.text)}</a>{#each c.sources as x (x.id)}{@const n = number.get(x.id)!}{@const against = x.role === 'CONTESTS'}<sup class:against><a href={`#s-${n}`} title={t(against ? 'synthesis.contestedBy' : 'synthesis.source', { x: sources[n - 1].title })}>{against ? '≠' : ''}{n}</a></sup>{/each}{@const where = alsoIn(c.canonical_id)}{#if where}<sup><a href="#also" title={where} aria-label={where}>↗</a></sup>{/if}
 		{#if link && elsewhere}<button class="link" onclick={() => reveal(id)}>{t('synthesis.elsewhere')}</button>{/if}
 	{/if}
 {/snippet}
@@ -233,6 +242,14 @@
 	</section>
 {/if}
 
+{#if also.length}
+	<section id="also">
+		<h2>{t('links.title')}</h2>
+		<p class="hint">{s.conclusion ? t('links.since', { date: day(s.conclusion.concluded_at) }) : t('links.hint')}</p>
+		<LinkedDebates links={also} />
+	</section>
+{/if}
+
 {#if sources.length}
 	<section>
 		<h2>{t('synthesis.sources')}</h2>
@@ -247,7 +264,8 @@
 {/if}
 
 <style>
-	section { margin-top: 40px; }
+	section { margin-top: 40px; scroll-margin: 90px; }
+	#also .hint { margin-bottom: 14px; }
 	h2 { margin: 0 0 4px; font-size: 1.5rem; }
 	h3 { margin: 0; font-size: 1rem; }
 	p { margin: 0; }

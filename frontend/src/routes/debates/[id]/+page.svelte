@@ -4,7 +4,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing, LlmProposal } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
@@ -18,6 +18,7 @@
 	import LlmProposals from '$lib/components/LlmProposals.svelte';
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
 	import VocabularyPanel from '$lib/components/VocabularyPanel.svelte';
+	import LinkedDebates from '$lib/components/LinkedDebates.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
 	import { readOnlyWhen, writer } from '$lib/writing.svelte';
@@ -40,6 +41,7 @@
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let proposed = $state<LlmProposal[]>([]); // by language models
+	let links = $state<ClaimElsewhere[]>([]); // its claims that other debates have too
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
 	let error = $state('');
@@ -56,6 +58,9 @@
 			const older = feed?.items.filter((i) => from && i.contribution.debate_id === id && i.contribution.created_at < from.created_at) ?? [];
 			feed = older.length ? { ...latest, items: [...latest.items, ...older], next_cursor: feed!.next_cursor } : latest;
 			version++;
+			// It reads other debates: the page does not wait for it.
+			const of = id;
+			api.links(of).then((l) => of === id && (links = l), () => {});
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -70,6 +75,7 @@
 	}
 	$effect(() => {
 		void id;
+		links = [];
 		void i18n.locale; // server-written text (questions, overview) follows the language
 		refresh();
 	});
@@ -180,8 +186,11 @@
 					<a class="btn" href={`/debates/${id}/synthesis`}>{t('synthesis.openDraft')}</a>
 				</div>
 			{/if}
+			{#if links.length}
+				<section class="card linked"><h2>{t('links.title')}</h2><p class="muted">{t('links.hint')}</p><LinkedDebates {links} /></section>
+			{/if}
 		{:else if tab === 'arguments'}
-			{#key id}<ArgumentSteps debateId={id} {reading} {standing} onquestions={() => go('questions')} onchange={refresh} />{/key}
+			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			<div class="more">
 				{#if building}
 					<div class="panel-head"><h2>{t('debate.buildByHand')}</h2><button onclick={() => (building = false)}>{t('common.close')}</button></div>
@@ -251,6 +260,9 @@
 	.synthesis p { flex: 1 1 320px; margin: 0; }
 	.synthesis .btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
 
+	.linked { margin: 20px 0 0; }
+	.linked h2 { margin: 0; font-size: 1.3rem; }
+	.linked .muted { margin: 2px 0 14px; }
 	.closed { margin: 0 0 16px; }
 
 	.more { margin-top: 16px; }

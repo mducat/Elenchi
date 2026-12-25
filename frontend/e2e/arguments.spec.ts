@@ -68,6 +68,26 @@ test('a large debate folds, never the way to the point being read', () => {
 	}
 });
 
+test('when a point has too many under it, the most developed come first and both sides are drawn', () => {
+	const names = (x: string, n: number) => Array.from({ length: n }, (_, i) => `${x}${i}`);
+	const [reasons, objections] = [names('r', 30), names('o', 5)];
+	const g = graph(['T', ...reasons, ...objections, 'x', 'y', 'p'].join(' '),
+		[...reasons.map((r): [string, string] => [r, 'T']), ['x y', 'r29'], ['p', 'T', 'PROPOSED']], objections.map((o) => [o, 'T']));
+	const { theses } = readDebate(g);
+	const under = theses[0].children.map((p) => p.id);
+	expect(under.slice(0, 4)).toEqual(['r29', 'o0', 'r0', 'o1']);
+	expect(under.at(-1)).toBe('p');
+	expect(under).toHaveLength(36);
+	const all = inOrder(theses);
+	for (const current of [all[0], all.at(-1)!]) {
+		const way = new Set(pathTo(current).map((p) => p.key));
+		const { placed, rows } = placePoints(theses, openPoints(theses, current, 26), way);
+		expect(rows).toBeLessThanOrEqual(26);
+		expect(placed.reduce((n, d) => n + 1 + d.folded + (d.rest?.n ?? 0), 0)).toBe(all.length);
+		for (const p of pathTo(current)) expect(placed.some((d) => d.point === p)).toBe(true);
+	}
+});
+
 // ---- The same in the page.
 
 const THESIS = 'The city should build protected lanes';

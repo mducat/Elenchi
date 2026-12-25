@@ -4,26 +4,30 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, pathTo, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
+	import { inOrder, isObjection, MANY, pathTo, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
 	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { writer } from '$lib/writing.svelte';
-	import type { Standing } from '$lib/types';
+	import type { ClaimElsewhere, Standing } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from './AcceptButton.svelte';
 	import ArgumentTree from './ArgumentTree.svelte';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ClaimArrow from './ClaimArrow.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
+	import Elsewhere from './Elsewhere.svelte';
+	import LinkElsewhere from './LinkElsewhere.svelte';
 	import PointDot from './PointDot.svelte';
 	import ReviseClaim from './ReviseClaim.svelte';
 	import SetAside from './SetAside.svelte';
 	import WithdrawPanel, { type Withdrawal } from './WithdrawPanel.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
-	let { debateId, reading, standing, onquestions, onchange }: {
+	let { debateId, reading, standing, links = [], onquestions, onchange }: {
 		debateId: string; reading: Reading; standing: Standing | null; onquestions: () => void;
+		/** The claims that other debates have too. */
+		links?: ClaimElsewhere[];
 		/** Reloads the debate. */
 		onchange: () => unknown;
 	} = $props();
@@ -38,6 +42,7 @@
 	// svelte-ignore state_referenced_locally
 	let at = $state(order.find((p) => p.id === asked.searchParams.get('point'))?.first ?? asked.searchParams.get('point') ?? '');
 	const current = $derived(points.get(at) ?? order[0]);
+	const others = $derived(links.filter((l) => l.canonical_id === current?.first));
 	const way = $derived(current ? pathTo(current) : []);
 	let here = $state<HTMLElement | null>(null);
 	let trail = $state<string[]>([]);
@@ -48,6 +53,8 @@
 		at = first;
 		failed = '';
 		task = told = null;
+		side = 'all';
+		whole = false;
 		kept = way.filter((p) => before.has(p.key)).length;
 		const url = new URL(location.href);
 		url.searchParams.set('point', first);
@@ -115,12 +122,22 @@
 	const groups = $derived.by(() => {
 		const out: Group[] = [];
 		for (const p of current?.children ?? []) {
-			const of = p.argument?.id ?? '';
-			if (out.at(-1)?.key !== of) out.push({ key: of, argument: p.argument, points: [] });
+			if (!out.length || out.at(-1)!.argument?.id !== p.argument?.id) out.push({ key: p.argument?.id ?? p.key, argument: p.argument, points: [] });
 			out.at(-1)!.points.push(p);
 		}
 		return out;
 	});
+	// When there are many, the first ones only, and one side at a time if the reader wants to.
+	const SHOWN = 8;
+	type Side = 'all' | 'for' | 'against';
+	const many = $derived((current?.children.length ?? 0) > MANY);
+	let side = $state<Side>('all');
+	let whole = $state(false);
+	/** An objection to an argument is shown with it. */
+	const ON: Record<Side, (p: Point) => boolean> = { all: () => true, for: (p) => p.link === 'supports', against: isObjection };
+	const sides = $derived((['all', 'for', 'against'] as const).map((s) => ({ s, n: current?.children.filter(ON[s]).length ?? 0 })));
+	const listed = $derived(many ? groups.filter((g) => g.points.some(ON[side])) : groups);
+	const shown = $derived(many && !whole ? listed.slice(0, SHOWN) : listed);
 	/** The type its points share or, when they differ, that of the argument: the others say theirs. */
 	function typeFor(g: Group): string {
 		const own = new Set(g.points.filter((p) => p.link === 'supports').map(typeOf));
@@ -154,7 +171,7 @@
 	});
 
 	// ---- What the reader does about the current point, without leaving it.
-	type Task = { do: 'reply' | 'reword' | 'withdraw' } | { do: 'check'; post: string; job: string };
+	type Task = { do: 'reply' | 'reword' | 'withdraw' | 'link' } | { do: 'check'; post: string; job: string };
 	let task = $state<(Task & { on: string }) | null>(null);
 	let told = $state<{ text: string; undo?: () => Promise<unknown> } | null>(null);
 	function start(next: Task) {
@@ -294,16 +311,20 @@
 								{#if writer.handle && task?.on !== p.first}
 									<button class="linkish" onclick={() => start({ do: 'reply' })}>{t('reply.button')}</button>
 									{#if mine(p.by)}<button class="linkish" onclick={() => start({ do: 'reword' })}>{t('revise.button')}</button>{/if}
+									<button class="linkish" onclick={() => start({ do: 'link' })}>{t('links.do')}</button>
 									{#if mine(p.by) || mine(link(p)?.by)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}
 								{/if}
 								<a href={`/statements/${p.id}`}>{p.sources ? t('steps.sources', { n: p.sources }) : t('steps.noSource')}</a>
 							</p>
+							{#if others.length}<div class="others"><Elsewhere links={others} onchange={onchange} /></div>{/if}
 							{#if task?.on === p.first}
 								<div class="task">
 									{#if task.do === 'reply'}
 										<ContributionEditor {debateId} to={{ statement_id: p.id, text: p.text }} onposted={posted} onclose={() => close()} />
 									{:else if task.do === 'reword'}
 										<ReviseClaim id={p.id} text={p.text} onrevised={() => done(t('revise.done'))} onclose={() => close()} />
+									{:else if task.do === 'link'}
+										<LinkElsewhere {debateId} id={p.id} text={p.text} known={others} onlinked={() => done(t('links.done'))} onclose={() => close()} />
 									{:else if task.do === 'withdraw'}
 										<WithdrawPanel choices={withdrawals(p)} onclose={() => close()} />
 									{:else if task.do === 'check'}
@@ -325,7 +346,15 @@
 
 			{#if groups.length}
 				<h2>{t('steps.continue')}</h2>
-				{#each groups as g (g.key)}
+				{#if many}
+					<div class="sides" role="group" aria-label={t('steps.sides')}>
+						{#each sides as { s, n } (s)}
+							<button aria-pressed={side === s} disabled={!n} onclick={() => { side = s; whole = false; }}>{t(`steps.side.${s}`)} <span>{n}</span></button>
+						{/each}
+					</div>
+					<p class="note order">{t('steps.manyOrder')}</p>
+				{/if}
+				{#each shown as g (g.key)}
 					{@const type = typeFor(g)}
 					<div class="group">
 						{#if g.argument}
@@ -352,6 +381,7 @@
 						{/each}
 					</div>
 				{/each}
+				{#if shown.length < listed.length}<button class="big" onclick={() => (whole = true)}>{t('steps.showAll', { n: sides.find((x) => x.s === side)!.n })}</button>{/if}
 			{:else if current.link}
 				<p class="end">{t('steps.end')}</p>
 			{/if}
@@ -409,6 +439,7 @@
 	.why { margin: 12px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
 	.now ~ .accept { margin-top: 14px; }
 	.group .accept { margin: 6px 0 8px; }
+	.others { margin-top: 16px; }
 	.task { margin-top: 14px; }
 	.task > :global(.card) { margin: 0; background: var(--paper); }
 	.told { margin: 12px 0 0; padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }
@@ -429,6 +460,12 @@
 	.next .pending { font-size: .9rem; white-space: nowrap; }
 	.own { margin: -8px 0 6px 46px; font-size: .92rem; color: var(--ink-3); }
 	.end { margin: 28px 0 0; color: var(--ink-3); }
+
+	.sides { display: flex; flex-wrap: wrap; gap: 8px; }
+	.sides button { min-height: 44px; padding: 0 16px; border-radius: 999px; border-color: var(--field); background: transparent; font-size: 1rem; font-weight: 600; }
+	.sides button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+	.sides span { margin-left: 4px; font-weight: 400; }
+	p.order { margin: 10px 0 18px; }
 
 	/* ---- The whole debate. */
 	.right { position: sticky; top: 150px; padding-top: 4px; }

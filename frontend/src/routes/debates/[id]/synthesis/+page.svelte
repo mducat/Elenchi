@@ -8,7 +8,7 @@
 	import { day, i18n, t } from '$lib/i18n.svelte';
 	import { followDebate } from '$lib/live.svelte';
 	import { session } from '$lib/session.svelte';
-	import type { Debate, Synthesis } from '$lib/types';
+	import type { ClaimElsewhere, Debate, Synthesis } from '$lib/types';
 	import QuestionTitle from '$lib/components/QuestionTitle.svelte';
 	import SayWhy from '$lib/components/SayWhy.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -19,11 +19,12 @@
 	const number = $derived(Number(page.url.searchParams.get('n')) || undefined);
 	let debate = $state<Debate | null>(null);
 	let synthesis = $state<Synthesis | null>(null);
+	let links = $state<ClaimElsewhere[]>([]);
 	let error = $state('');
 
 	async function refresh() {
 		try {
-			[debate, synthesis] = await Promise.all([api.getDebate(id), api.synthesis(id, number)]);
+			[debate, synthesis, links] = await Promise.all([api.getDebate(id), api.synthesis(id, number), api.links(id).catch(() => [])]);
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -120,7 +121,7 @@
 		{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 
-		{#key synthesis.conclusion?.number}<SynthesisArticle {synthesis} />{/key}
+		{#key synthesis.conclusion?.number}<SynthesisArticle {synthesis} {links} />{/key}
 
 		<footer>
 			<p>{t('synthesis.tookPart')} {#each synthesis.people as who, i (who)}{i ? ', ' : ''}<a href={`/users/${who}`}>{who}</a>{/each}.</p>

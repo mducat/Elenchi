@@ -123,7 +123,7 @@
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; }
 	details form { margin-top: 14px; }
 	summary { cursor: pointer; font-weight: 600; }
-	.wide { flex: 1 0 100%; }
+	form .wide { flex: 1 0 100%; max-width: 100%; }
 	label { display: grid; gap: 4px; }
 	select { min-height: 44px; max-width: 100%; }
 	button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }

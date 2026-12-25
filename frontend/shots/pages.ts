@@ -1,5 +1,5 @@
 import { test } from '@playwright/test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADMIN, pageAs } from '../e2e/helpers';
 import { OUT, SCENE, type Scene } from './common';
@@ -76,6 +76,9 @@ for (const screen of ['desktop', 'phone'] as const)
 			if (size.w > width) problems.push(`wider than the screen by ${size.w - width} px`);
 			const dir = join(OUT, screen);
 			mkdirSync(dir, { recursive: true });
+			// The page may have been longer the last time.
+			const before = join(dir, `${name}.json`);
+			if (existsSync(before)) for (const f of JSON.parse(readFileSync(before, 'utf8')).files) rmSync(join(OUT, f), { force: true });
 			const parts = Math.min(PARTS, Math.ceil(size.h / PART[screen]));
 			const files: string[] = [];
 			for (let i = 0; i < parts; i++) {

@@ -10,6 +10,7 @@ type Status = 'VALIDATED' | 'PROPOSED' | 'REJECTED';
 function graph(statements: string, args: [string, string, Status?][] = [], objections: [string, string, Status?][] = []): Graph {
 	return {
 		truncated: false,
+		total_arguments: args.length,
 		withdrawn: [],
 		nodes: [
 			...statements.split(' ').map((id) => ({ id, type: 'STATEMENT' as const, label: id, kind: id === id.toUpperCase() ? 'NORM' : 'FACT' })),

@@ -71,6 +71,25 @@ func TestWhatIfFeedProfileAndSignals(t *testing.T) {
 		t.Fatalf("feed kinds for the debate: %v", kinds)
 	}
 
+	// An answered question comes with its question and its answer.
+	var cqs []struct{ ID, Prompt string }
+	call(t, h, b, "GET", "/api/v1/debates/"+d.ID+"/critical-questions", "", 200, &cqs)
+	call(t, h, b, "POST", "/api/v1/critical-questions/"+cqs[0].ID+"/answers", `{"mode":"ANSWER","answer_statement_id":"`+p.ID+`"}`, 200, nil)
+	var answered []struct {
+		Question, Detail string
+		Debate           struct{ ID string }
+	}
+	call(t, h, dd, "GET", "/api/v1/discover?order=recent&kind=QUESTION_ANSWERED", "", 200, &answered)
+	found := false
+	for _, it := range answered {
+		if it.Debate.ID == d.ID {
+			found = it.Question == cqs[0].Prompt && it.Detail == "Lanes reduce injuries"
+		}
+	}
+	if !found {
+		t.Fatalf("the answered question should be told with its answer: %+v", answered)
+	}
+
 	// Profile: b's objection validated by a, b reviewed a's argument.
 	var prof struct {
 		Handle     string

@@ -222,6 +222,8 @@ export interface GraphNode {
 	created_by?: UUID; canonical_id?: UUID; reviews?: Review[];
 	/** Of a claim: like in StatementDetail. */
 	llm?: string;
+	/** Of an argument: how many of its critical questions are open, whether they are in the graph or not. */
+	open_questions?: number;
 }
 /** `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
 export interface GraphEdge {
@@ -232,8 +234,8 @@ export interface GraphEdge {
 export interface WithdrawnItem {
 	id: UUID; kind: 'CLAIM' | 'ARGUMENT' | 'OBJECTION'; claims: ClaimRef[]; about?: ClaimRef; withdrawn_by?: UUID; withdrawn_at: string;
 }
-/** The debate as it stands: what was withdrawn is listed apart. */
-export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; withdrawn: WithdrawnItem[]; truncated: boolean }
+/** The debate as it stands: what was withdrawn is listed apart. `total_arguments`: with those left out of a `truncated` graph. */
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; withdrawn: WithdrawnItem[]; truncated: boolean; total_arguments: number }
 
 export interface Value { id: UUID; name: string; domain: string; definition: string }
 export interface ValueProfile { id: UUID; name: string; priorities: UUID[]; is_public: boolean; owner_id?: UUID }
@@ -310,7 +312,7 @@ export interface WhatIf {
 
 export type DiscoveryKind = 'INDEPENDENT_SOURCE' | 'QUESTION_ANSWERED' | 'CENTRAL_OBJECTION' | 'CLARIFICATION';
 export interface DiscoveryItem {
-	id: string; kind: DiscoveryKind; debate: { id: UUID; title: string }; statement_id: UUID; text: string; detail?: string;
+	id: string; kind: DiscoveryKind; debate: { id: UUID; title: string }; statement_id: UUID; text: string; detail?: string; question?: string;
 	role?: string; level?: number; at: string; actor_handle?: string; reasons: string[];
 }
 

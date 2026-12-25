@@ -45,6 +45,8 @@ test('a debate is concluded on its synthesis, then only read, and reopened when 
 	// Somebody reviews it meanwhile: the draft follows, and the debate is concluded on what is read.
 	await api(request, s.ana, 'POST', `/conflicts/${s.objection}/review`, { decision: 'VALIDATE' });
 	await expect(part(ana, 'La réponse proposée')).toContainText('Ne tient pas : 1 objection est restée sans réponse.');
+	await expect(part(ana, 'L’objection sans réponse')).toContainText(SHOPS);
+	await expect(part(ana, 'Ce qui est admis')).not.toContainText(SHOPS);
 	await expect(ana.getByText('attend une relecture')).toHaveCount(0);
 	await button(ana, 'Conclure').click();
 	await expect(kind(ana)).toHaveText(/^Synthèse du \d/);

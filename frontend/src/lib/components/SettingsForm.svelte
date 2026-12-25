@@ -29,7 +29,7 @@
 <form class="settings" onsubmit={save}>
 	<fieldset class="all" disabled={locked}>{@render children()}</fieldset>
 	{#if !locked}
-		<div class="row">
+		<div class="row" class:changed>
 			<button class="primary" type="submit" disabled={!changed}>{t('settings.save')}</button>
 			<p role="status">{changed ? t('settings.unsaved') : saved ? t('settings.saved') : ''}</p>
 		</div>
@@ -49,6 +49,9 @@
 	.settings :global(label small) { display: block; margin: 2px 0 0; }
 	.settings :global(input) { flex: none; width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); }
 	.settings :global(label:not(:has(:disabled))) { cursor: pointer; }
-	.row { position: sticky; bottom: 0; gap: 16px; padding: 12px 0; background: var(--paper); }
+	/* Whoever can only read them still sees which one holds. */
+	.settings :global(label:has(:checked:disabled)) { font-weight: 600; }
+	.row { gap: 16px; padding: 12px 0; background: var(--paper); }
+	.row.changed { position: sticky; bottom: 0; }
 	.row p { margin: 0; color: var(--ink-3); }
 </style>

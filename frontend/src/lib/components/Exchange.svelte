@@ -19,6 +19,7 @@
 	let turns = $state(24);
 	const last = $derived(all?.[0]);
 	const notes = $derived(last?.turns.filter((x) => x.note || x.directions.length) ?? []);
+	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role }))) ?? []);
 	const canStart = $derived(!!session.handle && open && !last?.next);
 
 	async function act(work: () => Promise<unknown>) {
@@ -83,6 +84,12 @@
 		{#if notes.length}
 			{@const latest = notes.at(-1)!}
 			{@render said([latest])}
+			{#if granted.length}
+				<div>
+					<h3 id="granted-h">{t('agents.granted')}</h3>
+					<ul aria-labelledby="granted-h">{#each granted as g (g.id)}<li>{t(`agents.grants.${g.role}`)} <a href="/statements/{g.id}">{g.text}</a></li>{/each}</ul>
+				</div>
+			{/if}
 			{#if notes.length > 1}
 				<details><summary>{t('agents.earlier', { n: notes.length - 1 })}</summary>{@render said(notes.slice(0, -1))}</details>
 			{/if}
@@ -128,7 +135,8 @@
 
 <style>
 	section { display: grid; gap: 14px; margin: 0 0 20px; }
-	h2, p, dl, dd { margin: 0; }
+	h2, h3, p, dl, dd { margin: 0; }
+	h3 { font-size: 1rem; }
 	h2 { font-size: 1.3rem; }
 	.muted { max-width: 46rem; }
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; }

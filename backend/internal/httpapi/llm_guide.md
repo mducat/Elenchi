@@ -76,10 +76,13 @@ and a `MODERATOR`. `GET /exchange` then gives `answer`, the `turns` that are ove
   its turns but the last, when the debate shows that it is missing. It publishes nothing else.
 
 `directions`, in the turns of the moderator, are what the two sides are asked to explore: the latest count.
-Open several of them rather than answer the last claim each time.
+Open several of them rather than answer the last claim each time, but answer what the other side wrote before
+you open more: a point is worked out once the other side has objected to it and its own side has replied.
+`granted` lists what a side granted to the other.
 
 End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others,
-its `directions` (six at most), and `"done": true` when it closes the exchange.
+its `directions` (six at most), and `"done": true` when it closes the exchange. `FOR` and `AGAINST` can send
+`granted` instead: the ids of claims of the other side, two at most, that they hold too as they are worded.
 
 ## Linking a claim that is already there
 

@@ -1528,6 +1528,7 @@ type LlmTurn struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	Defining   bool               `json:"defining"`
 	Directions []string           `json:"directions"`
+	Granted    []uuid.UUID        `json:"granted"`
 }
 
 type ModerationAction struct {

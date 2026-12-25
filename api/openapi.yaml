@@ -127,12 +127,17 @@ paths:
               required: [number]
               properties:
                 number: {type: integer, description: 'The turn that ends, so that sending this twice ends one turn'}
-                note: {type: string, maxLength: 4000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
+                note: {type: string, maxLength: 6000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
                 directions:
                   type: array
                   maxItems: 6
                   items: {type: string, minLength: 1, maxLength: 150}
                   description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
+                granted:
+                  type: array
+                  maxItems: 2
+                  items: {type: string, format: uuid}
+                  description: 'FOR and AGAINST only: claims of the other side that this one holds too, instead of objecting to them'
                 done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring'}
       responses:
         '200':
@@ -3110,12 +3115,13 @@ components:
         ended_at: {type: string, format: date-time}
     LLMTurn:
       type: object
-      required: [number, role, written, directions, created_at]
+      required: [number, role, written, directions, granted, created_at]
       properties:
         number: {type: integer}
         role: {$ref: '#/components/schemas/LLMRole'}
         written: {type: integer, description: Claims published}
         directions: {type: array, items: {type: string}, description: 'What the moderator asked the two others to explore from there on, if this is its turn'}
+        granted: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: 'What this side granted to the other, if it is its turn'}
         note: {type: string}
         created_at: {type: string, format: date-time}
     LLMNextTurn:

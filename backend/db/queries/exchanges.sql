@@ -18,12 +18,16 @@ SELECT * FROM llm_exchange WHERE key_id = $1;
 UPDATE llm_exchange SET statement_id = $2 WHERE id = $1;
 
 -- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: CountWrittenSinceTurn :one
 -- What the agent whose turn it is has published.
 SELECT count(*) FROM llm_proposal p
 WHERE p.key_id = $1 AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity');
+
+-- name: CountWrittenAs :one
+-- How many of some claims were published with a key in a given role.
+SELECT count(DISTINCT statement_id) FROM llm_proposal WHERE key_id = $1 AND role = $2 AND statement_id = ANY(sqlc.arg(claims)::uuid[]);
 
 -- name: EndExchange :execrows
 UPDATE llm_exchange SET ended_at = now(), end_reason = $2 WHERE id = $1 AND ended_at IS NULL;

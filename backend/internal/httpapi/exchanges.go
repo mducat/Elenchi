@@ -198,7 +198,13 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		for _, t := range turns {
 			if t.ExchangeID == x.ID {
 				his = append(his, t)
-				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, CreatedAt: ts(t.CreatedAt)})
+				granted := []api.ClaimRef{}
+				for _, id := range t.Granted {
+					if _, ok := snap.StatementByID()[id.String()]; ok {
+						granted = append(granted, *claimRef(snap.StatementByID(), id.String()))
+					}
+				}
+				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Granted: granted, CreatedAt: ts(t.CreatedAt)})
 			}
 		}
 		if x.EndedAt.Valid {
@@ -380,10 +386,29 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		if moderates && req.Body.Directions != nil {
 			directions = *req.Body.Directions
 		}
+		granted := []uuid.UUID{}
+		if !moderates && req.Body.Granted != nil {
+			other := api.RoleFor
+			if t.next.Role == api.RoleFor {
+				other = api.RoleAgainst
+			}
+			for _, id := range *req.Body.Granted {
+				if !slices.Contains(granted, id) {
+					granted = append(granted, id)
+				}
+			}
+			theirs, err := q.CountWrittenAs(ctx, db.CountWrittenAsParams{KeyID: key.ID, Role: pg.Text(string(other)), Claims: granted})
+			if err != nil {
+				return err
+			}
+			if int(theirs) != len(granted) {
+				return errBadRequest("not_theirs", "a side only grants what the other wrote")
+			}
+		}
 		over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
 			Role: string(t.next.Role), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
 		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
-			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions}); err != nil {
+			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted}); err != nil {
 			return err
 		}
 		if over.Defining && defined(append(t.turns, over), int(t.exchange.MaxTurns)) {

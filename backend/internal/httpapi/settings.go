@@ -74,6 +74,11 @@ func (s *Server) SetDebateSettings(ctx context.Context, req api.SetDebateSetting
 		if d, err = q.SetDebateSettings(ctx, db.SetDebateSettingsParams{ID: d.ID, Settings: settings}); err != nil {
 			return err
 		}
+		if !modelsOnly(d) {
+			if err = q.StopDebateExchanges(ctx, d.ID); err != nil {
+				return err
+			}
+		}
 		return events.Append(ctx, q, service, events.Event{Type: events.DebateSettingsChanged, AggregateType: "debate",
 			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"settings": req.Body}})
 	})

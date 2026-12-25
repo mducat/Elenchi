@@ -771,6 +771,13 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'steps.sources': { one: '{n} source', other: '{n} sources' },
 	'steps.noSource': 'Sources et historique',
 	'steps.why': 'Raison de l’objection : {x}',
+	'steps.sides': 'Pour ou contre',
+	'steps.side.all': 'Tout',
+	'steps.side.for': 'Pour',
+	'steps.side.against': 'Contre',
+	'steps.manyOrder': 'Les plus développés d’abord, une raison puis une objection. Ce qui attend une relecture vient après.',
+	'steps.showAll': 'Afficher les {n}',
+	'steps.restHint': 'Ouvrir ce point pour voir toute la liste',
 	'steps.gone': 'Ce point n’est plus parmi les arguments : il a été retiré, écarté ou reformulé.',
 
 	'links.also': 'Aussi discutée ailleurs',

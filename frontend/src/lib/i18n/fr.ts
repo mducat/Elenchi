@@ -1082,6 +1082,8 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'synthesis.state.reason.PENDING': 'pas encore relu',
 	'synthesis.state.reason.DEFEATED': 'contesté',
 	'synthesis.tookPart': 'Ont participé :',
+	'synthesis.save': 'Enregistrer en page web',
+	'synthesis.saveHint': 'Un fichier à lire sans l’application, sans les pseudos des participants.',
 	'synthesis.method': 'Personne n’a rédigé cette page : elle se déduit des arguments et des objections du débat. Elle dit ce qui résiste à la discussion, pas ce qui est vrai.',
 	'conclude.since': 'Conclu le {date}',
 	'conclude.fromThere': 'C’est de là que vous pouvez conclure le débat.',

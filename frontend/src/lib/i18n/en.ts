@@ -1084,6 +1084,8 @@ export const en = {
 	'synthesis.state.reason.PENDING': 'not reviewed yet',
 	'synthesis.state.reason.DEFEATED': 'contested',
 	'synthesis.tookPart': 'Took part:',
+	'synthesis.save': 'Save as a web page',
+	'synthesis.saveHint': 'A file to read without the application, without the handles of those who took part.',
 	'synthesis.method': 'Nobody wrote this page: it follows from the arguments and objections of the debate. It says what withstands discussion, not what is true.',
 	'conclude.since': 'Concluded on {date}',
 	'conclude.fromThere': 'You can conclude the debate from there.',

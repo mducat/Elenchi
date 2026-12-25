@@ -162,7 +162,8 @@ in the debate in other words.
   what people take words to mean, the sources. Whoever opened the debate, a reviewer or a moderator
   of its group concludes it on that synthesis, which keeps its date. The debate is then only read,
   until somebody has something new to add: anyone who takes part can reopen it, saying what. Each
-  synthesis stays, and so does the reason to reopen.
+  synthesis stays, and so does the reason to reopen. That of a public debate can be saved as one HTML
+  file, to be read without the application: every exchange in full, no script, and nobody's handle.
 - **Assessing answers** (`POST /critical-questions/{id}/assessments`): anyone but the
   answerer judges whether an answer *settles* the question. Agreement decides, not volume
   (`internal/domain/assessment.go`); a unanimous "does not settle" reopens the question;

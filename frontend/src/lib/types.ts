@@ -175,7 +175,7 @@ export interface LlmProposal {
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
-	max_turns: number; turns: { number: number; role: LlmRole; written: number; note?: string; created_at: string }[];
+	max_turns: number; turns: { number: number; role: LlmRole; written: number; note?: string; directions: string[]; created_at: string }[];
 	next?: { number: number; role: LlmRole; phase: 'DEFINE' | 'ARGUE'; last: boolean };
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }

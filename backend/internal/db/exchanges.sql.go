@@ -13,7 +13,7 @@ import (
 )
 
 const addTurn = `-- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining) VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type AddTurnParams struct {
@@ -24,6 +24,7 @@ type AddTurnParams struct {
 	Written    int32       `json:"written"`
 	Note       pgtype.Text `json:"note"`
 	Defining   bool        `json:"defining"`
+	Directions []string    `json:"directions"`
 }
 
 func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
@@ -35,6 +36,7 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 		arg.Written,
 		arg.Note,
 		arg.Defining,
+		arg.Directions,
 	)
 	return err
 }
@@ -58,7 +60,7 @@ func (q *Queries) CountWrittenSinceTurn(ctx context.Context, arg CountWrittenSin
 }
 
 const createExchange = `-- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, opening, max_turns) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, debate_id, key_id, statement_id, opening, max_turns, created_at, ended_at, end_reason
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns) VALUES ($1, $2, $3, $4, $5) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason
 `
 
 type CreateExchangeParams struct {
@@ -66,7 +68,6 @@ type CreateExchangeParams struct {
 	DebateID    uuid.UUID     `json:"debate_id"`
 	KeyID       uuid.UUID     `json:"key_id"`
 	StatementID uuid.NullUUID `json:"statement_id"`
-	Opening     bool          `json:"opening"`
 	MaxTurns    int32         `json:"max_turns"`
 }
 
@@ -76,7 +77,6 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		arg.DebateID,
 		arg.KeyID,
 		arg.StatementID,
-		arg.Opening,
 		arg.MaxTurns,
 	)
 	var i LlmExchange
@@ -85,7 +85,6 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		&i.DebateID,
 		&i.KeyID,
 		&i.StatementID,
-		&i.Opening,
 		&i.MaxTurns,
 		&i.CreatedAt,
 		&i.EndedAt,
@@ -112,7 +111,7 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 }
 
 const exchangeOfKey = `-- name: ExchangeOfKey :one
-SELECT id, debate_id, key_id, statement_id, opening, max_turns, created_at, ended_at, end_reason FROM llm_exchange WHERE key_id = $1
+SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason FROM llm_exchange WHERE key_id = $1
 `
 
 func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchange, error) {
@@ -123,7 +122,6 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 		&i.DebateID,
 		&i.KeyID,
 		&i.StatementID,
-		&i.Opening,
 		&i.MaxTurns,
 		&i.CreatedAt,
 		&i.EndedAt,
@@ -133,7 +131,7 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -154,6 +152,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Note,
 			&i.CreatedAt,
 			&i.Defining,
+			&i.Directions,
 		); err != nil {
 			return nil, err
 		}
@@ -166,7 +165,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 }
 
 const listExchanges = `-- name: ListExchanges :many
-SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.opening, x.max_turns, x.created_at, x.ended_at, x.end_reason, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
+SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
 FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id
 WHERE x.debate_id = $1
 ORDER BY x.created_at DESC, x.id
@@ -195,7 +194,6 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 			&i.LlmExchange.DebateID,
 			&i.LlmExchange.KeyID,
 			&i.LlmExchange.StatementID,
-			&i.LlmExchange.Opening,
 			&i.LlmExchange.MaxTurns,
 			&i.LlmExchange.CreatedAt,
 			&i.LlmExchange.EndedAt,

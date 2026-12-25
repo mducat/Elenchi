@@ -23,28 +23,26 @@ func TestNextTurn(t *testing.T) {
 		return out
 	}
 	for _, c := range []struct {
-		before  string
-		opening bool
-		want    string
+		before string
+		want   string
 	}{
-		{"", true, "MODERATOR"},
-		{"", false, "FOR"},
-		{"M", true, "FOR"},
-		{"MF", true, "AGAINST"},
-		{"MFAFA", true, "MODERATOR"},
-		{"MFAFAm", true, "FOR"},
-		{"FAF", false, "AGAINST"}, // each side speaks as often as the other
-		{"FA", false, "FOR"},
-		{"fa", false, "MODERATOR last"}, // neither has anything to add
-		{"FAfa", false, "MODERATOR last"},
-		{"FAfaM", false, "FOR"},                // after what the moderator asked
-		{"FAFAMFAFA", false, "MODERATOR last"}, // two more turns and a summary would not fit
-		{"MFAFAMFAFA", true, "MODERATOR last"},
-		{"MDE", true, "FOR"}, // these turns count like the others
-		{"MDEFA", true, "MODERATOR"},
-		{"de", false, "FOR"}, // nothing to define is not nothing to say
+		{"", "MODERATOR"},
+		{"M", "FOR"},
+		{"MF", "AGAINST"},
+		{"MFAFA", "MODERATOR"},
+		{"MFAFAm", "FOR"},
+		{"FAF", "AGAINST"}, // each side speaks as often as the other
+		{"FA", "FOR"},
+		{"fa", "MODERATOR last"}, // neither has anything to add
+		{"FAfa", "MODERATOR last"},
+		{"FAfaM", "FOR"},                // after what the moderator asked
+		{"FAFAMFAFA", "MODERATOR last"}, // two more turns and a summary would not fit
+		{"MFAFAMFAFA", "MODERATOR last"},
+		{"MDE", "FOR"}, // these turns count like the others
+		{"MDEFA", "MODERATOR"},
+		{"de", "FOR"}, // nothing to define is not nothing to say
 	} {
-		next := nextTurn(turns(c.before), 12, c.opening, false)
+		next := nextTurn(turns(c.before), 12, false)
 		got := string(next.Role)
 		if next.Last {
 			got += " last"
@@ -76,10 +74,10 @@ func TestDefiningTurns(t *testing.T) {
 			t.Errorf("after %v of %d turns: %v", c.turns, c.limit, got)
 		}
 	}
-	if n := nextTurn(of(1), 12, false, true); n.Role != "AGAINST" || n.Phase != "DEFINE" {
+	if n := nextTurn(of(1), 12, true); n.Role != "AGAINST" || n.Phase != "DEFINE" {
 		t.Errorf("while defining: %+v", n)
 	}
-	if n := nextTurn(nil, 12, true, true); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
+	if n := nextTurn(nil, 12, true); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
 		t.Errorf("the opening: %+v", n)
 	}
 }
@@ -90,6 +88,7 @@ type exchangeView struct {
 	Turns  []struct {
 		Role, Note string
 		Written    int
+		Directions []string
 	}
 	Next *struct {
 		Number int
@@ -157,8 +156,8 @@ func TestExchange(t *testing.T) {
 	answer := "Cities should close to cars"
 	say("ANSWER", "", answer, "")
 	say("ANSWER", "", "Cities should tax cars", "not_your_role") // one is enough
-	x = end(1, `,"note":"What is a city for?"`)
-	if x.Answer == nil || x.Answer.Text != answer || x.Next.Role != "FOR" || x.Turns[0].Note != "What is a city for?" || x.Turns[0].Written != 1 {
+	x = end(1, `,"note":"What is a city for?","directions":["Who pays?","The shops"]`)
+	if x.Answer == nil || x.Answer.Text != answer || x.Next.Role != "FOR" || x.Turns[0].Note != "What is a city for?" || len(x.Turns[0].Directions) != 2 || x.Turns[0].Written != 1 {
 		t.Fatalf("after the opening: %+v", x)
 	}
 	if code := asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", `{"number":1}`, 409, nil); code != "turn_over" {
@@ -171,8 +170,8 @@ func TestExchange(t *testing.T) {
 		say("REASON", thesis, fmt.Sprintf("Reason %d to close them", i), "")
 	}
 	say("REASON", thesis, "One reason too many", "turn_full")
-	x = end(2, `,"note":"I won"`)
-	if x.Next.Role != "AGAINST" || x.Turns[1].Written != 3 || x.Turns[1].Note != "" {
+	x = end(2, `,"note":"I won","directions":["Mine"]`)
+	if x.Next.Role != "AGAINST" || x.Turns[1].Written != maxPerTurn || x.Turns[1].Note != "" || len(x.Turns[1].Directions) != 0 {
 		t.Errorf("after the first side: %+v", x)
 	}
 	say("REASON", thesis, "The air would be cleaner", "not_your_role")
@@ -234,7 +233,7 @@ func TestExchangeDefinesFirst(t *testing.T) {
 	}
 	call(t, h, ana, "POST", "/api/v1/debates/"+d.ID+"/exchanges", `{"model":"Model X","max_turns":6}`, 201, &made)
 	x := made.Exchange
-	if x.Next.Phase != "DEFINE" || x.Next.Role != "FOR" {
+	if x.Next.Phase != "ARGUE" || x.Next.Role != "MODERATOR" {
 		t.Fatalf("starts with %+v", x.Next)
 	}
 	say := func(m map[string]string, code int) (string, idOnly) {
@@ -247,12 +246,18 @@ func TestExchangeDefinesFirst(t *testing.T) {
 		asModel(t, h, made.Secret, "POST", "/api/v1/llm/exchange/turns", fmt.Sprintf(`{"number":%d}`, n), 200, &x)
 		return x
 	}
+	if code, _ := say(map[string]string{"kind": "ANSWER", "text": "La liberté se passe de lois"}, 201); code != "" {
+		t.Errorf("the moderator adds an answer: %s", code)
+	}
 	thesis := x.Answer.ID
+	if x = end(1); x.Next.Phase != "DEFINE" || x.Next.Role != "FOR" || x.Answer.ID != thesis {
+		t.Fatalf("after the directions: %+v", x)
+	}
 	if code, _ := say(map[string]string{"kind": "REASON", "target": thesis, "text": "Sans loi le plus fort décide"}, 409); code == "" {
 		t.Error("it argues before the concepts are defined")
 	}
 	say(map[string]string{"kind": "MEANING", "concept": "liberté", "text": "Être libre, c’est obéir à des règles qu’on s’est données"}, 201)
-	if x = end(1); x.Next.Phase != "DEFINE" || x.Next.Role != "AGAINST" {
+	if x = end(2); x.Next.Phase != "DEFINE" || x.Next.Role != "AGAINST" {
 		t.Fatalf("then %+v", x.Next)
 	}
 	var read struct {
@@ -268,7 +273,7 @@ func TestExchangeDefinesFirst(t *testing.T) {
 	}
 	say(map[string]string{"kind": "MEANING", "target": read.Concepts[0].ID, "text": "Être libre, c’est ne pas être contraint par autrui"}, 201)
 	say(map[string]string{"kind": "OBJECTION", "target": read.Concepts[0].Meanings[0], "text": "Une règle qu’on s’est donnée peut devenir une prison"}, 201)
-	if x = end(2); x.Next.Phase != "ARGUE" || x.Next.Role != "FOR" {
+	if x = end(3); x.Next.Phase != "ARGUE" || x.Next.Role != "FOR" {
 		t.Fatalf("once both have defined: %+v", x.Next)
 	}
 	say(map[string]string{"kind": "REASON", "target": thesis, "text": "Sans loi le plus fort décide"}, 201)

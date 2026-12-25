@@ -1481,7 +1481,6 @@ type LlmExchange struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	KeyID       uuid.UUID          `json:"key_id"`
 	StatementID uuid.NullUUID      `json:"statement_id"`
-	Opening     bool               `json:"opening"`
 	MaxTurns    int32              `json:"max_turns"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	EndedAt     pgtype.Timestamptz `json:"ended_at"`
@@ -1528,6 +1527,7 @@ type LlmTurn struct {
 	Note       pgtype.Text        `json:"note"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	Defining   bool               `json:"defining"`
+	Directions []string           `json:"directions"`
 }
 
 type ModerationAction struct {

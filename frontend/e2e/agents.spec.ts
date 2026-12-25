@@ -11,16 +11,21 @@ const CLAUDE = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
 thesis = re.search(r"(c\\d+) \\[[^\\]]*the answer argued about", asked)
-said = lambda action, text: {"messages": [{"action": action, "target": thesis[1], "text": text}, {"action": "support", "target": "c999", "text": "Nowhere"}]}
-if '"answer":' in asked: out = {"answer": "Il faut fermer le centre aux voitures", "note": "Qui perd, qui gagne ?"}
+said = lambda text, *more: {"messages": [{"action": "open", "text": text}, {"action": "support", "target": "c999", "text": "Nowhere"}, *more]}
+if "debate that starts" in asked: out = {"answer": "Il faut fermer le centre aux voitures", "note": "Qui perd, qui gagne ?", "directions": ["La santé", "Les commerces"]}
 elif "what its words mean" in asked:
     known = re.search(r"(c\\d+) \\[[^\\]]*a definition of", asked)
     out = {"messages": [{"action": "define", "concept": "Centre", "text": "Un centre est un lieu où l’on se rencontre" if not known else "Un centre est un lieu où l’on travaille"}]
            + ([{"action": "object", "target": known[1], "text": "On se rencontre aussi en banlieue"}] if known else [])}
-elif "sum it up" in asked: out = {"note": "Tout dépend des commerces."}
-elif "You are FOR" in asked: out = said("support", "L’air du centre serait plus sain") if "plus sain" not in asked else {"messages": []}
-elif "You are AGAINST" in asked: out = said("object", "Les commerces perdraient des clients") if "perdraient" not in asked else {"messages": []}
-else: out = {"note": "Parlez des livraisons.", "done": False}
+elif "ends now" in asked:
+    c = {t: i for i, t in re.findall(r"(c\\d+) \\[[^\\]]*\\]: (.*)", asked)}
+    air, shops = c["L’air du centre serait plus sain"], c["Les commerces perdraient des clients"]
+    out = {"conclusion": "Tout dépend des commerces.", "agreed": [{"text": "Le centre compte pour tous.", "by": [air, shops]}, {"text": "La voiture est finie.", "by": [air]}],
+           "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "unanswered": [shops, thesis[1]]}
+elif "You are FOR" in asked: out = said("L’air du centre serait plus sain") if "plus sain" not in asked else {"messages": []}
+elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
+    *({"action": "object", "target": thesis[1], "text": f"Objection {i}"} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
+else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "answer": "Il faut un péage urbain", "done": False}
 print(json.dumps({"result": "Voici :\\n" + json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
 
@@ -33,7 +38,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await expect(panel).toContainText('le modérateur en formulera une');
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const command = await panel.getByLabel('Commande à lancer').inputValue();
-	await expect(panel).toContainText('Tour 1 sur 12 : à l’agent modérateur de parler.');
+	await expect(panel).toContainText('Tour 1 sur 24 : à l’agent modérateur de parler.');
 
 	const claude = join(mkdtempSync(join(tmpdir(), 'claude-')), 'claude');
 	writeFileSync(claude, CLAUDE);
@@ -42,12 +47,19 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	const { stdout } = await promisify(execFile)('python3', [...args, '--claude', claude], { cwd: '..' });
 	expect(stdout).toContain('Échange terminé');
 
-	await expect(panel).toContainText('Terminé après 9 tours : plus rien à ajouter.');
+	await expect(panel).toContainText('Terminé après 11 tours : plus rien à ajouter.');
+	expect(stdout).toContain('écarté (une objection de trop) Objection 2');
+	await panel.getByText('notes précédentes du modérateur').click();
+	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
 	await expect(panel).toContainText('Bilan du modérateur');
 	await expect(panel).toContainText('Tout dépend des commerces.');
+	await expect(panel).toContainText('Le centre compte pour tous.');
+	await expect(panel).toContainText('Les commerces perdraient des clients (contre)');
+	await expect(panel).not.toContainText('La voiture est finie.'); // one side only said it
 	const claims = await api(request, ana, 'GET', `/debates/${d.id}/statements`);
 	expect(new Set(claims.map((c: any) => c.text))).toEqual(new Set(['Il faut fermer le centre aux voitures', 'L’air du centre serait plus sain', 'Les commerces perdraient des clients',
-		'Un centre est un lieu où l’on se rencontre', 'Un centre est un lieu où l’on travaille', 'On se rencontre aussi en banlieue']));
+		'Un centre est un lieu où l’on se rencontre', 'Un centre est un lieu où l’on travaille', 'On se rencontre aussi en banlieue',
+		'Le vent compte plus que les voitures', 'Objection 0', 'Objection 1', 'Il faut un péage urbain']));
 	const { concepts } = await api(request, ana, 'GET', `/debates/${d.id}/concepts`);
 	expect(concepts.map((c: any) => [c.name, c.meanings.length])).toEqual([['Centre', 2]]);
 	const objection = claims.find((c: any) => c.text.startsWith('Les commerces'));

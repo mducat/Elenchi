@@ -51,13 +51,14 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   too: it takes with it the claims that nothing else holds (`claim_held`, in migration 0018).
 - Accepting a claim or an argument (`PUT …/acceptance`) is personal: it is not a review, changes
   nothing in the debate, sends no live update and records no event. It holds for the words accepted.
-- Nothing changes in a concluded debate. `refuseConcluded` stops, by its path, every request that is
+- Nothing changes in a concluded debate. `refuseClosed` stops, by its path, every request that is
   not a read; a handler that finds its debate in the body calls `openDebate`.
   `TestConcludedDebateStays` tries every operation of the contract, except those it lists because
   they change nothing in a debate: a new one is refused there too, or is added to that list.
 - Language models are outside the application, which calls none. `/llm/…` takes a key
   (`Authorization: Bearer elk_…`) and ignores who is signed in; a key opens nothing else. Its owner is
-  not the current user there, so only public debates are readable: keep it so. A route added under
+  not the current user there, so only public debates are readable: keep it so. In a debate of models (`participants: MODELS`), what they write is published at once in the
+  name of the owner of the key (`publish`), and `openDebate` refuses people. A route added under
   `/llm/` is described in `llm_guide.md`, which is all that a model knows.
 - A rule that can change is a field of `DebateSettings` (one for everybody in the debate) or of
   `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give

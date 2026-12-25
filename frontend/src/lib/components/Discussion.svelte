@@ -33,7 +33,7 @@
 
 	// Nobody starts a post in a concluded debate. One that was being written then stays, to be kept.
 	onMount(() => {
-		if (onScreen.concluded) writing = false;
+		if (onScreen.closed) writing = false;
 	});
 
 	const items = $derived(new Map(feed.items.map((i) => [i.contribution.id, i])));

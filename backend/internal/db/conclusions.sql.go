@@ -14,15 +14,22 @@ import (
 )
 
 const anyOpen = `-- name: AnyOpen :one
-SELECT EXISTS (SELECT 1 FROM debate WHERE id = ANY($1::uuid[]) AND concluded_at IS NULL)
+SELECT COALESCE(bool_or(concluded_at IS NULL), false)::bool AS unconcluded,
+       COALESCE(bool_or(concluded_at IS NULL AND settings->>'participants' IS DISTINCT FROM 'MODELS'), false)::bool AS to_people
+FROM debate WHERE id = ANY($1::uuid[])
 `
 
-// Whether something can change in one of these debates.
-func (q *Queries) AnyOpen(ctx context.Context, ids []uuid.UUID) (bool, error) {
+type AnyOpenRow struct {
+	Unconcluded bool `json:"unconcluded"`
+	ToPeople    bool `json:"to_people"`
+}
+
+// Whether one of these debates is not concluded, and whether people can write in one of them.
+func (q *Queries) AnyOpen(ctx context.Context, ids []uuid.UUID) (AnyOpenRow, error) {
 	row := q.db.QueryRow(ctx, anyOpen, ids)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var i AnyOpenRow
+	err := row.Scan(&i.Unconcluded, &i.ToPeople)
+	return i, err
 }
 
 const createConclusion = `-- name: CreateConclusion :one

@@ -20,7 +20,7 @@ type settledDebate struct {
 }
 
 func debateRules(change map[string]any) string {
-	v := map[string]any{"conclude": "RUNNERS", "reopen": "ANYONE", "themes": "RUNNERS", "repeats": "RULES",
+	v := map[string]any{"participants": "BOTH", "conclude": "RUNNERS", "reopen": "ANYONE", "themes": "RUNNERS", "repeats": "RULES",
 		"llm_gaps": []string{"ANSWER", "REASON", "OBJECTION", "REPLY", "QUESTION"}}
 	maps.Copy(v, change)
 	return js(v)

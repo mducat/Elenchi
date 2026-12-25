@@ -4,8 +4,9 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { ago, day, i18n, t, tOr } from '$lib/i18n.svelte';
-	import type { GroupDetail, GroupRole } from '$lib/types';
+	import type { GroupDetail, GroupRole, Participants } from '$lib/types';
 	import AnswerFields from '$lib/components/AnswerFields.svelte';
+	import ParticipantsField from '$lib/components/ParticipantsField.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	const id = $derived(page.params.id as string);
@@ -19,6 +20,7 @@
 	let answers = $state<string[]>([]);
 	let kind = $state<'INQUIRY' | 'DELIBERATION'>('DELIBERATION');
 	let visibility = $state<'PUBLIC' | 'PRIVATE'>('PRIVATE');
+	let participants = $state<Participants>('BOTH');
 
 	async function load() {
 		try {
@@ -82,7 +84,7 @@
 		e.preventDefault();
 		error = '';
 		try {
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), group_id: id, visibility });
+			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), group_id: id, visibility, participants });
 			goto(`/debates/${d.id}`);
 		} catch (err) {
 			error = errorMessage(err);
@@ -131,6 +133,7 @@
 					<p class="small muted">{t('answers.hint')}</p>
 					<AnswerFields bind:answers {question} />
 				</fieldset>
+				<ParticipantsField bind:value={participants} isPrivate={visibility === 'PRIVATE'} />
 				<div class="row">
 					<select aria-label={t('common.type')} bind:value={kind} style="width:auto">
 						<option value="DELIBERATION">{t('home.deliberation')}</option>

@@ -83,7 +83,8 @@ paths:
       tags: [llm]
       description: |
         Proposes a claim for one of the gaps of the debate. Nothing is published: somebody adds it to
-        the debate, in the words they choose, or does not.
+        the debate, in the words they choose, or does not. In a debate of models (`participants`), it is
+        published at once, and not only for a gap.
       parameters: [{$ref: '#/components/parameters/DebateId'}]
       requestBody:
         required: true
@@ -92,7 +93,7 @@ paths:
             schema: {$ref: '#/components/schemas/LLMProposalCreate'}
       responses:
         '201':
-          description: Shown to the people of the debate
+          description: Shown to the people of the debate, or published (ADDED)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LLMAttempt'}
@@ -2339,10 +2340,19 @@ components:
       description: |
         RUNNERS: whoever opened the debate, the reviewers and the moderators of its group. ANYONE:
         whoever is signed in and can read it.
+    Participants:
+      type: string
+      enum: [PEOPLE, BOTH, MODELS]
+      description: |
+        Who takes part in a debate. BOTH, the default: people write, and add what language models propose
+        or not. PEOPLE: models do not see it. MODELS: they alone write, and what they write is published
+        at once, with links that count without a review; people read, and whoever runs the debate can
+        open it to them later. Models read public debates only.
     DebateSettings:
       type: object
-      required: [conclude, reopen, themes, repeats, llm_gaps]
+      required: [participants, conclude, reopen, themes, repeats, llm_gaps]
       properties:
+        participants: {$ref: '#/components/schemas/Participants'}
         conclude: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may conclude the debate. RUNNERS by default.}
         reopen: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may reopen it. ANYONE by default.}
         themes: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may choose its themes. RUNNERS by default.}
@@ -2457,6 +2467,7 @@ components:
           items: {type: string, minLength: 3, maxLength: 500}
           description: The possible answers to the question, in order
         themes: {$ref: '#/components/schemas/Themes'}
+        participants: {$ref: '#/components/schemas/Participants'}
         group_id: {type: string, format: uuid, description: Create the debate inside one of your groups}
         visibility:
           type: string
@@ -2678,12 +2689,13 @@ components:
         about an argument; REPLY, something against a claim that objects to another.
     LLMDebateItem:
       type: object
-      required: [id, title, question, language, created_at]
+      required: [id, title, question, language, participants, created_at]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
         question: {type: string}
         language: {type: string}
+        participants: {$ref: '#/components/schemas/Participants'}
         created_at: {type: string, format: date-time}
     LLMClaim:
       type: object
@@ -2692,6 +2704,7 @@ components:
         id: {type: string, format: uuid}
         text: {type: string}
         kind: {$ref: '#/components/schemas/StatementKind'}
+        model: {type: string, description: The model that wrote it; none when a person did}
     LLMArgument:
       type: object
       required: [id, scheme, premises, conclusion, reviewed]
@@ -2721,13 +2734,14 @@ components:
         next_cursor: {type: string}
     LLMDebate:
       type: object
-      required: [id, title, question, kind, language, claims, answers, unlinked, arguments, objections, gaps]
+      required: [id, title, question, kind, language, participants, claims, answers, unlinked, arguments, objections, gaps]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
         question: {type: string}
         kind: {$ref: '#/components/schemas/QuestionKind'}
         language: {type: string}
+        participants: {$ref: '#/components/schemas/Participants'}
         claims:
           type: array
           items: {$ref: '#/components/schemas/LLMClaim'}
@@ -3321,6 +3335,7 @@ components:
         id: {type: string, format: uuid}
         title: {type: string}
         concluded_at: {type: string, format: date-time, description: 'With the details of a claim: since when nothing changes in the debate'}
+        models_only: {type: boolean, description: 'With the details of a claim: only language models write in the debate'}
 
     Source:
       type: object

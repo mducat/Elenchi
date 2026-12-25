@@ -218,7 +218,7 @@ func TestConcludedDebateStays(t *testing.T) {
 		"contributionId": post.ID, "cqId": questions[0].ID, "taskId": task.ID, "labelId": uuid.NewString(), "proposalId": uuid.NewString(), "otherId": other.ID}
 	bodies := map[string]string{
 		"/conflicts":                   js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": claim, "target_statement_id": other.ID, "rationale": "It was not that mild"}),
-		"/debates/{debateId}/settings": `{"conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":[]}`,
+		"/debates/{debateId}/settings": `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":[]}`,
 		"/tasks":                       js(map[string]string{"debate_id": d, "title": "Find the wind too", "closure_criteria": "a table is quoted"}),
 	}
 	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess.

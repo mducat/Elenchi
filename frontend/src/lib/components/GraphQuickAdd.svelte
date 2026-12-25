@@ -150,8 +150,8 @@
 
 <div class="quick" bind:offsetHeight={height} style:left={`${left}px`} style:top={`${top}px`} style:width={`${width}px`} role="dialog" tabindex="-1" aria-label={t('quick.menu')}
 	oncontextmenu={(e) => !(e.target as Element).closest('input, textarea, select') && e.preventDefault()}>
-	{#if onScreen.concluded || !session.handle}
-		<p class="muted small">{t(onScreen.concluded ? 'err.debate_concluded' : 'debate.needIdentity')}</p>
+	{#if onScreen.closed || !session.handle}
+		<p class="muted small">{t(onScreen.closed === 'models' ? 'err.models_only' : onScreen.closed ? 'err.debate_concluded' : 'debate.needIdentity')}</p>
 	{:else if !action}
 		<p class="head">{t('quick.menu')}</p>
 		{#if actions.length}

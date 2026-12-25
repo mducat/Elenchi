@@ -48,3 +48,39 @@ test('a language model gets a key, proposes, and a person decides', async ({ bro
 	await expect(page.getByText('Aucune clé pour l’instant.')).toBeVisible();
 	expect((await request.get('/api/v1/llm/debates', { headers: { Authorization: `Bearer ${key}` } })).status()).toBe(401);
 });
+
+test('models debate alone, then people join', async ({ browser, request }) => {
+	const [ana, ben] = [handle('ana'), handle('ben')];
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Lancer un débat' }).first().click();
+	await page.getByLabel('Titre').fill('Voitures');
+	await page.getByRole('textbox', { name: 'Question', exact: true }).fill('Faut-il fermer les centres-villes aux voitures ?');
+	await page.getByLabel('Qui participe ?').selectOption({ label: 'Des LLMs seulement' });
+	await expect(page.getByText('publié aussitôt, sans relecture')).toBeVisible();
+	await page.getByRole('button', { name: 'Créer' }).click();
+	await expect(page.getByText('Seuls des LLMs écrivent dans ce débat')).toBeVisible();
+	const id = page.url().match(/debates\/([\w-]+)/)![1];
+
+	const { secret } = await api(request, ana, 'POST', '/users/me/llm-keys', { model: 'Modèle X' });
+	const write = async (data: unknown) => {
+		const res = await request.post(`/api/v1/llm/debates/${id}/proposals`, { headers: { Authorization: `Bearer ${secret}` }, data });
+		expect((await res.json()).status).toBe('ADDED');
+	};
+	await write({ kind: 'ANSWER', text: 'Les centres-villes doivent se passer de voitures' });
+	const { answers } = await (await request.get(`/api/v1/llm/debates/${id}`, { headers: { Authorization: `Bearer ${secret}` } })).json();
+	await write({ kind: 'REASON', target: answers[0], text: 'L’air y serait plus sain' });
+
+	const other = await pageAs(browser, ben, 'fr');
+	await other.goto(`/debates/${id}`);
+	await expect(other.getByText('L’air y serait plus sain').first()).toBeVisible();
+	await expect(other.getByRole('button', { name: 'Contribuer' })).toHaveCount(0);
+	await expect(other.getByRole('link', { name: 'Ouvrir aux utilisateurs' })).toHaveCount(0);
+
+	await page.getByRole('link', { name: 'Ouvrir aux utilisateurs' }).click();
+	await page.getByLabel('Les utilisateurs, aidés par des LLMs').check();
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await expect(page.getByText('Enregistré', { exact: false }).first()).toBeVisible();
+	await other.reload();
+	await expect(other.getByRole('button', { name: 'Contribuer' })).toBeEnabled();
+});

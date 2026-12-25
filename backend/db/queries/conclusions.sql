@@ -55,5 +55,7 @@ GROUP BY u.id, u.handle
 ORDER BY min(x.since), u.id;
 
 -- name: AnyOpen :one
--- Whether something can change in one of these debates.
-SELECT EXISTS (SELECT 1 FROM debate WHERE id = ANY(sqlc.arg('ids')::uuid[]) AND concluded_at IS NULL);
+-- Whether one of these debates is not concluded, and whether people can write in one of them.
+SELECT COALESCE(bool_or(concluded_at IS NULL), false)::bool AS unconcluded,
+       COALESCE(bool_or(concluded_at IS NULL AND settings->>'participants' IS DISTINCT FROM 'MODELS'), false)::bool AS to_people
+FROM debate WHERE id = ANY(sqlc.arg('ids')::uuid[]);

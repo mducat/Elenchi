@@ -23,7 +23,7 @@
 	import DebateThemes from '$lib/components/DebateThemes.svelte';
 	import DebateTools from '$lib/components/DebateTools.svelte';
 	import { followDebate, liveState } from '$lib/live.svelte';
-	import { readOnlyWhen, writer } from '$lib/writing.svelte';
+	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
 	const TABS = ['overview', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
@@ -35,7 +35,8 @@
 	afterNavigate(({ to }) => (tab = tabOf(to?.url)));
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
-	readOnlyWhen(() => !!debate?.concluded_at);
+	const closed = $derived(closedBy(debate));
+	readOnlyWhen(() => closed);
 	let feed = $state<Feed | null>(null);
 	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false, total_arguments: 0 });
 	let standing = $state<Standing | null>(null); // what holds for now
@@ -141,6 +142,7 @@
 		<div class="under">
 			<p class="summary">
 				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong>{' · '}{/if}{debate.title}
+				{#if debate.settings.participants === 'MODELS'} · <span class="whole">{t('participants.among')}</span>{/if}
 				{#if debate.group_id}
 					<a class="group-badge" class:private={debate.visibility === 'PRIVATE'} href={`/groups/${debate.group_id}`}
 						title={debate.visibility === 'PRIVATE' ? t('groups.privateHint') : t('groups.publicHint')}>
@@ -154,6 +156,8 @@
 			<div class="actions">
 				{#if debate.concluded_at}
 					<a class="btn primary" href={`/debates/${id}/synthesis`}>{t('synthesis.open')}</a>
+				{:else if closed}
+					{#if debate.can_set}<a class="btn primary" href={`/debates/${id}/settings`}>{t('participants.open')}</a>{/if}
 				{:else}
 					<button class="primary" onclick={contribute} disabled={!session.handle} title={session.handle ? '' : t('debate.needIdentity')}>{t('debate.contribute')}</button>
 					<a class="btn" href={`/debates/${id}/focus`}>
@@ -170,7 +174,7 @@
 	<div class="tabs" role="tablist" aria-label={t('debate.sections')} bind:this={tabs}>
 		{#each TABS as key}
 			<button role="tab" aria-selected={tab === key} onclick={() => go(key)}>
-				{t(`tab.${key}`)}{#if counts[key]}<span class="count" class:alert={key === 'review' && !debate.concluded_at}>{counts[key]}</span>{/if}
+				{t(`tab.${key}`)}{#if counts[key]}<span class="count" class:alert={key === 'review' && !closed}>{counts[key]}</span>{/if}
 			</button>
 		{/each}
 	</div>
@@ -180,6 +184,7 @@
 		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
 			<p class="notice closed">{t('conclude.closed')}{#if debate.can_reopen}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
 		{/if}
+		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />

@@ -31,8 +31,12 @@ func errDebateConcluded() error {
 	return errConflict("debate_concluded", "this debate is concluded: reopen it to add something")
 }
 
-// openDebate is a debate that the caller may read and in which things may change.
-func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error) {
+func errModelsOnly() error {
+	return errForbidden("models_only", "only language models write in this debate, until it is opened to people")
+}
+
+// unconcluded is a debate that the caller may read and in which things may change.
+func (s *Server) unconcluded(ctx context.Context, id uuid.UUID) (db.Debate, error) {
 	d, err := s.readableDebate(ctx, id)
 	if err == nil && d.ConcludedAt.Valid {
 		err = errDebateConcluded()
@@ -40,13 +44,23 @@ func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error
 	return d, err
 }
 
+// openDebate is one in which people may write.
+func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error) {
+	d, err := s.unconcluded(ctx, id)
+	if err == nil && modelsOnly(d) {
+		err = errModelsOnly()
+	}
+	return d, err
+}
+
 // debateRoute matches what is addressed to something in a debate.
 var debateRoute = regexp.MustCompile(`^/api/v1/debates/([0-9a-fA-F-]{36})/(.+)$`)
 
-// refuseConcluded refuses whatever would change something in a concluded debate, before any handler
+// refuseClosed refuses whatever would change something in a concluded debate, or in one where only
+// models write except its settings, before any handler
 // runs. What somebody accepts is not in the debate, nor are its themes. Requests that name their debate in their body
 // are refused by their handler, which calls openDebate.
-func (s *Server) refuseConcluded(next http.Handler) http.Handler {
+func (s *Server) refuseClosed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || strings.HasSuffix(r.URL.Path, "/acceptance") {
 			next.ServeHTTP(w, r)
@@ -55,7 +69,11 @@ func (s *Server) refuseConcluded(next http.Handler) http.Handler {
 		var err error
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
 			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" {
-				_, err = s.openDebate(r.Context(), id)
+				if m[2] == "settings" {
+					_, err = s.unconcluded(r.Context(), id)
+				} else {
+					_, err = s.openDebate(r.Context(), id)
+				}
 			}
 		} else if m := objectRoute.FindStringSubmatch(r.URL.Path); m != nil {
 			if id, bad := uuid.Parse(m[2]); bad == nil {
@@ -70,7 +88,7 @@ func (s *Server) refuseConcluded(next http.Handler) http.Handler {
 	})
 }
 
-// objectOpen refuses to change an object whose debates are all concluded. A claim can still change
+// objectOpen refuses to change an object whose debates are all closed to people. A claim can still change
 // for another debate that it belongs to: the synthesis keeps its former words.
 func (s *Server) objectOpen(ctx context.Context, kind string, id uuid.UUID) error {
 	debates, err := s.Store.Q.DebatesOfObject(ctx, db.DebatesOfObjectParams{Kind: kind, ID: id})
@@ -78,8 +96,10 @@ func (s *Server) objectOpen(ctx context.Context, kind string, id uuid.UUID) erro
 		return err
 	}
 	open, err := s.Store.Q.AnyOpen(ctx, debates)
-	if err == nil && !open {
+	if err == nil && !open.Unconcluded {
 		err = errDebateConcluded()
+	} else if err == nil && !open.ToPeople {
+		err = errModelsOnly()
 	}
 	return err
 }

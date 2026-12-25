@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Focus mode: one card at a time — the most consequential thing you can do in this
 	// debate right now — and, after each action, what it changed.
+	import { closedBy } from '$lib/writing.svelte';
 	import { fly, scale } from 'svelte/transition';
 	import { page } from '$app/state';
 	import { api, errorMessage, HttpError } from '$lib/api';
@@ -126,7 +127,7 @@
 				impact = { tone: 'neutral', title: t('focus.yours'), lines: [], claims: [], links: [] };
 			} else {
 				cardError = errorMessage(e);
-				if (e instanceof HttpError && e.body?.code === 'debate_concluded') await load();
+				if (e instanceof HttpError && ['debate_concluded', 'models_only'].includes(e.body?.code ?? '')) await load();
 			}
 		} finally {
 			busy = false;
@@ -236,6 +237,12 @@
 			<h2>{t('conclude.since', { date: day(debate.concluded_at) })}</h2>
 			<p>{t('err.debate_concluded')}</p>
 			<div class="actions"><a class="btn primary" href={`/debates/${id}/synthesis`}>{t('synthesis.open')}</a></div>
+		</section>
+	{:else if closedBy(debate)}
+		<section class="card end">
+			<h2>{t('participants.among')}</h2>
+			<p>{t('participants.closed')}</p>
+			<div class="actions"><a class="btn primary" href={`/debates/${id}`}>{t('participants.read')}</a></div>
 		</section>
 	{:else if impact}
 		<section class={`impact i-${impact.tone}`} in:scale={{ start: 0.92, duration: 220 }} aria-live="polite">

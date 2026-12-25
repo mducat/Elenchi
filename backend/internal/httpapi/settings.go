@@ -20,12 +20,23 @@ import (
 var allGaps = []api.LLMGapKind{api.LLMGapKindANSWER, api.LLMGapKindREASON, api.LLMGapKindOBJECTION, api.LLMGapKindREPLY, api.LLMGapKindQUESTION}
 
 func debateSettings(d db.Debate) api.DebateSettings {
-	out := api.DebateSettings{Conclude: api.RUNNERS, Reopen: api.ANYONE, Themes: api.RUNNERS, Repeats: api.RULES}
+	out := api.DebateSettings{Participants: api.BOTH, Conclude: api.RUNNERS, Reopen: api.ANYONE, Themes: api.RUNNERS, Repeats: api.RULES}
 	_ = json.Unmarshal(d.Settings, &out) // written below
 	if out.LlmGaps == nil {
 		out.LlmGaps = append([]api.LLMGapKind{}, allGaps...)
 	}
 	return out
+}
+
+// modelsOnly tells whether people cannot write in a debate, for now.
+func modelsOnly(d db.Debate) bool { return debateSettings(d).Participants == api.MODELS }
+
+// checkParticipants refuses a debate in which nobody could write.
+func checkParticipants(s api.DebateSettings, visibility string) error {
+	if s.Participants == api.MODELS && (visibility == "PRIVATE" || len(s.LlmGaps) == 0) {
+		return errBadRequest("nobody_writes", "a debate of models is public, and lets them write something")
+	}
+	return nil
 }
 
 func userSettings(u db.AppUser) api.UserSettings {
@@ -39,12 +50,15 @@ func (s *Server) SetDebateSettings(ctx context.Context, req api.SetDebateSetting
 	if err != nil {
 		return nil, err
 	}
-	d, err := s.openDebate(ctx, req.DebateId)
+	d, err := s.unconcluded(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
 	}
 	if !s.debateView(ctx, d).CanSet {
 		return nil, errForbidden("cannot_set", "only whoever opened the debate, a reviewer or a moderator of its group can change its rules")
+	}
+	if err := checkParticipants(*req.Body, d.Visibility); err != nil {
+		return nil, err
 	}
 	settings, err := json.Marshal(req.Body)
 	if err != nil {

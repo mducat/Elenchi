@@ -5,7 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
-	import { LLM_GAPS, type Debate, type DebateSettings } from '$lib/types';
+	import { LLM_GAPS, PARTICIPANTS, type Debate, type DebateSettings } from '$lib/types';
 	import ChoiceField from '$lib/components/ChoiceField.svelte';
 	import SettingsForm from '$lib/components/SettingsForm.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -39,6 +39,11 @@
 	<p class="intro">{t(debate.concluded_at ? 'rules.concluded' : debate.can_set ? 'rules.intro' : 'rules.readOnly')}</p>
 	<SettingsForm {changed} {locked} onsave={async () => show(await api.setDebateSettings(id, tidy(rules!)))}>
 		<section>
+			<h2>{t('participants.title')}</h2>
+			<ChoiceField legend={t('participants.legend')} hint={t(debate.visibility === 'PRIVATE' ? 'participants.private' : 'participants.hint')} bind:value={rules.participants}
+				options={PARTICIPANTS.filter((p) => p !== 'MODELS' || debate!.visibility === 'PUBLIC').map((p) => ({ value: p, label: `${t(`participants.${p}`)}. ${t(`participants.${p}.hint`)}` }))} />
+		</section>
+		<section>
 			<h2>{t('rules.who')}</h2>
 			<ChoiceField legend={t('rules.conclude')} options={who} bind:value={rules.conclude} />
 			<ChoiceField legend={t('rules.reopen')} hint={t('rules.reopen.hint')} options={who} bind:value={rules.reopen} />
@@ -49,17 +54,17 @@
 			<ChoiceField legend={t('rules.repeats.legend')} hint={t('rules.repeats.hint')} bind:value={rules.repeats} options={[
 				{ value: 'TWO', label: t('rules.repeats.TWO') }, { value: 'RULES', label: t('rules.repeats.RULES') }, { value: 'ONE', label: t('rules.repeats.ONE') }]} />
 		</section>
-		<section>
+		{#if rules.participants !== 'PEOPLE'}<section>
 			<h2>{t('rules.llm')}</h2>
 			<fieldset aria-describedby="llm-hint">
 				<legend>{t('rules.llm.legend')}</legend>
-				<p id="llm-hint">{t(debate.visibility === 'PRIVATE' ? 'rules.llm.private' : 'rules.llm.hint')}</p>
+				<p id="llm-hint">{t(debate.visibility === 'PRIVATE' ? 'rules.llm.private' : rules.participants === 'MODELS' ? 'rules.llm.among' : 'rules.llm.hint')}</p>
 				{#each LLM_GAPS as g (g)}
 					<label><input type="checkbox" value={g} bind:group={rules.llm_gaps} /><span>{t(`rules.llm.${g}`)}</span></label>
 				{/each}
 			</fieldset>
 			{#if !rules.llm_gaps.length && debate.visibility === 'PUBLIC'}<p>{t('rules.llm.none')}</p>{/if}
-		</section>
+		</section>{/if}
 	</SettingsForm>
 {:else if error}
 	<p class="error" role="alert">{error}</p>

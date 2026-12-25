@@ -25,6 +25,7 @@ import (
 // through routes of their own. The application calls no model. A key opens these routes and nothing
 // else, and these routes take nothing but a key: the person who made it is not signed in there, so
 // a model sees what anybody can see. A proposal enters the debate when a person adds it, as theirs.
+// Only in a debate of models is it published at once, in the name of who made the key.
 
 const (
 	llmRoutes          = "/api/v1/llm/"
@@ -34,7 +35,8 @@ const (
 	maxLLMKeys         = 10 // per person
 	minProposal        = 3  // runes
 	maxWaitingPerGap   = 3
-	maxWaitingPerModel = 30 // in a debate
+	maxWaitingPerModel = 30  // in a debate
+	maxPublished       = 100 // by a key in a debate of models
 )
 
 //go:embed llm_guide.md
@@ -269,7 +271,8 @@ func (s *Server) ListLLMDebates(ctx context.Context, req api.ListLLMDebatesReque
 	}
 	out := api.LLMDebateList{Items: []api.LLMDebateItem{}}
 	for _, d := range rows {
-		out.Items = append(out.Items, api.LLMDebateItem{Id: d.ID, Title: d.Title, Question: d.Question, Language: d.Language, CreatedAt: ts(d.CreatedAt)})
+		out.Items = append(out.Items, api.LLMDebateItem{Id: d.ID, Title: d.Title, Question: d.Question, Language: d.Language,
+			Participants: debateSettings(d).Participants, CreatedAt: ts(d.CreatedAt)})
 	}
 	if len(rows) == int(limit) {
 		c := encodeCursor(rows[len(rows)-1].CreatedAt.Time)
@@ -280,8 +283,8 @@ func (s *Server) ListLLMDebates(ctx context.Context, req api.ListLLMDebatesReque
 
 // debateForModels is an open debate that lets models propose something.
 func (s *Server) debateForModels(ctx context.Context, id uuid.UUID) (db.Debate, error) {
-	d, err := s.openDebate(ctx, id)
-	if err == nil && len(debateSettings(d).LlmGaps) == 0 {
+	d, err := s.unconcluded(ctx, id)
+	if set := debateSettings(d); err == nil && (set.Participants == api.PEOPLE || len(set.LlmGaps) == 0) {
 		err = errForbidden("closed_to_models", "this debate takes no proposal from language models")
 	}
 	return d, err
@@ -314,11 +317,20 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	if err != nil {
 		return nil, err
 	}
-	out := api.LLMDebate{Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
+	first := func(st snapshot.Statement) uuid.UUID { return uuid.MustParse(st.CanonicalID) }
+	var claims []uuid.UUID
+	for _, st := range snap.Statements {
+		claims = append(claims, first(st))
+	}
+	models, err := llmClaims(ctx, s.Store.Q, claims)
+	if err != nil {
+		return nil, err
+	}
+	out := api.LLMDebate{Participants: debateSettings(d).Participants, Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
 		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
 		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}}
 	for _, st := range snap.Statements {
-		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind)})
+		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind), Model: models[first(st)]})
 	}
 	for _, i := range snap.Inferences {
 		if kept(i.Status) {
@@ -376,6 +388,13 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	}
 	var p db.LlmProposal
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		if d, err = q.LockDebate(ctx, d.ID); err != nil {
+			return err
+		}
+		if d.ConcludedAt.Valid { // meanwhile
+			return errDebateConcluded()
+		}
+		among := modelsOnly(d)
 		snap, o, err := s.openingsNow(ctx, q, d)
 		if err != nil {
 			return err
@@ -388,7 +407,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		// A claim that leads nowhere can be linked where there is something already.
 		loose := slices.Contains(o.unlinked, claim) && req.Body.Kind != api.LLMGapKindREPLY && req.Body.Kind != api.LLMGapKindQUESTION
 		at := o.at(db.LlmProposal{Gap: string(req.Body.Kind), TargetID: target})
-		if at < 0 || !o.gaps[at].empty && !loose {
+		if at < 0 || !o.gaps[at].empty && !loose && !among {
 			return errConflict("gap_closed", "this is not, or no longer, a gap of the debate: read it again")
 		}
 		if o.gaps[at].holds(snap, claim) {
@@ -398,13 +417,16 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if err != nil {
 			return err
 		}
-		here, mine := 0, 0
+		here, mine, published := 0, 0, 0
 		for _, x := range proposals {
 			same := x.LlmProposal.Gap == string(req.Body.Kind) && x.LlmProposal.TargetID == target
 			if same && strings.EqualFold(x.LlmProposal.Text, text) {
 				return errConflict("already_proposed", "this was already proposed for this gap")
 			}
-			if x.Refused || x.LlmProposal.StatementID.Valid || !same && x.LlmProposal.KeyID != key.ID {
+			if x.LlmProposal.StatementID.Valid && x.LlmProposal.KeyID == key.ID {
+				published++
+			}
+			if among || x.Refused || x.LlmProposal.StatementID.Valid || !same && x.LlmProposal.KeyID != key.ID {
 				continue
 			}
 			if at, _, err := s.placeOf(ctx, q, d, snap, o, x.LlmProposal); err != nil {
@@ -422,14 +444,56 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if here >= maxWaitingPerGap || mine >= maxWaitingPerModel {
 			return errConflict("too_many_waiting", "enough proposals wait for somebody to read them here")
 		}
+		if among && published >= maxPublished {
+			return errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
+		}
 		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
 			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note)})
+		if err != nil || !among {
+			return err
+		}
+		u, err := q.GetUser(ctx, key.UserID)
+		if err != nil {
+			return err
+		}
+		p, err = s.publish(ctx, q, d, u, p)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return api.ProposeToDebate201JSONResponse(attemptOf(p, false)), nil
+}
+
+// publish puts what a model wrote in a debate of models, in the name of who answers for its key. Its
+// link counts at once: nobody else could review it there, and its review says so.
+func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.LlmProposal, error) {
+	st, link, err := s.addProposal(ctx, q, d, u, p)
+	if err != nil {
+		return p, err
+	}
+	p.StatementID = pg.UUID(st.CanonicalID.UUID)
+	if err := q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: p.StatementID}); err != nil {
+		return p, err
+	}
+	why := "Published without a review, in a debate of language models."
+	if i18n.Parse(d.Language) == i18n.FR {
+		why = "Publié sans relecture, dans un débat entre LLMs."
+	}
+	r := db.CreateReviewParams{ID: uuid.New(), DebateID: d.ID, ReviewerID: u.ID, Decision: db.ReviewStatusVALIDATED, Reason: pg.Text(why)}
+	var made proposal
+	switch {
+	case link.InferenceId != nil:
+		r.InferenceID, made = pg.UUIDPtr(link.InferenceId), proposal{kind: "inference", id: *link.InferenceId}
+	case link.ConflictId != nil:
+		r.ConflictID, made = pg.UUIDPtr(link.ConflictId), proposal{kind: "conflict", id: *link.ConflictId}
+	default:
+		return p, nil
+	}
+	if err := q.CreateReview(ctx, r); err != nil {
+		return p, err
+	}
+	return p, made.settle(ctx, q)
 }
 
 // placeOf finds the gap that a proposal is for and the claim of the debate worded like it, if any.
@@ -458,7 +522,7 @@ func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsR
 		return out, nil
 	}
 	rows, err := s.Store.Q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID, Viewer: viewerID(ctx)})
-	if err != nil || len(rows) == 0 || d.ConcludedAt.Valid {
+	if err != nil || len(rows) == 0 || d.ConcludedAt.Valid || modelsOnly(d) {
 		return out, err
 	}
 	snap, o, err := s.openingsNow(ctx, s.Store.Q, d)
@@ -515,7 +579,7 @@ func (s *Server) ReviewLLMProposal(ctx context.Context, req api.ReviewLLMProposa
 		if req.Body.Text != nil {
 			p.Text = *req.Body.Text
 		}
-		st, err := s.addProposal(ctx, q, d, u, p)
+		st, _, err := s.addProposal(ctx, q, d, u, p)
 		if err != nil {
 			return err
 		}
@@ -528,15 +592,16 @@ func (s *Server) ReviewLLMProposal(ctx context.Context, req api.ReviewLLMProposa
 	return res, nil
 }
 
-// addProposal publishes a proposal as if its text had been written by who accepts it.
-func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.Statement, error) {
+// addProposal publishes a proposal as if its text had been written by who accepts it, with its link.
+func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.Statement, api.LinkClaimToAnswer201JSONResponse, error) {
+	var link api.LinkClaimToAnswer201JSONResponse
 	snap, o, err := s.openingsNow(ctx, q, d)
 	if err != nil {
-		return db.Statement{}, err
+		return db.Statement{}, link, err
 	}
 	at := o.at(p)
 	if at < 0 {
-		return db.Statement{}, errConflict("gap_closed", "the debate changed: this proposal has no place in it any more")
+		return db.Statement{}, link, errConflict("gap_closed", "the debate changed: this proposal has no place in it any more")
 	}
 	g, kind, text := o.gaps[at], "", strings.TrimSpace(p.Text)
 	if g.kind == api.LLMGapKindANSWER {
@@ -544,7 +609,7 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 	}
 	st, err := claimOf(ctx, q, d, u.ID, nil, &text, kind)
 	if err != nil {
-		return st, err
+		return st, link, err
 	}
 	switch g.kind {
 	case api.LLMGapKindANSWER:
@@ -552,13 +617,13 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 		if err == nil && !added {
 			err = errConflict("already_answer", "this claim is already a possible answer")
 		}
-		return st, err
+		return st, link, err
 	case api.LLMGapKindQUESTION:
 		_, err = answerQuestion(ctx, q, u, p.TargetID.UUID, st.ID)
-		return st, err
+		return st, link, err
 	}
-	_, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID)
-	return st, err
+	link, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID)
+	return st, link, err
 }
 
 // llmClaims tells which claims a model proposed, by the first version of each.

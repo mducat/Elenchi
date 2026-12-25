@@ -7,9 +7,10 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { onScreen, readOnlyWhen, writer } from '$lib/writing.svelte';
-	import type { Graph, StatementDetail } from '$lib/types';
+	import type { ClaimElsewhere, Graph, StatementDetail } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from '$lib/components/AcceptButton.svelte';
+	import Elsewhere from '$lib/components/Elsewhere.svelte';
 	import ReviseClaim from '$lib/components/ReviseClaim.svelte';
 	import StatementConnections from '$lib/components/StatementConnections.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -41,6 +42,7 @@
 	// One graph per debate the statement belongs to; graphs reference the current version.
 	let graphs = $state<{ id: string; title: string; graph: Graph }[]>([]);
 	let graphsLoaded = $state(false);
+	let links = $state<ClaimElsewhere[]>([]); // the claims of other debates that somebody said are the same
 	const headId = $derived(d ? (d.versions.at(-1)?.id ?? d.statement.id) : '');
 
 	async function load() {
@@ -48,6 +50,11 @@
 			d = await api.statement(id);
 			graphs = await Promise.all((d.debates ?? []).map(async (deb) => ({ ...deb, graph: await api.graph(deb.id) })));
 			graphsLoaded = true;
+			const found = (await Promise.all(d.debates.map((x) => api.links(x.id).catch(() => [])))).flat();
+			const first = d.statement.canonical_id;
+			const here = new Set(d.debates.map((x) => x.id));
+			links = found.filter((l, i) => l.canonical_id === first && !here.has(l.debate.id)
+				&& found.findIndex((x) => x.canonical_id === first && x.statement_id === l.statement_id && x.debate.id === l.debate.id) === i);
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -59,6 +66,7 @@
 		// A different statement: show placeholders rather than the previous one.
 		d = null;
 		graphsLoaded = false;
+		links = [];
 		load();
 	});
 
@@ -226,6 +234,8 @@
 				{/each}
 				{/if}
 			</section>
+
+			{#if links.length}<section><Elsewhere {links} onchange={load} /></section>{/if}
 
 			<section aria-labelledby="src-h">
 				<h2 id="src-h" class="label">{t('stmt.sources', { n: d.sources.length })}</h2>

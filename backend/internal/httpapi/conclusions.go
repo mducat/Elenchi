@@ -221,7 +221,7 @@ func (s *Server) synthesisView(ctx context.Context, d db.Debate, read synthesize
 	var ids []uuid.UUID
 	for i, id := range claims {
 		st := statements[id]
-		c := api.SynthesisClaim{Id: uuid.MustParse(id), Text: st.Text, Kind: api.StatementKind(st.Kind), Sources: []api.SourceRef{}}
+		c := api.SynthesisClaim{Id: uuid.MustParse(id), CanonicalId: uuid.MustParse(st.CanonicalID), Text: st.Text, Kind: api.StatementKind(st.Kind), Sources: []api.SourceRef{}}
 		out.Claims, ids, at[c.Id] = append(out.Claims, c), append(ids, c.Id), i
 	}
 	given := map[[2]string]bool{}

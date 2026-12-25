@@ -153,6 +153,12 @@ export interface VocabularyDefinition {
 export type VocabularyRelation = 'SAME_AS' | 'BROADER' | 'PART_OF' | 'NEW';
 export interface SimilarStatement { id: UUID; text: string; kind: StatementKind; score: number; method: string }
 /** `concluded_at`: on the page of a claim only. */
+export interface LinkedDebate { id: UUID; title: string; question: string; concluded_at?: string }
+/** A claim of a debate that another one has too, and what is made of it there: on the day it was concluded, or now. */
+export interface ClaimElsewhere {
+	claim_id: UUID; canonical_id: UUID; statement_id: UUID; text: string; debate: LinkedDebate;
+	standing?: AnswerStanding; reasons: number; objections: number; removable: boolean;
+}
 export interface DebateRef { id: UUID; title: string; concluded_at?: string }
 export interface StatementDetail {
 	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
@@ -347,7 +353,7 @@ export interface SynthesisThread {
 	/** What is said of how an argument concludes. */
 	reasoning?: SynthesisThread[];
 }
-export interface SynthesisClaim { id: UUID; text: string; kind: StatementKind; sources: { id: UUID; role: string }[] }
+export interface SynthesisClaim { id: UUID; canonical_id: UUID; text: string; kind: StatementKind; sources: { id: UUID; role: string }[] }
 export interface Conclusion { number: number; concluded_at: string; concluded_by: string; reopened_at?: string; reopened_by?: string; reopened_for?: string }
 /** What a debate comes to. Without its `conclusion`, it changes with the debate. */
 export interface Synthesis {

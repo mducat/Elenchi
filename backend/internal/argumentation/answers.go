@@ -181,8 +181,44 @@ func (r *reading) bearings() bearings {
 // are proposed, standings only once they are reviewed.
 func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 	r := read(s)
-	find, status := r.find, r.m.statuses(s, r.labels)
-	ids := AnswerIDs(s)
+	answers := r.answers(AnswerIDs(s))
+	bearing := r.bearings()
+	linked := map[string]bool{}
+	for _, a := range answers {
+		linked[a.ID] = true
+		for id := range bearing.on(a.ID) {
+			linked[id] = true
+		}
+	}
+	return answers, bearing.unlinked(s, r.find, linked)
+}
+
+// ReadClaims reads what a debate says of some of its claims, as it reads its answers. A claim
+// that it does not have is left out.
+func ReadClaims(s *snapshot.Snapshot, claims []string) map[string]Answer {
+	r := read(s)
+	var ids []string
+	for _, id := range claims {
+		if id = r.find(id); id != "" && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	said := map[string]Answer{}
+	for _, a := range r.answers(ids) {
+		said[a.ID] = a
+	}
+	out := map[string]Answer{}
+	for _, id := range claims {
+		if a, ok := said[r.find(id)]; ok {
+			out[id] = a
+		}
+	}
+	return out
+}
+
+// answers reads what is said of some claims, each given once.
+func (r *reading) answers(ids []string) []Answer {
+	status := r.m.statuses(r.Snapshot, r.labels)
 	answers := make([]Answer, len(ids))
 	at := map[string]int{}
 	for i, id := range ids {
@@ -192,33 +228,24 @@ func ReadAnswers(s *snapshot.Snapshot) ([]Answer, []Unlinked) {
 			answers[i].Standing = Unargued
 		}
 	}
-
-	for _, inf := range s.Inferences {
+	for _, inf := range r.Inferences {
 		if i, ok := at[r.conclusion[inf.ID]]; ok && live(inf.Status) {
 			answers[i].Reasons = append(answers[i].Reasons, r.reason(inf))
 		}
 	}
-	for _, cf := range s.Conflicts {
-		if i, ok := at[find(cf.TargetStatementID)]; ok && live(cf.Status) && cf.TargetInferenceID == "" {
+	for _, cf := range r.Conflicts {
+		if i, ok := at[r.find(cf.TargetStatementID)]; ok && live(cf.Status) && cf.TargetInferenceID == "" {
 			if mv := r.objection(cf); len(mv.Claims) > 0 {
 				answers[i].Objections = append(answers[i].Objections, mv)
 			}
 		}
 	}
-
-	bearing := r.bearings()
-	linked := map[string]bool{}
-	for i := range answers {
-		a := &answers[i]
+	for _, a := range answers {
 		for _, ms := range [][]Move{a.Reasons, a.Objections} {
 			sort.SliceStable(ms, func(i, j int) bool { return moveRank(ms[i].State) < moveRank(ms[j].State) })
 		}
-		linked[a.ID] = true
-		for id := range bearing.on(a.ID) {
-			linked[id] = true
-		}
 	}
-	return answers, bearing.unlinked(s, find, linked)
+	return answers
 }
 
 // unopposed labels the arguments as if nothing objected to the claim itself: such an objection

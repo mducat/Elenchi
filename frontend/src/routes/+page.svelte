@@ -7,6 +7,7 @@
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t } from '$lib/i18n.svelte';
 	import AnswerFields from '$lib/components/AnswerFields.svelte';
+	import SimilarDebates from '$lib/components/SimilarDebates.svelte';
 	import TextWorkshop from '$lib/components/TextWorkshop.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
@@ -75,6 +76,7 @@
 			<form class="card stack" aria-label={t('home.start')} onsubmit={create}>
 				<div><label for="t">{t('common.title')}</label><input id="t" bind:this={titleInput} bind:value={title} required minlength="3" maxlength="200" /></div>
 				<div><label for="q">{t('home.question')}</label><textarea id="q" bind:value={question} required minlength="3"></textarea></div>
+				<SimilarDebates {question} />
 				<fieldset>
 					<legend>{t('answers.title')}</legend>
 					<p class="small muted">{t('answers.hint')}</p>

@@ -397,6 +397,30 @@ paths:
               schema: {$ref: '#/components/schemas/AnswersRead'}
         default: {$ref: '#/components/responses/Error'}
 
+  /analysis/debates:
+    post:
+      operationId: findSimilarDebates
+      tags: [debates]
+      description: |
+        The debates the caller can see, open or concluded, whose question is close to one being
+        written: in its words, or in the answers it names. The closest first, three at most. Nothing
+        is kept. Open to visitors, and counted as a write by the rate limit. Do not send an
+        idempotency key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuestionToRead'}
+      responses:
+        '200':
+          description: Close questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LinkedDebate'}
+        default: {$ref: '#/components/responses/Error'}
+
   /vocabulary/graph:
     get:
       operationId: getVocabularyGraph
@@ -597,6 +621,25 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DebateAnswerLink'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/links:
+    get:
+      operationId: listDebateLinks
+      tags: [debates]
+      description: |
+        The claims of this debate that other debates have too, and what is made of them there: when
+        that debate is concluded, on that day; otherwise now. Only the debates the caller can see are
+        listed, the concluded ones first.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: One entry per claim and other debate
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ClaimElsewhere'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/tasks:
@@ -913,6 +956,31 @@ paths:
       parameters: [{$ref: '#/components/parameters/StatementId'}]
       responses:
         '204': {description: Not accepted}
+        default: {$ref: '#/components/responses/Error'}
+
+  /statements/{statementId}/links/{otherId}:
+    parameters:
+      - $ref: '#/components/parameters/StatementId'
+      - name: otherId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    put:
+      operationId: linkClaims
+      tags: [statements]
+      description: |
+        Says that a claim of another debate is the same as this one, so that each leads to the other.
+        Neither debate changes, nor what is computed there. Refused with 422 same_debate when no other
+        debate has that claim.
+      responses:
+        '204': {description: Linked}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: unlinkClaims
+      tags: [statements]
+      description: Undoes it, for who linked them or a reviewer.
+      responses:
+        '204': {description: Not linked}
         default: {$ref: '#/components/responses/Error'}
 
   /statements/{statementId}/sources:
@@ -2928,6 +2996,32 @@ components:
           description: The visible debates the claim appears in
           items: {$ref: '#/components/schemas/DebateRef'}
 
+    LinkedDebate:
+      type: object
+      required: [id, title, question]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        concluded_at: {type: string, format: date-time}
+    ClaimElsewhere:
+      type: object
+      required: [claim_id, canonical_id, statement_id, text, debate, reasons, objections, removable]
+      properties:
+        claim_id: {type: string, format: uuid, description: The claim in this debate}
+        canonical_id: {type: string, format: uuid, description: Its first version}
+        statement_id: {type: string, format: uuid, description: 'The claim in the other debate, which can be the same'}
+        text: {type: string, description: What it says there}
+        debate: {$ref: '#/components/schemas/LinkedDebate'}
+        standing:
+          type: string
+          enum: [ACCEPTED, REJECTED, UNDECIDED, UNARGUED]
+          description: >-
+            What is made of it there. UNARGUED: nobody backed it with a reviewed argument nor objected to
+            it. Left out beyond the first twenty debates.
+        reasons: {type: integer, description: 'Arguments that lead to it there, reviewed or not'}
+        objections: {type: integer, description: 'Objections to it there, reviewed or not'}
+        removable: {type: boolean, description: Whether the caller can undo the link that somebody made}
     DebateRef:
       type: object
       required: [id, title]
@@ -3354,9 +3448,10 @@ components:
         reasoning: {type: array, description: What is said of how an argument concludes, items: {$ref: '#/components/schemas/SynthesisThread'}}
     SynthesisClaim:
       type: object
-      required: [id, text, kind, sources]
+      required: [id, canonical_id, text, kind, sources]
       properties:
         id: {type: string, format: uuid}
+        canonical_id: {type: string, format: uuid, description: Its first version}
         text: {type: string}
         kind: {$ref: '#/components/schemas/StatementKind'}
         sources: {type: array, items: {$ref: '#/components/schemas/SourceRef'}}

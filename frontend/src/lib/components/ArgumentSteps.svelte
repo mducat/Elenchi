@@ -9,21 +9,25 @@
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { writer } from '$lib/writing.svelte';
-	import type { Standing } from '$lib/types';
+	import type { ClaimElsewhere, Standing } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from './AcceptButton.svelte';
 	import ArgumentTree from './ArgumentTree.svelte';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ClaimArrow from './ClaimArrow.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
+	import Elsewhere from './Elsewhere.svelte';
+	import LinkElsewhere from './LinkElsewhere.svelte';
 	import PointDot from './PointDot.svelte';
 	import ReviseClaim from './ReviseClaim.svelte';
 	import SetAside from './SetAside.svelte';
 	import WithdrawPanel, { type Withdrawal } from './WithdrawPanel.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
-	let { debateId, reading, standing, onquestions, onchange }: {
+	let { debateId, reading, standing, links = [], onquestions, onchange }: {
 		debateId: string; reading: Reading; standing: Standing | null; onquestions: () => void;
+		/** The claims that other debates have too. */
+		links?: ClaimElsewhere[];
 		/** Reloads the debate. */
 		onchange: () => unknown;
 	} = $props();
@@ -38,6 +42,7 @@
 	// svelte-ignore state_referenced_locally
 	let at = $state(order.find((p) => p.id === asked.searchParams.get('point'))?.first ?? asked.searchParams.get('point') ?? '');
 	const current = $derived(points.get(at) ?? order[0]);
+	const others = $derived(links.filter((l) => l.canonical_id === current?.first));
 	const way = $derived(current ? pathTo(current) : []);
 	let here = $state<HTMLElement | null>(null);
 	let trail = $state<string[]>([]);
@@ -154,7 +159,7 @@
 	});
 
 	// ---- What the reader does about the current point, without leaving it.
-	type Task = { do: 'reply' | 'reword' | 'withdraw' } | { do: 'check'; post: string; job: string };
+	type Task = { do: 'reply' | 'reword' | 'withdraw' | 'link' } | { do: 'check'; post: string; job: string };
 	let task = $state<(Task & { on: string }) | null>(null);
 	let told = $state<{ text: string; undo?: () => Promise<unknown> } | null>(null);
 	function start(next: Task) {
@@ -294,16 +299,20 @@
 								{#if writer.handle && task?.on !== p.first}
 									<button class="linkish" onclick={() => start({ do: 'reply' })}>{t('reply.button')}</button>
 									{#if mine(p.by)}<button class="linkish" onclick={() => start({ do: 'reword' })}>{t('revise.button')}</button>{/if}
+									<button class="linkish" onclick={() => start({ do: 'link' })}>{t('links.do')}</button>
 									{#if mine(p.by) || mine(link(p)?.by)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}
 								{/if}
 								<a href={`/statements/${p.id}`}>{p.sources ? t('steps.sources', { n: p.sources }) : t('steps.noSource')}</a>
 							</p>
+							{#if others.length}<div class="others"><Elsewhere links={others} onchange={onchange} /></div>{/if}
 							{#if task?.on === p.first}
 								<div class="task">
 									{#if task.do === 'reply'}
 										<ContributionEditor {debateId} to={{ statement_id: p.id, text: p.text }} onposted={posted} onclose={() => close()} />
 									{:else if task.do === 'reword'}
 										<ReviseClaim id={p.id} text={p.text} onrevised={() => done(t('revise.done'))} onclose={() => close()} />
+									{:else if task.do === 'link'}
+										<LinkElsewhere {debateId} id={p.id} text={p.text} known={others} onlinked={() => done(t('links.done'))} onclose={() => close()} />
 									{:else if task.do === 'withdraw'}
 										<WithdrawPanel choices={withdrawals(p)} onclose={() => close()} />
 									{:else if task.do === 'check'}
@@ -409,6 +418,7 @@
 	.why { margin: 12px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
 	.now ~ .accept { margin-top: 14px; }
 	.group .accept { margin: 6px 0 8px; }
+	.others { margin-top: 16px; }
 	.task { margin-top: 14px; }
 	.task > :global(.card) { margin: 0; background: var(--paper); }
 	.told { margin: 12px 0 0; padding: .6rem .9rem; border-radius: 10px; background: color-mix(in srgb, var(--ok) 12%, transparent); }

@@ -21,6 +21,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_positions.go` | What the caller accepts read as a whole: starting points, oppositions, coherent groups and their names. And the groups that others show |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, answers read in a question |
 | `conclusions.go` | The synthesis of a debate, concluding on it and reopening; refusing what would change a concluded debate |
+| `handlers_links.go` | What other debates say of the claims of a debate, linking two claims by hand, and the questions close to a new one |
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |

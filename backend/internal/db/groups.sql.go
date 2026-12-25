@@ -502,18 +502,8 @@ type SearchDebatesParams struct {
 }
 
 type SearchDebatesRow struct {
-	ID          uuid.UUID          `json:"id"`
-	Title       string             `json:"title"`
-	Question    string             `json:"question"`
-	Kind        QuestionKind       `json:"kind"`
-	Language    string             `json:"language"`
-	Visibility  string             `json:"visibility"`
-	CreatedBy   uuid.UUID          `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	GroupID     uuid.NullUUID      `json:"group_id"`
-	ConcludedAt pgtype.Timestamptz `json:"concluded_at"`
-	Themes      []string           `json:"themes"`
-	Score       float64            `json:"score"`
+	Debate Debate  `json:"debate"`
+	Score  float64 `json:"score"`
 }
 
 // Debates whose title or question matches, among those the viewer can see.
@@ -532,17 +522,17 @@ func (q *Queries) SearchDebates(ctx context.Context, arg SearchDebatesParams) ([
 	for rows.Next() {
 		var i SearchDebatesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Title,
-			&i.Question,
-			&i.Kind,
-			&i.Language,
-			&i.Visibility,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.GroupID,
-			&i.ConcludedAt,
-			&i.Themes,
+			&i.Debate.ID,
+			&i.Debate.Title,
+			&i.Debate.Question,
+			&i.Debate.Kind,
+			&i.Debate.Language,
+			&i.Debate.Visibility,
+			&i.Debate.CreatedBy,
+			&i.Debate.CreatedAt,
+			&i.Debate.GroupID,
+			&i.Debate.ConcludedAt,
+			&i.Debate.Themes,
 			&i.Score,
 		); err != nil {
 			return nil, err

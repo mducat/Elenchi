@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"testing"
 )
@@ -82,6 +83,20 @@ func TestThemesOfAConcludedDebate(t *testing.T) {
 	call(t, h, ana, "PUT", "/api/v1/debates/"+d+"/themes", `{"themes":["ETHICS"]}`, 200, nil)
 	if !slices.Contains(debatesOn(t, h, "", "ETHICS"), d) || debateOf(t, h, "", d).ConcludedAt == "" {
 		t.Error("it should be filed, and still concluded")
+	}
+
+	// A search says as much of it as its page does.
+	var is struct{ Title string }
+	call(t, h, "", "GET", "/api/v1/debates/"+d, "", 200, &is)
+	type inSearch struct {
+		themedView
+		openView
+	}
+	var found struct{ Debates []inSearch }
+	call(t, h, "", "GET", "/api/v1/search?limit=50&q="+url.QueryEscape(is.Title), "", 200, &found)
+	i := slices.IndexFunc(found.Debates, func(x inSearch) bool { return x.ID == d })
+	if i < 0 || !slices.Equal(found.Debates[i].Themes, []string{"ETHICS"}) || found.Debates[i].ConcludedAt == "" {
+		t.Errorf("found: %+v", found.Debates)
 	}
 }
 

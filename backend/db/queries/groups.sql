@@ -96,7 +96,7 @@ UPDATE debate SET group_id = $2, visibility = $3 WHERE id = $1;
 
 -- name: SearchDebates :many
 -- Debates whose title or question matches, among those the viewer can see.
-SELECT d.*,
+SELECT sqlc.embed(d),
        GREATEST(similarity(d.title, sqlc.arg('q')::text), similarity(d.question, sqlc.arg('q')::text))::float8 AS score
 FROM debate d
 WHERE (d.visibility = 'PUBLIC'

@@ -65,6 +65,13 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 	} else if visibility == "PRIVATE" {
 		return nil, errBadRequest("group_required", "a private debate belongs to a group: choose one")
 	}
+	settings := debateSettings(db.Debate{})
+	if req.Body.Participants != nil {
+		settings.Participants = *req.Body.Participants
+	}
+	if err := checkParticipants(settings, visibility); err != nil {
+		return nil, err
+	}
 	var d db.Debate
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		var err error
@@ -79,6 +86,15 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		if err := events.Append(ctx, q, service, events.Event{Type: events.DebateCreated, AggregateType: "debate",
 			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}}); err != nil {
 			return err
+		}
+		if settings.Participants != api.BOTH {
+			raw, err := json.Marshal(settings)
+			if err != nil {
+				return err
+			}
+			if d, err = q.SetDebateSettings(ctx, db.SetDebateSettingsParams{ID: d.ID, Settings: raw}); err != nil {
+				return err
+			}
 		}
 		if req.Body.Answers == nil {
 			return nil

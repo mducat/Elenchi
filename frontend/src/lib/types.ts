@@ -25,8 +25,12 @@ export interface Debate {
 /** RUNNERS: whoever opened the debate, the reviewers and the moderators of its group. */
 export type WhoMay = 'RUNNERS' | 'ANYONE';
 export const LLM_GAPS = ['ANSWER', 'REASON', 'OBJECTION', 'REPLY', 'QUESTION'] as const;
+/** MODELS: only language models write; PEOPLE: they do not see the debate. */
+export const PARTICIPANTS = ['BOTH', 'PEOPLE', 'MODELS'] as const;
+export type Participants = (typeof PARTICIPANTS)[number];
 /** The rules that change from one debate to another… */
 export interface DebateSettings {
+	participants: Participants;
 	conclude: WhoMay; reopen: WhoMay; themes: WhoMay;
 	repeats: 'RULES' | 'TWO' | 'ONE'; llm_gaps: (typeof LLM_GAPS)[number][];
 }
@@ -186,7 +190,7 @@ export interface ClaimElsewhere {
 	claim_id: UUID; canonical_id: UUID; statement_id: UUID; text: string; debate: LinkedDebate;
 	standing?: AnswerStanding; reasons: number; objections: number; removable: boolean;
 }
-export interface DebateRef { id: UUID; title: string; concluded_at?: string }
+export interface DebateRef { id: UUID; title: string; concluded_at?: string; models_only?: boolean }
 export interface StatementDetail {
 	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
 	relations: StatementRelation[]; similar: SimilarStatement[];

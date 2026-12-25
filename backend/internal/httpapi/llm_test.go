@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -358,6 +359,141 @@ func TestLLMUnlinkedClaims(t *testing.T) {
 	}
 	if code := propose("OBJECTION", claim, "The measure reduced emissions", 409); code != "already_there" {
 		t.Errorf("a claim against itself: %s", code)
+	}
+}
+
+// In a debate of models, what they write is published at once and counts; people read, until whoever
+// opened it lets them in.
+func TestDebateOfModels(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	h := devServer(t)
+	create := func(change map[string]any, want int) (d idOnly) {
+		t.Helper()
+		m := map[string]any{"title": "Models", "question": "Should cities close to cars?", "kind": "DELIBERATION"}
+		maps.Copy(m, change)
+		call(t, h, ana, "POST", "/api/v1/debates", js(m), want, &d)
+		return d
+	}
+	var g groupView
+	call(t, h, ana, "POST", "/api/v1/groups", `{"name":"Class","description":""}`, 201, &g)
+	create(map[string]any{"participants": "MODELS", "visibility": "PRIVATE", "group_id": g.ID}, 400)
+	_, key := newKey(t, h, ana, "Model X")
+	_, rival := newKey(t, h, ben, "Model Y")
+
+	closed := create(map[string]any{"participants": "PEOPLE"}, 201)
+	if code := asModel(t, h, key, "GET", "/api/v1/llm/debates/"+closed.ID, "", 403, nil); code != "closed_to_models" {
+		t.Errorf("a debate of people: %s", code)
+	}
+
+	d := create(map[string]any{"participants": "MODELS", "answers": []string{"Cities should close to cars"}}, 201).ID
+	base, debate := "/api/v1/debates/"+d, "/api/v1/llm/debates/"+d
+	var list struct {
+		Items []struct{ ID, Participants string }
+	}
+	asModel(t, h, key, "GET", "/api/v1/llm/debates?limit=200", "", 200, &list)
+	seen := map[string]string{}
+	for _, x := range list.Items {
+		seen[x.ID] = x.Participants
+	}
+	if _, ok := seen[closed.ID]; ok || seen[d] != "MODELS" {
+		t.Errorf("listed: %v, %q", ok, seen[d])
+	}
+
+	type view struct {
+		Participants string
+		Answers      []string
+		Claims       []struct{ ID, Text, Model string }
+		Arguments    []struct{ Reviewed bool }
+		Objections   []struct {
+			ID       string
+			Reviewed bool
+		}
+	}
+	read := func() (v view) {
+		t.Helper()
+		asModel(t, h, key, "GET", debate, "", 200, &v)
+		return v
+	}
+	id := func(text string) string {
+		t.Helper()
+		for _, c := range read().Claims {
+			if c.Text == text {
+				return c.ID
+			}
+		}
+		t.Fatalf("%q is not in the debate", text)
+		return ""
+	}
+	say := func(as, kind, target, text string) {
+		t.Helper()
+		m := map[string]string{"kind": kind, "text": text}
+		if target != "" {
+			m["target"] = target
+		}
+		var a struct{ Status string }
+		if asModel(t, h, as, "POST", debate+"/proposals", js(m), 201, &a); a.Status != "ADDED" {
+			t.Errorf("%s: %s", text, a.Status)
+		}
+	}
+	answer := read().Answers[0]
+	say(key, "REASON", answer, "The air is cleaner without cars")
+	say(rival, "REASON", answer, "Streets are quieter without cars") // though there is one already
+	say(rival, "OBJECTION", id("The air is cleaner without cars"), "Buses pollute the air too")
+	say(key, "REPLY", read().Objections[0].ID, "Electric buses do not pollute the streets")
+	say(rival, "ANSWER", "", "Cities should tax cars")
+	v := read()
+	if v.Participants != "MODELS" || len(v.Answers) != 2 || len(v.Arguments) != 2 || !v.Arguments[0].Reviewed || len(v.Objections) != 2 || !v.Objections[1].Reviewed {
+		t.Fatalf("debate: %+v", v)
+	}
+	for _, c := range v.Claims {
+		want := map[string]string{"Cities should close to cars": "", "Buses pollute the air too": "Model Y", "Electric buses do not pollute the streets": "Model X"}
+		if m, ok := want[c.Text]; ok && c.Model != m {
+			t.Errorf("%q is said to come from %q", c.Text, c.Model)
+		}
+	}
+	if code := asModel(t, h, key, "POST", debate+"/proposals", js(map[string]string{"kind": "REASON", "target": answer, "text": "the air is cleaner without cars."}), 409, nil); code != "already_there" {
+		t.Errorf("said twice: %s", code)
+	}
+
+	// People write nothing, whoever they are.
+	claim, objection := id("Buses pollute the air too"), v.Objections[0].ID
+	statement := `{"text":"People walk more","kind":"FACT","language":"en"}`
+	for _, who := range []string{ana, ben} {
+		for path, body := range map[string]string{
+			base + "/statements":                           statement,
+			base + "/answers":                              `{"text":"Do nothing at all"}`,
+			base + "/contributions":                        `{"text":"People walk more.","language":"en"}`,
+			"/api/v1/conflicts":                            js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": answer, "target_statement_id": claim, "rationale": "It is not the same air"}),
+			"/api/v1/tasks":                                js(map[string]string{"debate_id": d, "title": "Find the figures", "closure_criteria": "a table is quoted"}),
+			"/api/v1/statements/" + claim + "/revisions":   `{"text":"Buses pollute","reason":"shorter"}`,
+			"/api/v1/conflicts/" + objection + "/review":   `{"decision":"VALIDATE"}`,
+			"/api/v1/conflicts/" + objection + "/withdraw": ``,
+		} {
+			if code, e := status(t, h, who, "POST", path, body); code == 404 || code == 405 {
+				t.Errorf("no such route: %s", path)
+			} else if code != 403 || e != "models_only" {
+				t.Errorf("%s: %d %s", path, code, e)
+			}
+		}
+	}
+	call(t, h, ben, "PUT", "/api/v1/statements/"+claim+"/acceptance", "", 204, nil) // theirs alone
+	if v := synthesisOf(t, h, ana, d, ""); v.Hash == "" {
+		t.Error("no synthesis")
+	}
+
+	// Opened to people, it works like any other: they write, and models propose again.
+	refused(t, h, refusedCase{ana, "PUT", base + "/settings", debateRules(map[string]any{"participants": "MODELS", "llm_gaps": []string{}}), 400, "nobody_writes"},
+		refusedCase{ben, "PUT", base + "/settings", debateRules(nil), 403, "cannot_set"})
+	call(t, h, ana, "PUT", base+"/settings", debateRules(map[string]any{"participants": "BOTH"}), 200, nil)
+	call(t, h, ben, "POST", base+"/statements", statement, 201, nil)
+	var a struct{ Status string }
+	asModel(t, h, key, "POST", debate+"/proposals", js(map[string]string{"kind": "OBJECTION", "target": answer, "text": "Shops lose their customers"}), 201, &a)
+	if a.Status != "WAITING" {
+		t.Errorf("published once people are in: %s", a.Status)
+	}
+	if v := read(); len(v.Arguments) != 2 || !v.Arguments[0].Reviewed {
+		t.Errorf("what models wrote is lost: %+v", v)
 	}
 }
 

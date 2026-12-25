@@ -87,7 +87,7 @@
 </script>
 
 <section class="questions">
-	{#if !onScreen.concluded}<p class="intro">{t('cq.intro')}</p>{/if}
+	{#if !onScreen.closed}<p class="intro">{t('cq.intro')}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#if !crucial}

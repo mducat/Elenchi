@@ -127,8 +127,8 @@
 		return n;
 	});
 	const firstDebate = $derived(graphs[0] ?? d?.debates?.[0]);
-	const openDebate = $derived(d?.debates.find((x) => !x.concluded_at));
-	readOnlyWhen(() => !!d?.debates.length && !openDebate);
+	const openDebate = $derived(d?.debates.find((x) => !x.concluded_at && !x.models_only));
+	readOnlyWhen(() => !d?.debates.length || openDebate ? '' : d.debates.some((x) => !x.concluded_at) ? 'models' : 'concluded');
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -153,7 +153,9 @@
 		</p>
 	{/if}
 
-	{#if onScreen.concluded}
+	{#if onScreen.closed === 'models'}
+		<p class="superseded small" role="note">{t('participants.closed')}</p>
+	{:else if onScreen.closed}
 		<p class="superseded small" role="note">
 			{t('err.debate_concluded')}
 			{#each d.debates as x (x.id)}{' '}<a href={`/debates/${x.id}/synthesis`}>{t('synthesis.of', { x: x.title })}</a>{/each}

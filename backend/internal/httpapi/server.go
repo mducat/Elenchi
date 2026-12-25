@@ -90,7 +90,7 @@ func (s *Server) Router() (http.Handler, error) {
 			return "ip:" + r.RemoteAddr
 		}))
 		v1.Use(s.objectAccess) // private debates: objects addressed by id inherit their debate's visibility
-		v1.Use(s.refuseConcluded)
+		v1.Use(s.refuseClosed)
 		// Server-Sent Events for job progress and debate updates, and login redirects (not part of the JSON contract).
 		v1.Get("/jobs/{jobId}/events", s.jobEvents)
 		v1.Get("/debates/{debateId}/events", s.debateEvents)

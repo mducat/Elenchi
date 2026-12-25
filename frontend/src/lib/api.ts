@@ -9,6 +9,7 @@ import type {
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
+import type { Participants } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -49,7 +50,7 @@ export const api = {
 	setMySettings: (s: UserSettings) => request<User>('PUT', '/users/me/settings', s),
 	themes: () => request<{ theme: Theme; debates: number }[]>('GET', '/themes'),
 	setThemes: (id: string, themes: Theme[]) => request<Debate>('PUT', `/debates/${id}/themes`, { themes }),
-	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
+	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; participants?: Participants; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
 		request<Debate>('POST', '/debates', b),
 	previewAnalysis: (text: string, language: string) => request<AnalysisPreview>('POST', '/analysis/preview', { text, language }, false),
 	exportDebate: (id: string, format: 'aif' | 'jsonld') => request<Record<string, unknown>>('GET', `/debates/${id}/export?format=${format}`),

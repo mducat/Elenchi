@@ -40,7 +40,7 @@
 	}
 	// The API enforces the review policy; this only explains it up front.
 	const caps = $derived(writer.user?.capabilities);
-	const canReview = $derived(!onScreen.concluded && (!caps || caps.review));
+	const canReview = $derived(!onScreen.closed && (!caps || caps.review));
 	const premisesOf = (id: string) => graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id);
 	const conclusionOf = (id: string) => nodes.get(graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === id)?.target ?? '');
 
@@ -74,7 +74,7 @@
 {/snippet}
 
 <section class="queue">
-	{#if !onScreen.concluded}<p class="intro">{t('rq.intro')}</p>{/if}
+	{#if !onScreen.closed}<p class="intro">{t('rq.intro')}</p>{/if}
 	{#if !canReview && caps}<p class="notice">{t('rq.cannotReview', { reason: caps?.review_reason ?? '' })}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 

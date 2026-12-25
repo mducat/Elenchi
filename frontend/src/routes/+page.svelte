@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
-	import type { Debate, Group } from '$lib/types';
+	import type { Debate, Group, Participants } from '$lib/types';
 	import { keepDraft } from '$lib/draft';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t } from '$lib/i18n.svelte';
@@ -11,6 +11,7 @@
 	import SimilarDebates from '$lib/components/SimilarDebates.svelte';
 	import TextWorkshop from '$lib/components/TextWorkshop.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import ParticipantsField from '$lib/components/ParticipantsField.svelte';
 	import ThemePicker from '$lib/components/ThemePicker.svelte';
 	import { byName, themeName, THEMES, type Theme } from '$lib/themes';
 
@@ -75,6 +76,7 @@
 	// Where the new debate lives: everyone's, or one of your groups (public or private).
 	let groups = $state<Group[]>([]);
 	let where = $state('public');
+	let participants = $state<Participants>('BOTH');
 	$effect(() => {
 		if (!session.handle) return;
 		api.myGroups().then((g) => (groups = g)).catch(() => {});
@@ -84,7 +86,7 @@
 		e.preventDefault();
 		try {
 			const [gid, vis] = where === 'public' ? [undefined, undefined] : where.split(':');
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), themes,
+			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), themes, participants,
 				group_id: gid, visibility: vis as 'PUBLIC' | 'PRIVATE' | undefined });
 			keepDraft(firstText);
 			goto(`/debates/${d.id}${firstText ? '?tab=discussion&write=1' : ''}`);
@@ -133,6 +135,7 @@
 						</select>
 					</div>
 				{/if}
+				<ParticipantsField bind:value={participants} isPrivate={where.endsWith(':PRIVATE')} />
 				<button class="primary" type="submit">{t('home.create')}</button>
 			</form>
 		</div>
@@ -171,6 +174,7 @@
 				<a class="question" href={synthesis || `/debates/${d.id}`}>{d.question}</a>
 				{#if d.themes.length}<p>{byName(d.themes).map(themeName).join(' · ')}</p>{/if}
 				{#if d.group_name}<span class="badge group" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? '🔒 ' : ''}{d.group_name}</span>{/if}
+				{#if d.settings.participants === 'MODELS'}<span class="badge">{t('participants.among')}</span>{/if}
 				{#if synthesis}<a class="open" href={synthesis}>{t('synthesis.dated', { date: day(d.concluded_at!) })}<span class="visually-hidden"> : {d.question}</span></a>
 				{:else}<a class="open" href={`/debates/${d.id}/graph`}>{t('home.openGraph')}<span class="visually-hidden"> : {d.question}</span></a>{/if}
 			</li>

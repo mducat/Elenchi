@@ -13,12 +13,12 @@
 	import { followDebate } from '$lib/live.svelte';
 	import type { CriticalQuestion, Debate, Graph, GraphNode, Standing, TrustIndicator as Trust } from '$lib/types';
 	import { session } from '$lib/session.svelte';
-	import { readOnlyWhen, writer } from '$lib/writing.svelte';
+	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
 
 	let debate = $state<Debate | null>(null);
-	readOnlyWhen(() => !!debate?.concluded_at);
+	readOnlyWhen(() => closedBy(debate));
 	interface Loaded { graph: Graph; standing: Standing | null }
 	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');

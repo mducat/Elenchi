@@ -717,6 +717,8 @@ export const en = {
 	'steps.sources': { one: '{n} source', other: '{n} sources' },
 	'steps.noSource': 'Sources and history',
 	'steps.why': 'Why it is an objection: {x}',
+	'steps.given': 'given {n} times',
+	'steps.wordings': 'Also said in other words:',
 	'steps.sides': 'For or against',
 	'steps.side.all': 'All',
 	'steps.side.for': 'For',

@@ -4,7 +4,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, MANY, pathTo, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
+	import { inOrder, isObjection, MANY, pathTo, saidIn, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
 	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -35,14 +35,14 @@
 	const all = $derived(inOrder([...reading.theses, ...reading.loose]));
 	const order = $derived(all.filter((p) => !p.elsewhere));
 	/** By the id a claim keeps when it is reworded, which can happen while somebody reads it. */
-	const points = $derived(new Map(order.map((p) => [p.first, p])));
+	const points = $derived(new Map(order.flatMap((p) => [p, ...p.wordings].map((w) => [w.first, p] as const))));
 
 	// ---- Where the reader is, kept in the address so that a link opens a point.
 	const asked = new URL(location.href);
 	// svelte-ignore state_referenced_locally
-	let at = $state(order.find((p) => p.id === asked.searchParams.get('point'))?.first ?? asked.searchParams.get('point') ?? '');
+	let at = $state(order.find((p) => saidIn(p, asked.searchParams.get('point') ?? ''))?.first ?? asked.searchParams.get('point') ?? '');
 	const current = $derived(points.get(at) ?? order[0]);
-	const others = $derived(links.filter((l) => l.canonical_id === current?.first));
+	const others = $derived(links.filter((l) => points.get(l.canonical_id) === current));
 	const way = $derived(current ? pathTo(current) : []);
 	let here = $state<HTMLElement | null>(null);
 	let trail = $state<string[]>([]);
@@ -151,12 +151,15 @@
 	// ---- A point can be given another type than its argument, for every reader: by who proposed
 	// the argument and by those who may review it.
 	const canType = (p: Point) =>
-		p.link === 'supports' && !!writer.user && (writer.user.id === p.argument!.by || (writer.user.capabilities?.review ?? true));
+		p.link === 'supports' && !!writer.user && (gave(p) !== undefined || (writer.user.capabilities?.review ?? true));
 	let failed = $state('');
 	async function setType(p: Point, list: HTMLSelectElement) {
 		failed = '';
+		const { id, by, again } = p.argument!;
+		// Each time the argument was proposed, as far as the reader may: they stay one argument.
+		const times = [{ id, by }, ...again].filter((x) => mine(x.by) || (writer.user!.capabilities?.review ?? true));
 		try {
-			await api.setPremiseScheme(p.argument!.id, p.id, list.value);
+			for (const x of times) await api.setPremiseScheme(x.id, p.id, list.value);
 			onchange();
 		} catch (e) {
 			list.value = typeOf(p);
@@ -215,15 +218,20 @@
 	// an objection withdrawn by who proposed it, from the point that makes it.
 	const mine = (by?: string) => !!writer.user && writer.user.id === by;
 	const link = (p: Point) => (p.link === 'supports' ? p.argument : p.objection);
+	/** The argument the reader proposed with a point, among those that are read as one. */
+	const gave = (p: Point) => (p.argument && [p.argument, ...p.argument.again].find((x) => mine(x.by)))?.id;
+	/** What links the point to the one above, when it is the reader's. */
+	const ownLink = (p: Point) => (p.link === 'supports' ? gave(p) : mine(p.objection?.by) ? p.objection!.id : undefined);
 	const short = (s: string) => (s.length > 90 ? s.slice(0, 89).trimEnd() + '…' : s);
 	function withdrawals(p: Point): Withdrawal[] {
 		const out: Withdrawal[] = [];
 		if (mine(p.by)) out.push({ label: t('withdraw.claim'), effect: t('withdraw.claimEffect'), act: () => withdraw('statements', p.id, p) });
-		if (mine(link(p)?.by)) {
+		const own = ownLink(p);
+		if (own) {
 			const x = short(p.parent!.text);
 			out.push(p.link === 'supports'
-				? { label: t('withdraw.argument'), effect: t('withdraw.argumentEffect', { n: p.argument!.size, x }), act: () => withdraw('inferences', p.argument!.id, p) }
-				: { label: t('withdraw.objection'), effect: t('withdraw.objectionEffect', { x }), act: () => withdraw('conflicts', p.objection!.id, p) });
+				? { label: t('withdraw.argument'), effect: t('withdraw.argumentEffect', { n: p.argument!.size, x }), act: () => withdraw('inferences', own, p) }
+				: { label: t('withdraw.objection'), effect: t('withdraw.objectionEffect', { x }), act: () => withdraw('conflicts', own, p) });
 		}
 		return out;
 	}
@@ -303,16 +311,21 @@
 								<p>{p.text}</p>
 							</div>
 							{#if failed}<p class="error" role="alert">{failed}</p>{/if}
+							{#if p.wordings.length}
+								<p class="why">{t('steps.wordings')}
+									{#each p.wordings as w, i (w.id)}{i ? ', ' : ' '}<a href={`/statements/${w.id}`}>{w.text}</a>{/each}</p>
+							{/if}
 							{#if p.objection?.reason}<p class="why">{t('steps.why', { x: p.objection.reason })}</p>{/if}
 							{#if session.handle}<div class="accept"><AcceptButton kind="statements" id={p.id} first={p.first} /></div>{/if}
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
+								{#if p.link === 'supports' && p.argument!.again.length}<span>{t('steps.given', { n: p.argument!.again.length + 1 })}</span>{/if}
 								{#if p.pending}<span class="pending">{t('map.awaitingReview')}</span>{:else if link(p)?.toCheck}<span class="pending">{t('map.toCheck')}</span>{/if}
 								{#if writer.handle && task?.on !== p.first}
 									<button class="linkish" onclick={() => start({ do: 'reply' })}>{t('reply.button')}</button>
 									{#if mine(p.by)}<button class="linkish" onclick={() => start({ do: 'reword' })}>{t('revise.button')}</button>{/if}
 									<button class="linkish" onclick={() => start({ do: 'link' })}>{t('links.do')}</button>
-									{#if mine(p.by) || mine(link(p)?.by)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}
+									{#if mine(p.by) || ownLink(p)}<button class="linkish" onclick={() => start({ do: 'withdraw' })}>{t('withdraw.button')}</button>{/if}
 								{/if}
 								<a href={`/statements/${p.id}`}>{p.sources ? t('steps.sources', { n: p.sources }) : t('steps.noSource')}</a>
 							</p>
@@ -360,6 +373,7 @@
 						{#if g.argument}
 							<p class="head">
 								<strong>{t(g.argument.size > 1 ? 'steps.together' : 'steps.supports')}</strong><span class="scheme">{typeName(type)}</span>
+								{#if g.argument.again.length}<span class="scheme">{t('steps.given', { n: g.argument.again.length + 1 })}</span>{/if}
 								{#if g.argument.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
 								{#if g.argument.openQuestions}<button class="linkish" onclick={onquestions}>{t('count.openQuestions', { n: g.argument.openQuestions })}</button>{/if}
 							</p>

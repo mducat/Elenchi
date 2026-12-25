@@ -715,6 +715,8 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'steps.sources': { one: '{n} source', other: '{n} sources' },
 	'steps.noSource': 'Sources et historique',
 	'steps.why': 'Raison de l’objection : {x}',
+	'steps.given': 'donné {n} fois',
+	'steps.wordings': 'Dit aussi avec d’autres mots :',
 	'steps.sides': 'Pour ou contre',
 	'steps.side.all': 'Tout',
 	'steps.side.for': 'Pour',

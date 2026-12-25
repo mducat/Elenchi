@@ -36,7 +36,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/AnswerFields.svelte`, `DebateAnswers.svelte`, `LinkClaims.svelte` | Possible answers: writing the first ones, proposed from the question, then linking claims to them |
 | `components/Discussion.svelte`, `ContributionEditor.svelte` | The posts, each under the one it answers; writing one, editing it, withdrawing it |
 | `breakdown.ts`, `components/BreakdownReview.svelte` | What was read in a post: its author corrects it, then publishes it in one go. Once the post is edited, only what changes in the debate |
-| `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis. The type of a point is changed there |
+| `argumentTree.ts`, `components/ArgumentSteps.svelte`, `ArgumentTree.svelte` | Arguments tab: the graph read as trees, one point at a time; each statement is developed once, where it is closest to a thesis. Arguments that differ in nothing are read as one (`again`), and a claim confirmed to repeat another as that one (`wordings`). The type of a point is changed there |
 | `reviews.ts`, `components/ReviewQueue.svelte`, `ReviewHistory.svelte`, `SayWhy.svelte` | Reviewing: who may, what was decided before, and the reason of a refusal |
 | `components/ReviseClaim.svelte`, `WithdrawPanel.svelte`, `SetAside.svelte` | Correcting oneself: rewording, withdrawing, and the list of what is out of the debate |
 | `acceptances.svelte.ts`, `components/AcceptButton.svelte` | What the reader accepts: claims, and arguments with their claims |

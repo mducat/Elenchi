@@ -16,11 +16,16 @@
 	let busy = $state('');
 	const wording = (p: LlmProposal) => wordings[p.id] ?? p.text;
 
+	function reword(p: LlmProposal) {
+		if (p.id in wordings) delete wordings[p.id];
+		else wordings[p.id] = p.text;
+	}
+
 	async function review(p: LlmProposal, accept: boolean) {
 		error = added = '';
 		busy = p.id;
 		try {
-			const res = await api.reviewLlmProposal(debateId, p.id, accept ? { accept, text: wording(p).trim() } : { accept });
+			const res = await api.reviewLlmProposal(debateId, p.id, accept && p.id in wordings ? { accept, text: wording(p).trim() } : { accept });
 			added = res.statement_id ?? '';
 		} catch (e) {
 			error = errorMessage(e);
@@ -42,14 +47,18 @@
 		<article class="card" aria-label={p.text}>
 			<p class="gap">{t(`llm.gap.${p.kind}`, { x: p.claim?.text ?? '', q: p.question ?? '' })}</p>
 			<p class="text">{p.text}</p>
+			{#if p.in_debate}<p class="gap">{t('llm.inDebate')}</p>{/if}
 			{#if p.note}<p class="gap">{t('llm.note', { x: p.note })}</p>{/if}
 			<p class="gap small">{p.by ? t('llm.fromBy', { model, by: p.by }) : t('llm.from', { model })}</p>
 			{#if writer.handle}
-				<label class="small">{t('llm.wording')}
-					<textarea rows="2" maxlength="500" value={wording(p)} oninput={(e) => (wordings[p.id] = e.currentTarget.value)}></textarea>
-				</label>
+				{#if p.id in wordings}
+					<label class="small">{t('llm.wording')}
+						<textarea rows="2" maxlength="500" bind:value={wordings[p.id]}></textarea>
+					</label>
+				{/if}
 				<div class="row">
 					<button class="yes" disabled={!!busy || wording(p).trim().length < 3} onclick={() => review(p, true)}>{t('llm.accept')}</button>
+					<button disabled={!!busy} onclick={() => reword(p)}>{t(p.id in wordings ? 'llm.keep' : 'llm.reword')}</button>
 					<button disabled={!!busy} onclick={() => review(p, false)}>{t('llm.reject')}</button>
 				</div>
 			{/if}

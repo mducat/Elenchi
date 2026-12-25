@@ -19,6 +19,7 @@ type gapView struct {
 type llmDebateView struct {
 	Claims     []struct{ ID, Text string }
 	Answers    []string
+	Unlinked   []string
 	Arguments  []struct{ ID, Conclusion string }
 	Objections []idOnly
 	Gaps       []gapView
@@ -36,6 +37,7 @@ func (d llmDebateView) gap(kind, claim string) *gapView {
 type modelProposal struct {
 	ID, Kind, Text, Note, Model, By, Question string
 	Claim                                     struct{ ID string }
+	InDebate                                  bool `json:"in_debate"`
 }
 
 // asModel sends a request with a key, and nothing else that says who sends it.
@@ -284,6 +286,78 @@ func TestLLMProposals(t *testing.T) {
 	call(t, h, ben, "GET", "/api/v1/statements/"+answer, "", 200, &detail)
 	if detail.Llm == nil || *detail.Llm != "" {
 		t.Errorf("model after the account: %v", detail.Llm)
+	}
+}
+
+// Before a debate lists possible answers, models complete its positions; and they link the claims
+// that lead nowhere, by saying them again.
+func TestLLMUnlinkedClaims(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	d, claim, _ := newArgument(t, h, ana)
+	base, debate := "/api/v1/debates/"+d, "/api/v1/llm/debates/"+d
+	_, key := newKey(t, h, ana, "Model X")
+	var alone idOnly
+	call(t, h, ana, "POST", base+"/statements", `{"text":"Traffic moved to other roads","kind":"FACT","language":"en"}`, 201, &alone)
+
+	read := func() (v llmDebateView) {
+		t.Helper()
+		asModel(t, h, key, "GET", debate, "", 200, &v)
+		return v
+	}
+	propose := func(kind, target, text string, want int) string {
+		t.Helper()
+		m := map[string]string{"kind": kind, "text": text}
+		if target != "" {
+			m["target"] = target
+		}
+		return asModel(t, h, key, "POST", debate+"/proposals", js(m), want, nil)
+	}
+	list := func() (ps []modelProposal) {
+		t.Helper()
+		call(t, h, ana, "GET", base+"/llm-proposals", "", 200, &ps)
+		return ps
+	}
+	accept := func(id string) {
+		t.Helper()
+		call(t, h, ana, "POST", base+"/llm-proposals/"+id+"/review", `{"accept":true}`, 200, nil)
+	}
+
+	v := read()
+	if len(v.Unlinked) != 2 || v.Unlinked[0] != claim || v.Unlinked[1] != alone.ID {
+		t.Fatalf("unlinked: %v", v.Unlinked)
+	}
+	if v.gap("REASON", claim) != nil || v.gap("OBJECTION", claim) == nil || v.gap("REASON", alone.ID) == nil {
+		t.Errorf("gaps of the positions: %+v", v.Gaps)
+	}
+
+	// Two models may see the same claim as an answer. The one left has nothing to add once it is.
+	propose("ANSWER", "", "The measure reduced emissions", 201)
+	propose("ANSWER", "", "The measure reduced emissions, in cities", 201)
+	ps := list()
+	if len(ps) != 2 || !ps[0].InDebate || ps[1].InDebate {
+		t.Fatalf("proposals: %+v", ps)
+	}
+	call(t, h, ana, "POST", base+"/answers", js(map[string]string{"statement_id": claim}), 201, nil) // by hand
+	if left := list(); len(left) != 1 || left[0].ID != ps[1].ID {
+		t.Errorf("proposed though it is an answer already: %+v", left)
+	}
+
+	// The answer has a reason already, and takes the claim that leads nowhere as another one.
+	if v = read(); len(v.Unlinked) != 1 || v.gap("REASON", claim) != nil || v.gap("REASON", alone.ID) != nil {
+		t.Fatalf("with an answer: %+v", v)
+	}
+	if code := propose("REASON", claim, "Something new", 409); code != "gap_closed" {
+		t.Errorf("new claim without a gap: %s", code)
+	}
+	propose("REASON", claim, "traffic moved to other roads.", 201)
+	ps = list()
+	accept(ps[len(ps)-1].ID)
+	if v = read(); len(v.Unlinked) != 0 || len(v.Claims) != 4 || len(v.Arguments) != 2 {
+		t.Errorf("once linked: %+v", v)
+	}
+	if code := propose("OBJECTION", claim, "The measure reduced emissions", 409); code != "already_there" {
+		t.Errorf("a claim against itself: %s", code)
 	}
 }
 

@@ -92,21 +92,72 @@ func (g gap) is(kind string, target uuid.NullUUID) bool {
 	return string(g.kind) == kind && g.target == target
 }
 
-// gapsOf lists the places of a debate, from its question to its details. A place that is not empty
-// any more still takes what was proposed before, except a question, which has one reply.
-func gapsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot) ([]gap, error) {
-	answers, _ := argumentation.ReadAnswers(snap)
+// openings is where a debate can be completed.
+type openings struct {
+	gaps     []gap
+	unlinked []string // claims that bear on no possible answer, those that bring the most others first
+}
+
+func (o openings) at(p db.LlmProposal) int {
+	return slices.IndexFunc(o.gaps, func(g gap) bool { return g.is(p.Gap, p.TargetID) })
+}
+
+// openingsOf lists the places of a debate, from its question to its details. A place that is not
+// empty any more still takes what was proposed before, except a question, which has one reply.
+func openingsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot) (openings, error) {
+	answers, loose := argumentation.ReadAnswers(snap)
+	find, statements := argumentation.Finder(snap), snap.StatementByID()
+	hidden := func(claim string) bool { return claim == "" || statements[claim].Text == hiddenText(ctx) }
+	var o openings
+	for _, u := range loose {
+		if !hidden(u.ID) {
+			o.unlinked = append(o.unlinked, u.ID)
+		}
+	}
 	var out []gap
 	if len(answers) < maxAnswers {
 		out = append(out, gap{kind: api.LLMGapKindANSWER, empty: len(answers) == 0})
 	}
+	// Until people list possible answers, those that the debate suggests to them stand for them, then
+	// the claims that the others lead to.
+	var asked []string
 	for _, a := range answers {
-		target := pg.UUID(uuid.MustParse(a.ID))
-		out = append(out, gap{kind: api.LLMGapKindREASON, target: target, claim: a.ID, empty: len(a.Reasons) == 0},
-			gap{kind: api.LLMGapKindOBJECTION, target: target, claim: a.ID, empty: len(a.Objections) == 0})
+		asked = append(asked, a.ID)
+	}
+	if len(asked) == 0 {
+		suggested, err := suggestAnswers(ctx, q, d, snap, loose)
+		if err != nil {
+			return o, err
+		}
+		for _, a := range suggested {
+			if a.StatementId == nil {
+				continue
+			}
+			if id := find(a.StatementId.String()); id != "" && !slices.Contains(asked, id) {
+				asked = append(asked, id)
+			}
+		}
+		for _, id := range o.unlinked {
+			if len(asked) < maxAnswers && !slices.Contains(asked, id) {
+				asked = append(asked, id)
+			}
+		}
+	}
+	said := argumentation.ReadClaims(snap, asked)
+	about := func(claim string, empty bool) {
+		target := pg.UUID(uuid.MustParse(claim))
+		out = append(out, gap{kind: api.LLMGapKindREASON, target: target, claim: claim, empty: empty && len(said[claim].Reasons) == 0},
+			gap{kind: api.LLMGapKindOBJECTION, target: target, claim: claim, empty: empty && len(said[claim].Objections) == 0})
+	}
+	for _, id := range asked {
+		about(id, true)
+	}
+	for _, st := range snap.Statements {
+		if find(st.ID) == st.ID && !slices.Contains(asked, st.ID) {
+			about(st.ID, false)
+		}
 	}
 
-	find := argumentation.Finder(snap)
 	arguments := map[string]snapshot.Inference{}
 	for _, i := range snap.Inferences {
 		if kept(i.Status) {
@@ -132,7 +183,7 @@ func gapsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snap
 
 	questions, err := q.ListDebateCriticalQuestions(ctx, d.ID)
 	if err != nil {
-		return nil, err
+		return o, err
 	}
 	for _, cq := range questions {
 		if i, ok := arguments[cq.InferenceID.UUID.String()]; ok && cq.Status == db.QcStatusOPEN {
@@ -141,21 +192,46 @@ func gapsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snap
 		}
 	}
 	// Nothing is asked about words that moderation hid.
-	statements := snap.StatementByID()
-	return slices.DeleteFunc(out, func(g gap) bool {
-		return g.kind != api.LLMGapKindANSWER && (g.claim == "" || statements[g.claim].Text == hiddenText(ctx))
-	}), nil
+	o.gaps = slices.DeleteFunc(out, func(g gap) bool { return g.kind != api.LLMGapKindANSWER && hidden(g.claim) })
+	return o, nil
 }
 
-// gapsNow reads a debate as it is now, without what is hidden, with its gaps.
-func (s *Server) gapsNow(ctx context.Context, q *db.Queries, d db.Debate) (*snapshot.Snapshot, []gap, error) {
+// openingsNow reads a debate as it is now, without what is hidden, with its openings.
+func (s *Server) openingsNow(ctx context.Context, q *db.Queries, d db.Debate) (*snapshot.Snapshot, openings, error) {
 	snap, err := store.LoadSnapshot(ctx, q, d.ID)
 	if err != nil {
-		return nil, nil, err
+		return nil, openings{}, err
 	}
 	s.maskSnapshot(ctx, snap)
-	gaps, err := gapsOf(ctx, q, d, snap)
-	return snap, gaps, err
+	o, err := openingsOf(ctx, q, d, snap)
+	return snap, o, err
+}
+
+// claimWorded finds the claim of a debate that says a text already, or "".
+func claimWorded(ctx context.Context, q *db.Queries, snap *snapshot.Snapshot, d db.Debate, text string) (string, error) {
+	st, err := q.FindDebateStatementByText(ctx, db.FindDebateStatementByTextParams{DebateID: d.ID, Text: text})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return argumentation.Finder(snap)(st.ID.String()), err
+}
+
+// holds reports whether a claim is already where a gap would put it.
+func (g gap) holds(snap *snapshot.Snapshot, claim string) bool {
+	switch {
+	case claim == "" || g.kind == api.LLMGapKindQUESTION:
+		return false
+	case g.kind == api.LLMGapKindANSWER:
+		return slices.Contains(argumentation.AnswerIDs(snap), claim)
+	}
+	return claim == g.claim || linked(snap, claim, g.claim, g.side())
+}
+
+func (g gap) side() api.Side {
+	if g.kind == api.LLMGapKindREASON {
+		return api.FOR
+	}
+	return api.AGAINST
 }
 
 func claimRef(statements map[string]snapshot.Statement, id string) *api.ClaimRef {
@@ -213,7 +289,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		return nil, err
 	}
 	ctx = inItsLanguage(ctx, d)
-	snap, gaps, err := s.gapsNow(ctx, s.Store.Q, d)
+	snap, o, err := s.openingsNow(ctx, s.Store.Q, d)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +298,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		return nil, err
 	}
 	out := api.LLMDebate{Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
-		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Arguments: []api.LLMArgument{},
+		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
 		Objections: []api.LLMObjection{}, Gaps: []api.LLMGap{}}
 	for _, st := range snap.Statements {
 		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind)})
@@ -241,7 +317,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		}
 	}
 	statements := snap.StatementByID()
-	for _, g := range gaps {
+	for _, g := range o.gaps {
 		if !g.empty {
 			continue
 		}
@@ -283,12 +359,22 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	}
 	var p db.LlmProposal
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		_, gaps, err := s.gapsNow(ctx, q, d)
+		snap, o, err := s.openingsNow(ctx, q, d)
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(gaps, func(g gap) bool { return g.empty && g.is(string(req.Body.Kind), target) }) {
+		claim, err := claimWorded(ctx, q, snap, d, text)
+		if err != nil {
+			return err
+		}
+		// A claim that leads nowhere can be linked where there is something already.
+		loose := slices.Contains(o.unlinked, claim) && req.Body.Kind != api.LLMGapKindREPLY && req.Body.Kind != api.LLMGapKindQUESTION
+		at := o.at(db.LlmProposal{Gap: string(req.Body.Kind), TargetID: target})
+		if at < 0 || !o.gaps[at].empty && !loose {
 			return errConflict("gap_closed", "this is not, or no longer, a gap of the debate: read it again")
+		}
+		if o.gaps[at].holds(snap, claim) {
+			return errConflict("already_there", "the debate already says this here")
 		}
 		proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
 		if err != nil {
@@ -300,8 +386,13 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			if same && strings.EqualFold(x.LlmProposal.Text, text) {
 				return errConflict("already_proposed", "this was already proposed for this gap")
 			}
-			if x.Refused || x.LlmProposal.StatementID.Valid {
+			if x.Refused || x.LlmProposal.StatementID.Valid || !same && x.LlmProposal.KeyID != key.ID {
 				continue
+			}
+			if at, _, err := s.placeOf(ctx, q, d, snap, o, x.LlmProposal); err != nil {
+				return err
+			} else if at == nil {
+				continue // nobody sees it any more
 			}
 			if same {
 				here++
@@ -323,6 +414,20 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	return api.ProposeToDebate201JSONResponse(attemptOf(p, false)), nil
 }
 
+// placeOf finds the gap that a proposal is for and the claim of the debate worded like it, if any.
+// There is no gap once the debate changed so that the proposal would add nothing.
+func (s *Server) placeOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, o openings, p db.LlmProposal) (*gap, string, error) {
+	at := o.at(p)
+	if at < 0 {
+		return nil, "", nil
+	}
+	claim, err := claimWorded(ctx, q, snap, d, p.Text)
+	if err != nil || o.gaps[at].holds(snap, claim) {
+		return nil, claim, err
+	}
+	return &o.gaps[at], claim, nil
+}
+
 // ---- what people do with the proposals -----------------------------------------------------
 
 func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsRequestObject) (api.ListLLMProposalsResponseObject, error) {
@@ -335,19 +440,25 @@ func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsR
 	if err != nil || len(rows) == 0 || d.ConcludedAt.Valid {
 		return out, err
 	}
-	snap, gaps, err := s.gapsNow(ctx, s.Store.Q, d)
+	snap, o, err := s.openingsNow(ctx, s.Store.Q, d)
 	if err != nil {
 		return nil, err
 	}
 	statements := snap.StatementByID()
 	for _, r := range rows {
 		p := r.LlmProposal
-		at := slices.IndexFunc(gaps, func(g gap) bool { return g.is(p.Gap, p.TargetID) })
-		if at < 0 || p.StatementID.Valid || r.RefusedByViewer {
+		if p.StatementID.Valid || r.RefusedByViewer {
 			continue
 		}
-		v := api.LLMProposal{Id: p.ID, Kind: gaps[at].kind, Claim: claimRef(statements, gaps[at].claim), Question: pg.StrPtr(pg.Text(gaps[at].question)),
-			Text: p.Text, Note: pg.StrPtr(p.Note), Model: r.Model, CreatedAt: ts(p.CreatedAt)}
+		g, claim, err := s.placeOf(ctx, s.Store.Q, d, snap, o, p)
+		if err != nil {
+			return nil, err
+		}
+		if g == nil {
+			continue
+		}
+		v := api.LLMProposal{Id: p.ID, Kind: g.kind, Claim: claimRef(statements, g.claim), Question: pg.StrPtr(pg.Text(g.question)),
+			Text: p.Text, InDebate: claim != "", Note: pg.StrPtr(p.Note), Model: r.Model, CreatedAt: ts(p.CreatedAt)}
 		if !r.OwnerDeletedAt.Valid {
 			v.By = &r.Handle
 		}
@@ -398,15 +509,15 @@ func (s *Server) ReviewLLMProposal(ctx context.Context, req api.ReviewLLMProposa
 
 // addProposal publishes a proposal as if its text had been written by who accepts it.
 func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.Statement, error) {
-	snap, gaps, err := s.gapsNow(ctx, q, d)
+	snap, o, err := s.openingsNow(ctx, q, d)
 	if err != nil {
 		return db.Statement{}, err
 	}
-	at := slices.IndexFunc(gaps, func(g gap) bool { return g.is(p.Gap, p.TargetID) })
+	at := o.at(p)
 	if at < 0 {
 		return db.Statement{}, errConflict("gap_closed", "the debate changed: this proposal has no place in it any more")
 	}
-	g, kind, text := gaps[at], "", strings.TrimSpace(p.Text)
+	g, kind, text := o.gaps[at], "", strings.TrimSpace(p.Text)
 	if g.kind == api.LLMGapKindANSWER {
 		kind = answerKind(d)
 	}
@@ -425,11 +536,7 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 		_, err = answerQuestion(ctx, q, u, p.TargetID.UUID, st.ID)
 		return st, err
 	}
-	side := api.AGAINST
-	if g.kind == api.LLMGapKindREASON {
-		side = api.FOR
-	}
-	_, err = linkClaim(ctx, q, d, snap, st, g.claim, side, u.ID)
+	_, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID)
 	return st, err
 }
 

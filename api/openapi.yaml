@@ -104,7 +104,7 @@ paths:
       tags: [llm]
       description: |
         What models propose for the gaps of the debate, oldest first. Leaves out what was added, what
-        the caller dismissed, and what no longer has its place because the debate changed.
+        the caller dismissed, and what no longer has its place because the debate changed or already says it.
       parameters: [{$ref: '#/components/parameters/DebateId'}]
       responses:
         '200':
@@ -2594,7 +2594,7 @@ components:
       enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY]
       description: |
         What is missing: ANSWER, a possible answer to the question of the debate; REASON, something for
-        a possible answer; OBJECTION, something against it; QUESTION, the reply to a critical question
+        a possible answer, or for a claim that others lead to when none is listed; OBJECTION, something against it; QUESTION, the reply to a critical question
         about an argument; REPLY, something against a claim that objects to another.
     LLMDebateItem:
       type: object
@@ -2641,7 +2641,7 @@ components:
         next_cursor: {type: string}
     LLMDebate:
       type: object
-      required: [id, title, question, kind, language, claims, answers, arguments, objections, gaps]
+      required: [id, title, question, kind, language, claims, answers, unlinked, arguments, objections, gaps]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -2652,6 +2652,12 @@ components:
           type: array
           items: {$ref: '#/components/schemas/LLMClaim'}
         answers: {type: array, items: {type: string, format: uuid}, description: The claims that answer the question of the debate}
+        unlinked:
+          type: array
+          items: {type: string, format: uuid}
+          description: |
+            The claims that bear on no possible answer, those that bring the most others with them first.
+            Proposing the exact words of one links it, even where there is no gap.
         arguments:
           type: array
           items: {$ref: '#/components/schemas/LLMArgument'}
@@ -2689,13 +2695,14 @@ components:
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
     LLMProposal:
       type: object
-      required: [id, kind, text, model, created_at]
+      required: [id, kind, text, in_debate, model, created_at]
       properties:
         id: {type: string, format: uuid}
         kind: {$ref: '#/components/schemas/LLMGapKind'}
         claim: {$ref: '#/components/schemas/ClaimRef'}
         question: {type: string}
         text: {type: string}
+        in_debate: {type: boolean, description: 'A claim of the debate already says this: adding it only links it'}
         note: {type: string}
         model: {type: string}
         by: {type: string, description: Who gave the model its key}

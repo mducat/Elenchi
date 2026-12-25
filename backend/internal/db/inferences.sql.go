@@ -121,7 +121,7 @@ func (q *Queries) GetInference(ctx context.Context, id uuid.UUID) (Inference, er
 }
 
 const listDebateInferences = `-- name: ListDebateInferences :many
-SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id FROM inference WHERE debate_id = $1 ORDER BY created_at LIMIT $2
+SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id FROM inference WHERE debate_id = $1 ORDER BY created_at, id LIMIT $2
 `
 
 type ListDebateInferencesParams struct {

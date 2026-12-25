@@ -622,7 +622,7 @@ SELECT s.id, s.canonical_id, s.text, s.kind, s.language, s.granularity, s.scope,
 JOIN debate_statement ds ON ds.statement_id = s.id
 WHERE ds.debate_id = $1
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
-ORDER BY s.created_at
+ORDER BY s.created_at, s.id
 LIMIT $2
 `
 

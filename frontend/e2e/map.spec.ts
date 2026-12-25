@@ -131,3 +131,49 @@ test('a link to an argument opens its reason, where the reasoning can be challen
 	await expect(card.locator('.full')).toHaveText('Injuries fell everywhere that year');
 	await expect(page.getByRole('treeitem', { name: 'Injuries fell everywhere that year' })).toBeVisible();
 });
+
+test('what others add is shown where it lands, without losing the place of the reader', async ({ browser, request }) => {
+	const [me, other] = [handle('mli'), handle('mlo')];
+	const debate = await argued(request, me);
+	const page = await pageAs(browser, me);
+	await page.goto(`/debates/${debate.id}/graph?select=${debate.reason}`);
+	const point = (text: string) => page.getByRole('treeitem', { name: text });
+	await expect(page.locator('aside .full')).toHaveText(REASON);
+
+	const added = await api<{ id: string }>(request, other, 'POST', `/debates/${debate.id}/statements`, { text: 'Fewer people cycle there now', kind: 'FACT', language: 'en' });
+	await api(request, other, 'POST', '/conflicts', { debate_id: debate.id, kind: 'REBUT', source_statement_id: added.id, target_statement_id: debate.reason, rationale: 'Fewer cyclists, fewer injuries' });
+	const update = page.getByRole('button', { name: 'Update', exact: true });
+	await expect(update).toBeVisible();
+	const before = await point(REASON).boundingBox();
+	await update.click();
+	await expect(point('Fewer people cycle there now')).toHaveClass(/added/);
+	await expect(point('Reason number 3')).not.toHaveClass(/added|changed/);
+	await expect(page.locator('.map .added')).toHaveCount(0); // said once, then over
+	const after = await point(REASON).boundingBox();
+	expect(Math.abs(after!.x - before!.x) + Math.abs(after!.y - before!.y)).toBeLessThan(60);
+});
+
+test('the points glide to their new place, unless the reader wants no motion', async ({ browser, request }) => {
+	const me = handle('mgl');
+	const debate = await argued(request, me);
+	for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+		const page = await pageAs(browser, me);
+		await page.emulateMedia({ reducedMotion });
+		await page.goto(`/debates/${debate.id}/graph`);
+		const dot = page.getByRole('treeitem', { name: 'Reason number 7' });
+		await expect(dot).toHaveClass(/dot/);
+		await page.evaluate(() => {
+			const animate = Element.prototype.animate;
+			(window as any).glides = 0;
+			Element.prototype.animate = function (...args) {
+				if (this.closest('.map')) (window as any).glides++;
+				return animate.apply(this, args);
+			};
+		});
+		await dot.click();
+		await expect(dot).toHaveClass(/box/);
+		const glides = await page.evaluate(() => (window as any).glides);
+		if (reducedMotion === 'reduce') expect(glides).toBe(0);
+		else expect(glides).toBeGreaterThan(5);
+	}
+});

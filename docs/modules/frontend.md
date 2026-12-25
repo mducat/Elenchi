@@ -29,7 +29,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `focus.ts` | Builds and ranks the focus-mode cards |
 | `i18n.svelte.ts`, `i18n/` | English and French text |
 | `pending.ts` | Busy state on buttons, prevents double submission |
-| `argumentMap.ts`, `components/DebateMap.svelte` | Graph view: which points of the debate are written out, drawn as dots or folded, and where. Same trees as the Arguments tab |
+| `argumentMap.ts`, `components/DebateMap.svelte` | Graph view: which points of the debate are written out, drawn as dots or folded, and where. Same trees as the Arguments tab. A point glides from where it was seen to its new place, and what was just added or changed is ringed; nothing moves when the system asks for reduced motion |
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/SynthesisArticle.svelte` | The synthesis: each point first with what leaves it unsettled, then with the whole exchange |
 | `themes.ts`, `components/ThemePicker.svelte`, `DebateThemes.svelte` | What a debate is about, from a fixed list: choosing up to three themes, and what leads from one to the debates that have it |

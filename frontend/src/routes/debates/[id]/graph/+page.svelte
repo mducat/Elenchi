@@ -41,6 +41,24 @@
 	const places = $derived(new Map([...(reading?.loose ?? []), ...all.filter((p) => !p.elsewhere)].map((p) => [p.first, p])));
 	const statuses = $derived(shown?.standing?.statuses ?? {});
 
+	/** Puts what was read again on the map, which shows for a moment what is not as it was. */
+	let news = $state.raw(new Map<string, 'added' | 'changed'>());
+	let newsTimer: ReturnType<typeof setTimeout> | undefined;
+	function update(next: Loaded) {
+		const was = { places, statuses };
+		shown = next;
+		const said = (p: Point, holds: typeof statuses) => [p.text, p.pending, p.link, p.parent?.first, holds[p.id] === 'REJECTED', holds[p.id] === 'UNDECIDED'].join('|');
+		const told: typeof news = new Map();
+		for (const [first, p] of places) {
+			const old = was.places.get(first);
+			if (!old) told.set(first, 'added');
+			else if (said(old, was.statuses) !== said(p, statuses)) told.set(first, 'changed');
+		}
+		news = told;
+		clearTimeout(newsTimer);
+		newsTimer = setTimeout(() => (news = new Map()), 4000);
+	}
+
 	// ---- The point being looked at, kept in the address so that a link opens the map on it.
 	let at = $state('');
 	const current = $derived(places.get(at) ?? null);
@@ -162,7 +180,7 @@
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => (toast = ''), 6000);
 		try {
-			shown = await fetchMap();
+			update(await fetchMap());
 		} catch (e) {
 			error = errorMessage(e);
 			return;
@@ -196,7 +214,7 @@
 		};
 	});
 	function applyIncoming() {
-		if (incoming) shown = incoming;
+		if (incoming) update(incoming);
 		incoming = null;
 	}
 
@@ -250,14 +268,14 @@
 				</div>
 			{:else}
 				{#if reading.theses.length}
-					<div class="drawn"><DebateMap theses={reading.theses} {statuses} current={current && reading.loose.includes(current) ? null : current} {lit} onpick={pick} onmenu={(p, where) => add(p?.id, where)} /></div>
+					<div class="drawn"><DebateMap theses={reading.theses} {statuses} current={current && reading.loose.includes(current) ? null : current} {lit} {news} onpick={pick} onmenu={(p, where) => add(p?.id, where)} /></div>
 				{/if}
 				{#if loose.length}
-					<section class="loose" class:alone={!reading.theses.length} aria-labelledby="loose-h">
+					<section class="loose" data-no-busy class:alone={!reading.theses.length} aria-labelledby="loose-h">
 						<h2 id="loose-h">{t('map.other')} <span>{t('map.otherNote')}</span></h2>
 						<ul>
 							{#each everyLoose || !reading.theses.length ? loose : loose.slice(0, LOOSE) as p (p.key)}
-								<li><button class:current={p === current} aria-pressed={p === current} onclick={() => pick(p)} oncontextmenu={(e) => { e.preventDefault(); add(p.id, { x: e.clientX, y: e.clientY }); }}>{p.text}</button></li>
+								<li><button class:current={p === current} class:added={news.has(p.first)} aria-pressed={p === current} onclick={() => pick(p)} oncontextmenu={(e) => { e.preventDefault(); add(p.id, { x: e.clientX, y: e.clientY }); }}>{p.text}</button></li>
 							{/each}
 							{#if reading.theses.length && loose.length > LOOSE}<li><button class="more" onclick={() => (everyLoose = !everyLoose)}>{everyLoose ? t('graph.fewer') : t('graph.others', { n: loose.length - LOOSE })}</button></li>{/if}
 						</ul>
@@ -287,7 +305,7 @@
 				{#if p.question}<p>{t('steps.answers')} : {p.question}</p>{/if}
 				{#if together.length}
 					<h2>{t('graph.together')}</h2>
-					<ul class="others">{#each together as other (other.key)}<li><button onclick={() => look(other.first)}>{other.text}</button></li>{/each}</ul>
+					<ul class="others" data-no-busy>{#each together as other (other.key)}<li><button onclick={() => look(other.first)}>{other.text}</button></li>{/each}</ul>
 				{/if}
 				{#if p.kind === 'FACT' && trust}<TrustIndicator {trust} compact />{/if}
 				<div class="actions">
@@ -353,6 +371,9 @@
 	.loose li { max-width: 100%; }
 	.loose button { max-width: 22rem; min-height: 40px; text-align: left; border-color: var(--field); }
 	.loose button.current { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+	.loose .added { animation: arrive .4s ease-out, call 1s ease-out .4s 3; }
+	@keyframes arrive { from { opacity: 0; transform: scale(.8); } }
+	@keyframes call { from { outline: 3px solid var(--accent); outline-offset: 0; } to { outline: 3px solid transparent; outline-offset: 8px; } }
 	.loose .more { border-color: transparent; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
 	.legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--rule); list-style: none; font-size: .9rem; color: var(--ink-3); }
@@ -360,6 +381,8 @@
 	.legend :global(.dot) { width: 14px; height: 14px; }
 
 	aside { min-height: 0; overflow-y: auto; padding: 18px 20px; border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }
+	aside { animation: open .3s ease-out; }
+	@keyframes open { from { opacity: 0; transform: translateY(8px); } }
 	aside header { display: flex; align-items: flex-start; gap: 8px; }
 	.role { flex: 1; margin: 0; color: var(--ink-3); }
 	.role::first-letter, .state::first-letter { text-transform: uppercase; }
@@ -397,5 +420,9 @@
 		.legend li { flex: none; }
 		.loose { padding: 12px; }
 		aside { padding: 14px 16px; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		aside, .loose .added { animation: none; }
+		.loose .added { outline: 3px solid var(--accent); }
 	}
 </style>

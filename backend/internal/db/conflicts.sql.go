@@ -98,7 +98,7 @@ func (q *Queries) GetConflict(ctx context.Context, id uuid.UUID) (Conflict, erro
 }
 
 const listDebateConflicts = `-- name: ListDebateConflicts :many
-SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at, withdrawn_at, contribution_id FROM conflict WHERE debate_id = $1 ORDER BY created_at LIMIT $2
+SELECT id, debate_id, kind, source_inference_id, source_statement_id, target_statement_id, target_inference_id, review_status, rationale, critical_question_id, created_by, reviewed_by, created_at, reviewed_at, withdrawn_at, contribution_id FROM conflict WHERE debate_id = $1 ORDER BY created_at, id LIMIT $2
 `
 
 type ListDebateConflictsParams struct {

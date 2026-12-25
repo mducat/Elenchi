@@ -49,3 +49,6 @@ ALTER TABLE llm_proposal
 -- The debates that left everything to models still do.
 UPDATE debate SET settings = jsonb_set(settings, '{llm_gaps}', settings->'llm_gaps' || '["MEANING", "IMPLICATION"]')
 WHERE settings->'llm_gaps' @> '["ANSWER", "REASON", "OBJECTION", "QUESTION", "REPLY"]';
+
+-- The turns in which agents defined the concepts, before they argued.
+ALTER TABLE llm_turn ADD COLUMN defining boolean NOT NULL DEFAULT false;

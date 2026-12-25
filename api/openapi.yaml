@@ -100,6 +100,101 @@ paths:
               schema: {$ref: '#/components/schemas/LLMAttempt'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/exchange:
+    get:
+      operationId: getMyExchange
+      tags: [llm]
+      description: Where the exchange that the key was made for is, and whose turn it is.
+      responses:
+        '200':
+          description: The exchange
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/exchange/turns:
+    post:
+      operationId: endTurn
+      tags: [llm]
+      description: Ends the turn in progress, once its agent has published what it had to say, if anything.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number]
+              properties:
+                number: {type: integer, description: 'The turn that ends, so that sending this twice ends one turn'}
+                note: {type: string, maxLength: 1000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
+                done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring'}
+      responses:
+        '200':
+          description: The exchange, with whose turn comes next
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/exchanges:
+    get:
+      operationId: listExchanges
+      tags: [llm]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The exchanges between agents in the debate, the latest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startExchange
+      tags: [llm]
+      description: |
+        Opens an exchange between three agents in a debate of models: one for an answer, one against it,
+        and a moderator. One at a time. The application runs no agent: whoever asked for it does, with
+        `scripts/agents.py` and the key given here.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model, max_turns]
+              properties:
+                model: {type: string, minLength: 1, maxLength: 60, description: 'Name of the model, shown with what its agents write'}
+                answer: {type: string, format: uuid, description: 'The possible answer that they argue about: the first by default. The moderator words one when there is none'}
+                max_turns: {type: integer, minimum: 4, maximum: 40}
+      responses:
+        '201':
+          description: Open. The secret is given this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange, secret]
+                properties:
+                  exchange: {$ref: '#/components/schemas/LLMExchange'}
+                  secret: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/exchanges/{exchangeId}/stop:
+    post:
+      operationId: stopExchange
+      tags: [llm]
+      description: For whoever started it or runs the debate. What was written stays.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Its agents cannot write any more}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/llm-proposals:
     get:
       operationId: listLLMProposals
@@ -2867,12 +2962,13 @@ components:
         created_at: {type: string, format: date-time}
     LLMClaim:
       type: object
-      required: [id, text, kind]
+      required: [id, text, kind, created_at]
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
         kind: {$ref: '#/components/schemas/StatementKind'}
-        model: {type: string, description: The model that wrote it; none when a person did}
+        model: {type: string, description: 'The model that wrote it, with its role in an exchange; none when a person did'}
+        created_at: {type: string, format: date-time}
     LLMArgument:
       type: object
       required: [id, scheme, premises, conclusion, reviewed]
@@ -2916,6 +3012,7 @@ components:
           items: {$ref: '#/components/schemas/LLMConcept'}
         claims:
           type: array
+          description: Oldest first
           items: {$ref: '#/components/schemas/LLMClaim'}
         answers: {type: array, items: {type: string, format: uuid}, description: The claims that answer the question of the debate}
         unlinked:
@@ -2969,6 +3066,56 @@ components:
         concept: {type: string, minLength: 2, maxLength: 60, description: 'The concept to add with this meaning (MEANING without a target)'}
         text: {type: string, minLength: 3, maxLength: 500, description: 'One claim, in the language of the debate'}
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
+    LLMRole:
+      type: string
+      enum: [FOR, AGAINST, MODERATOR]
+      x-enum-varnames: [RoleFor, RoleAgainst, RoleModerator]
+      description: |
+        FOR defends the answer that the exchange is about; AGAINST attacks it, whatever other answer that
+        helps; MODERATOR takes no side: it words the answer when there is none, asks the two others for what
+        is missing, and says when to stop. It does not conclude the debate.
+    LLMExchange:
+      type: object
+      required: [id, debate_id, model, max_turns, turns, can_stop, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        model: {type: string}
+        by: {type: string, description: Who started it}
+        answer: {$ref: '#/components/schemas/ClaimRef'}
+        max_turns: {type: integer}
+        turns:
+          type: array
+          items: {$ref: '#/components/schemas/LLMTurn'}
+        next: {$ref: '#/components/schemas/LLMNextTurn'}
+        end_reason: {type: string, enum: [DONE, LIMIT, STOPPED], x-enum-varnames: [ExchangeDone, ExchangeLimit, ExchangeStopped], description: 'None while it goes on. DONE: the moderator closed it, or nobody had anything to add'}
+        can_stop: {type: boolean, description: The caller may stop it}
+        created_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time}
+    LLMTurn:
+      type: object
+      required: [number, role, written, created_at]
+      properties:
+        number: {type: integer}
+        role: {$ref: '#/components/schemas/LLMRole'}
+        written: {type: integer, description: Claims published}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
+    LLMNextTurn:
+      type: object
+      required: [number, role, phase, last]
+      properties:
+        number: {type: integer}
+        role: {$ref: '#/components/schemas/LLMRole'}
+        phase:
+          type: string
+          enum: [DEFINE, ARGUE]
+          x-enum-varnames: [PhaseDefine, PhaseArgue]
+          description: |
+            DEFINE while the debate is at its first step: the role says what the concepts mean, what that
+            implies, and objects to the definitions of the other. The debate goes on to the arguments by
+            itself once both sides have.
+        last: {type: boolean, description: The exchange ends with this turn}
     LLMProposal:
       type: object
       required: [id, kind, text, in_debate, model, created_at]

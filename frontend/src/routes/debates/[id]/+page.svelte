@@ -16,6 +16,7 @@
 	import CriticalQuestions from '$lib/components/CriticalQuestions.svelte';
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
+	import Exchange from '$lib/components/Exchange.svelte';
 	import LlmProposals from '$lib/components/LlmProposals.svelte';
 	import LikelyRepeats from '$lib/components/LikelyRepeats.svelte';
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
@@ -225,6 +226,9 @@
 		{/if}
 		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
+			{#if debate.settings.participants === 'MODELS'}
+				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} />{/key}
+			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />

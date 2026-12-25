@@ -2,7 +2,9 @@
 INSERT INTO llm_key (id, user_id, model, key_hash) VALUES ($1, $2, $3, $4) RETURNING *;
 
 -- name: ListLLMKeys :many
-SELECT * FROM llm_key WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at;
+-- Without those made for an exchange, which are of no use outside it.
+SELECT * FROM llm_key k WHERE user_id = $1 AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM llm_exchange x WHERE x.key_id = k.id)
+ORDER BY created_at;
 
 -- name: RevokeLLMKey :execrows
 UPDATE llm_key SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL;
@@ -23,8 +25,8 @@ ORDER BY created_at DESC
 LIMIT $1;
 
 -- name: CreateLLMProposal :one
-INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: ListLLMProposals :many
@@ -47,10 +49,14 @@ INSERT INTO llm_proposal_refusal (proposal_id, user_id) VALUES ($1, $2) ON CONFL
 -- name: ListLLMClaims :many
 -- The claims that a model wrote, by the first version of each. One that somebody had already made
 -- when its proposal was added is not among them.
-SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model
+SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role
 FROM llm_proposal p JOIN llm_key k ON k.id = p.key_id JOIN statement s ON s.id = p.statement_id
 WHERE s.canonical_id = ANY(sqlc.arg('claims')::uuid[]) AND s.created_at >= p.accepted_at
 ORDER BY s.id, p.accepted_at;
+
+-- name: ListClaimDates :many
+-- When claims were first written, by their first version.
+SELECT id, created_at FROM statement WHERE id = ANY(sqlc.arg('claims')::uuid[]);
 
 -- name: DeleteLLMProposalsByUser :exec
 -- What their models proposed and nobody added.

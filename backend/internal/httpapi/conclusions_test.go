@@ -215,18 +215,19 @@ func TestConcludedDebateStays(t *testing.T) {
 	call(t, h, ana, "POST", "/api/v1/debates/"+d+"/conclusions", js(map[string]string{"snapshot_hash": synthesisOf(t, h, ana, d, "").Hash}), 201, nil)
 
 	ids := map[string]string{"debateId": d, "statementId": claim, "inferenceId": argument, "conflictId": objection.ID,
-		"contributionId": post.ID, "cqId": questions[0].ID, "taskId": task.ID, "labelId": uuid.NewString(), "proposalId": uuid.NewString(), "otherId": other.ID}
+		"contributionId": post.ID, "cqId": questions[0].ID, "taskId": task.ID, "labelId": uuid.NewString(), "proposalId": uuid.NewString(), "otherId": other.ID, "exchangeId": uuid.NewString()}
 	bodies := map[string]string{
-		"/conflicts":                   js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": claim, "target_statement_id": other.ID, "rationale": "It was not that mild"}),
-		"/debates/{debateId}/settings": `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":[]}`,
-		"/tasks":                       js(map[string]string{"debate_id": d, "title": "Find the wind too", "closure_criteria": "a table is quoted"}),
+		"/conflicts":                    js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": claim, "target_statement_id": other.ID, "rationale": "It was not that mild"}),
+		"/debates/{debateId}/settings":  `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":[]}`,
+		"/debates/{debateId}/exchanges": `{"model":"Model X","max_turns":6}`,
+		"/tasks":                        js(map[string]string{"debate_id": d, "title": "Find the wind too", "closure_criteria": "a table is quoted"}),
 	}
 	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess.
 	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
-		createLLMKey revokeLLMKey proposeToDebate setDebateThemes setMySettings`)
+		createLLMKey revokeLLMKey proposeToDebate endTurn setDebateThemes setMySettings`)
 	spec, err := api.GetSwagger()
 	if err != nil {
 		t.Fatal(err)

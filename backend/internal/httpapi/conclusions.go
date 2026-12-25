@@ -44,7 +44,7 @@ func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error
 var debateRoute = regexp.MustCompile(`^/api/v1/debates/([0-9a-fA-F-]{36})/(.+)$`)
 
 // refuseConcluded refuses whatever would change something in a concluded debate, before any handler
-// runs. What somebody accepts is not in the debate. Requests that name their debate in their body
+// runs. What somebody accepts is not in the debate, nor are its themes. Requests that name their debate in their body
 // are refused by their handler, which calls openDebate.
 func (s *Server) refuseConcluded(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +54,7 @@ func (s *Server) refuseConcluded(next http.Handler) http.Handler {
 		}
 		var err error
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
-			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" {
+			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" {
 				_, err = s.openDebate(r.Context(), id)
 			}
 		} else if m := objectRoute.FindStringSubmatch(r.URL.Path); m != nil {

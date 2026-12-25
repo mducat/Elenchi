@@ -1,7 +1,10 @@
 -- name: CreateDebate :one
-INSERT INTO debate (id, title, question, kind, language, visibility, created_by, group_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO debate (id, title, question, kind, language, visibility, created_by, group_id, themes)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
+
+-- name: SetDebateThemes :one
+UPDATE debate SET themes = $2 WHERE id = $1 RETURNING *;
 
 -- name: GetDebate :one
 SELECT * FROM debate WHERE id = $1;

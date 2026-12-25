@@ -51,8 +51,17 @@ SELECT d.* FROM debate d
 WHERE (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND (sqlc.narg('before')::timestamptz IS NULL OR d.created_at < sqlc.narg('before'))
+  AND (sqlc.narg('theme')::text IS NULL OR sqlc.narg('theme') = ANY (d.themes))
 ORDER BY d.created_at DESC
 LIMIT $1;
+
+-- name: CountVisibleThemes :many
+-- How many of these debates have each theme.
+SELECT t.theme::text AS theme, count(*) AS debates
+FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
+WHERE d.visibility = 'PUBLIC'
+   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer'))
+GROUP BY t.theme;
 
 -- name: DebateAccess :one
 -- What a viewer may do in a debate: whether they see it, and their role in its group.

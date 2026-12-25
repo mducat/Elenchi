@@ -16,7 +16,6 @@ export async function pageAs(browser: Browser, who: string | null, locale: 'en' 
 		localStorage.setItem('e2e.seeded', '1');
 		if (h) localStorage.setItem('elenchi.handle', h);
 		localStorage.setItem('elenchi.locale', l as string);
-		localStorage.setItem('elenchi.graphHintSeen', '1');
 	}, [who, locale] as const);
 	return ctx.newPage();
 }

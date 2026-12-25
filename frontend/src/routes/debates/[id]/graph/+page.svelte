@@ -1,71 +1,146 @@
 <script lang="ts">
+	// The whole debate on one map (DebateMap), with a card for the chosen point.
+	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
 	import { api, errorMessage } from '$lib/api';
-	import { readOnlyWhen, writer } from '$lib/writing.svelte';
-	import type { Debate, Graph, GraphNode } from '$lib/types';
-	import GraphView, { LAYOUT_NAMES, type LayoutName } from '$lib/components/GraphView.svelte';
+	import { inOrder, isObjection, readDebate, typeOf, type Point } from '$lib/argumentTree';
+	import DebateMap from '$lib/components/DebateMap.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
+	import PointDot from '$lib/components/PointDot.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
-
-	import { tick } from 'svelte';
-	import { i18n, t, tOr, kindLabel, statusLabel } from '$lib/i18n.svelte';
-	import { iconSvg, type IconName } from '$lib/graphIcons';
-	import { followDebate } from '$lib/live.svelte';
 	import TrustIndicator from '$lib/components/TrustIndicator.svelte';
-	import type { TrustIndicator as Trust } from '$lib/types';
+	import { i18n, t, tOr } from '$lib/i18n.svelte';
+	import { followDebate } from '$lib/live.svelte';
+	import type { CriticalQuestion, Debate, Graph, GraphNode, Standing, TrustIndicator as Trust } from '$lib/types';
+	import { readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
-	const PREFS_KEY = 'elenchi.graphPrefs';
-	const HINT_KEY = 'elenchi.graphHintSeen';
-
-	type Prefs = { fontSize: number; zoomSpeed: number; layout: LayoutName; edgeLabels: boolean; hideOpenQuestions: boolean };
-	function loadPrefs(): Prefs {
-		const d: Prefs = { fontSize: 18, zoomSpeed: 1.5, layout: 'elk', edgeLabels: true, hideOpenQuestions: false };
-		try {
-			const p = { ...d, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
-			// 'cose' was replaced by the compact force layout; unknown names fall back to the default.
-			if ((p.layout as string) === 'cose') p.layout = 'fcose';
-			if (!LAYOUT_NAMES.includes(p.layout)) p.layout = d.layout;
-			return p;
-		} catch {
-			return d;
-		}
-	}
-	const prefs = $state<Prefs>(loadPrefs());
-	$effect(() => {
-		const snapshot = JSON.stringify(prefs);
-		try {
-			localStorage.setItem(PREFS_KEY, snapshot);
-		} catch {
-			/* storage unavailable: keep in memory */
-		}
-	});
 
 	let debate = $state<Debate | null>(null);
 	readOnlyWhen(() => !!debate?.concluded_at);
-	let graph = $state<Graph | null>(null);
+	interface Loaded { graph: Graph; standing: Standing | null }
+	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');
-	let selected = $state<GraphNode | null>(null);
-	let query = $state('');
-	let matches = $state(0);
-	let popover = $state<'view' | 'help' | null>(null);
-	let view = $state<ReturnType<typeof GraphView> | null>(null);
-	// ?select=<node id>: open on that node (links from focus mode and elsewhere).
-	let pendingSelect = page.url.searchParams.get('select');
-	function placed() {
-		if (!pendingSelect || !view) return;
-		const n = pendingSelect;
-		pendingSelect = null;
-		setTimeout(() => view?.selectNode(n), 50);
-	}
-	let searchInput = $state<HTMLInputElement | null>(null);
-	let showHint = $state(false);
-	// Right-click menu: what was clicked and where; toast after a change.
-	let quick = $state<{ node: GraphNode | null; at: { x: number; y: number } } | null>(null);
-	let toast = $state('');
-	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+	const fetchMap = async (): Promise<Loaded> => {
+		const [graph, standing] = await Promise.all([api.graph(id), api.standing(id).catch(() => null)]);
+		return { graph, standing };
+	};
+	$effect(() => {
+		void id;
+		void i18n.locale; // the questions come from the server, in the language of the page
+		Promise.all([api.getDebate(id), fetchMap()])
+			.then(([d, m]) => ([debate, shown] = [d, m]))
+			.catch((e) => (error = errorMessage(e)));
+	});
+
+	const reading = $derived(shown && readDebate(shown.graph, shown.standing?.answers ? shown.standing.main_claims : []));
+	const all = $derived(reading ? inOrder(reading.theses) : []);
+	/** By the id a claim keeps when it is reworded. */
+	const places = $derived(new Map([...(reading?.loose ?? []), ...all.filter((p) => !p.elsewhere)].map((p) => [p.first, p])));
+	const statuses = $derived(shown?.standing?.statuses ?? {});
+
+	// ---- The point being looked at, kept in the address so that a link opens the map on it.
+	let at = $state('');
+	const current = $derived(places.get(at) ?? null);
+	function look(first: string) {
+		at = first;
+		const url = new URL(location.href);
+		if (first) url.searchParams.set('select', first);
+		else url.searchParams.delete('select');
+		history.replaceState(history.state, '', url);
+	}
+	/** Choosing the current point again goes back up. */
+	const pick = (p: Point) => look(p.first === at ? (p.parent?.first ?? '') : p.first);
+
+	// A link can name a claim, or an argument or a question: then the first reason of the argument.
+	async function find(node: string): Promise<string | undefined> {
+		const graph = shown!.graph;
+		const point = [...places.values()].find((p) => p.id === node || p.first === node);
+		if (point) return point.first;
+		const question = graph.edges.find((e) => e.type === 'HAS_QC' && e.target === node)?.source ??
+			(graph.nodes.some((n) => n.id === node) ? undefined : (await api.criticalQuestions(id).catch(() => [])).find((q) => q.id === node)?.inference_id);
+		return [...places.values()].find((p) => p.argument?.id === (question ?? node))?.first;
+	}
+	let asked = page.url.searchParams.get('select');
+	$effect(() => {
+		if (!shown || !asked) return;
+		const node = asked;
+		asked = null;
+		untrack(() => find(node).then((first) => first && look(first)));
+	});
+
+	// ---- Looking for some points only.
+	const FILTERS = {
+		all: null,
+		objections: (p: Point) => isObjection(p) && !p.pending && statuses[p.id] === 'ACCEPTED',
+		review: (p: Point) => p.pending || !!p.argument?.toCheck || !!p.objection?.toCheck,
+		unsourced: (p: Point) => p.kind === 'FACT' && !p.sources
+	};
+	type Filter = keyof typeof FILTERS;
+	let filter = $state<Filter>('all');
+	let query = $state('');
+	let sought = $state(''); // the query, once typing pauses
+	$effect(() => {
+		const q = query;
+		const timer = setTimeout(() => (sought = q), 200);
+		return () => clearTimeout(timer);
+	});
+	const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+	const lit = $derived.by(() => {
+		const only = FILTERS[filter];
+		const words = plain(sought.trim());
+		if (!only && !words) return null;
+		return (p: Point) => (!only || only(p)) && (!words || plain(p.text).includes(words));
+	});
+	const matches = $derived(lit ? [...places.values()].filter(lit).length : 0);
+	const loose = $derived((reading?.loose ?? []).filter((p) => !lit || lit(p)));
+	let everyLoose = $state(false);
+	const LOOSE = 8;
+	let searchInput = $state<HTMLInputElement | null>(null);
+
+	// ---- What the card says of the current point.
+	const typeName = (type: string) => (type === 'objection' ? t('steps.objection') : tOr(`scheme.${type}`, type));
+	const types = $derived([...new Set(all.map(typeOf).filter(Boolean))]);
+	const role = (p: Point) =>
+		p.link ? [t(`steps.${p.link}`), typeOf(p) === 'objection' ? '' : typeOf(p) && typeName(typeOf(p))].filter(Boolean).join(' · ')
+		: t(p.answer ? 'steps.possibleAnswer' : p.children.length ? 'steps.thesis' : 'steps.loose');
+	const MARK: Record<string, 'mark.stands' | 'mark.fails' | 'mark.undecided'> = { ACCEPTED: 'mark.stands', REJECTED: 'mark.fails', UNDECIDED: 'mark.undecided' };
+	/** The other reasons of the same argument: it needs them all. */
+	const together = $derived(current?.link === 'supports' ? current.parent!.children.filter((p) => p !== current && p.link === 'supports' && p.argument!.id === current.argument!.id) : []);
+	let trust = $state<Trust | null>(null);
+	$effect(() => {
+		const p = current;
+		trust = null;
+		if (p?.kind !== 'FACT') return;
+		let live = true;
+		api.statement(p.id).then((d) => live && (trust = d.trust ?? null)).catch(() => {});
+		return () => (live = false);
+	});
+
+	// ---- Adding to the debate, from the card or with a right click.
+	let quick = $state<{ node: GraphNode | null; at: { x: number; y: number } } | null>(null);
+	let questions = $state.raw<CriticalQuestion[]>([]);
+	/** With the open questions, that an objection to a reasoning can take up. */
+	const quickGraph = $derived.by((): Graph | null => {
+		if (!shown) return null;
+		const have = new Set(shown.graph.nodes.map((n) => n.id));
+		const more = questions.filter((q) => q.inference_id && q.status === 'OPEN' && !have.has(q.id));
+		return {
+			...shown.graph,
+			nodes: [...shown.graph.nodes, ...more.map((q): GraphNode => ({ id: q.id, type: 'CRITICAL_QUESTION', label: q.prompt, status: q.status }))],
+			edges: [...shown.graph.edges, ...more.map((q) => ({ id: `qc:${q.id}`, source: q.inference_id!, target: q.id, type: 'HAS_QC' }))]
+		};
+	});
+	function add(node: string | undefined, where: { x: number; y: number }) {
+		const found = shown?.graph.nodes.find((n) => n.id === node) ?? null;
+		if (found?.type === 'INFERENCE') api.criticalQuestions(id).then((q) => (questions = q)).catch(() => {});
+		quick = { node: found, at: where };
+	}
+	const under = (e: MouseEvent) => {
+		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		return { x: box.left, y: box.bottom };
+	};
 	// Close the menu on a press outside it. Not a full-screen overlay: on Windows the
 	// browser's contextmenu event arrives *after* the right button is released (when the
 	// menu has just opened), and an overlay would receive it and close the menu at once.
@@ -78,71 +153,39 @@
 		document.addEventListener('pointerdown', outside, true);
 		return () => document.removeEventListener('pointerdown', outside, true);
 	});
-
-	async function afterAdd(selectId: string | null, message: string) {
+	let toast = $state('');
+	let toastTimer: ReturnType<typeof setTimeout> | undefined;
+	async function afterAdd(node: string | null, message: string) {
 		quick = null;
 		toast = message;
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => (toast = ''), 6000);
 		try {
-			graph = await api.drawnGraph(id);
+			shown = await fetchMap();
 		} catch (e) {
 			error = errorMessage(e);
 			return;
 		}
-		await tick(); // let the graph rebuild, then bring the new node into view
-		if (selectId) view?.selectNode(selectId);
+		await tick();
+		const first = node && (await find(node));
+		if (first) look(first);
 	}
 
-	try {
-		showHint = !localStorage.getItem(HINT_KEY);
-	} catch {
-		showHint = true;
-	}
-	function dismissHint() {
-		if (!showHint) return;
-		showHint = false;
-		try {
-			localStorage.setItem(HINT_KEY, '1');
-		} catch {
-			/* ignore */
-		}
-	}
-	$effect(() => {
-		if (!showHint) return;
-		const t = setTimeout(dismissHint, 7000);
-		return () => clearTimeout(t);
-	});
-
-	async function load() {
-		try {
-			[debate, graph] = await Promise.all([api.getDebate(id), api.drawnGraph(id)]);
-		} catch (e) {
-			error = errorMessage(e);
-		}
-	}
-	$effect(() => {
-		void id;
-		void i18n.locale; // critical-question labels come from the server, localized
-		load();
-	});
-
-	// Live updates. Re-laying out the graph under the reader's eyes would lose their place,
-	// so changes by others are offered, not applied: "The graph changed — Update".
-	let incoming = $state<Graph | null>(null);
-	const signature = (g: Graph | null) =>
-		g ? [...g.nodes.map((n) => n.id + n.status), ...g.edges.map((e) => e.id + e.status)].sort().join('|') : '';
+	// Live updates. Redrawing the map under the reader's eyes would lose their place, so changes
+	// by others are offered, not applied.
+	let incoming = $state.raw<Loaded | null>(null);
+	const signature = (g?: Graph) => (g ? [...g.nodes.map((n) => n.id + n.status), ...g.edges.map((e) => e.id + e.status)].sort().join('|') : '');
 	$effect(() => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const stop = followDebate(id, () => {
 			clearTimeout(timer);
 			timer = setTimeout(async () => {
 				try {
-					const [d, g] = await Promise.all([api.getDebate(id), api.drawnGraph(id)]);
+					const [d, m] = await Promise.all([api.getDebate(id), fetchMap()]);
 					debate = d;
-					incoming = signature(g) === signature(graph) ? null : g;
+					incoming = signature(m.graph) === signature(shown?.graph) ? null : m;
 				} catch {
-					/* keep the current graph */
+					/* keep the current map */
 				}
 			}, 400);
 		});
@@ -152,435 +195,206 @@
 		};
 	});
 	function applyIncoming() {
-		if (incoming) graph = incoming;
+		if (incoming) shown = incoming;
 		incoming = null;
-	}
-
-	// Live search: highlight while typing, frame the matches on Enter.
-	$effect(() => {
-		const q = query;
-		const t = setTimeout(() => (matches = view?.highlight(q) ?? 0), 150);
-		return () => clearTimeout(t);
-	});
-
-	// Critical questions nobody has answered yet can be hidden, leaving only what
-	// participants actually argued. The hidden questions' links go with them.
-	const unanswered = $derived.by(() => {
-		if (!graph) return new Set<string>();
-		const answered = new Set(graph.edges.filter((e) => e.type === 'ANSWERS').map((e) => e.target));
-		return new Set(graph.nodes.filter((n) => n.type === 'CRITICAL_QUESTION' && !answered.has(n.id)).map((n) => n.id));
-	});
-	const shown = $derived.by((): Graph | null => {
-		if (!graph || !prefs.hideOpenQuestions || !unanswered.size) return graph;
-		const keep = unanswered;
-		return {
-			...graph,
-			nodes: graph.nodes.filter((n) => !keep.has(n.id)),
-			edges: graph.edges.filter((e) => !keep.has(e.source) && !keep.has(e.target))
-		};
-	});
-	$effect(() => {
-		if (selected && prefs.hideOpenQuestions && unanswered.has(selected.id)) selected = null;
-	});
-	// A debate too large to be drawn: the reader is told what is missing.
-	const drawn = $derived(graph?.nodes.filter((n) => n.type === 'INFERENCE').length ?? 0);
-	const nodes = $derived(Object.fromEntries((graph?.nodes ?? []).map((n) => [n.id, n])));
-	const links = $derived(
-		selected && graph
-			? graph.edges
-					.filter((e) => e.source === selected!.id || e.target === selected!.id)
-					.map((e) => {
-						const out = e.source === selected!.id;
-						return { id: e.id, type: e.type, status: e.status, out, other: nodes[out ? e.target : e.source] };
-					})
-			: []
-	);
-
-	// What the sources say about a selected claim (fetched on selection).
-	let selectedTrust = $state<Trust | null>(null);
-	$effect(() => {
-		const n = selected;
-		selectedTrust = null;
-		if (n?.type !== 'STATEMENT') return;
-		let live = true;
-		api.statement(n.id).then((d) => live && (selectedTrust = d.trust ?? null)).catch(() => {});
-		return () => (live = false);
-	});
-
-	// A reasoning node read in the active voice: "« A » and « B » support « C »."
-	const argument = $derived.by(() => {
-		if (!selected || selected.type !== 'INFERENCE' || !graph) return null;
-		const id = selected.id;
-		const quote = (n?: GraphNode) => (!n ? '…' : i18n.locale === 'fr' ? `«\u00a0${n.label}\u00a0»` : `“${n.label}”`);
-		const premises = graph.edges.filter((e) => e.type === 'HAS_PREMISE' && e.target === id).map((e) => quote(nodes[e.source]));
-		const concl = graph.edges.find((e) => e.type === 'HAS_CONCLUSION' && e.source === id);
-		return {
-			scheme: tOr(`scheme.${selected.label}`, selected.label),
-			// The verb follows the review: supports (checked), would support (claimed, not yet
-			// checked), does not support (the reasoning was rejected).
-			sentence: t(
-				selected.status === 'REJECTED' || selected.status === 'RETRACTED'
-					? premises.length > 1 ? 'graph.argRejectedN' : 'graph.argRejected1'
-					: selected.status === 'PROPOSED'
-						? premises.length > 1 ? 'graph.argProposedN' : 'graph.argProposed1'
-						: premises.length > 1 ? 'graph.argSentenceN' : 'graph.argSentence1', {
-				premises: premises.length ? new Intl.ListFormat(i18n.locale, { type: 'conjunction' }).format(premises) : '…', conclusion: quote(concl ? nodes[concl.target] : undefined)
-			})
-		};
-	});
-	// Review state of a link, only when it is not simply accepted.
-	const linkState = (status?: string) =>
-		status === 'PROPOSED' ? ` · ${t('graph.linkPending')}` : status === 'REJECTED' || status === 'RETRACTED' ? ` · ${t('graph.linkRejected')}` : '';
-
-	// Relation name seen from the selected node: as the source ("rebuts") or the target ("rebutted by").
-	const relation = (type: string, out: boolean, inference?: GraphNode) =>
-		type === 'HAS_CONCLUSION' && (inference?.status === 'REJECTED' || inference?.status === 'RETRACTED')
-			? t(out ? 'edgeOut.notSupports' : 'edgeIn.notSupports')
-			: tOr(`${out ? 'edgeOut' : 'edgeIn'}.${type}`, type);
-	const LAYOUTS: [LayoutName, 'graph.hierarchy' | 'graph.compact' | 'graph.layered' | 'graph.rings', 'graph.hierarchyHint' | 'graph.compactHint' | 'graph.layeredHint' | 'graph.ringsHint'][] = [
-		['elk', 'graph.hierarchy', 'graph.hierarchyHint'],
-		['fcose', 'graph.compact', 'graph.compactHint'],
-		['breadthfirst', 'graph.layered', 'graph.layeredHint'],
-		['concentric', 'graph.rings', 'graph.ringsHint']
-	];
-	const KIND_ICONS: [IconName, string][] = [['fact', 'FACT'], ['norm', 'NORM'], ['def', 'DEF'], ['qual', 'QUAL'], ['modal', 'MODAL']];
-	const STATUS_ICONS = ['ok', 'pending', 'contested', 'rejected', 'outdated', 'conceded'] as const;
-	const isAttack = (t: string) => t === 'REBUT' || t === 'UNDERCUT' || t === 'UNDERMINE';
-
-	function closeCard() {
-		view?.clearSelection();
-		selected = null;
 	}
 
 	function onKey(e: KeyboardEvent) {
 		const inField = (e.target as HTMLElement).closest('input, select, textarea');
 		if (e.key === 'Escape') {
 			if (quick) quick = null;
-			else if (popover) popover = null;
 			else if (query) query = '';
-			else closeCard();
-			(e.target as HTMLElement).blur?.();
-			return;
-		}
-		if (inField) return;
-		if (e.key === '/' || (e.key === 'f' && (e.ctrlKey || e.metaKey))) {
+			else if (inField) (e.target as HTMLElement).blur();
+			else look('');
+		} else if (!inField && (e.key === '/' || (e.key === 'f' && (e.ctrlKey || e.metaKey)))) {
 			e.preventDefault();
 			searchInput?.focus();
-		} else if (e.key === '+' || e.key === '=') view?.zoomBy(1.4);
-		else if (e.key === '-') view?.zoomBy(1 / 1.4);
-		else if (e.key === '0') view?.fit();
-	}
-
-	function clickOutside(node: HTMLElement) {
-		const handler = (e: MouseEvent) => {
-			if (popover && !node.contains(e.target as Node)) popover = null;
-		};
-		document.addEventListener('pointerdown', handler, true);
-		return { destroy: () => document.removeEventListener('pointerdown', handler, true) };
+		}
 	}
 </script>
 
 <svelte:window onkeydown={onKey} />
 <svelte:head><title>{debate ? `${debate.title} — ${t('graph.titleSuffix')}` : t('graph.title')} · Elenchi</title></svelte:head>
 
-<div class="screen" onpointerdown={dismissHint} role="presentation">
-	{#if shown && shown.nodes.length}
-		<GraphView bind:this={view} graph={shown} onplaced={placed} bare height="100%" fontSize={prefs.fontSize} zoomSpeed={prefs.zoomSpeed}
-			layout={prefs.layout} edgeLabels={prefs.edgeLabels}
-			onselect={(n) => (selected = n)}
-			oncontext={(node, at) => { popover = null; dismissHint(); quick = { node, at }; }}
-			onopen={(n) => n.type === 'STATEMENT' && goto(`/statements/${n.id}`)} />
-	{:else if graph}
-		<div class="empty">
-			<p>{t('graph.empty')}</p>
-			<button class="primary" onclick={(e) => (quick = { node: null, at: { x: e.clientX, y: e.clientY } })}>{t('quick.statement')}</button>
-			<a href={`/debates/${id}`}>{t('graph.addFirst')}</a>
-		</div>
-	{:else if !error}
-		<Skeleton variant="nodes" />
-	{/if}
-	{#if error}<p class="error float-error" role="alert">{error}</p>{/if}
-
-	<!-- Top-left: way back + context -->
-	<div class="float top-left">
-		<a class="icon-btn" href={`/debates/${id}`} aria-label={t('graph.back')} title={t('graph.back')}>
+<div class="screen">
+	<header>
+		<a class="back" href={`/debates/${id}`} aria-label={t('graph.back')} title={t('graph.back')}>
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
 		</a>
-		<span class="title" title={debate?.question}>{debate?.title ?? ''}</span>
-	</div>
+		<h1 title={debate?.question}>{debate?.question ?? ''}</h1>
+		<div class="search">
+			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+			<input bind:this={searchInput} bind:value={query} placeholder={t('graph.search')} aria-label={t('graph.search')} />
+			{#if query}<button class="clear" aria-label={t('graph.clear')} onclick={() => { query = ''; searchInput?.focus(); }}>×</button>
+			{:else}<kbd title={t('graph.pressSlash')}>/</kbd>{/if}
+		</div>
+		<div class="filters" role="group" aria-label={t('graph.filters')}>
+			{#each Object.keys(FILTERS) as Filter[] as f}
+				<button class:on={filter === f} aria-pressed={filter === f} onclick={() => (filter = f)}>{t(`graph.filter.${f}`)}</button>
+			{/each}
+			<span class="found" role="status">{lit ? (matches ? t('graph.matches', { n: matches }) : t('graph.noMatch')) : ''}</span>
+		</div>
+	</header>
 
-	<!-- Top-center: search -->
-	<div class="float top-center search">
-		<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
-		<input bind:this={searchInput} bind:value={query} placeholder={t('graph.search')} aria-label={t('graph.search')}
-			onkeydown={(e) => e.key === 'Enter' && (matches = view?.highlight(query, true) ?? 0)} />
-		{#if query}
-			<span class="count" aria-live="polite">{matches ? t('graph.matches', { n: matches }) : t('graph.noMatch')}</span>
-			<button class="clear" aria-label={t('graph.clear')} onclick={() => (query = '')}>×</button>
-		{:else}
-			<kbd title={t('graph.pressSlash')}>/</kbd>
-		{/if}
-	</div>
-
-	<!-- Top-right: view settings + help -->
-	<div class="float top-right" use:clickOutside>
-		<button class="icon-btn" class:active={popover === 'view'} aria-expanded={popover === 'view'} aria-label={t('graph.display')} title={t('graph.display')}
-			onclick={() => (popover = popover === 'view' ? null : 'view')}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
-		</button>
-		<button class="icon-btn" class:active={popover === 'help'} aria-expanded={popover === 'help'} aria-label={t('graph.howToRead')} title={t('graph.howToRead')}
-			onclick={() => (popover = popover === 'help' ? null : 'help')}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7" /><circle cx="12" cy="17" r=".6" /></svg>
-		</button>
-
-		{#if popover === 'view'}
-			<div class="popover" role="dialog" aria-label={t('graph.display')}>
-				<label>{t('graph.textSize')} <output>{prefs.fontSize}px</output>
-					<input type="range" min="12" max="32" step="1" bind:value={prefs.fontSize} />
-				</label>
-				<label>{t('graph.zoomSpeed')} <output>{prefs.zoomSpeed}×</output>
-					<input type="range" min="0.5" max="4" step="0.25" bind:value={prefs.zoomSpeed} />
-				</label>
-				<fieldset>
-					<legend>{t('graph.layout')}</legend>
-					<div class="segmented">
-						{#each LAYOUTS as [value, label, hint]}
-							<button class:on={prefs.layout === value} aria-pressed={prefs.layout === value} title={t(hint)}
-								onclick={() => (prefs.layout = value)}>{t(label)}</button>
-						{/each}
-					</div>
-					{#each LAYOUTS.filter(([v]) => v === prefs.layout) as [, , hint]}<p class="layout-hint">{t(hint)}</p>{/each}
-				</fieldset>
-				<label class="switch"><input type="checkbox" bind:checked={prefs.edgeLabels} /> {t('graph.edgeLabels')}</label>
-				<label class="switch top"><input type="checkbox" bind:checked={prefs.hideOpenQuestions} />
-					<span>{t('graph.hideOpenQuestions')}{#if unanswered.size}<span class="muted small n">({unanswered.size})</span>{/if}
-						<span class="sub">{t('graph.hideOpenQuestionsHint')}</span></span></label>
-			</div>
-		{:else if popover === 'help'}
-			<div class="popover help" role="dialog" aria-label={t('graph.howToRead')}>
-				<ul class="legend">
-					<li><span class="shape rect"></span> {t('graph.legendStatement')}</li>
-					<li><span class="shape diamond"></span> {t('graph.legendInference')}</li>
-					<li><span class="shape ellipse"></span> {t('type.CRITICAL_QUESTION')}</li>
-					<li><span class="shape barrel"></span> {t('type.SOURCE')}</li>
-					<li><span class="line attack"></span> {t('graph.legendAttack')}</li>
-					<li><span class="line pending"></span> {t('graph.legendProposedLink')}</li>
-				</ul>
-				<p class="legend-h">{t('graph.legendKinds')}</p>
-				<ul class="icons">
-					{#each KIND_ICONS as [icon, kind]}<li>{@html iconSvg(icon)} {tOr(`kindWord.${kind}`, kind)}</li>{/each}
-					<li>{@html iconSvg('question')} {t('type.CRITICAL_QUESTION')}</li>
-					<li>{@html iconSvg('source')} {t('type.SOURCE')}</li>
-				</ul>
-				<p class="legend-h">{t('graph.legendStates')}</p>
-				<ul class="icons">
-					{#each STATUS_ICONS as icon}<li>{@html iconSvg(icon)} {t(`graph.icon.${icon}`)}</li>{/each}
-				</ul>
-				<p class="small muted">{t('graph.legendNoBadge')}</p>
-				<p>{t('graph.helpClick')}</p>
-				<p>{t('quick.help')}</p>
-				<p class="keys"><kbd>/</kbd> {t('graph.keySearch')} <kbd>+</kbd><kbd>−</kbd> {t('graph.keyZoom')} <kbd>0</kbd> {t('graph.keyFit')} <kbd>Esc</kbd> {t('graph.keyClear')}</p>
-				<p class="muted">{t('graph.statusNote')}</p>
-			</div>
-		{/if}
-	</div>
-
-	<!-- Bottom-right: zoom -->
-	<div class="float bottom-right zoom" role="group" aria-label={t('graph.zoom')}>
-		<button aria-label={t('graph.zoomIn')} title={`${t('graph.zoomIn')} (+)`} onclick={() => view?.zoomBy(1.4)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-		</button>
-		<button aria-label={t('graph.zoomOut')} title={`${t('graph.zoomOut')} (−)`} onclick={() => view?.zoomBy(1 / 1.4)}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
-		</button>
-		<button aria-label={t('graph.fit')} title={`${t('graph.fit')} (0)`} onclick={() => view?.fit()}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-		</button>
-	</div>
-
-	<!-- Selected node -->
-	{#if selected}
-		<aside class="float card" aria-live="polite" aria-label={t('graph.selected')}>
-			<header>
-				<span class="eyebrow">{tOr(`type.${selected.type}`, selected.type)}</span>
-				{#if selected.kind}<span class={`badge k-${selected.kind}`}>{kindLabel(selected.kind)}</span>{/if}
-				{#if selected.status && selected.type !== 'INFERENCE'}<span class={`badge s-${selected.status}`}>{statusLabel(selected.status)}</span>{/if}
-				<button class="close" aria-label={t('common.close')} onclick={closeCard}>×</button>
-			</header>
-			{#if argument}
-				<p class="scheme">{t('graph.reasoningType', { scheme: argument.scheme })}</p>
-				<p class="full">{argument.sentence}</p>
-				{#if selected.status}<p class={`review r-${selected.status}`}>{tOr(`graph.review.${selected.status}`, statusLabel(selected.status))}</p>{/if}
+	<main class:with-card={current}>
+		<section class="area">
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
+			{#if !reading}
+				{#if !error}<Skeleton variant="nodes" />{/if}
+			{:else if !reading.theses.length && !reading.loose.length}
+				<div class="empty">
+					<p>{t('graph.empty')}</p>
+					<button class="primary" onclick={(e) => add(undefined, under(e))}>{t('quick.statement')}</button>
+					<a href={`/debates/${id}`}>{t('graph.addFirst')}</a>
+				</div>
 			{:else}
-				<p class="full">{selected.label}</p>
-				{#if selectedTrust && selected.kind === 'FACT'}<div class="card-trust"><TrustIndicator trust={selectedTrust} compact /></div>{/if}
-			{/if}
-			{#if selected.type === 'STATEMENT'}
-				<a class="primary-link" href={`/statements/${selected.id}`}>{t('graph.openStatement')}</a>
-				{#if writer.handle}<a class="primary-link" href={`/debates/${id}?tab=arguments&point=${selected.id}&reply=1`}>{t('reply.button')}</a>{/if}
-				{#if graph?.edges.some((e) => e.type === 'HAS_CONCLUSION' && e.target === selected?.id)}
-					<a class="primary-link whatif-link" href={`/debates/${id}?tab=analysis&whatif=${selected.id}`}>{t('whatif.fromGraph')}</a>
+				{#if reading.theses.length}
+					<div class="drawn"><DebateMap theses={reading.theses} {statuses} current={current && reading.loose.includes(current) ? null : current} {lit} onpick={pick} onmenu={(p, where) => add(p?.id, where)} /></div>
+				{/if}
+				{#if loose.length}
+					<section class="loose" class:alone={!reading.theses.length} aria-labelledby="loose-h">
+						<h2 id="loose-h">{t('map.other')} <span>{t('map.otherNote')}</span></h2>
+						<ul>
+							{#each everyLoose || !reading.theses.length ? loose : loose.slice(0, LOOSE) as p (p.key)}
+								<li><button class:current={p === current} aria-pressed={p === current} onclick={() => pick(p)} oncontextmenu={(e) => { e.preventDefault(); add(p.id, { x: e.clientX, y: e.clientY }); }}>{p.text}</button></li>
+							{/each}
+							{#if reading.theses.length && loose.length > LOOSE}<li><button class="more" onclick={() => (everyLoose = !everyLoose)}>{everyLoose ? t('graph.fewer') : t('graph.others', { n: loose.length - LOOSE })}</button></li>{/if}
+						</ul>
+					</section>
+				{/if}
+				{#if types.length}
+					<ul class="legend" aria-label={t('graph.howToRead')}>
+						{#each types as type}<li><PointDot {type} square={type === 'objection'} read />{typeName(type)}</li>{/each}
+						<li>{t('graph.legend')}</li>
+					</ul>
 				{/if}
 			{/if}
-			{#if links.length}
-				<h2>{t('graph.connected')}</h2>
+		</section>
+
+		{#if current}
+			{@const p = current}
+			<aside aria-live="polite" aria-label={t('graph.selected')}>
+				<header>
+					<p class="role">{role(p)}</p>
+					<button class="close" aria-label={t('graph.seeAll')} title={t('graph.seeAll')} onclick={() => look('')}>×</button>
+				</header>
+				<p class="full">{p.text}</p>
+				<p class="state">
+					{#if p.pending}{t('map.awaitingReview')}{:else if p.argument?.toCheck || p.objection?.toCheck}{t('map.toCheck')}{:else if MARK[statuses[p.id]]}<span class={statuses[p.id]}>{t(MARK[statuses[p.id]])}</span>{/if}
+				</p>
+				{#if p.objection?.reason}<p>{t('steps.why', { x: p.objection.reason })}</p>{/if}
+				{#if p.question}<p>{t('steps.answers')} : {p.question}</p>{/if}
+				{#if together.length}
+					<h2>{t('graph.together')}</h2>
+					<ul class="others">{#each together as other (other.key)}<li><button onclick={() => look(other.first)}>{other.text}</button></li>{/each}</ul>
+				{/if}
+				{#if p.kind === 'FACT' && trust}<TrustIndicator {trust} compact />{/if}
+				<div class="actions">
+					{#if writer.handle}
+						<button class="primary" onclick={(e) => add(p.id, under(e))}>{t('quick.menu')}</button>
+						{#if p.link === 'supports'}<button onclick={(e) => add(p.argument!.id, under(e))}>{t('quick.undercut')}</button>{/if}
+						<a class="btn" href={`/debates/${id}?tab=arguments&point=${p.id}&reply=1`}>{t('reply.button')}</a>
+					{/if}
+					<a class="btn" href={`/debates/${id}?tab=arguments&point=${p.id}`}>{t('summary.readOn')}</a>
+				</div>
 				<ul class="links">
-					{#each links as l (l.id)}
-						<li>
-							<button class:attack={isAttack(l.type)} onclick={() => l.other && view?.selectNode(l.other.id)}>
-								<span class="rel">{relation(l.type, l.out, l.out ? selected : l.other)}{linkState(l.status)}</span>
-								<span class="other">{l.other?.type === 'INFERENCE' ? tOr(`scheme.${l.other.label}`, l.other.label) : (l.other?.label ?? '—')}</span>
-							</button>
-						</li>
-					{/each}
+					{#if p.link === 'supports' && p.argument!.openQuestions}<li><a href={`/debates/${id}?tab=questions`}>{t('graph.openQuestions', { n: p.argument!.openQuestions })}</a></li>{/if}
+					<li><a href={`/statements/${p.id}`}>{t('graph.openStatement')}</a></li>
+					{#if p.children.some((c) => c.link === 'supports')}<li><a href={`/debates/${id}?tab=analysis&whatif=${p.id}`}>{t('whatif.fromGraph')}</a></li>{/if}
 				</ul>
-			{/if}
-		</aside>
-	{/if}
+			</aside>
+		{/if}
+	</main>
 
-	{#if quick && graph}
-		<GraphQuickAdd {graph} debateId={id} node={quick.node} at={quick.at} onclose={() => (quick = null)} ondone={afterAdd} />
+	{#if quick && quickGraph}
+		<GraphQuickAdd graph={quickGraph} debateId={id} node={quick.node} at={quick.at} onclose={() => (quick = null)} ondone={afterAdd} />
 	{/if}
-	{#if toast}<div class="float toast" role="status">{toast}</div>{/if}
-	{#if incoming && !toast}
-		<div class="float toast updates" role="status">
-			<span class="dot" aria-hidden="true"></span>{t('live.graphChanged')}
+	{#if toast}<div class="toast" role="status">{toast}</div>
+	{:else if incoming}
+		<div class="toast" role="status">
+			{t('live.graphChanged')}
 			<button class="primary" onclick={applyIncoming}>{t('live.apply')}</button>
-			<button class="linkish" onclick={() => (incoming = null)}>{t('live.later')}</button>
+			<button class="later" onclick={() => (incoming = null)}>{t('live.later')}</button>
 		</div>
-	{/if}
-
-	{#if graph?.truncated && !toast && !incoming}
-		<p class="float partial" role="status">
-			{#if drawn < graph.total_arguments}{t('graph.partial', { n: drawn, total: graph.total_arguments })}{' '}<a href={`/debates/${id}?tab=arguments`}>{t('graph.partialAll')}</a>
-			{:else}{t('graph.partialQuestions')}{/if}
-		</p>
-	{:else if showHint && graph?.nodes.length}
-		<div class="float hint" role="status">{t('graph.hint')}</div>
 	{/if}
 </div>
 
 <style>
-	.switch .n { margin-left: .3em; }
-	.switch .sub { display: block; margin-top: .15rem; font-size: .78rem; color: var(--ink-3); font-weight: 400; }
-	.screen {
-		position: fixed; inset: 0; z-index: 20; background: var(--paper);
-		--float-bg: color-mix(in srgb, var(--surface) 92%, transparent);
-		--shadow: 0 1px 2px rgb(0 0 0 / .08), 0 4px 16px rgb(0 0 0 / .10);
-	}
-	.empty { display: grid; place-content: center; height: 100%; text-align: center; gap: .5rem; }
-	.float-error { position: absolute; top: 4.5rem; left: 50%; transform: translateX(-50%); }
+	.screen { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--paper); }
+	svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-	.float {
-		position: absolute; z-index: 2; background: var(--float-bg); backdrop-filter: blur(8px);
-		border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow);
-	}
-	svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-
-	.icon-btn {
-		display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: none;
-		border-radius: 9px; background: transparent; color: var(--ink); cursor: pointer;
-	}
-	.icon-btn:hover, .icon-btn.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
-
-	.top-left { top: 12px; left: 12px; display: flex; align-items: center; gap: .25rem; padding: 3px 12px 3px 3px;
-		max-width: min(28rem, calc(50vw - min(14rem, 20vw) - 24px)); } /* up to the search box in the middle */
-	.title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-	.top-center { top: 12px; left: 50%; transform: translateX(-50%); }
-	.search { display: flex; align-items: center; gap: .4rem; padding: 0 10px; height: 42px; width: min(28rem, 40vw); color: var(--ink-3); }
-	.search input { border: none; background: transparent; padding: 0; height: 100%; flex: 1; min-width: 0; color: var(--ink); }
+	.screen > header { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 22rem); gap: 10px 12px; align-items: center; padding: 12px 20px; }
+	.back { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -10px; border-radius: 50%; color: var(--ink); }
+	.back:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+	h1 { margin: 0; font-size: 1.35rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border: 1px solid var(--field); border-radius: 999px; background: var(--surface); color: var(--ink-3); }
+	.search:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
+	.search input { flex: 1; min-width: 0; padding: 0; border: none; background: none; }
 	.search input:focus { outline: none; }
-	.search:focus-within { border-color: var(--accent); }
-	.count { font-size: .8rem; white-space: nowrap; }
-	.clear { border: none; background: none; padding: 0 .2rem; font-size: 1.2rem; line-height: 1; color: var(--ink-3); cursor: pointer; }
+	.clear { padding: 0 6px; border: none; background: none; font-size: 1.4rem; line-height: 1; }
+	kbd { padding: 0 .4em; border: 1px solid var(--rule); border-radius: 4px; font: .8rem var(--mono); }
+	.filters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+	.filters button { min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: .95rem; }
+	.filters button.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+	.found { color: var(--ink-3); }
 
-	.top-right { top: 12px; right: 12px; display: flex; gap: 2px; padding: 3px; }
-	.popover {
-		position: absolute; top: calc(100% + 8px); right: 0; width: 18rem; padding: 1rem;
-		background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; box-shadow: var(--shadow);
-		display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; font-size: .9rem; white-space: normal;
-	}
-	.popover label { display: grid; gap: .3rem; margin: 0; color: var(--ink-2); }
-	.popover output { float: right; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-	.popover input[type='range'] { padding: 0; accent-color: var(--accent); }
-	.popover fieldset { border: none; padding: 0; margin: 0; }
-	.popover legend { font-size: .875rem; color: var(--ink-2); margin-bottom: .3rem; }
-	.segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
-	.segmented button { border: none; border-radius: 0; padding: .4rem 0; background: var(--surface); font-size: .85rem; }
-	.layout-hint { margin: .4rem 0 0; font-size: .78rem; color: var(--ink-3); }
-	.segmented button.on { background: var(--accent); color: var(--accent-ink); }
-	.switch { display: flex !important; align-items: center; gap: .5rem; }
-	.switch input { width: auto; accent-color: var(--accent); }
-	.switch.top { align-items: flex-start; }
-	.switch.top > span { min-width: 0; }
-	.switch.top input { margin-top: .25rem; }
-	.help { width: 22rem; gap: .6rem; max-height: calc(100vh - 90px); overflow-y: auto; }
-	.help p { margin: 0; }
-	.keys kbd { margin-left: .5em; }
-	.keys kbd:first-child { margin-left: 0; }
+	main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; padding: 0 20px 16px; }
+	main.with-card { grid-template-columns: minmax(0, 1fr) 21rem; }
+	.area { position: relative; display: flex; flex-direction: column; min-height: 0; border-radius: 14px; background: var(--surface); overflow: hidden; }
+	.drawn { flex: 1; min-height: 0; }
+	.empty { display: grid; place-content: center; height: 100%; gap: .5rem; text-align: center; }
 
-	.bottom-right { right: 12px; bottom: 16px; }
-	.zoom { display: grid; padding: 3px; gap: 2px; }
-	.zoom button { width: 36px; height: 36px; padding: 0; border: none; border-radius: 9px; background: transparent; display: grid; place-items: center; color: var(--ink); }
-	.zoom button:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+	.loose { flex: none; max-height: 30%; overflow-y: auto; padding: 14px 20px; border-top: 1px solid var(--rule); }
+	.loose.alone { flex: 1; max-height: none; border: none; }
+	.loose h2 { margin: 0 0 8px; font-size: 1rem; }
+	.loose h2 span { font-weight: 400; color: var(--ink-3); }
+	.loose ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+	.loose li { max-width: 100%; }
+	.loose button { max-width: 22rem; min-height: 40px; text-align: left; border-color: var(--field); }
+	.loose button.current { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+	.loose .more { border-color: transparent; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 
-	.card {
-		top: 66px; right: 12px; width: min(24rem, calc(100vw - 24px)); max-height: calc(100% - 140px); overflow-y: auto;
-		padding: .9rem 1rem 1rem; background: var(--surface);
-	}
-	.card header { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
-	.eyebrow { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin-right: auto; }
-	.close { order: 99; border: none; background: none; font-size: 1.4rem; line-height: 1; padding: 0 .2rem; color: var(--ink-3); cursor: pointer; }
-	.full { font-size: 1.15rem; line-height: 1.45; margin: .6rem 0; }
-	.primary-link { font-size: .9rem; font-weight: 600; text-decoration: none; }
-	.whatif-link { display: block; margin-top: .35rem; }
-	.card h2 { font-family: var(--sans); font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); margin: 1.1rem 0 .4rem; }
-	.links { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
-	.links button {
-		display: grid; gap: .15rem; width: 100%; text-align: left; padding: .5rem .6rem; border-radius: 8px;
-		border: 1px solid var(--rule); background: var(--paper); cursor: pointer;
-	}
-	.links button:hover { border-color: var(--accent); }
-	.links button.attack { border-left: 3px solid var(--attack); }
-	.rel { font-size: .75rem; color: var(--ink-3); }
-	.links button.attack .rel { color: var(--attack); }
-	.other { font-size: .9rem; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.legend { flex: none; display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 10px 20px; border-top: 1px solid var(--rule); list-style: none; font-size: .9rem; color: var(--ink-3); }
+	.legend li { display: flex; align-items: center; gap: 7px; }
+	.legend :global(.dot) { width: 14px; height: 14px; }
 
-	.updates { display: flex; align-items: center; gap: .7rem; }
-	.updates .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-	.updates button { padding: .25rem .7rem; font-size: .82rem; }
-	.updates .linkish { border: none; background: none; color: var(--ink-3); }
-	.card-trust { margin: .2rem 0 .6rem; }
-	.scheme { margin: 0 0 .3rem; font-size: .8rem; font-weight: 600; color: var(--accent); }
-	.review { margin: .5rem 0 0; padding: .45rem .6rem; border-radius: 8px; font-size: .8rem; color: var(--ink-2);
-		background: color-mix(in srgb, var(--ok) 9%, transparent); }
-	.review.r-PROPOSED { background: color-mix(in srgb, var(--warn) 10%, transparent); }
-	.review.r-REJECTED { background: color-mix(in srgb, var(--attack) 9%, transparent); }
-	.toast { bottom: 20px; left: 50%; transform: translateX(-50%); padding: .55rem 1rem; font-size: .875rem; max-width: min(36rem, calc(100vw - 32px)); z-index: 3; }
-	.partial { bottom: 20px; left: 12px; margin: 0; padding: .55rem 1rem; max-width: min(34rem, calc(100vw - 84px)); font-size: .9rem; }
-	.hint { bottom: 20px; left: 50%; transform: translateX(-50%); padding: .5rem 1rem; font-size: .875rem; color: var(--ink-2); white-space: nowrap; }
+	aside { min-height: 0; overflow-y: auto; padding: 18px 20px; border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }
+	aside header { display: flex; align-items: flex-start; gap: 8px; }
+	.role { flex: 1; margin: 0; color: var(--ink-3); }
+	.role::first-letter, .state::first-letter { text-transform: uppercase; }
+	.close { width: 44px; height: 44px; margin: -10px -12px 0 0; padding: 0; border: none; background: none; font-size: 1.6rem; line-height: 1; color: var(--ink-3); }
+	.full { margin: 4px 0 8px; font-size: 1.25rem; font-weight: 700; line-height: 1.35; }
+	.state { color: var(--ink-2); }
+	.state:empty { display: none; }
+	.state span { display: inline-block; }
+	.state span::first-letter { text-transform: uppercase; }
+	.state .ACCEPTED { color: var(--ok); }
+	.state .REJECTED { color: var(--attack); }
+	aside h2 { margin: 16px 0 6px; font-size: 1rem; }
+	.others { display: grid; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+	.others button { width: 100%; text-align: left; }
+	.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+	.actions > * { min-height: 44px; display: inline-flex; align-items: center; }
+	.links { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 
-	.legend { list-style: none; padding: 0; margin: 0; display: grid; gap: .35rem; }
-	.legend li { display: flex; align-items: center; gap: .6rem; }
-	.shape { display: inline-block; width: 22px; height: 14px; border: 2px solid var(--ink-3); flex: none; }
-	.shape.rect { border-radius: 4px; }
-	.shape.diamond { width: 13px; height: 13px; transform: rotate(45deg); border-color: var(--accent); margin: 0 4px; }
-	.shape.ellipse { border-radius: 50%; border-style: dashed; }
-	.shape.barrel { border-radius: 40% / 20%; }
-	.line { display: inline-block; width: 22px; flex: none; border-top: 3px dashed var(--attack); }
-	.line.pending { border-top: 2px solid var(--ink-3); opacity: .5; }
-	.legend-h { margin: .4rem 0 0; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-	.icons { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .8rem; }
-	.icons li { display: flex; align-items: center; gap: .45rem; }
-	.icons :global(svg) { flex: none; }
-	kbd { font-family: var(--mono); font-size: .75em; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 .35em; color: var(--ink-3); background: var(--paper); }
+	.toast { position: absolute; z-index: 3; bottom: 28px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(36rem, calc(100vw - 32px)); padding: 10px 18px; border-radius: 12px; background: var(--ink); color: var(--paper); }
+	.toast button { flex: none; min-height: 36px; }
+	.toast .primary { background: var(--paper); color: var(--ink); }
+	.toast .later { border: none; background: none; color: inherit; }
 
 	@media (max-width: 760px) {
-		.top-left { max-width: calc(100vw - 110px); }
-		.top-center { top: 60px; width: calc(100vw - 24px); }
-		.card { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; max-height: 45%; }
-		.bottom-right { bottom: auto; top: 112px; }
-		.hint { white-space: normal; width: calc(100vw - 48px); text-align: center; }
+		.screen > header { grid-template-columns: auto minmax(0, 1fr); padding: 8px 12px; }
+		h1 { font-size: 1.05rem; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+		.search { grid-column: 1 / -1; }
+		kbd { display: none; }
+		.filters { flex-wrap: nowrap; margin: 0 -12px; padding: 2px 12px; overflow-x: auto; }
+		.filters > * { flex: none; }
+		main { padding: 0 12px 12px; gap: 10px; }
+		main.with-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 44%); }
+		main.with-card .legend, main.with-card .loose:not(.alone) { display: none; }
+		.legend { flex-wrap: nowrap; padding: 8px 12px; overflow-x: auto; }
+		.legend li { flex: none; }
+		.loose { padding: 12px; }
+		aside { padding: 14px 16px; }
 	}
 </style>

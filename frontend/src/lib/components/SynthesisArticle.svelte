@@ -8,7 +8,13 @@
 	import { reference, sourceHref } from '$lib/sources';
 	import LinkedDebates from './LinkedDebates.svelte';
 
-	let { synthesis: s, links = [] }: { synthesis: Synthesis; /** The claims of the debate that others have too, now. */ links?: ClaimElsewhere[] } = $props();
+	let { synthesis: s, links = [], still = false }: {
+		synthesis: Synthesis;
+		/** The claims of the debate that others have too, now. */
+		links?: ClaimElsewhere[];
+		/** Out of the application: every exchange is told in full, and nothing leads back to it. */
+		still?: boolean;
+	} = $props();
 
 	const claims = $derived(new Map(s.claims.map((c) => [c.id, c])));
 	const sentence = (text: string) => unbroken(/[.!?…]\s*["»”’)]*$/.test(text.trim()) ? text : `${text}.`);
@@ -127,8 +133,9 @@
 {#snippet claim(id: string, elsewhere = true, link = false)}
 	{@const c = claims.get(id)}
 	{#if c}
-		<a class="claim" id={elsewhere ? undefined : `c-${id}`} href={`/statements/${id}`}>{sentence(c.text)}</a>{#each c.sources as x (x.id)}{@const n = number.get(x.id)!}{@const against = x.role === 'CONTESTS'}<sup class:against><a href={`#s-${n}`} title={t(against ? 'synthesis.contestedBy' : 'synthesis.source', { x: sources[n - 1].title })}>{against ? '≠' : ''}{n}</a></sup>{/each}{@const where = alsoIn(c.canonical_id)}{#if where}<sup><a href="#also" title={where} aria-label={where}>↗</a></sup>{/if}
-		{#if link && elsewhere}<button class="link" onclick={() => reveal(id)}>{t('synthesis.elsewhere')}</button>{/if}
+		<svelte:element this={still ? 'span' : 'a'} class="claim" id={elsewhere ? undefined : `c-${id}`} href={still ? undefined : `/statements/${id}`}>{sentence(c.text)}</svelte:element>{#each c.sources as x (x.id)}{@const n = number.get(x.id)!}{@const against = x.role === 'CONTESTS'}<sup class:against><a href={`#s-${n}`} title={t(against ? 'synthesis.contestedBy' : 'synthesis.source', { x: sources[n - 1].title })}>{against ? '≠' : ''}{n}</a></sup>{/each}{@const where = alsoIn(c.canonical_id)}{#if where}<sup><a href="#also" title={where} aria-label={where}>↗</a></sup>{/if}
+		{#if link && elsewhere && still}<a href={`#c-${id}`}>{t('synthesis.elsewhere')}</a>
+		{:else if link && elsewhere}<button class="link" onclick={() => reveal(id)}>{t('synthesis.elsewhere')}</button>{/if}
 	{/if}
 {/snippet}
 
@@ -160,8 +167,8 @@
 		<div class="entry" class:same={list[i - 1]?.side === side}>
 			<h3 class:visually-hidden={list[i - 1]?.side === side}>{side}</h3>
 			<div>
-				{@render body(thread.points ?? [], thread.reasoning, open[thread.id] ?? false, false, [], '')}
-				{#if rest}
+				{@render body(thread.points ?? [], thread.reasoning, still || (open[thread.id] ?? false), false, [], '')}
+				{#if rest && !still}
 					<button class="link" aria-expanded={open[thread.id] ?? false} onclick={() => (open[thread.id] = !open[thread.id])}>
 						{open[thread.id] ? t('synthesis.less') : t('synthesis.all', { n: rest })}
 					</button>
@@ -287,7 +294,7 @@
 	.answer ~ .hint { margin-top: 14px; }
 
 	.claim { color: inherit; text-decoration: none; overflow-wrap: anywhere; scroll-margin: 90px; }
-	.claim:hover { text-decoration: underline; text-underline-offset: 3px; }
+	a.claim:hover { text-decoration: underline; text-underline-offset: 3px; }
 	sup { margin-left: 2px; font-size: .72em; line-height: 0; font-weight: 600; }
 	sup a { text-decoration: none; }
 	.against a { color: var(--attack); }

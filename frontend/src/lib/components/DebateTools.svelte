@@ -2,6 +2,7 @@
 	// "More" menu of a debate: its synthesis, what others accept, export the argument graph (AIF / JSON-LD) and import
 	// a published fact-check (schema.org ClaimReview) as a source.
 	import { api, errorMessage } from '$lib/api';
+	import { download, slug } from '$lib/download';
 	import { t } from '$lib/i18n.svelte';
 	import type { ClaimReviewImportResult } from '$lib/types';
 	import { writer } from '$lib/writing.svelte';
@@ -27,20 +28,11 @@
 		};
 	});
 
-	function slug(s: string) {
-		return s.normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 60) || 'debate';
-	}
-
-	async function download(format: 'aif' | 'jsonld') {
+	async function save(format: 'aif' | 'jsonld') {
 		error = '';
 		try {
 			const data = await api.exportDebate(debateId, format);
-			const blob = new Blob([JSON.stringify(data, null, 2)], { type: format === 'jsonld' ? 'application/ld+json' : 'application/json' });
-			const a = document.createElement('a');
-			a.href = URL.createObjectURL(blob);
-			a.download = `${slug(title)}.${format === 'jsonld' ? 'jsonld' : 'aif.json'}`;
-			a.click();
-			setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+			download(JSON.stringify(data, null, 2), format === 'jsonld' ? 'application/ld+json' : 'application/json', `${slug(title)}.${format === 'jsonld' ? 'jsonld' : 'aif.json'}`);
 			open = false;
 		} catch (e) {
 			error = errorMessage(e);
@@ -81,10 +73,10 @@
 				<strong>{t('shown.title')}</strong><span>{t('shown.short')}</span>
 			</a>
 			<p class="label">{t('tools.export')}</p>
-			<button role="menuitem" onclick={() => download('aif')}>
+			<button role="menuitem" onclick={() => save('aif')}>
 				<strong>AIF</strong><span>{t('tools.aif')}</span>
 			</button>
-			<button role="menuitem" onclick={() => download('jsonld')}>
+			<button role="menuitem" onclick={() => save('jsonld')}>
 				<strong>JSON-LD</strong><span>{t('tools.jsonld')}</span>
 			</button>
 			{#if writer.handle}

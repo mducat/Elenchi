@@ -6,6 +6,8 @@
 	import { page } from '$app/state';
 	import { api, errorMessage, HttpError } from '$lib/api';
 	import { day, i18n, t } from '$lib/i18n.svelte';
+	import { download, slug } from '$lib/download';
+	import { standalone } from '$lib/standalone';
 	import { followDebate } from '$lib/live.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { ClaimElsewhere, Debate, Synthesis } from '$lib/types';
@@ -13,6 +15,7 @@
 	import SayWhy from '$lib/components/SayWhy.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import SynthesisArticle from '$lib/components/SynthesisArticle.svelte';
+	import SynthesisFile from '$lib/components/SynthesisFile.svelte';
 
 	const id = $derived(page.params.id as string);
 	const base = $derived(`/debates/${id}`);
@@ -74,6 +77,12 @@
 			if (e instanceof HttpError && e.status === 409) await refresh(); // it changed meanwhile
 		}
 	}
+	/** A synthesis that will not change, of a debate that anyone can read, can go anywhere. */
+	const savable = $derived(!!own && !own.reopened_at && debate?.visibility === 'PUBLIC');
+	function save() {
+		const { title, question } = debate!;
+		download(standalone(SynthesisFile, { question, synthesis: synthesis! }, `${question} · ${t('synthesis.title')}`), 'text/html', `${slug(title)}.html`);
+	}
 	async function reopen(reason: string) {
 		await api.reopen(id, reason);
 		await goto(base);
@@ -98,10 +107,14 @@
 			<p class="notice">{t('synthesis.earlier', { date: day(last.concluded_at), who: last.reopened_by ?? '', why: last.reopened_for ?? '' })} <a href={`${base}/synthesis?n=${last.number}`}>{t('synthesis.read')}</a></p>
 		{/if}
 
-		{#if decision}
-			{#if deciding !== decision}
-				<button class="decide" class:primary={!own} onclick={() => (deciding = decision)}>{t(own ? 'conclude.reopen' : 'conclude.do')}</button>
-			{:else if own}
+		{#if savable || (decision && deciding !== decision)}
+			<div class="row">
+				{#if savable}<button title={t('synthesis.saveHint')} onclick={save}>{t('synthesis.save')}</button>{/if}
+				{#if decision && deciding !== decision}<button class:primary={!own} onclick={() => (deciding = decision)}>{t(own ? 'conclude.reopen' : 'conclude.do')}</button>{/if}
+			</div>
+		{/if}
+		{#if decision && deciding === decision}
+			{#if own}
 				<div class="decision">
 					<SayWhy label={t('conclude.why')} hint={t('conclude.whyHint')} submit={t('conclude.reopen')} onsay={reopen} onclose={() => (deciding = null)} />
 				</div>
@@ -152,7 +165,7 @@
 
 	button { min-height: 44px; padding: 0 20px; font-size: 1rem; font-weight: 600; }
 	button:not(.primary) { border-color: var(--field); background: transparent; }
-	.decide { margin-top: 20px; }
+	.row { margin-top: 20px; }
 	.decision { margin-top: 20px; padding: 20px 22px; border-radius: 12px; background: var(--paper); }
 	.decision h2 { margin: 0 0 6px; font-size: 1.2rem; }
 	.decision p { margin: 0; }

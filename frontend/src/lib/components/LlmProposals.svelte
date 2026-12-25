@@ -45,7 +45,7 @@
 	{#each all ? items : items.slice(0, FEW) as p (p.id)}
 		{@const model = p.model || t('llm.someModel')}
 		<article class="card" aria-label={p.text}>
-			<p class="gap">{t(`llm.gap.${p.kind}`, { x: p.claim?.text ?? '', q: p.question ?? '' })}</p>
+			<p class="gap">{t(`llm.gap.${p.kind}`, { x: p.claim?.text ?? '', q: p.question ?? '', c: p.concept ?? '' })}</p>
 			<p class="text">{p.text}</p>
 			{#if p.in_debate}<p class="gap">{t('llm.inDebate')}</p>{/if}
 			{#if p.note}<p class="gap">{t('llm.note', { x: p.note })}</p>{/if}

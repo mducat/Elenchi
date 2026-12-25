@@ -9,6 +9,8 @@ export interface Scene {
 	posts: string; // a debate written as messages, read by the analysis
 	heated: string; // two answers, incivility, moderation
 	tram: string; // a small one, with proposals of a language model and groups to compare
+	freedom: string; // at its first step: two definitions of freedom
+	senses: string; // the same debate later, where a word is taken in two senses
 	concluded: string;
 	thesis: string; // the answer of the tram debate
 	group: string;

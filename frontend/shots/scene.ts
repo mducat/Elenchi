@@ -30,6 +30,28 @@ async function short(request: APIRequestContext, title: string, question: string
 	return { id: id as string, say, thesis, pro, con };
 }
 
+/** A debate about what freedom is: two definitions, what each implies and an objection. Past its first step, two claims take the word in different senses. */
+async function words(request: APIRequestContext, arguing: boolean) {
+	const { id } = await api(request, 'lea', 'POST', '/debates', { title: 'La liberté et la loi', question: 'La liberté suppose-t-elle des lois ?', kind: 'DELIBERATION', language: 'fr', defining: true, answers: ['La liberté suppose des lois'] });
+	const at = `/debates/${id}/concepts`;
+	const { id: freedom, statement_id: alone } = await api(request, 'lea', 'POST', at, { name: 'liberté', meaning: 'Être libre, c’est ne pas être contraint par autrui' });
+	const { statement_id: ruled } = await api(request, 'hugo', 'POST', `${at}/${freedom}/meanings`, { text: 'Être libre, c’est obéir à des règles qu’on s’est données' });
+	await api(request, 'amina', 'POST', at, { name: 'loi' });
+	const say = (who: string, meaning: string, as: string, text: string) => api(request, who, 'POST', `${at}/${freedom}/meanings/${meaning}/claims`, { as, text });
+	await say('lea', alone, 'IMPLICATION', 'Toute loi réduit la liberté de quelqu’un');
+	await say('lea', alone, 'IMPLICATION', 'Un ermite est plus libre qu’un citoyen');
+	await say('hugo', alone, 'AGAINST', 'On peut être seul et rester esclave de ses envies');
+	await say('hugo', ruled, 'IMPLICATION', 'Voter la loi fait partie de la liberté');
+	if (!arguing) return id as string;
+	await api(request, 'lea', 'POST', `/debates/${id}/arguing`);
+	const thesis: string = (await api(request, 'lea', 'GET', `/debates/${id}/answers`)).answers[0].statement_id;
+	const con = await api(request, 'lea', 'POST', `/debates/${id}/statements`, { text: 'Une loi enlève toujours un peu de liberté', kind: 'FACT', language: 'fr' });
+	await api(request, 'lea', 'POST', '/conflicts', { debate_id: id, kind: 'REBUT', source_statement_id: con.id, target_statement_id: thesis, rationale: 'La loi contraint' });
+	await api(request, 'lea', 'PUT', `${at}/${freedom}/uses/${con.id}`, { meaning_id: alone });
+	await api(request, 'lea', 'PUT', `${at}/${freedom}/uses/${thesis}`, { meaning_id: ruled });
+	return id as string;
+}
+
 test('the scene', async ({ request }) => {
 	// Written once per database: the next pictures show the same debates.
 	try {
@@ -58,12 +80,14 @@ test('the scene', async ({ request }) => {
 	const { snapshot_hash } = await api(request, 'lea', 'GET', `/debates/${done.id}/synthesis`);
 	await api(request, 'lea', 'POST', `/debates/${done.id}/conclusions`, { snapshot_hash });
 
+	const [freedom, senses] = [await words(request, false), await words(request, true)];
+
 	const group = await api(request, 'lea', 'POST', '/groups', { name: 'Conseil de quartier', description: 'Les débats du quartier' });
 	await api(request, 'hugo', 'POST', '/groups/join', { code: group.invite_code });
 	await api(request, 'lea', 'POST', '/debates', { title: 'Les horaires du parc', question: 'Faut-il ouvrir le parc la nuit ?', kind: 'DELIBERATION', language: 'fr', group_id: group.id, visibility: 'PRIVATE' });
 
 	const [action] = await api(request, ADMIN, 'GET', '/moderation/actions?appeals=false');
-	const scene: Scene = { posts, heated, tram: tram.id, concluded: done.id, thesis: tram.thesis, group: group.id, invite: group.invite_code, action: action.id };
+	const scene: Scene = { posts, heated, tram: tram.id, freedom, senses, concluded: done.id, thesis: tram.thesis, group: group.id, invite: group.invite_code, action: action.id };
 	mkdirSync(OUT, { recursive: true });
 	writeFileSync(SCENE, JSON.stringify(scene, null, '\t'));
 });

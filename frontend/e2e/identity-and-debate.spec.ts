@@ -18,6 +18,7 @@ test('choose a handle, open a debate and post to it', async ({ browser }) => {
 	await page.getByRole('button', { name: 'Start a debate', exact: true }).last().click();
 	await page.locator('#t').fill(title);
 	await page.locator('#q').fill('Should the city build protected bike lanes on the main avenues?');
+	await page.getByLabel('Start by defining the concepts').uncheck();
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
 	await expect(page).toHaveURL(/\/debates\/[0-9a-f-]{36}$/);
 	await expect(page.getByRole('heading', { level: 1 })).toContainText('protected bike lanes');

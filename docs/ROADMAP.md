@@ -12,6 +12,7 @@ What a run through a whole debate showed to be missing first.
 | | Step | Notes |
 |---|---|---|
 | ✅ | **Start from the question** | A debate lists its possible answers. Every claim is linked to one of them, for or against, and the overview and the main claims start there. |
+| ✅ | **Defining the concepts** | A debate lists the words its question turns on, each with competing definitions that can be accepted, contested and followed to what they imply. A new debate starts there, and goes on to the arguments when people decide to. A disagreement whose two sides take a word in different senses is pointed out. |
 | ✅ | **Replying** | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
 | ✅ | **Correcting oneself** | Edit or withdraw one's post, claim, argument or objection, with its history; a refusal gives its reason and can be reviewed by somebody else. |
 | ⬜ | A trial with three to five people | On a real subject, to see where they get stuck. Put off: they need to reach the application first. |

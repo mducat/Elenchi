@@ -18,7 +18,7 @@ func ValidKind(k string) bool {
 }
 
 // CatalogVersion identifies the scheme catalog used for a snapshot.
-const CatalogVersion = "schemes-2026.10-1"
+const CatalogVersion = "schemes-2026.12-1"
 
 // CriticalQuestionTemplate is an approved, versioned critical question (§6.1 step 7).
 type CriticalQuestionTemplate struct {
@@ -106,6 +106,16 @@ var Catalog = map[string]Scheme{
 			{"an_differences", "Are there relevant differences between the two cases?", "INFERENCE"},
 			{"an_holds", "Is it actually true in the case used for comparison?", "PREMISE"},
 			{"an_counter", "Is there a similar case where it does not hold?", "INFERENCE"},
+		},
+	},
+	"definition": {
+		ID: "definition", Version: "1", Name: "Argument from definition",
+		Description: "Taken in this sense, X has property P; so what is said of X follows from what the word means.",
+		Premises:    []string{"DEFINITION"},
+		Questions: []CriticalQuestionTemplate{
+			{"df_sense", "Is this the sense in which the word is taken in the rest of the debate?", "PREMISE"},
+			{"df_follows", "Does it follow from the definition alone, or from something that is not said?", "INFERENCE"},
+			{"df_other", "Would the conclusion still hold with another definition of the word?", "CONCLUSION"},
 		},
 	},
 	"sign": {

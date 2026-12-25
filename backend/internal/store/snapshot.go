@@ -56,6 +56,10 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	if err != nil {
 		return nil, err
 	}
+	meanings, err := q.ListMeanings(ctx, debateID)
+	if err != nil {
+		return nil, err
+	}
 
 	// Collect every referenced statement id and resolve to current versions.
 	var refs []uuid.UUID
@@ -225,6 +229,16 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	}
 	for _, a := range answers {
 		s.Answers = append(s.Answers, a.CurrentID.String())
+	}
+	// What says what a concept means is a definition, however it was read when it was written.
+	defines := map[string]bool{}
+	for _, m := range meanings {
+		defines[m.CurrentID.String()] = true
+	}
+	for i := range s.Statements {
+		if defines[s.Statements[i].ID] {
+			s.Statements[i].Kind = "DEF"
+		}
 	}
 	s.Normalize()
 	return s, nil

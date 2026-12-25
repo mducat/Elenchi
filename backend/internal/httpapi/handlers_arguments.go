@@ -50,6 +50,9 @@ func createInference(ctx context.Context, q *db.Queries, ni newInference) (db.In
 	if len(premises) == 0 {
 		return db.Inference{}, nil, errUnprocessable("no_premise", "an inference needs at least one premise")
 	}
+	if err := aboutConcepts(ctx, q, ni.DebateID, append([]uuid.UUID{ni.Conclusion}, premises...)...); err != nil {
+		return db.Inference{}, nil, err
+	}
 	// Canonical statements may be reused across debates; attach them to this one.
 	for _, id := range append(append([]uuid.UUID{}, premises...), ni.Conclusion) {
 		if err := inDebate(ctx, q, ni.DebateID, id); err != nil {
@@ -183,6 +186,9 @@ func inDebate(ctx context.Context, q *db.Queries, debate, claim uuid.UUID) error
 // createConflict publishes an objection as PROPOSED and tells the author of what it targets.
 // Must run in a tx.
 func createConflict(ctx context.Context, q *db.Queries, p db.CreateConflictParams) (db.Conflict, error) {
+	if err := aboutConcepts(ctx, q, p.DebateID, p.SourceStatementID.UUID, p.TargetStatementID.UUID, p.SourceInferenceID.UUID, p.TargetInferenceID.UUID); err != nil {
+		return db.Conflict{}, err
+	}
 	for _, id := range []uuid.NullUUID{p.SourceStatementID, p.TargetStatementID} {
 		if id.Valid {
 			if err := inDebate(ctx, q, p.DebateID, id.UUID); err != nil {
@@ -302,7 +308,7 @@ func (s *Server) AnswerCriticalQuestion(ctx context.Context, req api.AnswerCriti
 		if err != nil {
 			return err
 		}
-		if b.Mode == api.CriticalQuestionAnswerModeCONCEDE {
+		if b.Mode == api.CONCEDE {
 			if (!inf.CreatedBy.Valid || inf.CreatedBy.UUID != u.ID) && !isReviewer(u) {
 				return errForbidden("not_author", "only the inference author can concede a critical question")
 			}

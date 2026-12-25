@@ -33,7 +33,7 @@
 
 	// Nobody starts a post in a concluded debate. One that was being written then stays, to be kept.
 	onMount(() => {
-		if (onScreen.closed) writing = false;
+		if (onScreen.closed || onScreen.defining) writing = false;
 	});
 
 	const items = $derived(new Map(feed.items.map((i) => [i.contribution.id, i])));
@@ -160,21 +160,21 @@
 						{#each item.claims as x (x.id)}
 							<li>
 								<a href={`/debates/${debateId}?tab=arguments&point=${x.id}`}>{x.text}</a>
-								{#if writer.handle}<button class="reply" aria-label={t('reply.toThis', { x: x.text })} onclick={() => start({ post: c.id, do: 'reply', claim: x })}>{t('reply.button')}</button>{/if}
+								{#if writer.arguing}<button class="reply" aria-label={t('reply.toThis', { x: x.text })} onclick={() => start({ post: c.id, do: 'reply', claim: x })}>{t('reply.button')}</button>{/if}
 							</li>
 						{/each}
 					</ul>
 				</details>
 			{/if}
 			<p class="meta">
-				{#if writer.handle && !c.redacted && !c.withdrawn_at}<button class="reply" onclick={() => start({ post: c.id, do: 'reply' })}>{@render replyIcon()}{t('reply.button')}</button>{/if}
+				{#if writer.arguing && !c.redacted && !c.withdrawn_at}<button class="reply" onclick={() => start({ post: c.id, do: 'reply' })}>{@render replyIcon()}{t('reply.button')}</button>{/if}
 				{#if writer.handle && mine(item) && item.pending && (task?.post !== c.id || task.do !== 'check')}
 					<button class="reply" onclick={() => start({ post: c.id, do: 'check' })}>{t('debate.checkBreakdown', { n: item.pending })}</button>
 				{/if}
 				{#each item.signals as s}<span class="chip">{tOr(`signal.${s}`, s.toLowerCase())}</span>{/each}
 				{#if !mine(item)}<ReportButton targetType="contribution" targetId={c.id} />
 				{:else if writer.handle && c.withdrawn_at}<button class="reply" onclick={() => putBack(c.id)}>{t('withdraw.undo')}</button>
-				{:else if writer.handle}
+				{:else if writer.arguing}
 					<button class="reply" onclick={() => start({ post: c.id, do: 'edit' })}>{t('post.edit')}</button>
 					<button class="reply" onclick={() => start({ post: c.id, do: 'withdraw' })}>{t('withdraw.button')}</button>
 				{/if}

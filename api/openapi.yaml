@@ -22,6 +22,7 @@ tags:
   - name: vocabulary
   - name: deductions
   - name: answers
+  - name: concepts
   - name: tasks
   - name: acceptances
   - name: evaluations
@@ -794,6 +795,166 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/DebateAnswerLink'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/concepts:
+    get:
+      operationId: listDebateConcepts
+      tags: [concepts]
+      description: |
+        The notions that the debate rests on, what people take each of them to mean and what every
+        meaning implies, then the claims that use the word and where one word is taken in two senses.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The concepts of the debate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateConcepts'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addDebateConcept
+      tags: [concepts]
+      description: |
+        Names a notion to define, with a first meaning or not. 409 `already_concept` when the debate
+        has it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConceptCreate'}
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+                  statement_id: {type: string, format: uuid, description: The claim that gives the meaning}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/concepts/{conceptId}:
+    delete:
+      operationId: removeDebateConcept
+      tags: [concepts]
+      description: |
+        Takes a concept off the list, for whoever opened the debate, a reviewer or a group moderator,
+        and for the person who added it as long as nobody else gave it a meaning. The claims stay.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: conceptId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/concepts/{conceptId}/meanings:
+    post:
+      operationId: addConceptMeaning
+      tags: [concepts]
+      description: |
+        Gives a concept another meaning: a new claim, or one of the debate. Several can compete.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: conceptId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DebateAnswerCreate'}
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateAnswerLink'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/concepts/{conceptId}/meanings/{statementId}:
+    delete:
+      operationId: removeConceptMeaning
+      tags: [concepts]
+      description: |
+        Takes a meaning off its concept (the person who added it, who opened the debate, a reviewer or
+        a group moderator). The claim stays in the debate, with what is said of it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: conceptId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/concepts/{conceptId}/meanings/{statementId}/claims:
+    post:
+      operationId: linkClaimToMeaning
+      tags: [concepts]
+      description: |
+        Says what a claim does to a meaning: IMPLICATION, it follows from it, which is published as an
+        argument that starts from the meaning; AGAINST, it objects to it; FOR, it backs it. Others then review it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: conceptId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MeaningClaimCreate'}
+      responses:
+        '201':
+          description: Linked (PROPOSED until validated by another participant)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateAnswerLink'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/concepts/{conceptId}/uses/{statementId}:
+    put:
+      operationId: setConceptUse
+      tags: [concepts]
+      description: |
+        Says in which sense a claim takes the word, or that it is not known any more (no `meaning_id`).
+        Anybody can say it first; its author or a reviewer can then correct it. It changes nothing that
+        is computed: it shows where people talk about different things.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: conceptId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                meaning_id: {type: string, format: uuid}
+      responses:
+        '204': {description: Said}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/arguing:
+    post:
+      operationId: startArguing
+      tags: [concepts]
+      description: |
+        Ends the first step of a debate that starts with its concepts: from then on people argue. For
+        whoever opened the debate, a reviewer or a group moderator at any time, and for anybody once a
+        concept has a meaning. The rules of the debate can bring the step back.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The debate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Debate'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/links:
@@ -2350,8 +2511,13 @@ components:
         open it to them later. Models read public debates only.
     DebateSettings:
       type: object
-      required: [participants, conclude, reopen, themes, repeats, llm_gaps]
+      required: [participants, defining, conclude, reopen, themes, repeats, llm_gaps]
       properties:
+        defining:
+          type: boolean
+          description: |
+            The debate is at its first step, its concepts: arguments and objections are refused with 409
+            `define_first` unless they bear on a meaning or follow from one, and so are posts. No by default.
         participants: {$ref: '#/components/schemas/Participants'}
         conclude: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may conclude the debate. RUNNERS by default.}
         reopen: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may reopen it. ANYONE by default.}
@@ -2468,6 +2634,7 @@ components:
           description: The possible answers to the question, in order
         themes: {$ref: '#/components/schemas/Themes'}
         participants: {$ref: '#/components/schemas/Participants'}
+        defining: {type: boolean, default: false, description: Start with the concepts (see `DebateSettings`)}
         group_id: {type: string, format: uuid, description: Create the debate inside one of your groups}
         visibility:
           type: string
@@ -2682,11 +2849,12 @@ components:
         last_used_at: {type: string, format: date-time}
     LLMGapKind:
       type: string
-      enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY]
+      enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY, MEANING, IMPLICATION]
       description: |
         What is missing: ANSWER, a possible answer to the question of the debate; REASON, something for
         a possible answer, or for a claim that others lead to when none is listed; OBJECTION, something against it; QUESTION, the reply to a critical question
-        about an argument; REPLY, something against a claim that objects to another.
+        about an argument; REPLY, something against a claim that objects to another; MEANING, what a
+        concept of the debate means, or a concept to add with its meaning; IMPLICATION, what follows from a meaning.
     LLMDebateItem:
       type: object
       required: [id, title, question, language, participants, created_at]
@@ -2734,7 +2902,7 @@ components:
         next_cursor: {type: string}
     LLMDebate:
       type: object
-      required: [id, title, question, kind, language, participants, claims, answers, unlinked, arguments, objections, gaps]
+      required: [id, title, question, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, gaps]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -2742,6 +2910,10 @@ components:
         kind: {$ref: '#/components/schemas/QuestionKind'}
         language: {type: string}
         participants: {$ref: '#/components/schemas/Participants'}
+        defining: {type: boolean, description: 'The debate is at its first step: only what bears on its concepts can be written'}
+        concepts:
+          type: array
+          items: {$ref: '#/components/schemas/LLMConcept'}
         claims:
           type: array
           items: {$ref: '#/components/schemas/LLMClaim'}
@@ -2759,12 +2931,20 @@ components:
           type: array
           items: {$ref: '#/components/schemas/LLMObjection'}
         gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
+    LLMConcept:
+      type: object
+      required: [id, name, meanings]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        meanings: {type: array, items: {type: string, format: uuid}, description: The claims that say what it means}
     LLMGap:
       type: object
       required: [kind, attempts]
       properties:
         kind: {$ref: '#/components/schemas/LLMGapKind'}
-        target: {type: string, format: uuid, description: To send back with a proposal; none for ANSWER}
+        target: {type: string, format: uuid, description: 'To send back with a proposal; none for ANSWER, nor for the MEANING of a concept to add'}
+        concept: {type: string, description: The concept to define (MEANING only)}
         claim: {$ref: '#/components/schemas/ClaimRef'}
         question: {type: string, description: The critical question (QUESTION only)}
         argument: {type: string, format: uuid, description: The argument that the question is about (QUESTION only)}
@@ -2778,6 +2958,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
+        concept: {type: string, description: The concept to add}
         status: {type: string, enum: [WAITING, DISMISSED, ADDED], description: 'DISMISSED: at least one person did not want it'}
     LLMProposalCreate:
       type: object
@@ -2785,6 +2966,7 @@ components:
       properties:
         kind: {$ref: '#/components/schemas/LLMGapKind'}
         target: {type: string, format: uuid}
+        concept: {type: string, minLength: 2, maxLength: 60, description: 'The concept to add with this meaning (MEANING without a target)'}
         text: {type: string, minLength: 3, maxLength: 500, description: 'One claim, in the language of the debate'}
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
     LLMProposal:
@@ -2795,6 +2977,7 @@ components:
         kind: {$ref: '#/components/schemas/LLMGapKind'}
         claim: {$ref: '#/components/schemas/ClaimRef'}
         question: {type: string}
+        concept: {type: string, description: What is defined (MEANING only)}
         text: {type: string}
         in_debate: {type: boolean, description: 'A claim of the debate already says this: adding it only links it'}
         note: {type: string}
@@ -2860,6 +3043,95 @@ components:
           description: |
             While the debate lists no answer: those its question names, then the claims it argues for.
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
+    DebateConcepts:
+      type: object
+      required: [concepts, clashes, suggested, can_start_arguing]
+      properties:
+        concepts: {type: array, items: {$ref: '#/components/schemas/Concept'}}
+        clashes:
+          type: array
+          description: Arguments and objections whose two sides take a word in different senses
+          items: {$ref: '#/components/schemas/ConceptClash'}
+        suggested:
+          type: array
+          description: What the question of the debate talks about and that nobody listed. In French only.
+          items: {$ref: '#/components/schemas/SuggestedConcept'}
+        can_start_arguing: {type: boolean, description: The debate is at its first step and the caller can end it}
+    Concept:
+      type: object
+      required: [id, name, meanings, uses, removable]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        author: {type: string}
+        meanings: {type: array, items: {$ref: '#/components/schemas/ConceptMeaning'}}
+        uses:
+          type: array
+          description: The claims that use the word or that somebody says rest on it, but for its meanings
+          items: {$ref: '#/components/schemas/ConceptUse'}
+        removable: {type: boolean, description: The caller may take it off the list}
+    ConceptMeaning:
+      type: object
+      required: [statement_id, canonical_id, text, reasons, objections, implications, removable]
+      properties:
+        statement_id: {type: string, format: uuid}
+        canonical_id: {type: string, format: uuid, description: The first version of the claim}
+        text: {type: string}
+        author: {type: string}
+        model: {type: string, description: The language model that proposed it}
+        reasons: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
+        objections: {type: array, items: {$ref: '#/components/schemas/AnswerMove'}}
+        implications:
+          type: array
+          description: What follows from it
+          items: {$ref: '#/components/schemas/Implication'}
+        removable: {type: boolean, description: The caller may take it off the concept}
+    Implication:
+      type: object
+      required: [id, claim, reviewed]
+      properties:
+        id: {type: string, format: uuid, description: The argument}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        author: {type: string}
+        reviewed: {type: boolean, description: Somebody else validated it; otherwise it does not count yet}
+    SuggestedConcept:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        definition: {type: string, description: That of the common dictionary}
+    ConceptUse:
+      type: object
+      required: [claim, follows, settable]
+      properties:
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        meaning_id: {type: string, format: uuid, description: The sense it takes the word in, when it is known}
+        follows: {type: boolean, description: 'Nobody said it: the claim follows from this meaning'}
+        settable: {type: boolean, description: The caller can say it}
+    ConceptClash:
+      type: object
+      required: [concept_id, kind, id, from, from_meaning, to, to_meaning]
+      properties:
+        concept_id: {type: string, format: uuid}
+        kind: {type: string, enum: [ARGUMENT, OBJECTION]}
+        id: {type: string, format: uuid, description: The argument or the objection}
+        from: {$ref: '#/components/schemas/ClaimRef'}
+        from_meaning: {type: string, format: uuid}
+        to: {$ref: '#/components/schemas/ClaimRef'}
+        to_meaning: {type: string, format: uuid}
+    ConceptCreate:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 60}
+        meaning: {type: string, minLength: 3, maxLength: 500}
+    MeaningClaimCreate:
+      type: object
+      required: [as]
+      properties:
+        as: {type: string, enum: [IMPLICATION, FOR, AGAINST], x-enum-varnames: [ASIMPLICATION, ASFOR, ASAGAINST]}
+        text: {type: string, minLength: 3, maxLength: 1000}
+        statement_id: {type: string, format: uuid}
     DebateAnswer:
       type: object
       required: [statement_id, text, kind, standing, reasons, objections, removable]

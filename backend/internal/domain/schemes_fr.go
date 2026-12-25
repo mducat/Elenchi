@@ -13,6 +13,7 @@ var schemesFR = map[string]schemeText{
 	"practical_reasoning":  {"Raisonnement pratique (fondé sur des valeurs)", "Dans les circonstances C, faire l’action A atteint le but G, qui promeut la valeur V ; donc A doit être fait."},
 	"expert_opinion":       {"Argument d’autorité experte", "E est expert du domaine D ; E affirme A ; donc A."},
 	"analogy":              {"Argument par analogie", "Le cas C1 est semblable au cas C2 ; A est vrai dans C1 ; donc A est vrai dans C2."},
+	"definition":           {"Argument par la définition", "Pris dans ce sens, le mot X a la propriété P ; donc ce qu’on dit de X découle de ce que le mot veut dire."},
 	"sign":                 {"Argument par l’indice", "Trouver B est généralement un indice de A ; B est constaté ; donc A."},
 }
 
@@ -47,6 +48,10 @@ var questionsFR = map[string]string{
 	"an_differences": "Y a-t-il des différences pertinentes entre les deux cas ?",
 	"an_holds":       "Est-ce vraiment vrai dans le cas pris pour comparaison ?",
 	"an_counter":     "Existe-t-il un cas semblable où cela ne se vérifie pas ?",
+
+	"df_sense":   "Est-ce le sens dans lequel le mot est pris dans le reste du débat ?",
+	"df_follows": "Est-ce que cela découle de la seule définition, ou de quelque chose qui n’est pas dit ?",
+	"df_other":   "La conclusion tiendrait-elle encore avec une autre définition du mot ?",
 
 	"si_strength": "Quelle est la force du lien entre l’indice et ce qu’il signale ?",
 	"si_other":    "D’autres événements expliqueraient-ils l’indice de façon plus fiable ?",

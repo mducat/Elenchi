@@ -142,6 +142,12 @@ in the debate in other words.
 
 ## Overview, answer assessment and sign-in
 
+- **Concepts** (`/debates/{id}/concepts`, `handlers_concepts.go`): what a word means in a
+  debate is a claim like any other, so it is accepted, contested and reworded the same way,
+  and what it implies is an argument of the `definition` scheme. In which sense a claim takes
+  the word is said by people (or follows from the one definition that implies it) and changes
+  no calculation: it only shows where two sides talk about different things. While
+  `settings.defining` is on, only what bears on a definition can be argued.
 - **Possible answers** (`/debates/{id}/answers`, `internal/argumentation/answers.go`,
   migration 0014): a debate starts from the answers to its question, proposed from its words
   when it is opened ("Faut-il fermer le centre ou instaurer un péage ?" names two). Arguments

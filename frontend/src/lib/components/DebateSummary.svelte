@@ -76,7 +76,7 @@
 			(c.link === 'supports' ? answer?.reasons.find((m) => m.id === c.argument!.id) : answer?.objections.find((m) => m.claims[0].id === c.id))?.state ??
 			(c.pending ? 'PENDING' : 'HOLDS');
 		const side = (title: string, points: Point[], show: number, add?: { label: string; field: string; side: 'FOR' | 'AGAINST' }) => ({
-			title, show, add: answer && writer.handle ? add : undefined,
+			title, show, add: answer && writer.arguing ? add : undefined,
 			points: points.map((c) => ({ c, state: state(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
 		});
 		return [

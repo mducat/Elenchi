@@ -44,6 +44,13 @@
 				options={PARTICIPANTS.filter((p) => p !== 'MODELS' || debate!.visibility === 'PUBLIC').map((p) => ({ value: p, label: `${t(`participants.${p}`)}. ${t(`participants.${p}.hint`)}` }))} />
 		</section>
 		<section>
+			<h2>{t('concepts.title')}</h2>
+			<fieldset aria-describedby="defining-hint">
+				<legend class="visually-hidden">{t('concepts.title')}</legend>
+				<label><input type="checkbox" bind:checked={rules.defining} /><span>{t('rules.defining')}<small id="defining-hint">{t('rules.defining.hint')}</small></span></label>
+			</fieldset>
+		</section>
+		<section>
 			<h2>{t('rules.who')}</h2>
 			<ChoiceField legend={t('rules.conclude')} options={who} bind:value={rules.conclude} />
 			<ChoiceField legend={t('rules.reopen')} hint={t('rules.reopen.hint')} options={who} bind:value={rules.reopen} />

@@ -4,7 +4,7 @@ import { track } from './pending';
 import type {
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, Evaluation, Feed, Graph, Inference,
-	ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	ClaimElsewhere, LinkedDebate, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, Deduction, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
@@ -50,6 +50,13 @@ export const api = {
 
 	/** The answers a question names. */
 	readAnswers: (question: string, language: string) => request<{ answers: string[] }>('POST', '/analysis/answers', { question, language }, false),
+	/** The debates whose question is close to one being written. */
+	similarDebates: (question: string, language: string) => request<LinkedDebate[]>('POST', '/analysis/debates', { question, language }, false),
+	/** Its claims that other debates have too. */
+	links: (debateId: string) => request<ClaimElsewhere[]>('GET', `/debates/${debateId}/links`),
+	/** Says that two claims of different debates are the same. */
+	linkClaims: (id: string, other: string) => request<void>('PUT', `/statements/${id}/links/${other}`),
+	unlinkClaims: (id: string, other: string) => request<void>('DELETE', `/statements/${id}/links/${other}`),
 	answers: (debateId: string) => request<DebateAnswers>('GET', `/debates/${debateId}/answers`),
 	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
 	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),

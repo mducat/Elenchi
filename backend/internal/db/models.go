@@ -1186,6 +1186,13 @@ type AppUser struct {
 	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type ClaimLink struct {
+	A         uuid.UUID          `json:"a"`
+	B         uuid.UUID          `json:"b"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type ClaimSet struct {
 	ID        uuid.UUID          `json:"id"`
 	UserID    uuid.UUID          `json:"user_id"`

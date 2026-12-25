@@ -26,6 +26,8 @@ const (
 	StatementCreated            = "StatementCreated"
 	StatementRevised            = "StatementRevised"
 	StatementMerged             = "StatementMerged"
+	StatementLinked             = "StatementLinked"
+	StatementUnlinked           = "StatementUnlinked"
 	SourceAttached              = "SourceAttached"
 	InferenceProposed           = "InferenceProposed"
 	InferenceReviewed           = "InferenceReviewed"

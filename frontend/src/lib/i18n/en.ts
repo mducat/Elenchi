@@ -771,6 +771,13 @@ export const en = {
 	'steps.sources': { one: '{n} source', other: '{n} sources' },
 	'steps.noSource': 'Sources and history',
 	'steps.why': 'Why it is an objection: {x}',
+	'steps.sides': 'For or against',
+	'steps.side.all': 'All',
+	'steps.side.for': 'For',
+	'steps.side.against': 'Against',
+	'steps.manyOrder': 'The most developed first, a reason then an objection. What awaits a review comes after.',
+	'steps.showAll': 'Show all {n}',
+	'steps.restHint': 'Open this point to see the whole list',
 	'steps.gone': 'This point is no longer among the arguments: it was withdrawn, set aside or reworded.',
 
 	// ---- correcting oneself -------------------------------------------------------

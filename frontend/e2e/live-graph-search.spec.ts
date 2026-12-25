@@ -72,3 +72,30 @@ test('search finds debates and claims, with Ctrl+K from anywhere', async ({ brow
 	await expect(claims.getByRole('link', { name: `About the ${word}` })).toBeVisible();
 	await expect(page.locator('mark', { hasText: word }).first()).toBeVisible();
 });
+
+test('a long list of reasons is cut, then shown whole or one side at a time', async ({ browser, request }) => {
+	const me = handle('long');
+	const debate = await newDebate(request, me, { answers: ['The city should build protected lanes'] });
+	const { answers } = await api(request, me, 'GET', `/debates/${debate.id}/answers`);
+	const thesis = answers[0].statement_id;
+	const claim = async (text: string) =>
+		(await api<{ id: string }>(request, me, 'POST', `/debates/${debate.id}/statements`, { text, kind: 'FACT', language: 'en' })).id;
+	for (let i = 1; i <= 13; i++) {
+		await api(request, me, 'POST', `/debates/${debate.id}/inferences`, { scheme: 'consequences', premise_ids: [await claim(`Reason number ${i}`)], conclusion_id: thesis });
+	}
+	await api(request, me, 'POST', '/conflicts', { debate_id: debate.id, kind: 'REBUT', source_statement_id: await claim('Lanes cost too much'), target_statement_id: thesis, rationale: 'The money is needed elsewhere' });
+
+	const page = await pageAs(browser, me);
+	await page.goto(`/debates/${debate.id}`);
+	await page.getByRole('link', { name: '+ 10 more' }).click(); // from the overview
+	const reasons = page.locator('.group').getByText(/Reason number/);
+	const objection = page.locator('.group').getByText('Lanes cost too much');
+	await expect(objection).toBeVisible();
+	await expect(reasons).toHaveCount(7);
+	await page.getByRole('button', { name: 'Show all 14' }).click();
+	await expect(reasons).toHaveCount(13);
+	await page.getByRole('button', { name: 'Against 1' }).click();
+	await expect(reasons).toHaveCount(0);
+	await expect(objection).toBeVisible();
+	await expect(page.getByRole('button', { name: '+ 2 more' })).toBeVisible();
+});

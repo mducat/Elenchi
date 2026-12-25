@@ -4,7 +4,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, pathTo, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
+	import { inOrder, isObjection, MANY, pathTo, typeOf, type Argument, type Point, type Reading } from '$lib/argumentTree';
 	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -48,6 +48,8 @@
 		at = first;
 		failed = '';
 		task = told = null;
+		side = 'all';
+		whole = false;
 		kept = way.filter((p) => before.has(p.key)).length;
 		const url = new URL(location.href);
 		url.searchParams.set('point', first);
@@ -115,12 +117,22 @@
 	const groups = $derived.by(() => {
 		const out: Group[] = [];
 		for (const p of current?.children ?? []) {
-			const of = p.argument?.id ?? '';
-			if (out.at(-1)?.key !== of) out.push({ key: of, argument: p.argument, points: [] });
+			if (!out.length || out.at(-1)!.argument?.id !== p.argument?.id) out.push({ key: p.argument?.id ?? p.key, argument: p.argument, points: [] });
 			out.at(-1)!.points.push(p);
 		}
 		return out;
 	});
+	// When there are many, the first ones only, and one side at a time if the reader wants to.
+	const SHOWN = 8;
+	type Side = 'all' | 'for' | 'against';
+	const many = $derived((current?.children.length ?? 0) > MANY);
+	let side = $state<Side>('all');
+	let whole = $state(false);
+	/** An objection to an argument is shown with it. */
+	const ON: Record<Side, (p: Point) => boolean> = { all: () => true, for: (p) => p.link === 'supports', against: isObjection };
+	const sides = $derived((['all', 'for', 'against'] as const).map((s) => ({ s, n: current?.children.filter(ON[s]).length ?? 0 })));
+	const listed = $derived(many ? groups.filter((g) => g.points.some(ON[side])) : groups);
+	const shown = $derived(many && !whole ? listed.slice(0, SHOWN) : listed);
 	/** The type its points share or, when they differ, that of the argument: the others say theirs. */
 	function typeFor(g: Group): string {
 		const own = new Set(g.points.filter((p) => p.link === 'supports').map(typeOf));
@@ -325,7 +337,15 @@
 
 			{#if groups.length}
 				<h2>{t('steps.continue')}</h2>
-				{#each groups as g (g.key)}
+				{#if many}
+					<div class="sides" role="group" aria-label={t('steps.sides')}>
+						{#each sides as { s, n } (s)}
+							<button aria-pressed={side === s} disabled={!n} onclick={() => { side = s; whole = false; }}>{t(`steps.side.${s}`)} <span>{n}</span></button>
+						{/each}
+					</div>
+					<p class="note order">{t('steps.manyOrder')}</p>
+				{/if}
+				{#each shown as g (g.key)}
 					{@const type = typeFor(g)}
 					<div class="group">
 						{#if g.argument}
@@ -352,6 +372,7 @@
 						{/each}
 					</div>
 				{/each}
+				{#if shown.length < listed.length}<button class="big" onclick={() => (whole = true)}>{t('steps.showAll', { n: sides.find((x) => x.s === side)!.n })}</button>{/if}
 			{:else if current.link}
 				<p class="end">{t('steps.end')}</p>
 			{/if}
@@ -429,6 +450,12 @@
 	.next .pending { font-size: .9rem; white-space: nowrap; }
 	.own { margin: -8px 0 6px 46px; font-size: .92rem; color: var(--ink-3); }
 	.end { margin: 28px 0 0; color: var(--ink-3); }
+
+	.sides { display: flex; flex-wrap: wrap; gap: 8px; }
+	.sides button { min-height: 44px; padding: 0 16px; border-radius: 999px; border-color: var(--field); background: transparent; font-size: 1rem; font-weight: 600; }
+	.sides button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+	.sides span { margin-left: 4px; font-weight: 400; }
+	p.order { margin: 10px 0 18px; }
 
 	/* ---- The whole debate. */
 	.right { position: sticky; top: 150px; padding-top: 4px; }

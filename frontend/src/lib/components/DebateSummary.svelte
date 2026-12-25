@@ -179,7 +179,7 @@
 								<ul class="points">
 									{#each side.points.slice(0, side.show) as { c, state } (c.key)}{@render row(c, c.id, c.text, NOTE[state] && t(NOTE[state]))}{/each}
 								</ul>
-								{#if side.points.length > side.show}<p class="rest">{t('summary.more', { n: side.points.length - side.show })}</p>{/if}
+								{#if side.points.length > side.show}<a class="rest" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.more', { n: side.points.length - side.show })}</a>{/if}
 							{/if}
 						{/each}
 						<div class="foot">
@@ -288,7 +288,7 @@
 	.point:hover { background: var(--paper); }
 	.point > :global(.dot) { width: 16px; height: 16px; margin-top: 3px; }
 	small { margin-left: .25rem; font-size: .88rem; color: var(--warn); white-space: nowrap; }
-	.rest { margin: 4px 0 0 28px; color: var(--ink-3); }
+	.rest { align-self: flex-start; margin: 0 0 0 18px; padding: 10px; color: var(--accent); }
 	.open { display: inline-flex; align-items: center; min-height: 44px; margin-top: auto; padding: 0 18px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }
 	.all { justify-self: start; }
 

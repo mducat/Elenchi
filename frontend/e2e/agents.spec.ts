@@ -61,7 +61,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
 	await expect(panel.getByRole('list', { name: 'Demandes du modérateur' }).last()).toHaveText('Demandé à l’agent contre : Dites qui livrera les commerces');
 	expect(log).toContain('Asked of you:\n- Dites qui livrera les commerces');
-	await expect(panel).toContainText('Ce qui est jugé le plus faisable\n– Le péage, selon les deux.');
+	await expect(panel).toContainText(/Ce qui est jugé le plus faisable\s*Le péage, selon les deux\./);
 	await expect(panel).toContainText('Bilan du modérateur');
 	await expect(panel).toContainText('Tout dépend des commerces.');
 	await expect(panel).toContainText('Le centre compte pour tous.');
@@ -165,7 +165,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await pairs.getByRole('button', { name: 'Dualistes et Matérialistes' }).click();
 	const pair = page.getByRole('region', { name: 'Dualistes et Matérialistes' });
 	await expect(pair).toContainText('Une lésion du cerveau change l’esprit');
-	await expect(pair).toContainText('Défendu : Dualistes.');
+	await expect(pair).toContainText('Dualistes défendent');
 	const table = page.getByRole('table');
 	const row = table.getByRole('row', { name: /sans neurones/ });
 	await expect(row).toContainText(/Conteste.*Défend.*a changé d’avis au tour 10.*Défend/s);

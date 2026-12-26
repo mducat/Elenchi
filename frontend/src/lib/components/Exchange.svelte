@@ -9,6 +9,7 @@
 	import { untrack } from 'svelte';
 	import type { DebateAnswers, Exchange } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
+	import Prose from './Prose.svelte';
 
 	/** `sub`: the debate is a sub-question of another one. */
 	let { debateId, version, open, answers, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; sub?: boolean } = $props();
@@ -108,7 +109,7 @@
 			{#if words.length}
 				<div>
 					<h3 id="words-h">{t('agents.words')}</h3>
-					<dl aria-labelledby="words-h">{#each words as w (w.number)}<dt>{w.camp ?? t(`agents.side.${w.role as 'FOR' | 'AGAINST'}`)}</dt><dd>{w.note}</dd>{/each}</dl>
+					<dl aria-labelledby="words-h">{#each words as w (w.number)}<dt>{w.camp ?? t(`agents.side.${w.role as 'FOR' | 'AGAINST'}`)}</dt><dd><Prose text={w.note ?? ''} /></dd>{/each}</dl>
 				</div>
 			{/if}
 			{#if granted.length}
@@ -129,7 +130,7 @@
 			{#each list as n (n.number)}
 				<dt>{n.number === summary ? t(updated ? 'agents.summaryUpdated' : 'agents.summary') : n.number === last?.updates_after ? t('agents.summaryBefore') : t('agents.note', { n: n.number })}</dt>
 				<dd>
-					{n.note}
+					{#if n.note}<Prose text={n.note} />{/if}
 					{#if n.directions.length}<ul aria-label={t('agents.directions')}>{#each n.directions as d}<li>{d}</li>{/each}</ul>{/if}
 					{#if n.asks?.length}<ul aria-label={t('agents.asks')}>{#each n.asks as a}<li>{t(last?.between_camps ? 'agents.asks.CAMP' : a.to === 'FOR' ? 'agents.asks.FOR' : 'agents.asks.AGAINST', { x: a.to })} {#if a.claim}<a href="/statements/{a.claim.id}">{a.text}</a>{:else}{a.text}{/if}</li>{/each}</ul>{/if}
 				</dd>
@@ -185,6 +186,6 @@
 	dl { display: grid; gap: 4px; max-width: 46rem; }
 	dt { font-weight: 650; }
 	h3 + dl { margin-top: 8px; }
-	ul { margin: 4px 0 0; padding-left: 1.2rem; }
-	dd { margin-bottom: 10px; white-space: pre-line; overflow-wrap: anywhere; }
+	ul { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 1.2rem; }
+	dd { margin-bottom: 18px; overflow-wrap: anywhere; }
 </style>

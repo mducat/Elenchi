@@ -5,6 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { campPairs, concessions, joined, stand, type Concession } from '$lib/camps';
 	import { t } from '$lib/i18n.svelte';
+	import { spaced } from '$lib/prose';
 	import { colours } from '$lib/theses';
 	import type { Exchange, Thesis } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
@@ -23,6 +24,8 @@
 	const pair = $derived(pairs.find((p) => key(p) === chosen) ?? pairs.reduce((best, p) => (p.apart.length > best.apart.length ? p : best), pairs[0]));
 	const given = $derived(concessions(x, theses));
 	const soFar = $derived(given.filter((g) => g.turn <= at || moment === null));
+	const SHOWN = 8; // of what was given, until the reader asks for the rest
+	let whole = $state(false);
 	const paint = $derived(colours(theses, camps.map((c) => c.name)));
 	const colour = (camp: string) => paint({ model: `(${camp})` });
 	const debate = $derived(`/debates/${x.debate_id}`);
@@ -98,25 +101,24 @@
 	{#if pair}
 		<section class="card" aria-labelledby="pair-h">
 			<h3 id="pair-h">{t('camps.pair', { a: pair.a, b: pair.b })}</h3>
-			<div class="sides">
-				<div>
-					<h4>{t('camps.both')}</h4>
-					{#if pair.same.length}<ul>{#each pair.same as s (s.issue.id)}<li>{s.holds ? '' : t('camps.bothContest')}{s.issue.text}</li>{/each}</ul>{:else}<p class="dim">{t('camps.nothingShared')}</p>{/if}
-				</div>
-				<div>
-					<h4>{t('camps.between')}</h4>
-					{#if pair.apart.length}<ul>
-						{#each pair.apart as s (s.issue.id)}
-							<li>{s.issue.text}
-								{#each [s.holds, s.contests] as who (who)}
-									{@const now = stand(s.issue, who, at)}
-									<span class="dim">{t(who === s.holds ? 'camps.heldBy' : 'camps.contestedBy', { x: who })}{#if now?.reason}{' '}{now.reason}{/if}</span>
-								{/each}
-							</li>
-						{/each}
-					</ul>{:else}<p class="dim">{t('camps.nothingApart')}</p>{/if}
-				</div>
-			</div>
+			<h4>{t('camps.both')}</h4>
+			{#if pair.same.length}<ul class="same">{#each pair.same as s (s.issue.id)}<li>{s.holds ? '' : t('camps.bothContest')}{spaced(s.issue.text)}</li>{/each}</ul>{:else}<p class="dim">{t('camps.nothingShared')}</p>{/if}
+			<h4 class="next">{t('camps.between')}</h4>
+			{#if pair.apart.length}<ul class="apart">
+				{#each pair.apart as s (s.issue.id)}
+					<li>
+						<strong>{spaced(s.issue.text)}</strong>
+						<div class="sides">
+							{#each [pair.a, pair.b] as who (who)}
+								<div style={colour(who)}>
+									<p><strong class="tag">{who}</strong> {t(who === s.holds ? 'camps.heldBy' : 'camps.contestedBy')}</p>
+									<p>{spaced(stand(s.issue, who, at)?.reason ?? '')}</p>
+								</div>
+							{/each}
+						</div>
+					</li>
+				{/each}
+			</ul>{:else}<p class="dim">{t('camps.nothingApart')}</p>{/if}
 			<a href="{debate}/graph?threads&camps={encodeURIComponent(key(pair))}">{t('camps.read')}</a>
 		</section>
 	{/if}
@@ -154,13 +156,14 @@
 			<h2 id="given-h">{t('camps.overTime')}</h2>
 			{#if soFar.length}
 				<ol>
-					{#each soFar as g, i (i)}
+					{#each whole ? soFar : soFar.slice(0, SHOWN) as g, i (i)}
 						<li style={colour(g.camp)}>
 							<span class="dim">{t('camps.turn', { n: g.turn })}</span>
 							<p><strong class="tag">{g.camp}</strong> {says(g)} {#if g.thesis}<a href="{debate}?tab=arguments&thesis={g.thesis}#step-{g.step}">{g.text}</a>{:else}{g.text}{/if}{#if g.why}<span class="dim why">{g.why}</span>{/if}</p>
 						</li>
 					{/each}
 				</ol>
+				{#if !whole && soFar.length > SHOWN}<button class="rest" onclick={() => (whole = true)}>{t('camps.givenRest', { n: soFar.length - SHOWN })}</button>{/if}
 			{:else}<p class="dim">{t('camps.noneGiven')}</p>{/if}
 		</section>
 	{/if}
@@ -213,22 +216,23 @@
 	.links button { position: absolute; display: grid; padding: 6px 14px; border-radius: 12px; background: var(--surface); transform: translate(-50%, -50%); font-size: .95rem; white-space: nowrap; }
 	button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 	.links .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-	.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-	.sides div { display: grid; gap: 6px; align-content: start; }
-	.sides ul { padding-left: 1.2rem; }
-	.sides li + li { margin-top: 8px; }
-	.sides li .dim { display: block; }
+	.same { display: grid; gap: 8px; max-width: 46rem; padding-left: 1.2rem; }
+	.next { margin-top: 12px; }
+	.apart { padding: 0; list-style: none; }
+	.apart li { display: grid; gap: 10px; padding: 18px 0; border-top: 1px solid var(--rule); }
+	.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 32px; }
+	.sides div { display: grid; gap: 6px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
 	.moment { display: grid; gap: 4px; max-width: 26rem; }
 	input[type='range'] { width: 100%; min-height: 32px; padding: 0; accent-color: var(--ink); }
 	table { width: 100%; border-collapse: collapse; }
 	th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; font-weight: 400; }
 	thead th, tfoot th { font-weight: 650; }
 	tbody th { min-width: 12rem; }
-	.name span, .tag { padding: 2px 10px; border-radius: 999px; background: var(--camp); color: var(--claim-ink); }
+	.name span, .tag { display: inline-block; max-width: 100%; padding: 2px 10px; border-radius: 12px; line-height: 1.35; background: var(--camp); color: var(--claim-ink); }
 	.mark { display: inline-block; padding: 2px 10px; border: 1px solid var(--ink-3); border-radius: 8px; }
 	.holds .mark { border-color: transparent; background: var(--camp); color: var(--claim-ink); font-weight: 600; }
 	td .dim { display: block; font-size: .9rem; }
-	ol { display: grid; gap: 10px; padding: 0; list-style: none; }
+	ol { display: grid; gap: 16px; padding: 0; list-style: none; }
 	ol li { display: grid; grid-template-columns: 5rem 1fr; gap: 10px; }
 	ol p { max-width: 46rem; overflow-wrap: anywhere; }
 	.why { display: block; margin-top: 2px; }
@@ -241,6 +245,8 @@
 	details { width: 100%; }
 	details form { margin-top: 14px; }
 	summary { cursor: pointer; font-weight: 600; }
+	td summary { font-weight: 400; }
+	.rest { justify-self: start; min-height: 44px; padding: 0 18px; }
 	.free button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }
 	@media (max-width: 760px) {
 		.map, .map.two { display: grid; gap: 10px; height: auto; }

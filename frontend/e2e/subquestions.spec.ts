@@ -67,7 +67,7 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 
 	// Its page leads back, and it opens none.
 	await card.getByRole('link', { name: 'Un impôt sur les fortunes tient-il sans accord mondial ?' }).click();
-	await expect(panel).toContainText('Ce que cela change pour le débat principal\n– La fuite n’est plus une objection de principe.');
+	await expect(panel).toContainText(/Ce que cela change pour le débat principal\s*La fuite n’est plus une objection de principe\./);
 	await expect(subs).toHaveCount(0);
 	await page.getByRole('link', { name: `← Retour à « ${d.title} »` }).click();
 
@@ -79,7 +79,7 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	await expect(panel).toContainText('Tout tient à la fuite des capitaux.'); // meanwhile
 	expect(await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE)).toContain('Échange terminé');
 	await expect(panel).toContainText('Bilan du modérateur, à jour des sous-questions');
-	await expect(panel).toContainText('La fuite des capitaux ne départage plus les camps.\n\nCe que les sous-questions ont établi\n– Quelques pays suffisent.');
+	await expect(panel).toContainText(/La fuite des capitaux ne départage plus les camps\.\s*Ce que les sous-questions ont établi\s*Quelques pays suffisent\./);
 	await expect(panel.getByText('Laisser faire précise sa position.')).toBeVisible();
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel).toContainText('Bilan d’avant les sous-questions');

@@ -299,7 +299,11 @@ func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestOb
 		if _, err := s.addCamp(ctx, q, d, x, camps, turns, c, true, actor, by); err != nil {
 			return err
 		}
-		if err := q.ExtendExchange(ctx, db.ExtendExchangeParams{ID: x.ID, MaxTurns: int32(limit)}); err != nil {
+		extended := db.ExtendExchangeParams{ID: x.ID, MaxTurns: int32(limit)}
+		if next := all[0].Next; next != nil {
+			extended.KeptTurn, extended.KeptBy = pg.Int4(next.Number), pg.TextPtr(next.Camp)
+		}
+		if err := q.ExtendExchange(ctx, extended); err != nil {
 			return err
 		}
 		if x.EndedAt.Valid { // the former secret may be lost

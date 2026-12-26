@@ -56,8 +56,8 @@ DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL AND number = $
 UPDATE llm_exchange SET closed_by = $2 WHERE id = $1;
 
 -- name: ExtendExchange :exec
--- It goes on again if it was over, or closing.
-UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1;
+-- It goes on again if it was over, or closing. The turn in progress, if any, stays the one of who writes it.
+UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1;
 
 -- name: ListDebateIssues :many
 SELECT * FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number;

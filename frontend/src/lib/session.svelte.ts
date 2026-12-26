@@ -5,7 +5,7 @@ import type { User } from './types';
 
 const KEY = 'elenchi.handle';
 /** The last migration that this site was written for. A Go test keeps it up to date. */
-const BUILD = '0037';
+const BUILD = '0038';
 
 function load(): string {
 	try {

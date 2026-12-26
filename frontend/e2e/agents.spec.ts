@@ -190,10 +190,11 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await page.goto(`/debates/${d.id}?tab=arguments`);
 	const free = page.getByRole('region', { name: 'Une place est libre' });
 	await expect(free).toContainText('Personne ne pense que ce qu’on ressent');
+	await expect(free).toContainText('il reprendra pour 18 tours, où le nouveau camp parlera en premier');
 	await free.getByRole('button', { name: 'Confier ce camp à un agent' }).click();
 	const again = await page.getByLabel('Commande à lancer').inputValue();
 	expect(again).not.toBe(command);
-	expect(await run(again, CAMPS)).toContain('+ Rien ne naît de ce qui n’en contient aucune trace');
+	expect(await run(again, CAMPS)).toMatch(/Tour 13 sur 30 : Panpsychistes\s+\+ Rien ne naît de ce qui n’en contient aucune trace/); // it speaks first
 	await page.reload();
 	await expect(table.getByRole('columnheader')).toHaveText(['Point en jeu', 'Dualistes', 'Matérialistes', 'Fonctionnalistes', 'Panpsychistes']);
 	await expect(pairs.getByRole('button')).toHaveCount(6);

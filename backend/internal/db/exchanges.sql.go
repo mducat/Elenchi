@@ -13,8 +13,8 @@ import (
 )
 
 const addCamp = `-- name: AddCamp :exec
-INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END)
+INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, why, after_turn, reopens, joined_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END)
 `
 
 type AddCampParams struct {
@@ -26,6 +26,7 @@ type AddCampParams struct {
 	Text        string        `json:"text"`
 	Why         pgtype.Text   `json:"why"`
 	AfterTurn   int32         `json:"after_turn"`
+	Reopens     bool          `json:"reopens"`
 }
 
 func (q *Queries) AddCamp(ctx context.Context, arg AddCampParams) error {
@@ -38,6 +39,7 @@ func (q *Queries) AddCamp(ctx context.Context, arg AddCampParams) error {
 		arg.Text,
 		arg.Why,
 		arg.AfterTurn,
+		arg.Reopens,
 	)
 	return err
 }
@@ -292,7 +294,7 @@ func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) 
 }
 
 const listDebateCamps = `-- name: ListDebateCamps :many
-SELECT exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at FROM llm_camp WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at, reopens FROM llm_camp WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateCamps(ctx context.Context, debateID uuid.UUID) ([]LlmCamp, error) {
@@ -314,6 +316,7 @@ func (q *Queries) ListDebateCamps(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Why,
 			&i.AfterTurn,
 			&i.JoinedAt,
+			&i.Reopens,
 		); err != nil {
 			return nil, err
 		}

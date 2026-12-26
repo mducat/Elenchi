@@ -3360,7 +3360,7 @@ components:
         why: {type: string, maxLength: 500, description: What the debate leaves open without it}
     LLMCamp:
       type: object
-      required: [number, name, text, joined, after_turn]
+      required: [number, name, text, joined, after_turn, reopens]
       properties:
         number: {type: integer}
         name: {type: string}
@@ -3369,6 +3369,7 @@ components:
         why: {type: string}
         joined: {type: boolean, description: 'No: the moderator proposes it, a person decides'}
         after_turn: {type: integer, description: How many turns were over when it was proposed or joined}
+        reopens: {type: boolean, description: 'The exchange was over when it joined, and went on for it'}
     LLMStanceCreate:
       type: object
       required: [issue, holds]
@@ -3413,6 +3414,7 @@ components:
         can_stop: {type: boolean, description: The caller may stop it}
         between_camps: {type: boolean}
         can_join: {type: boolean, description: The caller may have another camp join}
+        more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}
         camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
         issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
         created_at: {type: string, format: date-time}

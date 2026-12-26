@@ -137,6 +137,15 @@ your ally by itself: you may hold a point with one and dispute the next."""
 NEW = """
 You just joined the debate, because nobody held your position. First "open" with the thesis that sets you
 apart from every other camp, then object where one of theirs is wrong from where you stand."""
+LATE_ME = """
+You came late and have few turns: do not follow the old quarrels of the others. In each turn, object to theses of several
+camps, those that your answer contradicts the most, and answer first what is said against yours."""
+LATE = """
+{late} joined late and had few turns: it still has to be tested. What it says comes first under "Waiting for you". Unless
+everything there is answered, take up at least one of its theses in this turn, from where you stand, before your older quarrels."""
+LATE_CAMP = """
+{late} joined late and had few turns. Give your note to it first: say which of its theses each of the other camps has to
+answer, what it still owes to them, and leave the older quarrels for later."""
 STAND = """Under "Points at stake" are the points that set the camps apart. In "stances", say where your camp stands on those
 where it did not say yet: "holds" is true if you hold the point, false if you contest it. If what was said in the
 debate changes your mind on one, say so too, with the reason: it is no defeat, and it tells a reader what the debate
@@ -444,8 +453,13 @@ class Reading:
             for p, how in said:
                 self.above.setdefault(p, (c, how))
         self.points = [p for p in dict.fromkeys(p for a in self.answers for p, _ in self.under[a]) if p not in self.answers]
+        spoke = [t.get("camp") for t in exchange["turns"]]
+        most = max((spoke.count(c) for c in self.camps), default=0)
+        # The camps that joined on the way, until they spoke half as much as the others.
+        self.late = [c["name"] for c in exchange["camps"] if c["joined"] and c["after_turn"] > 1 and spoke.count(c["name"]) * 2 < most]
         max_turns, now = exchange["max_turns"], exchange["next"]["number"] if exchange.get("next") else 0
-        self.closing = max_turns - now <= max(3, max_turns // 5)  # time to finish what is started
+        since = max((c["after_turn"] for c in exchange["camps"] if c["joined"] and c.get("reopens")), default=0)  # it goes on from there
+        self.closing = max_turns - now <= max(3, (max_turns - since) // 5)  # time to finish what is started
         self.left = max_turns // 2 - len(self.points)  # points to open, so that some are gone into further
         self.loose = [p for p in self.points if self.objections(p) is not None]
         self.last_word = turn.get("closing", False)
@@ -501,7 +515,8 @@ class Reading:
             return [c for c in self.open if self.step(c, role)]
         own = [o for p in self.loose if self.role[p] == role for o in self.objections(p)[:1]]
         theirs = [p for p in self.loose if self.role[p] != role and not self.objections(p)]
-        return own + theirs + [a for a in self.answers if a != self.answer and not self.under[a]]
+        found = own + theirs + [a for a in self.answers if a != self.answer and not self.under[a]]
+        return sorted(found, key=lambda c: self.role[c] not in self.late)  # what a camp that joined late says comes first
 
     def last_words(self, role):
         """What the other side replied to one, on points that are worked out: the last steps of a thesis, which can be
@@ -710,6 +725,8 @@ class Reading:
         """How many texts the side whose turn it is keeps for what waits for it, and how many points it can open."""
         kept = min(KEPT, len(self.waiting(self.me)))
         room = min(LOOSE - len(self.loose), self.left)
+        if self.me in self.late and not self.closing:  # the debate has enough points, but few of its own
+            room = max(1, room)
         return kept, 1 if self.joins else 0 if self.closing else max(0, min(OPENED, MOST - kept, room))
 
     def can_propose(self):
@@ -721,6 +738,10 @@ class Reading:
         return not self.closing and len(added) < ANSWERS
 
 
+def named_camps(names):
+    return " and ".join(f"The camp “{n}”" if not i else f"the camp “{n}”" for i, n in enumerate(names))
+
+
 def instructions(reading, more):
     exchange, explore = reading.exchange, EXPLORE.format(looks=LOOKS) if more else ""
     turn, answer = exchange["next"], exchange.get("answer")
@@ -728,6 +749,8 @@ def instructions(reading, more):
     if turn["role"] != "MODERATOR":
         if turn["role"] == "CAMP":
             role = CAMP.format(name=reading.me, answer=f"the answer “{reading.claims[reading.answer]['text']}”") + (NEW if reading.joins and reading.points else "")
+            others = [c for c in reading.late if c != reading.me]
+            role += LATE_ME if reading.me in reading.late else LATE.format(late=named_camps(others)) if others and not reading.last_word else ""
         else:
             role = ROLES[turn["role"]].format(answer=named)
         if turn["phase"] == "DEFINE":
@@ -754,7 +777,7 @@ def instructions(reading, more):
     if turn["last"]:
         return fit(SUMMARY).format(answer=named, clearer=fit(CLEARER).strip())
     if reading.between:
-        missing = (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
+        missing = (LATE_CAMP.format(late=named_camps(reading.late)) if reading.late else "") + (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
         return fit(MODERATE).format(explore=explore, clearer=fit(CLEARER), directions=NO_AHEAD if reading.closing or reading.left <= 0 else fit(AHEAD), missing=missing)
     return MODERATE.format(answer=named, explore=explore, clearer=CLEARER, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
                            missing=(WORN if reading.far else "") + (MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.'))

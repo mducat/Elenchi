@@ -40,14 +40,17 @@ type side struct {
 
 func sideOf(t db.LlmTurn) side { return side{api.LLMRole(t.Role), t.Camp.String} }
 
-// sidesOf lists them in the order in which they speak. There is none yet between camps that nobody named.
+// sidesOf lists them in the order in which they speak: first a camp for which an exchange that was over goes on. There is none yet between camps that nobody named.
 func sidesOf(x db.LlmExchange, camps []db.LlmCamp) []side {
 	if !x.Camps {
 		return []side{{role: api.RoleFor}, {role: api.RoleAgainst}}
 	}
 	out := []side{}
 	for _, c := range camps {
-		if c.JoinedAt.Valid {
+		switch {
+		case c.JoinedAt.Valid && c.Reopens:
+			out = slices.Insert(out, 0, side{api.RoleCamp, c.Name})
+		case c.JoinedAt.Valid:
 			out = append(out, side{api.RoleCamp, c.Name})
 		}
 	}
@@ -321,6 +324,15 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && !d.ConcludedAt.Valid && modelsOnly(d) {
 			latest := len(out) == 0
 			v.CanJoin = &latest
+			if latest {
+				more := longer(int(x.MaxTurns), len(his), len(sides), x.EndedAt.Valid)
+				if x.EndedAt.Valid { // maybe before its limit
+					more -= len(his)
+				} else {
+					more -= int(x.MaxTurns)
+				}
+				v.MoreTurns = &more
+			}
 		}
 		if x.EndedAt.Valid {
 			reason := api.LLMExchangeEndReason(x.EndReason.String)

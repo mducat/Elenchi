@@ -44,8 +44,8 @@ WHERE ended_at IS NULL AND key_id IN (SELECT k.id FROM llm_key k WHERE k.user_id
 SELECT * FROM llm_camp WHERE debate_id = $1 ORDER BY exchange_id, number;
 
 -- name: AddCamp :exec
-INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END);
+INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, why, after_turn, reopens, joined_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END);
 
 -- name: DropProposedCamp :exec
 -- Once it joins, or is proposed in other words.

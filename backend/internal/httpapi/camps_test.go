@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	api "elenchi/internal/apigen"
 	"elenchi/internal/db"
 	"elenchi/internal/pg"
@@ -13,7 +15,10 @@ import (
 
 // Whatever the length and the number of camps, each has a last word right before the summary.
 func TestEveryCampHasALastWord(t *testing.T) {
-	type plan struct{ limit, camps, joinAfter int }
+	type plan struct {
+		limit, camps, joinAfter int
+		reopens                 bool // for one more camp, once it is over
+	}
 	play := func(p plan) string {
 		var turns []db.LlmTurn
 		sides := []side{}
@@ -30,6 +35,12 @@ func TestEveryCampHasALastWord(t *testing.T) {
 			switch {
 			case n.Last && n.Number > limit, len(turns) > 200:
 				t.Fatalf("%+v: turn %d of %d", p, n.Number, limit)
+			case n.Last && p.reopens:
+				p.reopens, out = false, ""
+				turns = append(turns, db.LlmTurn{Role: string(n.Role)})
+				limit = longer(limit, len(turns), len(sides), true)
+				sides = slices.Insert(sides, 0, side{api.RoleCamp, "Z"})
+				continue
 			case n.Last:
 				return out
 			case n.Camp == nil:
@@ -49,15 +60,19 @@ func TestEveryCampHasALastWord(t *testing.T) {
 	for camps := 2; camps <= 4; camps++ {
 		all := "ABCD"[:camps]
 		for limit := 2*camps + 2; limit <= mostTurns; limit++ { // each argues, then has a last word
-			got := play(plan{limit, camps, 0})
+			got := play(plan{limit, camps, 0, false})
 			if before, ok := strings.CutSuffix(got, all); !ok || before != strings.ToLower(before) {
 				t.Errorf("%d camps, %d turns: %s", camps, limit, got)
 			}
 			if camps == 4 {
 				continue
 			}
+			round := "z" + strings.ToLower(all)
+			if got, want := play(plan{limit, camps, 0, true}), round+round+"m"+round+"Z"+all; got != want {
+				t.Errorf("%d camps, %d turns, one more once it is over: %s, want %s", camps, limit, got, want)
+			}
 			for after := 1; after < len(got); after++ { // one joins on the way: it argues too, before its last word
-				joined := play(plan{limit, camps, after})
+				joined := play(plan{limit, camps, after, false})
 				if before, ok := strings.CutSuffix(joined, all+"Z"); !ok || !strings.Contains(before, "z") || before[after:] != strings.ToLower(before[after:]) {
 					t.Errorf("%d camps, %d turns, one more after %d: %s", camps, limit, after, joined)
 				}
@@ -115,12 +130,19 @@ func TestNextTurnOfCamps(t *testing.T) {
 			t.Errorf("after %q of %d turns, with %s: %s, want %s", c.before, c.limit, c.camps, got, c.want)
 		}
 	}
-	// One that was over goes on for three rounds, and ends with a summary.
+	// One that was over goes on for four rounds, in which the camp that joined speaks first, and ends with a summary.
+	order, in := []string{}, pgtype.Timestamptz{Valid: true}
+	for _, s := range sidesOf(db.LlmExchange{Camps: true}, []db.LlmCamp{{Name: "A", JoinedAt: in}, {Name: "B", JoinedAt: in}, {Name: "C"}, {Name: "D", JoinedAt: in, Reopens: true}}) {
+		order = append(order, s.camp)
+	}
+	if got := strings.Join(order, ""); got != "DAB" {
+		t.Errorf("they speak in the order %s", got)
+	}
 	before, limit := "MABCABCM", longer(8, 8, 3, true)
 	for len(before) < limit {
-		before += next(before, "ABCD", limit)[:1]
+		before += next(before, "DABC", limit)[:1]
 	}
-	if before != "MABCABCMABCDABCDMABCDM" || next(before[:limit-1], "ABCD", limit) != "M last" {
+	if before != "MABCABCMDABCDABCMDABCDABCM" || next(before[:limit-1], "DABC", limit) != "M last" {
 		t.Errorf("goes on as %s, over %d turns", before, limit)
 	}
 	if n := longer(24, 12, 3, false); n != 27 { // 12 turns were left to three camps

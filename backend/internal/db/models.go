@@ -1486,6 +1486,7 @@ type LlmCamp struct {
 	Why         pgtype.Text        `json:"why"`
 	AfterTurn   int32              `json:"after_turn"`
 	JoinedAt    pgtype.Timestamptz `json:"joined_at"`
+	Reopens     bool               `json:"reopens"`
 }
 
 type LlmExchange struct {

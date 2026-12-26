@@ -28,7 +28,7 @@ const (
 	maxProposed = 3 // more, that wait for a person
 	maxIssues   = 8
 	mostTurns   = 80 // of an exchange that camps joined
-	moreRounds  = 3  // turns of each camp, once one joined an exchange that was over
+	moreRounds  = 4  // turns of each camp, once one joined an exchange that was over
 )
 
 func campsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.LlmCamp, error) {
@@ -37,7 +37,7 @@ func campsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.LlmCamp
 }
 
 func toCamp(c db.LlmCamp, snap *snapshot.Snapshot) api.LLMCamp {
-	v := api.LLMCamp{Number: int(c.Number), Name: c.Name, Text: c.Text, Why: pg.StrPtr(c.Why), Joined: c.JoinedAt.Valid, AfterTurn: int(c.AfterTurn)}
+	v := api.LLMCamp{Number: int(c.Number), Name: c.Name, Text: c.Text, Why: pg.StrPtr(c.Why), Joined: c.JoinedAt.Valid, AfterTurn: int(c.AfterTurn), Reopens: c.Reopens}
 	if v.Joined { // its words may have been changed, hidden or withdrawn since
 		v.Text, v.Answer = "", claimRef(snap.StatementByID(), claimNow(c.StatementID, snap))
 		if v.Answer != nil {
@@ -88,7 +88,7 @@ func (s *Server) addCamp(ctx context.Context, q *db.Queries, d db.Debate, x db.L
 		}
 		number = max(number, int(o.Number)+1)
 	}
-	p := db.AddCampParams{ExchangeID: x.ID, DebateID: d.ID, Number: int32(number), Name: name, Text: text, Why: pg.Text(why), AfterTurn: int32(turns)}
+	p := db.AddCampParams{ExchangeID: x.ID, DebateID: d.ID, Number: int32(number), Name: name, Text: text, Why: pg.Text(why), AfterTurn: int32(turns), Reopens: joins && x.EndedAt.Valid}
 	made := db.LlmCamp{ExchangeID: x.ID, Number: p.Number, Name: name}
 	if joins {
 		if len(sidesOf(x, camps)) >= maxCamps {
@@ -230,7 +230,7 @@ func takeStances(ctx context.Context, q *db.Queries, d db.Debate, t *turn, stanc
 // longer tells how many turns an exchange has once a camp joined its n others, so that these speak as much as planned.
 func longer(limit, over, n int, ended bool) int {
 	if ended { // some rounds, what the moderator says between them, and its summary
-		return over + moreRounds*(n+1) + 2
+		return over + moreRounds*(n+1) + (moreRounds+1)/roundsPerSummary
 	}
 	// At least a round in which it argues, then the last words, what the moderator says between them, and its summary.
 	return max(limit+(limit-over+n)/(n+1), over+2*(n+1)+2)

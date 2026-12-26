@@ -180,7 +180,7 @@
 						<button type="submit" disabled={busy}>{t('camps.add')}</button>
 					</form>
 				{/snippet}
-				<p class="dim">{t(x.next ? 'camps.cost' : 'camps.costAgain')}</p>
+				<p class="dim">{t(x.next ? 'camps.cost' : 'camps.costAgain', { n: x.more_turns ?? 0 })}{#if x.next}{' '}{t('camps.early')}{/if}</p>
 				{#if free.length}<details><summary>{t('camps.another')}</summary>{@render form()}</details>{:else}{@render form()}{/if}
 			{/if}
 		</section>

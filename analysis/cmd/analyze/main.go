@@ -4,6 +4,7 @@
 //	analyze read    "Le trafic baisse, donc l’air est meilleur"
 //	analyze reply   "Il faut fermer le centre" "Non, c’est trop cher"
 //	analyze compare "Le trafic a baissé" "La circulation a diminué"
+//	analyze shift   "La taxe réduit le trafic" "La taxe réduit le trafic si les bus suivent"  # how a claim moved
 //	analyze find    statements.json "Un texte…"     # [{"id": "…", "text": "…"}]
 //	analyze deduce  statements.json                 # what follows from them
 //	analyze answers "Faut-il fermer le centre ou instaurer un péage ?"
@@ -33,7 +34,7 @@ func run() error {
 	vocab := flag.String("vocab", "", "extra concept dictionary (JSON)")
 	asJSON := flag.Bool("json", false, "print JSON")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | reply CLAIM TEXT | compare TEXT TEXT | find STATEMENTS.json TEXT | deduce STATEMENTS.json | answers QUESTION")
+		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | reply CLAIM TEXT | compare TEXT TEXT | shift BEFORE AFTER | find STATEMENTS.json TEXT | deduce STATEMENTS.json | answers QUESTION")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -90,6 +91,12 @@ func run() error {
 			fmt.Fprintf(&text, "  - %s\n", why)
 		}
 		out = r
+	case len(args) == 3 && args[0] == "shift":
+		moves := a.Shifts(args[1], args[2])
+		for _, m := range moves {
+			fmt.Fprintf(&text, "%s « %s »\n", m.Kind, m.Words)
+		}
+		out = moves
 	case len(args) == 3 && args[0] == "find":
 		var st []analysis.Statement
 		if err := readJSON(args[1], &st); err != nil {

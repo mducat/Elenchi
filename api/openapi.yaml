@@ -3507,7 +3507,17 @@ components:
         words: {$ref: '#/components/schemas/ClaimRef'}
         text: {type: string, description: What the thesis says from there on}
         granted: {type: string, description: What the objection was right about}
+        shifts:
+          type: array
+          description: How the thesis moved from its last wording, by the words that show it. A reading to check, in a French debate only; none when the words do not tell
+          items: {$ref: '#/components/schemas/ThesisShift'}
         created_at: {type: string, format: date-time}
+    ThesisShift:
+      type: object
+      required: [kind, words]
+      properties:
+        kind: {type: string, enum: [CONDITION, CONCESSION], description: 'It now holds under a condition, or admits a limit'}
+        words: {type: string, description: The words of the thesis that show it}
     ThesisObjection:
       type: object
       required: [id, claim, thesis]

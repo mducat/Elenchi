@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+
+	api "elenchi/internal/apigen"
 )
 
 type thesisView struct {
@@ -187,5 +189,22 @@ func TestThesesGoOnBySteps(t *testing.T) {
 	}
 	if s.First != shops || s.Text != shops || len(s.Steps) != 1 || s.Steps[0].Text != shops || s.Steps[0].Granted != "" || s.Steps[0].Objection.Thesis != a.ID || s.About[0].Side != "AGAINST" || s.About[0].Claim.ID != a.ID || len(s.Objections) != 0 {
 		t.Errorf("the other thesis: %+v", s)
+	}
+}
+
+// Each step says how it moved its thesis from the wording just before it.
+func TestShiftsOfSteps(t *testing.T) {
+	const first, limited = "Le péage urbain réduit le trafic du centre.", "Le péage urbain réduit le trafic du centre si les bus sont renforcés."
+	steps := []api.ThesisStep{{Text: limited}, {Text: limited}, {Text: hiddenText(t.Context())}, {Text: limited}}
+	if err := readShifts(t.Context(), []api.ThesisThread{{First: first, Steps: steps}}); err != nil {
+		t.Fatal(err)
+	}
+	if s := steps[0].Shifts; s == nil || len(*s) != 1 || (*s)[0] != (api.ThesisShift{Kind: api.CONDITION, Words: "si les bus sont renforcés"}) {
+		t.Errorf("a new condition: %+v", s)
+	}
+	for _, s := range steps[1:] {
+		if s.Shifts != nil {
+			t.Errorf("a thesis that did not move, or that is hidden: %+v", *s.Shifts)
+		}
 	}
 }

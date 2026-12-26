@@ -4,6 +4,8 @@
 import type { User } from './types';
 
 const KEY = 'elenchi.handle';
+/** The last migration that this site was written for. A Go test keeps it up to date. */
+const BUILD = '0036';
 
 function load(): string {
 	try {
@@ -16,8 +18,17 @@ function load(): string {
 export const session = $state({
 	mode: 'unknown' as 'unknown' | 'dev' | 'oidc',
 	handle: load(),
-	user: null as User | null
+	user: null as User | null,
+	/** Which of the two was not updated: the API (to rebuild), or this page (to reload). */
+	stale: '' as '' | 'api' | 'page'
 });
+
+/** Reads the age of the API in one of its answers. One that does not give it is from before it did. */
+export function noteBuild(r: Response) {
+	if (!r.ok) return; // perhaps not from the API
+	const build = r.headers.get('X-Elenchi-Build') ?? '';
+	session.stale = build === BUILD ? '' : build < BUILD ? 'api' : 'page';
+}
 
 export async function loadSession() {
 	const headers: Record<string, string> = {};
@@ -25,6 +36,7 @@ export async function loadSession() {
 	if (devHandle) headers['X-Elenchi-User'] = devHandle;
 	try {
 		const r = await fetch('/api/v1/auth/session', { headers });
+		noteBuild(r);
 		const s = await r.json();
 		session.mode = s.mode === 'oidc' ? 'oidc' : 'dev';
 		session.user = s.user ?? null;

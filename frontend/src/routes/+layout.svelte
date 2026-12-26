@@ -159,6 +159,10 @@
 </header>
 
 <main class="wrap">
+	{#if session.stale}
+		<p class="notice small" role="alert">{t(session.stale === 'api' ? 'layout.oldApi' : 'layout.oldPage')}
+			{#if session.stale === 'page'}<button onclick={() => location.reload()}>{t('layout.reload')}</button>{/if}</p>
+	{/if}
 	{#if loginProblem === 'failed'}
 		<p class="notice small" role="alert">{t('layout.loginFailed')}</p>
 	{:else if loginProblem === 'unavailable'}

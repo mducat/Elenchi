@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Agents that debate in turn, in a debate of language models: getting them ready, following
 	// them, stopping them. They run on the machine of who asked, with the command shown here once.
-	import { agentCommand, MODELS } from '$lib/agents';
+	import { agentCommand, commands, MODELS } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -11,7 +11,6 @@
 	let { debateId, version, open, answers }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers'] } = $props();
 
 	let all = $state<Exchange[] | null>(null);
-	let command = $state('');
 	let error = $state('');
 	let busy = $state(false);
 	let answer = $state('');
@@ -19,9 +18,10 @@
 	let turns = $state(24);
 	let camps = $state(false);
 	const last = $derived(all?.[0]);
+	const command = $derived(last ? commands[last.id] : undefined);
 	const notes = $derived(last?.turns.filter((x) => x.note || x.directions.length) ?? []);
 	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role, camp: x.camp }))) ?? []);
-	const canStart = $derived(!!session.handle && open && !last?.next);
+	const canStart = $derived(!!session.handle && open && !last?.next && session.stale !== 'api');
 
 	async function act(work: () => Promise<unknown>) {
 		error = '';
@@ -42,11 +42,11 @@
 	const start = () => act(async () => {
 		const name = MODELS.find(([, id]) => id === model)![0];
 		const made = await api.startExchange(debateId, { model: name, answer: camps ? undefined : answer || undefined, max_turns: turns, camps });
-		command = agentCommand(name, made.secret);
+		commands[made.exchange.id] = agentCommand(name, made.secret);
 	});
 	const stop = (x: Exchange) => act(async () => {
 		await api.stopExchange(debateId, x.id);
-		command = '';
+		delete commands[x.id];
 	});
 </script>
 
@@ -56,7 +56,7 @@
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#if last}
 		{#if last.answer}<p class="muted">{t('agents.about', { x: last.answer.text, model: last.model })}</p>
-		{:else if last.camps.length}<p class="muted">{t('agents.camps', { x: last.camps.filter((c) => c.joined).map((c) => c.name).join(', '), model: last.model })} <a href="/debates/{debateId}?tab=arguments&read=camps">{t('agents.seeCamps')}</a></p>{/if}
+		{:else if last.camps?.length}<p class="muted">{t('agents.camps', { x: last.camps.filter((c) => c.joined).map((c) => c.name).join(', '), model: last.model })} <a href="/debates/{debateId}?tab=arguments&read=camps">{t('agents.seeCamps')}</a></p>{/if}
 		<p role="status"><strong>
 			{#if last.next}{t('agents.waiting', { n: last.next.number, max: last.max_turns, role: t(`agents.role.${last.next.role}`, { x: last.next.camp ?? '' }) })}
 			{:else if last.end_reason}{t(`agents.end.${last.end_reason}`, { n: last.turns.length })}{/if}
@@ -65,6 +65,7 @@
 		{:else if last.next?.closing}<p class="muted">{t('agents.closing')}</p>{/if}
 		{#if command && last.next}<AgentCommand {command} />{/if}
 		{#if last.next && last.can_stop}
+			{#if !command}<p class="muted">{t('agents.lost')}</p>{/if}
 			<div class="row">
 				<button disabled={busy} onclick={() => stop(last)}>{t('agents.stop')}</button>
 			</div>

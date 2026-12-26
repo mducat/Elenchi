@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The camps of a debate: two of them at a time, what sets them all apart, what each granted over time,
 	// and the place that nobody holds.
-	import { agentCommand } from '$lib/agents';
+	import { agentCommand, commands } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { campPairs, concessions, joined, stand, type Concession } from '$lib/camps';
 	import { t } from '$lib/i18n.svelte';
@@ -49,7 +49,7 @@
 		error = '';
 		try {
 			const made = await api.joinExchange(x.debate_id, x.id, b);
-			if (made.secret) command = agentCommand(x.model, made.secret);
+			if (made.secret) command = commands[x.id] = agentCommand(x.model, made.secret);
 			entered = who;
 			name = text = '';
 			onchange();

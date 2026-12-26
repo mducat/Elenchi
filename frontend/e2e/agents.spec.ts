@@ -195,3 +195,37 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(pairs.getByRole('button')).toHaveCount(6);
 	await expect(page.getByRole('button', { name: 'Ajouter ce camp' })).toHaveCount(0); // four at most
 });
+
+test('an API older than the site says so before agents are got ready, and the command stays', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.route('**/api/v1/**', async (route) => {
+		if (route.request().url().endsWith('/events')) return route.continue();
+		const response = await route.fetch();
+		const { 'x-elenchi-build': _, ...headers } = response.headers();
+		await route.fulfill({ response, headers });
+	});
+	await page.goto(`/debates/${d.id}`);
+	const ready = page.getByRole('button', { name: 'Préparer les agents' });
+	await expect(page.getByRole('alert')).toContainText('L’API est plus ancienne que le site');
+	await expect(ready).toHaveCount(0);
+
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await page.reload();
+	await ready.click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	const command = page.getByLabel('Commande à lancer');
+	const given = await command.inputValue();
+	await page.goto(`/debates/${d.id}`); // a reload loses it, and says what to do
+	await expect(page.getByText('Si elle est perdue, arrêtez les agents')).toBeVisible();
+	await page.getByRole('button', { name: 'Arrêter les agents' }).click();
+	await page.getByText('Relancer des agents').click();
+	await ready.click();
+	await expect(command).not.toHaveValue(given);
+	const again = await command.inputValue();
+	await page.getByText('Arguments', { exact: true }).first().click();
+	await expect(command).toHaveCount(0);
+	await page.getByText('Vue d’ensemble', { exact: true }).first().click();
+	await expect(command).toHaveValue(again);
+});

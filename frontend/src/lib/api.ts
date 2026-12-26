@@ -1,4 +1,4 @@
-import { session } from './session.svelte';
+import { noteBuild, session } from './session.svelte';
 import { i18n, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
@@ -36,6 +36,7 @@ async function send<T>(method: string, path: string, body?: unknown, keep = true
 	// Not when nothing is created: the server keeps the answer with the key (keep = false).
 	if (method === 'POST' && keep) headers['Idempotency-Key'] = crypto.randomUUID();
 	const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+	noteBuild(res);
 	const text = await res.text();
 	const data = text ? JSON.parse(text) : null;
 	if (!res.ok) throw new HttpError(res.status, data);

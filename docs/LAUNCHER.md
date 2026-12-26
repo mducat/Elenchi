@@ -19,6 +19,7 @@ Good to know:
 - Migrations need no separate step: each start, restart or rebuild of the API or the worker
   first applies the ones the database does not have yet. *Relancer* does not compile, so
   migrations added since the last build come with *Recompiler*.
+- The site says when the API that answers it is older (by its last migration) and has to be rebuilt.
 - *Relancer* restarts without compiling: use it after editing `.env`. An orange note says
   when the code or `.env` is newer than what is running.
 - When a build or a migration fails, the version already running is left alone.

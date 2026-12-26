@@ -465,10 +465,13 @@ export interface ConceptMeaning {
 /** A claim that uses the word. `follows`: nobody said in which sense, but it follows from that meaning. */
 export interface ConceptUse { claim: { id: UUID; text: string }; meaning_id?: UUID; follows: boolean; settable: boolean }
 export interface Concept { id: UUID; name: string; author?: string; meanings: ConceptMeaning[]; uses: ConceptUse[]; removable: boolean }
+export interface ConceptClash { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }
 export interface DebateConcepts {
 	concepts: Concept[];
 	/** Arguments and objections whose two sides take a word in different senses. */
-	clashes: { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }[];
+	clashes: ConceptClash[];
+	/** Objections between two sides that each gave a word a meaning of their own, and use it. Nobody said in which sense. */
+	likely_clashes: ConceptClash[];
 	suggested: { name: string; definition?: string }[];
 	can_start_arguing: boolean;
 }

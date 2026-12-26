@@ -6,7 +6,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
-	import type { Concept, ConceptMeaning, DebateConcepts } from '$lib/types';
+	import type { Concept, ConceptClash, ConceptMeaning, DebateConcepts } from '$lib/types';
 	import { writer } from '$lib/writing.svelte';
 	import AcceptButton from './AcceptButton.svelte';
 	import AddLine from './AddLine.svelte';
@@ -57,10 +57,19 @@
 	const FEW = 6;
 	let whole = $state<Record<string, boolean>>({});
 	const uses = (c: Concept) => [...c.uses].sort((a, b) => +!!a.meaning_id - +!!b.meaning_id);
+	const likely = (c: Concept) => all.likely_clashes.filter((k) => k.concept_id === c.id);
 	const textOf = (c: Concept, id?: string) => c.meanings.find((m) => m.statement_id === id)?.text ?? '';
 	const clashes = (c: Concept) => all.clashes.filter((k) => k.concept_id === c.id);
 	const NOTE = { HOLDS: '', UNDECIDED: 'mark.undecided', PENDING: 'map.awaitingReview', DEFEATED: 'mark.fails' } as const;
 </script>
+
+{#snippet sides(c: Concept, k: ConceptClash)}
+	<ul>
+		{#each [[k.from, k.from_meaning], [k.to, k.to_meaning]] as const as [claim, sense] (claim.id)}
+			<li><a href={`/statements/${claim.id}`}>{claim.text}</a> <span class="muted">{t('concepts.inSense', { x: textOf(c, sense) })}</span></li>
+		{/each}
+	</ul>
+{/snippet}
 
 <section class="concepts" aria-labelledby="concepts-h">
 	<div class="intro">
@@ -78,14 +87,24 @@
 			{#each clashes(c) as k (k.id + k.from.id)}
 				<div class="notice clash">
 					<p><strong>{t(k.kind === 'OBJECTION' ? 'concepts.clash.OBJECTION' : 'concepts.clash.ARGUMENT', { x: c.name })}</strong></p>
-					<ul>
-						{#each [[k.from, k.from_meaning], [k.to, k.to_meaning]] as const as [claim, sense] (claim.id)}
-							<li><a href={`/statements/${claim.id}`}>{claim.text}</a> <span class="muted">{t('concepts.inSense', { x: textOf(c, sense) })}</span></li>
-						{/each}
-					</ul>
+					{@render sides(c, k)}
 				</div>
 			{/each}
-			{#if onreword && clashes(c).length}<button class="quiet" onclick={onreword}>{t('reword.fromConcept')}</button>{/if}
+			{#if likely(c).length}
+				<div class="notice clash">
+					<p><strong>{t('concepts.likely', { x: c.name, n: likely(c).length })}</strong></p>
+					<p>{t('concepts.likelyHint')}</p>
+					<details>
+						<summary>{t('concepts.likelyAll', { n: likely(c).length })}</summary>
+						<ol>
+							{#each likely(c) as k (k.id + k.from.id)}
+								<li>{@render sides(c, k)}</li>
+							{/each}
+						</ol>
+					</details>
+				</div>
+			{/if}
+			{#if onreword && (clashes(c).length || likely(c).length)}<button class="quiet" onclick={onreword}>{t('reword.fromConcept')}</button>{/if}
 			{#if !c.meanings.length}<p class="muted">{t('concepts.undefined')}</p>{/if}
 			<ol class="meanings">
 				{#each c.meanings as m (m.canonical_id)}
@@ -191,6 +210,9 @@
 	.clash { margin: 14px 0 0; }
 	.clash p { margin: 0 0 6px; }
 	.clash li + li { margin-top: 6px; }
+	.clash details { margin-top: 4px; }
+	.clash ol > li { padding: 10px 0; border-top: 1px solid var(--rule); }
+	.clash ol > li + li { margin: 0; }
 	.clash .muted { display: block; }
 	.meanings > li { display: grid; gap: 10px; padding: 20px 0; border-bottom: 1px solid var(--rule); }
 	.meanings p { margin: 0; }

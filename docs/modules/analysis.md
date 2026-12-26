@@ -255,6 +255,23 @@ Other types of argument were tried and are not guessed:
 - **Analogy**: "comme" is in 80 of 1,124 texts, and only about 8 are analogies. Words do not tell them apart.
 - **Authority**: none in these texts, so nothing could be measured.
 
+## A word taken in two senses
+
+Two sides that each defined a word, and answer each other with it, may not be talking about the same thing. The Concepts
+tab then shows the exchanges and asks (`likely_clashes`, in `handlers_concepts.go`). Each claim is taken to use the word
+as its author defined it, unless somebody said in which sense. An author with several definitions is left out, since any
+of them may be meant. For a debate of models, the author is the camp. The analysis only tells which claims use the word.
+
+On fourteen real debates between agents, with their definitions put together by hand under the word that they define:
+
+- 10 times, two or three camps defined a word each in its own way. In 4 of them, exchanges between those camps use
+  the word: 20 of about 1,220 objections.
+- Read by the author of the rules, the difference of sense plays a part in about 12 of the 20: 5 of 6 on "sacrifier", 6 of
+  8 on "esprit", 1 of 5 on "physique", 0 of 1 on "concentration". So the page asks a question, and claims no
+  misunderstanding.
+- **Only written definitions count.** A word that a side uses in its own sense without ever defining it is not seen, and two
+  concepts with different names are never put together.
+
 ## Deducing new statements (trial)
 
 `analyze deduce STATEMENTS.json` lists what follows from statements and none of them says. The

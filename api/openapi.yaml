@@ -4023,12 +4023,18 @@ components:
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
     DebateConcepts:
       type: object
-      required: [concepts, clashes, suggested, can_start_arguing]
+      required: [concepts, clashes, likely_clashes, suggested, can_start_arguing]
       properties:
         concepts: {type: array, items: {$ref: '#/components/schemas/Concept'}}
         clashes:
           type: array
           description: Arguments and objections whose two sides take a word in different senses
+          items: {$ref: '#/components/schemas/ConceptClash'}
+        likely_clashes:
+          type: array
+          description: |
+            Objections between two sides that use a word, and that each gave it a meaning of their own. Nobody said in
+            which sense the claims take it: each is taken to mean what its author defined. For the reader to check.
           items: {$ref: '#/components/schemas/ConceptClash'}
         suggested:
           type: array

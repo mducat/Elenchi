@@ -23,9 +23,9 @@ support = lambda text, gives=None: {"action": "support", "target": answer, "text
 if "debate that starts" in asked: out = {"note": "Qui paie ?", "directions": ["Le coût"]}
 elif "ends now" in asked: out = {"conclusion": "Tout dépend du coût."}
 elif "You are FOR" in asked:
-    out = {"messages": [] if "Tallinn" in asked else [support("Tallinn a des trams gratuits depuis 1990", "case"), {"action": "open", "text": "Tout le monde y gagne"}]}
+    out = {"messages": [{"action": "advance", "target": id("La ville de Tallinn"), "text": "Elle a gagné des habitants"}] if "payé cher" in asked and "habitants" not in asked else [] if "Tallinn" in asked else [support("Tallinn a des trams gratuits depuis 1990", "case"), {"action": "open", "text": "Tout le monde y gagne"}]}
     if "answer it" in asked: out["facts"] = [{"check": "f1", "accepts": True, "text": "C’est plus récent, mais la ville continue."}, {"check": "f9", "accepts": True, "text": "Rien"}]
-elif "You are AGAINST" in asked: out = {"messages": [] if "usagers" in asked else [{"action": "open", "text": "Les usagers des bus paieraient encore"}] if "Lyon" in asked else [{"action": "open", "text": "Lyon a renoncé en 2005 aux trams gratuits"}, {"action": "open", "text": "Selon Gand, cela coûte trop cher"}]}
+elif "You are AGAINST" in asked: out = {"messages": [] if "usagers" in asked else [{"action": "open", "text": "Les usagers des bus paieraient encore"}] if "Lyon" in asked else [{"action": "object", "target": id("Tallinn"), "text": "La ville de Tallinn a payé cher cette mesure"}, {"action": "open", "text": "Lyon a renoncé en 2005 aux trams gratuits"}, {"action": "open", "text": "Selon Gand, cela coûte trop cher"}]}
 else: out = {"note": "Et ensuite ?", "directions": []}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))
 `;
@@ -52,6 +52,12 @@ test('real cases are checked online while the sides can answer', async ({ browse
 	await first.getByLabel('En quoi cette vérification').fill('Certaines lignes l’étaient avant');
 	await first.getByRole('button', { name: 'Envoyer' }).click();
 	await expect(first).toContainText(`${ana} conteste cette vérification : Certaines lignes l’étaient avant`);
+
+	// The thesis that cites it says so, and leads there.
+	await page.goto(`/debates/${d.id}?tab=arguments`);
+	await page.getByRole('tabpanel').getByRole('button', { name: /Tallinn a des trams gratuits/ }).click();
+	await page.getByRole('link', { name: 'Fait vérifié : contredit' }).click();
+	await expect(first).toBeInViewport();
 
 	const reader = await pageAs(browser, handle('ben'), 'fr');
 	await reader.goto(`/debates/${d.id}`);

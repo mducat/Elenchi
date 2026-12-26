@@ -66,6 +66,11 @@
 	let exchanges = $state<Agents[]>([]); // between agents, the latest first
 	let subs = $state<SubQuestionList | null>(null);
 	const camps = $derived(exchanges.find((x) => x.camps.some((c) => c.joined)));
+	/** What the theses are for or against: the answers, the ones that camps defend first. */
+	const roots = $derived.by(() => {
+		const held = camps?.camps.flatMap((c) => (c.joined && c.answer ? [{ id: c.answer.id, text: c.text, name: c.name }] : [])) ?? [];
+		return [...held, ...(answers?.answers ?? []).filter((a) => !held.some((h) => h.id === a.statement_id)).map((a) => ({ id: a.statement_id, text: a.text }))];
+	});
 	let theses = $state<Thesis[]>([]); // those that go on by steps, and what faces them
 	let thesis = $state(page.url.searchParams.get('thesis') ?? '');
 	type Mode = 'camps' | 'threads' | 'steps'; // how the arguments are read
@@ -309,7 +314,7 @@
 			{#if mode === 'camps' && camps}
 				{#key id}<Camps exchange={camps} {theses} onchange={refresh} />{/key}
 			{:else if mode === 'threads'}
-				<ThesisThreads checks={exchanges.flatMap((x) => x.checks)} {theses} {standing} named={camps?.camps.map((c) => c.name)} chosen={thesis} onchoose={follow} />
+				<ThesisThreads checks={exchanges.flatMap((x) => x.checks)} {theses} {standing} named={camps?.camps.map((c) => c.name)} {roots} exchange={exchanges[0]} chosen={thesis} onchoose={follow} />
 			{:else}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			{/if}

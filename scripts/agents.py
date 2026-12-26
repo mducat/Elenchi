@@ -36,6 +36,7 @@ WHOLE = 8000  # characters of a debate that an agent reads at once, instead of a
 LOOKS = 3  # at the debate, in a turn
 LOOK = 12000  # characters that a look gives
 CAMPS = (2, 4)  # that debate, at least and at most
+ASKS = 3  # that the moderator makes in a turn, each to one side
 PROPOSED = 3  # more camps that can wait for a person at once
 FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears out
 START = 3  # of them at first, so that one that is missing can join
@@ -84,6 +85,11 @@ Each message:
 If a claim of the other side is right and you would hold it yourself, as it is worded, do not object for the
 sake of it: put its id in "granted", one at most. It costs you nothing that you could honestly defend, and it
 tells what you both hold. Do not grant what you would only accept under a condition: object with the condition.
+When the question asks what to do, or how, principles are not enough. Before the debate ends, your side gives at least one
+real case where what it defends, or something close, was tried, with what came of it; and it says what stands most in the way
+of its measure, and how to get past it. One message each, with "support" or in a step. Take a case that you know well, told in general
+terms. If you are not sure of it, say so in the message, as in "as far as I know"; if you know none, do without: a case made up is
+worse than none. When another one cites a case that shows something else, object to it.
 {settled}Send fewer messages rather than weak ones.{explore}
 
 Answer with this JSON only:
@@ -108,6 +114,11 @@ Write in the language of the debate. Never invent a source, a quotation or a fig
 
 Answer with this JSON only:
 {{"messages": [{{"action": "advance", "target": "<id of the objection, like c3>", "text": "<your answer>", "now": "<your thesis from now on>" or null, "granted": "<what is right in it>" or null}}], "granted": ["<id>"]}}"""
+
+ASKED = """
+The moderator, who saw what the debate lacks, asks something of you, listed under "Asked of you". Do it in this turn before
+anything else, with a message that is about it and nothing else, not in passing. When it is about a claim of another side, answer that claim.
+Otherwise "open" a point about it, or "support" one of yours. Leave it only if you have nothing honest to say about it."""
 
 EXPLORE = """
 The outline has in full the branches where something waits for you, so you can answer without reading more. The
@@ -205,8 +216,7 @@ If the camps turn out to be apart on a point that is not under "Points at stake"
 claim that some hold and others contest, in one full sentence of at most 150 characters. Otherwise "issues" is []."""
 UNTOUCHED = """
 Go through "Points at stake" one by one: is there a claim of the debate that argues about it? Saying where a camp stands is
-not arguing. If nobody argued about one, ask for it first: name in your note the two camps that stand apart on it, and
-make it one of the directions, if you give any."""
+not arguing. If nobody argued about one, ask for it first, in "asks", of a camp that holds it or contests it."""
 WORN = """
 The theses marked "far enough" took many steps, and nobody can object to them any more. Say in a few words what each new one
 came to, and send those who argued about it to a point that was argued about less."""
@@ -219,13 +229,25 @@ side owes to them, and the word that they do not use in the same sense, if any. 
 say, never by their id. Do not tell them to leave a point before both sides have spoken about it.
 If two theses carry the same disagreement, say so, and with which one to go on. If a thesis was worded again until it says what
 the one that it faces says, tell both sides that they agree there, and what is left between them.
+{asks}
+When the question asks what to do, or how, see whether each side gave a real case where what it defends was tried, and what stands most
+in its way. If one did not, ask it for that.
 {directions}{missing}{clearer}
 End the exchange only if everything that matters is worked out and they repeat themselves.{explore}
 
 Answer with this JSON only:
-{{"note": "<your note>", "directions": ["<direction>", ...], "answer": "<the missing answer>" or null,
+{{"note": "<your note>", "asks": [{{"to": "<side>", "about": "<id>" or null, "text": "<sentence>"}}], "directions": ["<direction>", ...], "answer": "<the missing answer>" or null,
   "wordings": [{{"of": "question" or "<id>", "text": "<clearer words>", "reason": "<sentence>"}}], "done": true or false}}
 "done": true ends the exchange: each side has a last word, then you sum up."""
+ASKS_FOR = """Put in "asks" what you expect from one side in particular, three at most, those that matter most: it reads them before
+anything else, while a note is easily passed over. "to" is {to}. "about" is the id of the claim that it has to answer or to
+defend, not marked "far enough", or null for a subject that nobody went into. "text" says what to do, in one sentence of at most 200 characters, without ids. Ask one side
+for one thing at a time, and only for what it can do."""
+ASKED_BEFORE = """
+Under "What you asked for" is what came of it. Ask again for what matters and was not done, more precisely, or of another side
+that can say something about it; but not a third time: say in your note that nobody took it up, and go on."""
+ASKS_CLOSING = """
+The exchange ends soon: ask only for the answer to a claim, since nobody can open a subject any more."""
 AHEAD = """Then give them up to three directions, """ + DIRECTIONS + """.
 Keep those of your last ones where the two sides did not meet yet. Add one only in place of one that is done."""
 NO_AHEAD = """No new point is to be opened: give no direction ("directions": []), they have to go further into what is started."""
@@ -257,6 +279,9 @@ or two short sentences, 300 characters at most.
   a principle that they rank differently, a fact that nobody established, a word taken in two senses.
 - "answers": for each other answer of the debate that was really discussed, or that a side ended up close to,
   one sentence on what the exchange says for or against it. An empty list if there is none.
+- "feasible": only when the question asks what to do, or how: which measures the sides themselves hold to be the easiest to carry out, who
+  says so, and what stands in the way according to them. Three at most, only from what they wrote, and say if they do not
+  point to the same ones. Otherwise, or if none of them said, an empty list.
 - "unanswered": the ids of the strongest claims listed under "Never answered", five at most, those that weigh
   most on the answer first.
 - "conclusion": three to five sentences. Where this leads: what one has to accept to say yes to the
@@ -265,11 +290,11 @@ or two short sentences, 300 characters at most.
 
 Answer with this JSON only:
 {{"conclusion": "<text>", "agreed": [{{"text": "<sentence>", "by": ["<id>", "<id>"]}}],
-  "disputed": [{{"point": "<sentence>", "why": "<sentence>"}}], "answers": ["<sentence>", ...], "unanswered": ["<id>", ...],
+  "disputed": [{{"point": "<sentence>", "why": "<sentence>"}}], "answers": ["<sentence>", ...], "feasible": ["<sentence>", ...], "unanswered": ["<id>", ...],
   "wordings": [{{"of": "question" or "<id>", "text": "<clearer words>", "reason": "<sentence>"}}]}}"""
 
-HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Resté sans réponse"),
-            "en": ("What both sides hold", "What stays disputed", "The other answers", "Never answered")}
+HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse"),
+            "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered")}
 CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}
 
 # What the instructions for two sides become between several camps.
@@ -280,7 +305,7 @@ AMONG = (("Your opponent and a neutral moderator", "The other camps and a neutra
          ("what both sides hold: what one granted to the other", "what several camps hold: what one granted to another"),
          ("or one claim of each side that says so", "or one claim of each camp that says so, and name these camps in the sentence, every one that granted it and no other"),
          ("a principle that they rank differently", "which camps it sets apart, and a principle that they rank differently"),
-         ("what each\nside owes to them", "which camp\nowes an answer to which"),
+         ("what each\nside owes to them", "which camp\nowes an answer to which"), ("the sides themselves", "the camps themselves"), ("one side", "one camp"), ("another side", "another camp"),
          ("before both sides have spoken", "before the camps concerned have spoken"),
          ("tell both sides", "tell these camps"), ("both sides", "every camp"), ("the two sides", "the camps"), ("the two others", "the camps"), ("a side only", "a camp only"),
          (", or for another answer of the debate", ""), ("the other side", "another camp"), ("each side", "each camp"), ("its own side", "its own camp"), ("your side", "your camp"),
@@ -463,6 +488,9 @@ class Reading:
         self.left = max_turns // 2 - len(self.points)  # points to open, so that some are gone into further
         self.loose = [p for p in self.points if self.objections(p) is not None]
         self.last_word = turn.get("closing", False)
+        self.asks = [(t["number"], a, self._done(a, moment(t["created_at"]))) for t in exchange["turns"] for a in t.get("asks", [])]
+        latest = max((n for n, _, _ in self.asks), default=0)
+        self.asked = [a for n, a, done in self.asks if n == latest and a["to"] == self.me and not done]  # of who speaks
         self.answers_to_me = self._answers_to_me()
         self.joins = self.me in self.camps and self.me not in self.role.values()  # it has not said anything yet
 
@@ -476,6 +504,23 @@ class Reading:
                 if t["thesis"] in self.claims and self.granted.get(t["thesis"], {}).get(self.me, ("",))[0] != self.claims[t["thesis"]]["text"]:
                     found[t["thesis"]] = mine
         return found
+
+    def _done(self, ask, since):
+        """Whether a side did what the moderator asked of it, as far as one can tell: it answered the claim, or the claim of its
+        own got something more, or it said something new of its own."""
+        who, claim = ask["to"], ask.get("claim", {}).get("id")
+        after = lambda c: self.role.get(c) == who and moment(self.claims[c]["created_at"]) > since
+        if claim not in self.claims:
+            return any(after(p) and (how != "objects to" or c in self.answers) for c, said in self.under.items() for p, how in said)
+        if self.role[claim] == who:
+            return any(after(p) for p, _ in self.under[claim]) or any(t["thesis"] == claim and after(t["words"]) for t in self.debate["steps"])
+        return (self.granted.get(claim, {}).get(who, ("", since))[1] > since or any(after(p) for p, _ in self.under[claim] + self.under.get(self.part.get(claim), []))
+                or any(self._source(t["objection"]) == claim and after(t["words"]) for t in self.debate["steps"]))
+
+    def due(self):
+        """The claims of the others that the moderator asks who speaks to answer, when it still can."""
+        found = [a["claim"]["id"] for a in self.asked if a.get("claim", {}).get("id") in self.claims]
+        return [c for c in found if self.role[c] != self.me and (self.step(c, self.me) or not self.last_word and self.part.get(c, c) not in self.far)]
 
     def _role(self, name):
         return (name if name in self.camps else None) if self.between else SIDES.get(name)
@@ -512,11 +557,12 @@ class Reading:
         """What a side has to answer: the objections to its points, then the points of the other side that
         it never contested, then the answers that nobody spoke about."""
         if self.last_word and not self.joins:  # nobody could answer what it would say of the others
-            return [c for c in self.open if self.step(c, role)]
+            return sorted((c for c in self.open if self.step(c, role)), key=lambda c: c not in self.due())
         own = [o for p in self.loose if self.role[p] == role for o in self.objections(p)[:1]]
         theirs = [p for p in self.loose if self.role[p] != role and not self.objections(p)]
         found = own + theirs + [a for a in self.answers if a != self.answer and not self.under[a]]
-        return sorted(found, key=lambda c: self.role[c] not in self.late)  # what a camp that joined late says comes first
+        found.sort(key=lambda c: self.role[c] not in self.late)  # what a camp that joined late says comes first
+        return list(dict.fromkeys((self.due() if role == self.me else []) + found))  # but for what the moderator asks
 
     def last_words(self, role):
         """What the other side replied to one, on points that are worked out: the last steps of a thesis, which can be
@@ -703,6 +749,7 @@ class Reading:
             questions = [] if self.closing else self.questions()
             if self.answers_to_me:
                 out += ["", "Answered since your last turn:"] + [f"- {self.line(t)} (it answered your {self.ids[c]}: {self.claims[c]['text']})" for t, c in self.answers_to_me.items()]
+            out += (["", "Asked of you:"] + [self.request(a) for a in self.asked]) if self.asked and not self.last_word else []
             out += listed("Waiting for you:", waiting) + listed("You can go further:", further)
             out += (["", "Open questions:"] + questions) if questions else []
             if self.last_word and self.issues and self.conceded():
@@ -712,8 +759,9 @@ class Reading:
                       for t in self.debate["steps"] if t.get("granted") and t["thesis"] in self.ids for c in [self._source(t["objection"])]]
             out += (["", "Granted in part, in a step:"] + partly) if partly else []
             out += listed("Granted:", list(self.granted)) + listed("Never answered:", self.never_answered()[:20])
-        elif self.loose:
+        else:
             out += listed("Not worked out:", self.loose)
+            out += (["", "What you asked for:"] + [f"{self.request(a)} [{a['to']}, turn {n}: {'done, it seems' if done else 'not done'}]" for n, a, done in self.asks]) if self.asks else []
         spoken = [t for t in self.exchange["turns"] if t.get("note") or t["directions"]]
         if spoken:
             out += ["", f"Last note of the moderator (turn {spoken[-1]['number']}): {spoken[-1].get('note', '')}"]
@@ -721,11 +769,16 @@ class Reading:
                 out += ["Directions to explore:"] + [f"- {d}" for d in spoken[-1]["directions"]]
         return "\n".join(out), short
 
+    def request(self, ask):
+        claim = ask.get("claim", {}).get("id")
+        return f"- {ask['text']}" + (f" (about {self.line(claim)})" if claim in self.claims else "")
+
     def limits(self):
         """How many texts the side whose turn it is keeps for what waits for it, and how many points it can open."""
-        kept = min(KEPT, len(self.waiting(self.me)))
+        subject = any(a.get("claim", {}).get("id") not in self.claims for a in self.asked)  # that nobody went into
+        kept = min(KEPT - subject, len(self.waiting(self.me)))
         room = min(LOOSE - len(self.loose), self.left)
-        if self.me in self.late and not self.closing:  # the debate has enough points, but few of its own
+        if (self.me in self.late or subject) and not self.closing:  # there are enough points, but not of these
             room = max(1, room)
         return kept, 1 if self.joins else 0 if self.closing else max(0, min(OPENED, MOST - kept, room))
 
@@ -753,6 +806,8 @@ def instructions(reading, more):
             role += LATE_ME if reading.me in reading.late else LATE.format(late=named_camps(others)) if others and not reading.last_word else ""
         else:
             role = ROLES[turn["role"]].format(answer=named)
+        if reading.asked and not reading.last_word:
+            role += fit(ASKED)
         if turn["phase"] == "DEFINE":
             return fit(DEFINE).format(role=role)
         settled = SETTLED if reading.answers_to_me else ""
@@ -776,10 +831,11 @@ def instructions(reading, more):
         return OPENING.format(task=f"The two others will argue about {named}.", field="")
     if turn["last"]:
         return fit(SUMMARY).format(answer=named, clearer=fit(CLEARER).strip())
+    asks = fit(ASKS_FOR).format(to="the name of a camp" if reading.between else "\"FOR\" or \"AGAINST\"") + (ASKED_BEFORE if reading.asks else "") + (ASKS_CLOSING if reading.closing else "")
     if reading.between:
         missing = (LATE_CAMP.format(late=named_camps(reading.late)) if reading.late else "") + (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
-        return fit(MODERATE).format(explore=explore, clearer=fit(CLEARER), directions=NO_AHEAD if reading.closing or reading.left <= 0 else fit(AHEAD), missing=missing)
-    return MODERATE.format(answer=named, explore=explore, clearer=CLEARER, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
+        return fit(MODERATE).format(asks=fit(asks), explore=explore, clearer=fit(CLEARER), directions=NO_AHEAD if reading.closing or reading.left <= 0 else fit(AHEAD), missing=missing)
+    return MODERATE.format(asks=asks, answer=named, explore=explore, clearer=CLEARER, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
                            missing=(WORN if reading.far else "") + (MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.'))
 
 
@@ -805,15 +861,33 @@ def summary(out, reading):
             unanswered.append(f"{reading.claims[c]['text']} ({side_of(reading.claims[c])})")
         elif c in reading.claims:
             say(f"   écarté (a reçu une réponse) {reading.claims[c]['text']}")
-    others = [whole(x, 450) for x in items("answers") if whole(x, 450)]
+    others, feasible = ([whole(x, 450) for x in items(key) if whole(x, 450)] for key in ("answers", "feasible"))
     note = whole(out.get("conclusion"), 1500)
-    for title, found in zip((CAMP_HEADINGS if reading.between else HEADINGS)["fr" if reading.debate["language"].startswith("fr") else "en"], (agreed, disputed, others, unanswered)):
+    for title, found in zip((CAMP_HEADINGS if reading.between else HEADINGS)["fr" if reading.debate["language"].startswith("fr") else "en"], (agreed, disputed, others, feasible[:3], unanswered)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
+            if len(note) + len(title) + len(x) > 14900:  # Elenchi takes 15000
+                say(f"   écarté (bilan trop long) {x}")
+                continue
             note, title = f"{note}{title}\n– {x}", ""
         for x in found[most:]:
             say(f"   écarté (un point de trop dans le bilan) {x}")
     return note.strip()
+
+
+def asks(found, reading):
+    """What the moderator asks of the sides, as Elenchi takes it."""
+    names, kept = {n.lower(): n for n in (reading.camps if reading.between else ("FOR", "AGAINST"))}, []
+    for a in found if isinstance(found, list) else []:
+        to = names.get(text_of(a.get("to"), 100).strip("“”\"").lower()) if isinstance(a, dict) else None
+        text, claim = (whole(a.get("text"), 300), reading.names.get(str(a.get("about")))) if to else ("", None)
+        if claim and reading.role.get(claim) != to and reading.part.get(claim, claim) in reading.far and not reading.step(claim, to):
+            say(f"   écarté (cette thèse a fait assez d’étapes) {text}")
+        elif len(text) >= 3:
+            kept.append({"to": to, "text": text} | ({"claim": claim} if claim in reading.claims else {}))
+        else:
+            say(f"   écarté (demande incompréhensible) {a}")
+    return kept[:ASKS]
 
 
 def wordings(out, reading):
@@ -1082,6 +1156,8 @@ def play(elenchi, agent, exchange):
         directions = out.get("directions") if isinstance(out.get("directions"), list) else []
         end["directions"] = [d for d in (text_of(d, 150) for d in directions) if d][:6]
         end["wordings"] = wordings(out, reading)
+        if exchange["turns"] and not turn["last"]:
+            end["asks"] = asks(out.get("asks"), reading)
         if reading.between and not turn["last"]:
             opens, room = not exchange["turns"], ISSUES - len(reading.issues)
             end["camps"], end["issues"] = camps(out.get("camps" if opens else "camp"))[:START], issues(out.get("issues"), room if opens else min(2, room))
@@ -1093,7 +1169,7 @@ def play(elenchi, agent, exchange):
                 say(f"   {'camp' if opens else 'propose un camp de plus'} : {c['name']}, « {c['text']} »")
             for i in end["issues"]:
                 say(f"   point en jeu : {i}")
-        say("\n".join([f"   {end['note']}"] + [f"   → {d}" for d in end["directions"]] + [f"   propose plus clair : {w['text']}" for w in end["wordings"]]))
+        say("\n".join([f"   {end['note']}"] + [f"   → {d}" for d in end["directions"]] + [f"   demande à {a['to']} : {a['text']}" for a in end.get("asks", [])] + [f"   propose plus clair : {w['text']}" for w in end["wordings"]]))
     elif turn["phase"] == "ARGUE":
         granted = out["granted"] if isinstance(out.get("granted"), list) else []
         theirs = [c for c in (reading.names.get(str(g)) for g in granted) if c and reading.role.get(c) not in (None, reading.me) and reading.me not in reading.granted.get(c, {})][:1]

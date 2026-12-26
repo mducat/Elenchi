@@ -93,6 +93,7 @@
 				<dd>
 					{n.note}
 					{#if n.directions.length}<ul aria-label={t('agents.directions')}>{#each n.directions as d}<li>{d}</li>{/each}</ul>{/if}
+					{#if n.asks?.length}<ul aria-label={t('agents.asks')}>{#each n.asks as a}<li>{t(last?.between_camps ? 'agents.asks.CAMP' : a.to === 'FOR' ? 'agents.asks.FOR' : 'agents.asks.AGAINST', { x: a.to })} {#if a.claim}<a href="/statements/{a.claim.id}">{a.text}</a>{:else}{a.text}{/if}</li>{/each}</ul>{/if}
 				</dd>
 			{/each}
 		</dl>

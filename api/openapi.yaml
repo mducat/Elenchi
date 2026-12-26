@@ -133,6 +133,11 @@ paths:
                   maxItems: 6
                   items: {type: string, minLength: 1, maxLength: 150}
                   description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
+                asks:
+                  type: array
+                  maxItems: 3
+                  items: {$ref: '#/components/schemas/LLMAskCreate'}
+                  description: 'MODERATOR only: what it expects from one side in particular, before anything else'
                 granted:
                   type: array
                   maxItems: 6
@@ -3421,16 +3426,31 @@ components:
         ended_at: {type: string, format: date-time}
     LLMTurn:
       type: object
-      required: [number, role, written, directions, granted, created_at]
+      required: [number, role, written, directions, asks, granted, created_at]
       properties:
         number: {type: integer}
         role: {$ref: '#/components/schemas/LLMRole'}
         camp: {type: string, description: 'Its name, for CAMP'}
         written: {type: integer, description: Claims published}
         directions: {type: array, items: {type: string}, description: 'What the moderator asked the two others to explore from there on, if this is its turn'}
+        asks: {type: array, items: {$ref: '#/components/schemas/LLMAsk'}, description: 'What the moderator asked of one side in particular, if this is its turn'}
         granted: {type: array, items: {$ref: '#/components/schemas/LLMGranted'}, description: 'What this side granted to the other, if it is its turn'}
         note: {type: string}
         created_at: {type: string, format: date-time}
+    LLMAskCreate:
+      type: object
+      required: [to, text]
+      properties:
+        to: {type: string, maxLength: 100, description: 'FOR, AGAINST or the name of a camp'}
+        claim: {type: string, format: uuid, description: 'The claim to answer, or to defend'}
+        text: {type: string, minLength: 3, maxLength: 300}
+    LLMAsk:
+      type: object
+      required: [to, text]
+      properties:
+        to: {type: string, description: 'FOR, AGAINST or the name of a camp'}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        text: {type: string}
     LLMGranted:
       type: object
       required: [id, text]

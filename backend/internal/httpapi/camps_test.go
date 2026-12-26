@@ -290,7 +290,13 @@ func TestCamps(t *testing.T) {
 	// The moderator proposes a camp that is missing; a person has it join.
 	missing := map[string]any{"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne le défend"}
 	end(map[string]any{"camps": []any{missing, dualists}}, 409, "enough_camps")
-	end(map[string]any{"camps": []any{missing}}, 200, "")
+	end(map[string]any{"asks": []any{map[string]any{"to": "Panpsychistes", "text": "Dites-en plus"}}}, 400, "not_a_side")
+	end(map[string]any{"asks": []any{map[string]any{"to": "Dualistes", "text": "Répondez", "claim": x.ID}}}, 400, "not_a_claim")
+	described := claim("Une description n’a pas à faire vivre ce qu’elle décrit")
+	end(map[string]any{"camps": []any{missing}, "asks": []any{map[string]any{"to": "Dualistes", "text": "Répondez-y", "claim": described}, map[string]any{"to": "Matérialistes stricts", "text": "Et la douleur ?"}}}, 200, "")
+	if a := x.Turns[5].Asks; len(a) != 2 || a[0].To != "Dualistes" || a[0].Claim == nil || a[0].Claim.ID != described || a[1].Text != "Et la douleur ?" || a[1].Claim != nil {
+		t.Errorf("asked: %+v", a)
+	}
 	if len(x.Camps) != 3 || x.Camps[2].Joined || x.Camps[2].AfterTurn != 6 || x.Next.Camp != "Dualistes" {
 		t.Fatalf("proposed: %+v", x)
 	}

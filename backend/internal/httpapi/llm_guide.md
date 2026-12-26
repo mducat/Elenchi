@@ -85,10 +85,12 @@ and a `MODERATOR`. `GET /exchange` then gives `answer`, the `turns` that are ove
 `directions`, in the turns of the moderator, are what the two sides are asked to explore: the latest count.
 Open several of them rather than answer the last claim each time, but answer what the other side wrote before
 you open more: a point is worked out once the other side has objected to it and its own side has replied. Reply to an objection to your own thesis with a `step`.
+`asks`, there too, are what the moderator asks of one side, `to` its role or the name of its camp, about a `claim` or not:
+do what is asked of you first.
 `granted` lists what a side granted to the other, with what it `said` then if it was worded again since.
 
 End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others,
-its `directions` (six at most), and `"done": true` when it closes the exchange: each side then has a last word, and the
+its `directions` (six at most), its `asks` (three at most: `to`, `text`, and the id of a `claim` if it is about one), and `"done": true` when it closes the exchange: each side then has a last word, and the
 moderator a `last` turn to sum up. `FOR` and `AGAINST` can send
 `granted` instead: the ids of claims of the other side, six at most, that they hold too as they are worded, such as a thesis that a step worded again so that
 their objection is met. In a turn that is `closing`, answer the objections to your theses or grant: nobody could

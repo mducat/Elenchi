@@ -38,8 +38,14 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const subs = page.getByRole('region', { name: 'Sous-questions' });
 	const command = await panel.getByLabel('Commande à lancer').inputValue();
-	await expect(subs).toHaveCount(0); // there is no summary yet
+	await expect(subs).toContainText('Le modérateur en proposera avec son bilan');
 	expect(await runAgents(command, CLAUDE)).toContain('propose une sous-question : Faut-il taxer les successions ?');
+
+	// It is said whatever part of the debate is read.
+	await page.getByRole('tab', { name: 'Arguments' }).click();
+	await expect(page.getByText('Le modérateur propose 2 sous-questions à débattre.')).toBeVisible();
+	await page.getByRole('button', { name: 'Voir et choisir' }).click();
+	await expect(subs.getByRole('heading', { name: 'Sous-questions' })).toBeInViewport();
 
 	// The moderator proposes two: one is put aside, the other opened with the camps.
 	await expect(subs.getByRole('article')).toHaveCount(2);

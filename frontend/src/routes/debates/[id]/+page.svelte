@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, Thesis } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
@@ -62,6 +63,7 @@
 	let tasks = $state<ResearchTask[]>([]);
 	let proposed = $state<LlmProposal[]>([]); // by language models
 	let exchanges = $state<Agents[]>([]); // between agents, the latest first
+	let subs = $state<SubQuestionList | null>(null);
 	const camps = $derived(exchanges.find((x) => x.camps.some((c) => c.joined)));
 	let theses = $state<Thesis[]>([]); // those that go on by steps, and what faces them
 	let thesis = $state(page.url.searchParams.get('thesis') ?? '');
@@ -77,9 +79,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => [])
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null)
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -122,6 +124,11 @@
 		};
 	});
 
+	async function toSubs() {
+		go('overview');
+		await tick();
+		document.getElementById('subs-h')?.scrollIntoView({ block: 'start' });
+	}
 	function go(t: Tab, point?: string) {
 		const url = new URL(location.href);
 		url.searchParams.set('tab', t);
@@ -247,6 +254,13 @@
 		{/each}
 	</div>
 
+	{#if subs?.proposed.length && subs.can_open}
+		<div class="card asks">
+			<p><strong>{t('subs.waiting', { n: subs.proposed.length })}</strong> {subs.proposed[0].question}</p>
+			<button class="primary" onclick={toSubs}>{t('subs.see')}</button>
+		</div>
+	{/if}
+
 	<div role="tabpanel" class="panel">
 		{#if graph.truncated}<p class="notice closed">{t('debate.partial', { n: graph.nodes.filter((n) => n.type === 'INFERENCE').length, total: graph.total_arguments })}</p>{/if}
 		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
@@ -265,9 +279,9 @@
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
-				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} sub={!!debate.parent} />
+				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} sub={!!debate.parent} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
-					{:else}<SubQuestions debateId={id} {version} latest={exchanges[0]} onchange={refresh} />{/if}{/key}
+					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
@@ -336,6 +350,9 @@
 
 <style>
 	.head { display: grid; gap: 18px; padding-top: 4px; }
+	.asks { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+	.asks p { flex: 1 1 20rem; margin: 0; overflow-wrap: anywhere; }
+	.asks strong { display: block; }
 	.crumb { justify-self: start; text-decoration: none; color: var(--ink-3); }
 	.crumb:hover { color: var(--ink); }
 	.whole { white-space: nowrap; }

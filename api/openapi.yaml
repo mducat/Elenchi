@@ -3603,7 +3603,8 @@ components:
         argument: {type: string, format: uuid}
         premises: {type: array, items: {type: string, format: uuid}, description: Its reasons as they stand}
         conclusion: {type: string, format: uuid, description: The claim that it supports, as it stands}
-        kind: {type: string, enum: [NO_LINK], description: 'NO_LINK: its reasons and what they support have no notion in common'}
+        kind: {type: string, enum: [NO_LINK, EXAMPLE], description: 'NO_LINK: its reasons and what they support have no notion in common. EXAMPLE: it argues from a real case'}
+        words: {type: string, description: 'EXAMPLE: the words that name the case'}
     ThesisObjection:
       type: object
       required: [id, claim, thesis]

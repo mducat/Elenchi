@@ -4,7 +4,7 @@
 	// picked and worded by the server.
 	import { api, errorMessage } from '$lib/api';
 	import { inOrder, isObjection, lookOf, type Point, type Reading } from '$lib/argumentTree';
-	import type { AnswerMove, DebateAnswers as Answers, DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
+	import type { AnswerMove, DebateAnswers as Answers, DebateConcepts, DebateSummary, Standing, SummaryItem, SummarySegment } from '$lib/types';
 	import { i18n, t } from '$lib/i18n.svelte';
 	import { lookName } from '$lib/typeColours.svelte';
 	import { writer } from '$lib/writing.svelte';
@@ -12,15 +12,19 @@
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import DebateAnswers from './DebateAnswers.svelte';
 	import PointDot from './PointDot.svelte';
+	import RewordForm from './RewordForm.svelte';
 	import Skeleton from './Skeleton.svelte';
 
-	let { debateId, version = 0, reading, standing, answers, onchange, onquestions, onpoint }: {
+	let { debateId, version = 0, reading, standing, answers, concepts, rewordable, onchange, onquestions, onpoint }: {
 		debateId: string;
 		/** Bump to refetch after changes. */
 		version?: number;
 		reading: Reading;
 		standing: Standing | null;
 		answers: Answers | null;
+		concepts: DebateConcepts | null;
+		/** The answers that the reader may reword, and whether they can propose other words for the others. */
+		rewordable?: { may: string[]; propose: boolean };
 		/** Reloads the debate. */
 		onchange: () => unknown;
 		onquestions: () => void;
@@ -94,6 +98,9 @@
 			objections: shown.some(isObjection)
 		};
 	});
+	let rewording = $state('');
+	let told = $state('');
+	const mayReword = (id: string) => !!rewordable?.may.includes(id);
 	async function propose(text: string) {
 		await api.addAnswer(debateId, { text });
 		onchange();
@@ -192,8 +199,13 @@
 								{#if side.points.length > side.show}<a class="rest" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.more', { n: side.points.length - side.show })}</a>{/if}
 							{/if}
 						{/each}
+						{#if rewording === p.id}
+							<div class="reword"><RewordForm {debateId} answer={p.id} was={p.text} may={mayReword(p.id)} {concepts} onclose={() => (rewording = '')}
+								ondone={() => { told = mayReword(p.id) ? '' : p.id; rewording = ''; return onchange(); }} /></div>
+						{:else if told === p.id}<p role="status" class="muted">{t('reword.proposed')}</p>{/if}
 						<div class="foot">
 							{#if p.children.length}<a class="btn open" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.readOn')}</a>{/if}
+							{#if listed.has(p.id) && rewording !== p.id && (mayReword(p.id) || rewordable?.propose)}<button class="quiet" onclick={() => { rewording = p.id; told = ''; }}>{t(mayReword(p.id) ? 'reword.doAnswer' : 'reword.suggestAnswer')}</button>{/if}
 							{#if writer.handle && listed.get(p.id)?.removable}<button class="quiet" title={t('answers.removeHint')} onclick={() => remove(p.id)}>{t('answers.remove')}</button>{/if}
 						</div>
 					</li>
@@ -296,6 +308,8 @@
 	/* For, against: the button at the end of the line, its field under it. */
 	.side { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: center; justify-content: space-between; margin: 18px 0 4px; }
 	.side :global(.add) { min-height: 32px; padding: 0; border: none; font-weight: 400; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+	.reword { margin-top: 18px; }
+	.reword :global(form) { padding: 0; border: none; box-shadow: none; }
 	.foot { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: auto; }
 	.foot:not(:empty) { padding-top: 22px; }
 	.quiet { min-height: 44px; padding: 0; border: none; background: none; font-size: 1rem; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }

@@ -7,7 +7,7 @@ import type {
 	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, Deduction, Exchange, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { Participants } from './types';
 import type { Theme } from './themes';
@@ -78,6 +78,11 @@ export const api = {
 	/** Published as an argument or an objection that someone else reviews. */
 	linkToAnswer: (debateId: string, answer: string, side: Side, claim: { text: string } | { statement_id: string }) =>
 		request<{ statement_id: string }>('POST', `/debates/${debateId}/answers/${answer}/claims`, { side, ...claim }),
+	wordings: (debateId: string) => request<DebateWordings>('GET', `/debates/${debateId}/wordings`),
+	/** Of the question, or of an answer. Whoever may not change them proposes them. `was`: what the reader saw. */
+	reword: (debateId: string, b: { answer?: string; was: string; text: string; reason?: string; proposal?: string }) =>
+		request<DebateWordings>('POST', `/debates/${debateId}/wordings`, b),
+	dismissWording: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/wordings/${id}`),
 	/** What its words mean. */
 	concepts: (debateId: string) => request<DebateConcepts>('GET', `/debates/${debateId}/concepts`),
 	addConcept: (debateId: string, b: { name: string; meaning?: string }) => request<{ id: string; statement_id?: string }>('POST', `/debates/${debateId}/concepts`, b),

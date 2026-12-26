@@ -1593,6 +1593,16 @@ type Occurrence struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type QuestionWording struct {
+	DebateID uuid.UUID          `json:"debate_id"`
+	Number   int32              `json:"number"`
+	Text     string             `json:"text"`
+	Reason   pgtype.Text        `json:"reason"`
+	Model    pgtype.Text        `json:"model"`
+	SetBy    uuid.UUID          `json:"set_by"`
+	Since    pgtype.Timestamptz `json:"since"`
+}
+
 type Reconciliation struct {
 	UserID     uuid.UUID          `json:"user_id"`
 	ConflictID uuid.UUID          `json:"conflict_id"`
@@ -1780,4 +1790,15 @@ type VocabularyTerm struct {
 	Definition string             `json:"definition"`
 	Attributes json.RawMessage    `json:"attributes"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type WordingProposal struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.NullUUID      `json:"statement_id"`
+	Text        string             `json:"text"`
+	Reason      pgtype.Text        `json:"reason"`
+	CreatedBy   uuid.UUID          `json:"created_by"`
+	ExchangeID  uuid.NullUUID      `json:"exchange_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }

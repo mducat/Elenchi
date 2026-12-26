@@ -16,6 +16,8 @@ export interface Argument {
 	/** Validated, then reworded. */
 	toCheck: boolean;
 	openQuestions: number;
+	/** What its conclusion said then, if it was reworded since. */
+	former?: string;
 	/** The other times it was proposed: the same type of argument, from the same claims to the same one. */
 	again: { id: string; by?: string }[];
 }
@@ -25,6 +27,8 @@ export interface Objection {
 	/** Who made it, and why. */
 	by?: string;
 	reason?: string;
+	/** What it objected to said then, if it was reworded since. */
+	former?: string;
 	toCheck: boolean;
 }
 
@@ -63,6 +67,8 @@ export interface Point {
 	question?: string;
 	/** The link still waits for a review. */
 	pending: boolean;
+	/** The wording of the question that it was written under, when there is a later one. */
+	asked?: number;
 	/** Developed closer to the thesis; here it has no children. */
 	elsewhere: boolean;
 	children: Point[];
@@ -142,6 +148,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	answers = [...new Set(answers.map(same))];
 
 	const conclusionOf = new Map<string, string>();
+	const formerly = new Map<string, string | undefined>(); // what an argument led to, in its words of then
 	const premisesOf = new Map<string, GraphEdge[]>();
 	const questionsOf = new Map<string, GraphNode[]>();
 	const answersTo = new Map<string, string[]>();
@@ -149,7 +156,10 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	const attacksOn = new Map<string, GraphEdge[]>();
 	const related: GraphEdge[] = [];
 	for (const e of edges) {
-		if (e.type === 'HAS_CONCLUSION') conclusionOf.set(e.source, e.target);
+		if (e.type === 'HAS_CONCLUSION') {
+			conclusionOf.set(e.source, e.target);
+			formerly.set(e.source, e.former);
+		}
 		else if (e.type === 'HAS_PREMISE') {
 			if (!premisesOf.get(e.target)?.some((x) => x.source === e.source)) push(premisesOf, e.target, e);
 		}
@@ -167,7 +177,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	const bear = (on: string, x: Incoming) => {
 		if (x.from !== on && !incoming.get(on)?.some((y) => y.from === x.from && y.argument?.id === x.argument?.id)) push(incoming, on, x);
 	};
-	const objection = (e: GraphEdge): Objection => ({ id: e.id.replace('x:', ''), by: e.created_by, reason: e.rationale, toCheck: toCheck(e) });
+	const objection = (e: GraphEdge): Objection => ({ id: e.id.replace('x:', ''), by: e.created_by, reason: e.rationale, former: e.former, toCheck: toCheck(e) });
 	const ref = (id: string): ClaimRef => ({ id, text: nodes.get(id)?.label ?? '' });
 	const refused: SetAside[] = [];
 	const refuse = (x: GraphNode | GraphEdge, points: (string | undefined)[], on: string) => {
@@ -197,7 +207,8 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 		const premises = premisesOf.get(n.id) ?? [];
 		const argument: Argument = {
 			id: n.id, scheme: n.label, by: n.created_by, size: premises.length, pending: n.status === 'PROPOSED', toCheck: times.some(toCheck),
-			openQuestions: times.reduce((sum, x) => sum + (x.open_questions ?? 0), 0), again: again.map((x) => ({ id: x.id, by: x.created_by }))
+			openQuestions: times.reduce((sum, x) => sum + (x.open_questions ?? 0), 0), again: again.map((x) => ({ id: x.id, by: x.created_by })),
+			former: times.every((x) => formerly.get(x.id)) ? formerly.get(n.id) : undefined
 		};
 		claims.add(claim);
 		for (const e of premises) {
@@ -275,7 +286,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 			id, first, text: n?.label ?? '', kind: n?.kind ?? '', by: n?.created_by, sources: sources.get(id) ?? 0,
 			depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id),
 			argument: x?.argument, objection: x?.objection, scheme: x?.scheme, question: x?.question,
-			pending: x?.pending ?? false, elsewhere: false, children: [], wordings: wordings.get(id) ?? []
+			pending: x?.pending ?? false, asked: n?.question, elsewhere: false, children: [], wordings: wordings.get(id) ?? []
 		};
 	};
 	const theses = starts.map((id) => point(id, null));

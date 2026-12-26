@@ -57,7 +57,7 @@ func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error
 var debateRoute = regexp.MustCompile(`^/api/v1/debates/([0-9a-fA-F-]{36})/(.+)$`)
 
 // refuseClosed refuses whatever would change something in a concluded debate, or in one where only
-// models write except its settings, its first step and the exchanges of agents, before any handler
+// models write except its settings, its wordings, its first step and the exchanges of agents, before any handler
 // runs. What somebody accepts is not in the debate, nor are its themes. Requests that name their debate in their body
 // are refused by their handler, which calls openDebate.
 func (s *Server) refuseClosed(next http.Handler) http.Handler {
@@ -69,7 +69,7 @@ func (s *Server) refuseClosed(next http.Handler) http.Handler {
 		var err error
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
 			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" {
-				if m[2] == "settings" || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") {
+				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") {
 					_, err = s.unconcluded(r.Context(), id)
 				} else {
 					_, err = s.openDebate(r.Context(), id)
@@ -210,7 +210,18 @@ func (s *Server) GetDebateSynthesis(ctx context.Context, req api.GetDebateSynthe
 	if err != nil {
 		return nil, err
 	}
-	out.Conclusion, out.Conclusions = kept, past
+	out.Conclusion, out.Conclusions, out.Question = kept, past, d.Question
+	if kept != nil {
+		wordings, err := s.Store.Q.ListQuestionWordings(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range wordings {
+			if !ts(w.Since).After(kept.ConcludedAt) || w.Number == 1 {
+				out.Question = w.Text
+			}
+		}
+	}
 	return api.GetDebateSynthesis200JSONResponse(out), nil
 }
 
@@ -390,7 +401,7 @@ func (s *Server) ReopenDebate(ctx context.Context, req api.ReopenDebateRequestOb
 	return api.ReopenDebate204Response{}, nil
 }
 
-// tellEverybody records that a debate was concluded or reopened, and tells whoever took part in it.
+// tellEverybody records that a debate was concluded, reopened or its question reworded, and tells whoever took part in it.
 func tellEverybody(ctx context.Context, q *db.Queries, debate, actor uuid.UUID, notification, event string, number int32) error {
 	people, err := q.ListDebatePeople(ctx, debate)
 	if err != nil {

@@ -222,7 +222,7 @@ func TestExchange(t *testing.T) {
 	if code := asModel(t, h, key, "POST", "/api/v1/llm/debates/"+debate("MODELS")+"/proposals", `{"kind":"ANSWER","text":"Cities should tax cars"}`, 403, nil); code != "exchange_elsewhere" {
 		t.Errorf("elsewhere: %s", code)
 	}
-	call(t, h, ana, "PUT", "/api/v1/debates/"+d+"/settings", `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","repeats":"RULES","llm_gaps":["REASON"],"defining":false}`, 200, nil)
+	call(t, h, ana, "PUT", "/api/v1/debates/"+d+"/settings", `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","reword":"RUNNERS","repeats":"RULES","llm_gaps":["REASON"],"defining":false}`, 200, nil)
 	var all []exchangeView
 	if call(t, h, "", "GET", exchanges, "", 200, &all); len(all) != 3 || all[0].EndReason != "STOPPED" || all[2].EndReason != "DONE" || len(all[2].Turns) != 6 {
 		t.Errorf("exchanges: %+v", all)

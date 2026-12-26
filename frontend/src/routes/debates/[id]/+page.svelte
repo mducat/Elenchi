@@ -4,13 +4,15 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import Concepts from '$lib/components/Concepts.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
+	import QuestionWordings from '$lib/components/QuestionWordings.svelte';
+	import WordingProposals from '$lib/components/WordingProposals.svelte';
 	import QuestionTitle from '$lib/components/QuestionTitle.svelte';
 	import ReviewQueue from '$lib/components/ReviewQueue.svelte';
 	import CriticalQuestions from '$lib/components/CriticalQuestions.svelte';
@@ -45,6 +47,8 @@
 	let standing = $state<Standing | null>(null); // what holds for now
 	let answers = $state<DebateAnswers | null>(null); // to its question, and the claims linked to none
 	let concepts = $state<DebateConcepts | null>(null);
+	let wordings = $state<DebateWordings | null>(null); // of its question, and those proposed
+	let rewording = $state(false);
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let proposed = $state<LlmProposal[]>([]); // by language models
@@ -56,9 +60,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null)
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null)
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -83,6 +87,7 @@
 	$effect(() => {
 		void id;
 		links = [];
+		rewording = false;
 		void i18n.locale; // server-written text (questions, overview) follows the language
 		refresh();
 	});
@@ -124,6 +129,10 @@
 		} catch (e) {
 			error = errorMessage(e);
 		}
+	}
+	function reword() {
+		rewording = true;
+		scrollTo({ top: 0 });
 	}
 	function contribute() {
 		go('discussion');
@@ -168,6 +177,7 @@
 	<header class="head">
 		<a class="crumb" href="/">{t('debate.all')}</a>
 		<QuestionTitle question={debate.question} />
+		{#if wordings}<QuestionWordings {debate} {wordings} {concepts} bind:writing={rewording} onchange={refresh} />{/if}
 		<div class="under">
 			<p class="summary">
 				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong>{' · '}{/if}{debate.title}
@@ -226,11 +236,12 @@
 		{/if}
 		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
+			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} />{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
-			<DebateSummary debateId={id} {version} {reading} {standing} {answers} onchange={refresh}
+			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
 			{#if concepts && !concepts.concepts.length && concepts.suggested.length && !closed}{@render words(concepts)}{/if}
 			{#if !debate.concluded_at && stats.args + stats.objections}
@@ -243,9 +254,9 @@
 				<section class="card linked"><h2>{t('links.title')}</h2><p class="muted">{t('links.hint')}</p><LinkedDebates {links} /></section>
 			{/if}
 		{:else if tab === 'concepts'}
-			{#if concepts}{#key id}<Concepts debateId={id} {concepts} onchange={refresh} />{/key}{/if}
+			{#if concepts}{#key id}<Concepts debateId={id} {concepts} onchange={refresh} onreword={session.handle && !closed ? reword : undefined} />{/key}{/if}
 		{:else if tab === 'arguments'}
-			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} onquestions={() => go('questions')} onchange={refresh} />{/key}
+			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			<div class="more">
 				{#if building}
 					<div class="panel-head"><h2>{t('debate.buildByHand')}</h2><button onclick={() => (building = false)}>{t('common.close')}</button></div>

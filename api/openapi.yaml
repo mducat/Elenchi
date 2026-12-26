@@ -138,6 +138,13 @@ paths:
                   maxItems: 2
                   items: {type: string, format: uuid}
                   description: 'FOR and AGAINST only: claims of the other side that this one holds too, instead of objecting to them'
+                wordings:
+                  type: array
+                  maxItems: 2
+                  description: |
+                    MODERATOR only: clearer words for the question or for an answer of the debate, which a
+                    person takes up or not. They replace those that the exchange proposed before.
+                  items: {$ref: '#/components/schemas/ProposedWording'}
                 done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring'}
       responses:
         '200':
@@ -376,6 +383,65 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/wordings:
+    get:
+      operationId: listWordings
+      tags: [debates]
+      description: |
+        How the question of the debate was worded, and the clearer words that somebody proposes for it or
+        for one of its possible answers. The former words of an answer are the versions of its claim.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The wordings
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateWordings'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: rewordDebate
+      tags: [debates]
+      description: |
+        Gives the question or a possible answer clearer words, for whoever may, and proposes them for
+        anybody else. The question: whoever `settings.reword` names. An answer: who wrote it, a reviewer
+        and, when a model wrote it, whoever may reword the question. Nothing that was written before
+        changes, nor what is computed from it. 409 `wording_changed` when the words are no longer `was`.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [was, text]
+              properties:
+                answer: {type: string, format: uuid, description: The possible answer to reword; the question without it}
+                was: {type: string, description: The words that it replaces}
+                text: {type: string, minLength: 3, maxLength: 1000, description: 500 characters at most for an answer}
+                reason: {type: string, maxLength: 500, description: What the former words left unclear}
+                proposal: {type: string, format: uuid, description: 'The proposal that this takes up, in its words or not'}
+      responses:
+        '200':
+          description: The wordings, with this one or its proposal
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateWordings'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/wordings/{proposalId}:
+    delete:
+      operationId: dismissWording
+      tags: [debates]
+      description: Takes a proposed wording away, for who proposed it and for whoever could take it up.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: proposalId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/settings:
@@ -2614,9 +2680,51 @@ components:
         or not. PEOPLE: models do not see it. MODELS: they alone write, and what they write is published
         at once, with links that count without a review; people read, and whoever runs the debate can
         open it to them later. Models read public debates only.
+    DebateWordings:
+      type: object
+      required: [question, proposals, answers]
+      properties:
+        question:
+          type: array
+          description: Oldest first; the last one is the current one. Only that one when it never changed.
+          items: {$ref: '#/components/schemas/QuestionWording'}
+        proposals: {type: array, items: {$ref: '#/components/schemas/WordingProposal'}}
+        answers: {type: array, items: {type: string, format: uuid}, description: The possible answers that the viewer may reword; they propose for the others}
+    ProposedWording:
+      type: object
+      required: [text]
+      properties:
+        answer: {type: string, format: uuid, description: The possible answer to reword; the question without it}
+        text: {type: string, minLength: 3, maxLength: 1000, description: 500 characters at most for an answer}
+        reason: {type: string, maxLength: 500, description: What the current words leave unclear}
+    QuestionWording:
+      type: object
+      required: [number, text, since, arguments, objections]
+      properties:
+        number: {type: integer}
+        text: {type: string}
+        reason: {type: string, description: What the one before left unclear}
+        author: {type: string}
+        model: {type: string, description: The model that suggested it}
+        since: {type: string, format: date-time}
+        arguments: {type: integer, description: Those made while it stood}
+        objections: {type: integer}
+    WordingProposal:
+      type: object
+      required: [id, text, can_adopt, can_dismiss, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        answer: {$ref: '#/components/schemas/ClaimRef'}
+        text: {type: string}
+        reason: {type: string}
+        author: {type: string}
+        model: {type: string, description: 'The model whose moderator proposes it, rather than a person'}
+        can_adopt: {type: boolean}
+        can_dismiss: {type: boolean}
+        created_at: {type: string, format: date-time}
     DebateSettings:
       type: object
-      required: [participants, defining, conclude, reopen, themes, repeats, llm_gaps]
+      required: [participants, defining, conclude, reopen, themes, reword, repeats, llm_gaps]
       properties:
         defining:
           type: boolean
@@ -2627,6 +2735,7 @@ components:
         conclude: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may conclude the debate. RUNNERS by default.}
         reopen: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may reopen it. ANYONE by default.}
         themes: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may choose its themes. RUNNERS by default.}
+        reword: {allOf: [{$ref: '#/components/schemas/WhoMay'}], description: Who may change the words of its question. RUNNERS by default; the others propose.}
         repeats:
           type: string
           enum: [RULES, TWO, ONE]
@@ -2647,13 +2756,13 @@ components:
         reviewed_oppositions: {type: boolean, description: Only the objections that somebody validated oppose what they accept. No by default.}
         show_named: {type: boolean, description: A group is shown to others as soon as they name it. No by default.}
         llm_proposals: {type: boolean, description: They see what language models propose. Yes by default.}
-        tell_conclusions: {type: boolean, description: They are told when a debate is concluded or reopened. Yes by default.}
+        tell_conclusions: {type: boolean, description: 'They are told when a debate is concluded or reopened, or its question reworded. Yes by default.'}
         tell_repeats: {type: boolean, description: They are told when another claim replaces theirs. Yes by default.}
         list_order: {type: string, enum: [DEVELOPED, WRITTEN], description: 'Order of a long list of arguments: the most developed first, the default, or as they were written'}
         list_length: {type: integer, enum: [8, 20, 50], description: How many of them are shown at first. 8 by default.}
     Debate:
       type: object
-      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude, can_reopen, can_choose_themes, can_set, settings, themes]
+      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude, can_reopen, can_choose_themes, can_reword, can_set, settings, themes]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -2670,6 +2779,7 @@ components:
         can_conclude: {type: boolean, description: The viewer may conclude the debate}
         can_reopen: {type: boolean, description: The viewer may reopen it once it is concluded}
         can_choose_themes: {type: boolean, description: The viewer may choose its themes}
+        can_reword: {type: boolean, description: 'The viewer may change the words of its question, as long as it is open'}
         can_set: {type: boolean, description: The viewer may change its settings as long as it is open}
         settings: {$ref: '#/components/schemas/DebateSettings'}
         themes: {$ref: '#/components/schemas/Themes'}
@@ -2978,6 +3088,7 @@ components:
         text: {type: string}
         kind: {$ref: '#/components/schemas/StatementKind'}
         model: {type: string, description: 'The model that wrote it, with its role in an exchange; none when a person did'}
+        former: {type: string, description: 'What it said before it was last reworded: what bears on it may date from then'}
         created_at: {type: string, format: date-time}
     LLMArgument:
       type: object
@@ -3008,11 +3119,16 @@ components:
         next_cursor: {type: string}
     LLMDebate:
       type: object
-      required: [id, title, question, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, replies, gaps]
+      required: [id, title, question, former_questions, proposed_wordings, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, replies, gaps]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
         question: {type: string}
+        former_questions: {type: array, items: {type: string}, description: 'How the question was worded before, oldest first'}
+        proposed_wordings:
+          type: array
+          description: Clearer wordings that wait for a person to take them up
+          items: {$ref: '#/components/schemas/ProposedWording'}
         kind: {$ref: '#/components/schemas/QuestionKind'}
         language: {type: string}
         participants: {$ref: '#/components/schemas/Participants'}
@@ -4116,10 +4232,11 @@ components:
 
     Synthesis:
       type: object
-      required: [engine, snapshot_hash, conclusions, listed, answers, definitions, questions, unlinked, research, counts, people, claims, prompts, sources]
+      required: [engine, snapshot_hash, question, conclusions, listed, answers, definitions, questions, unlinked, research, counts, people, claims, prompts, sources]
       properties:
         engine: {type: string, description: Version of the engine that computed it}
         snapshot_hash: {type: string, description: What it was computed on}
+        question: {type: string, description: The question of the debate as it was worded then}
         conclusion: {$ref: '#/components/schemas/Conclusion'}
         conclusions:
           type: array
@@ -4242,6 +4359,7 @@ components:
           type: array
           description: The decisions on the argument, oldest first (INFERENCE only)
           items: {$ref: '#/components/schemas/Review'}
+        question: {type: integer, description: 'Which wording of the question of the debate the claim was written under, when there is a later one (STATEMENT only)'}
         open_questions: {type: integer, description: 'How many critical questions about the argument are open, in the graph or not (INFERENCE only)'}
     GraphEdge:
       type: object
@@ -4254,6 +4372,7 @@ components:
         status: {type: string}
         scheme: {type: string, description: Type of the premise when it is not that of its argument (HAS_PREMISE only)}
         created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE), or said that two claims are the same (DUPLICATE_OF)'}
+        former: {type: string, description: 'What the target said when this was written, if it was reworded since (HAS_CONCLUSION and objections)'}
         rationale: {type: string, description: 'Why it is an objection, in the words of its author (objections only)'}
         reviews:
           type: array
@@ -4496,7 +4615,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, CLAIM_REPEATS, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}
@@ -4711,7 +4830,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened)'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer)'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, or the debate'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

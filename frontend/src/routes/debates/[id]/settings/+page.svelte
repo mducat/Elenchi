@@ -55,6 +55,7 @@
 			<ChoiceField legend={t('rules.conclude')} options={who} bind:value={rules.conclude} />
 			<ChoiceField legend={t('rules.reopen')} hint={t('rules.reopen.hint')} options={who} bind:value={rules.reopen} />
 			<ChoiceField legend={t('rules.themes')} options={who} bind:value={rules.themes} />
+			<ChoiceField legend={t('rules.reword')} hint={t('rules.reword.hint')} options={who} bind:value={rules.reword} />
 		</section>
 		<section>
 			<h2>{t('rules.repeats')}</h2>

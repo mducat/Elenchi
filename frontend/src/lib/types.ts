@@ -18,7 +18,7 @@ export interface Debate {
 	/** Nothing changes in it from then on, until somebody reopens it. */
 	concluded_at?: string; themes: Theme[];
 	/** What the reader may do in it; `can_set`: change its settings. */
-	can_conclude: boolean; can_reopen: boolean; can_choose_themes: boolean; can_set: boolean;
+	can_conclude: boolean; can_reopen: boolean; can_choose_themes: boolean; can_reword: boolean; can_set: boolean;
 	settings: DebateSettings;
 }
 
@@ -34,7 +34,20 @@ export interface DebateSettings {
 	/** It is at its first step: only what bears on its concepts can be argued. */
 	defining: boolean;
 	conclude: WhoMay; reopen: WhoMay; themes: WhoMay;
+	/** Of its question. */
+	reword: WhoMay;
 	repeats: 'RULES' | 'TWO' | 'ONE'; llm_gaps: (typeof LLM_GAPS)[number][];
+}
+/** How the question of a debate was worded, oldest first, and what is proposed for it or for an answer. */
+export interface DebateWordings {
+	question: { number: number; text: string; reason?: string; author?: string; model?: string; since: string; arguments: number; objections: number }[];
+	proposals: WordingProposal[];
+	/** The answers that the reader may reword. */
+	answers: UUID[];
+}
+/** `model`: its moderator proposes it, rather than a person. */
+export interface WordingProposal {
+	id: UUID; answer?: ClaimRef; text: string; reason?: string; author?: string; model?: string; can_adopt: boolean; can_dismiss: boolean; created_at: string;
 }
 /** …and those that change from one person to another. */
 export interface UserSettings {
@@ -267,10 +280,12 @@ export interface GraphNode {
 	llm?: string;
 	/** Of an argument: how many of its critical questions are open, whether they are in the graph or not. */
 	open_questions?: number;
+	/** Of a claim: the wording of the question that it was written under, when there is a later one. */
+	question?: number;
 }
-/** `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
+/** `former`: what the target said then, if it was reworded since. `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
 export interface GraphEdge {
-	id: string; source: string; target: string; type: string; status?: string; scheme?: string;
+	id: string; source: string; target: string; type: string; status?: string; scheme?: string; former?: string;
 	created_by?: UUID; rationale?: string; reviews?: Review[];
 }
 /** Two claims that the rules read as the same. `of` would stand for both. */
@@ -313,7 +328,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'CLAIM_REPEATS' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
@@ -422,7 +437,7 @@ export interface SynthesisClaim { id: UUID; canonical_id: UUID; text: string; ki
 export interface Conclusion { number: number; concluded_at: string; concluded_by: string; reopened_at?: string; reopened_by?: string; reopened_for?: string }
 /** What a debate comes to. Without its `conclusion`, it changes with the debate. */
 export interface Synthesis {
-	engine: string; snapshot_hash: string; conclusion?: Conclusion; conclusions: Conclusion[];
+	engine: string; snapshot_hash: string; question: string; conclusion?: Conclusion; conclusions: Conclusion[];
 	/** The answers are those the debate lists. Otherwise, the claims it argues for. */
 	listed: boolean; answers: (SynthesisPoint & { standing: AnswerStanding })[]; definitions: SynthesisPoint[];
 	/** Still open. `decisive`: the answer would change what holds. */

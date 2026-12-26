@@ -62,6 +62,7 @@ const (
 	ConceptUseSet               = "ConceptUseSet"
 	DebateConcluded             = "DebateConcluded"
 	DebateReopened              = "DebateReopened"
+	QuestionReworded            = "QuestionReworded"
 	DebateThemesChosen          = "DebateThemesChosen"
 	UserExportRequested         = "UserExportRequested"
 	UserDeletionRequested       = "UserDeletionRequested"

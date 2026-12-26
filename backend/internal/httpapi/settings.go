@@ -21,7 +21,7 @@ var allGaps = []api.LLMGapKind{api.LLMGapKindANSWER, api.LLMGapKindREASON, api.L
 	api.LLMGapKindMEANING, api.LLMGapKindIMPLICATION}
 
 func debateSettings(d db.Debate) api.DebateSettings {
-	out := api.DebateSettings{Participants: api.BOTH, Conclude: api.RUNNERS, Reopen: api.ANYONE, Themes: api.RUNNERS, Repeats: api.RULES}
+	out := api.DebateSettings{Participants: api.BOTH, Conclude: api.RUNNERS, Reopen: api.ANYONE, Themes: api.RUNNERS, Reword: api.RUNNERS, Repeats: api.RULES}
 	_ = json.Unmarshal(d.Settings, &out) // written below
 	if out.LlmGaps == nil {
 		out.LlmGaps = append([]api.LLMGapKind{}, allGaps...)

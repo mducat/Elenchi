@@ -21,6 +21,8 @@ const (
 	ResearchEnded     = "RESEARCH_ENDED"     // someone ended a research you started
 	DebateConcluded   = "DEBATE_CONCLUDED"   // a debate you took part in was concluded
 	DebateReopened    = "DEBATE_REOPENED"    // … or opened again
+	QuestionReworded  = "QUESTION_REWORDED"  // the question of a debate you took part in was reworded
+	WordingProposed   = "WORDING_PROPOSED"   // someone proposed other words for the question you asked, or your answer to one
 	ClaimRepeats      = "CLAIM_REPEATS"      // your claim was confirmed to say the same as another, which stands for it
 	Moderation        = "MODERATION"         // a moderation action or appeal decision concerns you
 )

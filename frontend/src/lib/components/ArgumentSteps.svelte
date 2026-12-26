@@ -25,10 +25,12 @@
 	import WithdrawPanel, { type Withdrawal } from './WithdrawPanel.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
-	let { debateId, reading, standing, links = [], onquestions, onchange }: {
+	let { debateId, reading, standing, links = [], questions = [], onquestions, onchange }: {
 		debateId: string; reading: Reading; standing: Standing | null; onquestions: () => void;
 		/** The claims that other debates have too. */
 		links?: ClaimElsewhere[];
+		/** Every wording of the question, oldest first. */
+		questions?: { number: number; text: string }[];
 		/** Reloads the debate. */
 		onchange: () => unknown;
 	} = $props();
@@ -226,6 +228,8 @@
 	const gave = (p: Point) => (p.argument && [p.argument, ...p.argument.again].find((x) => mine(x.by)))?.id;
 	/** What links the point to the one above, when it is the reader's. */
 	const ownLink = (p: Point) => (p.link === 'supports' ? gave(p) : mine(p.objection?.by) ? p.objection!.id : undefined);
+	/** What the point above said when this one was written, if it was reworded since. */
+	const former = (p: Point) => (p.link === 'supports' ? p.argument!.former : isObjection(p) ? p.objection?.former : undefined);
 	const short = (s: string) => (s.length > 90 ? s.slice(0, 89).trimEnd() + '…' : s);
 	function withdrawals(p: Point): Withdrawal[] {
 		const out: Withdrawal[] = [];
@@ -349,6 +353,8 @@
 								</div>
 							{/if}
 							{#if p.objection?.reason}<p class="why">{t('steps.why', { x: p.objection.reason })}</p>{/if}
+							{#if former(p)}<p class="why">{t('reword.answeredTo', { x: former(p)! })}</p>{/if}
+							{#if p.asked}<details class="why"><summary>{t('reword.before')}</summary>{questions.find((q) => q.number === p.asked)?.text}</details>{/if}
 							{#if session.handle}<div class="accept"><AcceptButton kind="statements" id={p.id} first={p.first} /></div>{/if}
 							<p class="facts">
 								{#if mark && p.children.length}<span>{t(mark)}</span>{/if}
@@ -487,6 +493,7 @@
 	.facts .pending, .pending { color: var(--warn); }
 	.facts .linkish { margin: 0; font-size: 1rem; font-weight: 600; }
 	.why { margin: 12px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+	.why summary { cursor: pointer; }
 	.why ul { display: grid; gap: 4px; margin: 4px 0 0; padding-left: 14px; border-left: 3px solid var(--accent); list-style: none; }
 	.why li .linkish { margin-left: 8px; font-size: 1rem; font-weight: 600; }
 	.now ~ .accept { margin-top: 14px; }

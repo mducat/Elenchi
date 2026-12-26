@@ -359,7 +359,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 			q.RedactContributionsByAuthor, q.DeleteFormerTextsByAuthor, q.RedactQuotesByAuthor, // what they wrote
 			q.RedactAnsweredClaimsByAuthor, q.DeleteSuggestionsByAuthor, // and what was read in it
 			q.DeleteAcceptancesByUser, q.DeleteReconciliationsByUser, q.DeleteClaimSetsByUser,
-			q.DeleteLLMProposalsByUser, q.DeleteLLMRefusalsByUser, q.StopExchangesByUser, q.EraseLLMKeysByUser,
+			q.DeleteLLMProposalsByUser, q.DeleteLLMRefusalsByUser, q.DeleteWordingProposalsByUser, q.StopExchangesByUser, q.EraseLLMKeysByUser,
 			q.AnonymizeUser, q.DeleteUserSessions,
 		} {
 			if err := erase(ctx, u.ID); err != nil {
@@ -375,6 +375,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 		"canonical statements and their version history (anonymized authorship) to preserve citation integrity",
 		"the reasons given for objections and reviews (anonymized authorship), which explain where the arguments stand",
 		"what was looked for and what it came to (anonymized authorship)",
+		"how the questions of debates were reworded, and why (anonymized authorship)",
 		"why debates were reopened, and the synthesis of those that were concluded (anonymized authorship)",
 		"append-only audit events (identifiers only, no free text)",
 	}

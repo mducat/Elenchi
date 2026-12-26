@@ -405,6 +405,17 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 				return errBadRequest("not_theirs", "a side only grants what the other wrote")
 			}
 		}
+		if moderates && req.Body.Wordings != nil {
+			snap, err := store.LoadSnapshot(ctx, q, d.ID)
+			if err != nil {
+				return err
+			}
+			for _, w := range *req.Body.Wordings {
+				if err := proposeWording(ctx, q, d, snap, w, key.UserID, pg.UUID(t.exchange.ID)); err != nil {
+					return err
+				}
+			}
+		}
 		over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
 			Role: string(t.next.Role), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
 		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,

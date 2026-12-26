@@ -115,11 +115,12 @@ the other side has objected to it and its own side has replied: what is not yet 
 out". In a note of at most 600 characters, tell them which two or three of these matter most and what each
 side owes to them, and the word that they do not use in the same sense, if any. Name the points by what they
 say, never by their id. Do not tell them to leave a point before both sides have spoken about it.
-{directions}{missing}
+{directions}{missing}{clearer}
 End the exchange only if everything that matters is worked out and they repeat themselves.{explore}
 
 Answer with this JSON only:
-{{"note": "<your note>", "directions": ["<direction>", ...], "answer": "<the missing answer>" or null, "done": true or false}}
+{{"note": "<your note>", "directions": ["<direction>", ...], "answer": "<the missing answer>" or null,
+  "wordings": [{{"of": "question" or "<id>", "text": "<clearer words>", "reason": "<sentence>"}}], "done": true or false}}
 "done": true ends the exchange."""
 AHEAD = """Then give them up to three directions, """ + DIRECTIONS + """.
 Keep those of your last ones where the two sides did not meet yet. Add one only in place of one that is done."""
@@ -128,6 +129,14 @@ MISSING = """
 If the debate shows that an answer to its question is missing, one that a side leans to and that is neither
 the answer argued about, nor its contrary, nor close to one that is listed, word it as one full sentence of at
 most 200 characters. This is rare: otherwise "answer" is null."""
+
+CLEARER = """
+The question and the answers can be made clearer. If the two sides keep coming back to a word that one of them
+leaves vague, so that each side answers something else, propose better words for it in "wordings", two at most:
+one for the question, one for an answer. Keep what is asked or claimed and take no side: only say in full what
+the vague word stood for, without another vague word. "of" is "question", or the id of the answer; the text is
+one full sentence of at most 300 characters; the reason, one sentence, names the word and what each side takes
+it to mean. A person takes your words up or not. This is rare: otherwise "wordings" is []."""
 
 SUMMARY = """
 You are the MODERATOR, and you take no side. The exchange about {answer} ends now. Tell the people who will
@@ -144,10 +153,12 @@ in your sentences. Do not add an argument of your own, and do not say who won.
   most on the answer first.
 - "conclusion": three to five sentences. Where this leads: what one has to accept to say yes to the
   question, what one has to accept to say no, and what one would have to find out to decide.
+{clearer}
 
 Answer with this JSON only:
 {{"conclusion": "<text>", "agreed": [{{"text": "<sentence>", "by": ["<id>", "<id>"]}}],
-  "disputed": [{{"point": "<sentence>", "why": "<sentence>"}}], "answers": ["<sentence>", ...], "unanswered": ["<id>", ...]}}"""
+  "disputed": [{{"point": "<sentence>", "why": "<sentence>"}}], "answers": ["<sentence>", ...], "unanswered": ["<id>", ...],
+  "wordings": [{{"of": "question" or "<id>", "text": "<clearer words>", "reason": "<sentence>"}}]}}"""
 
 HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Resté sans réponse"),
             "en": ("What both sides hold", "What stays disputed", "The other answers", "Never answered")}
@@ -335,6 +346,8 @@ class Reading:
         elif claim in self.points:
             left = self.objections(claim)
             about.append("worked out" if left is None else "contested, no reply" if left else "never contested")
+        if claim in self.answers and c.get("former"):
+            about.append(f"reworded, it said before: “{c['former']}”")
         text = c["text"] if not short or len(c["text"]) <= 80 else c["text"][:70].rsplit(" ", 1)[0] + "…"
         return f"{self.ids[claim]} [{', '.join(about)}]: {text}"
 
@@ -411,6 +424,9 @@ class Reading:
         turn, about = self.exchange["next"], lambda c: f" ({self.above[c][1]} {self.line(self.above[c][0])})" if c in self.above and self.above[c][0] != self.answer else ""
         sides, arguing = turn["role"] != "MODERATOR", turn["phase"] == "ARGUE"
         out = [f"Question: {self.debate['question']}", f"Language to write in: {self.debate['language']}"]
+        out += [f"The question was made clearer. Some claims below answer its former words: “{q}”" for q in self.debate["former_questions"][-1:]]
+        if not sides:
+            out += [f"Clearer words that already wait for a person, for {self.ids.get(w.get('answer'), 'the question')}: “{w['text']}”" for w in self.debate["proposed_wordings"]]
         full = self.whole()
         short = arguing and not turn["last"] and len(full) > WHOLE
         out += ["", "Outline of the debate, where most claims are cut and the points that are worked out are folded:" if short
@@ -462,8 +478,8 @@ def instructions(reading, more):
     if not exchange["turns"]:
         return OPENING.format(task=f"The two others will argue about {named}.", field="")
     if turn["last"]:
-        return SUMMARY.format(answer=named)
-    return MODERATE.format(answer=named, explore=explore, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
+        return SUMMARY.format(answer=named, clearer=CLEARER.strip())
+    return MODERATE.format(answer=named, explore=explore, clearer=CLEARER, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
                            missing=MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.')
 
 
@@ -495,6 +511,19 @@ def summary(out, reading):
             if len(note) + len(title) + len(x) < 5900:  # a point is said whole or not at all
                 note, title = f"{note}{title}\n– {x}", ""
     return note.strip()
+
+
+def wordings(out, reading):
+    """The clearer words that a moderator proposes for the question or for an answer."""
+    found = {}
+    for w in out["wordings"] if isinstance(out.get("wordings"), list) else []:
+        of, text = (str(w.get("of")), text_of(w.get("text"), 500)) if isinstance(w, dict) else ("", "")
+        answer = reading.names.get(of)
+        if len(text) >= 3 and (of == "question" or answer in reading.answers):
+            now = reading.claims[answer]["text"] if answer else reading.debate["question"]
+            if text != now:
+                found.setdefault(of, {"text": text, "reason": text_of(w.get("reason"), 500)} | ({"answer": answer} if answer else {}))
+    return list(found.values())[:2]
 
 
 def proposal(message, reading):
@@ -670,7 +699,8 @@ def play(elenchi, agent, exchange):
         end["note"], end["done"] = summary(out, reading) if turn["last"] else text_of(out.get("note"), 1000), out.get("done") is True
         directions = out.get("directions") if isinstance(out.get("directions"), list) else []
         end["directions"] = [d for d in (text_of(d, 150) for d in directions) if d][:6]
-        say("\n".join([f"   {end['note']}"] + [f"   → {d}" for d in end["directions"]]))
+        end["wordings"] = wordings(out, reading)
+        say("\n".join([f"   {end['note']}"] + [f"   → {d}" for d in end["directions"]] + [f"   propose plus clair : {w['text']}" for w in end["wordings"]]))
     elif turn["phase"] == "ARGUE" and isinstance(out.get("granted"), list):
         theirs = [c for c in (reading.names.get(str(g)) for g in out["granted"]) if c and reading.role.get(c) not in (None, turn["role"]) and c not in reading.granted][:1]
         if theirs:

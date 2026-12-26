@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -59,7 +60,12 @@ func TestThesesGoOnBySteps(t *testing.T) {
 		turn++
 		asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", fmt.Sprintf(`{"number":%d}`, turn), 200, nil)
 	}
+	type argumentView struct {
+		Conclusion string
+		Premises   []string
+	}
 	type debateView struct {
+		Arguments  []argumentView
 		Claims     []struct{ ID, Text, Former string }
 		Objections []struct {
 			ID   string
@@ -131,9 +137,14 @@ func TestThesesGoOnBySteps(t *testing.T) {
 	if code := step(409, first, "Pedestrians buy more", map[string]string{"thesis": shops}); code != "already_there" {
 		t.Errorf("a thesis says what the other does: %s", code)
 	}
+	was := id(air)
 	step(201, first, "Pedestrians buy more", map[string]string{"thesis": limited, "granted": "Some shops need cars"})
 	if code := step(409, first, "Buses bring customers too", nil); code != "gap_closed" {
 		t.Errorf("an objection answered twice: %s", code)
+	}
+	say(201, map[string]any{"kind": "REASON", "target": was, "text": "Oslo did it"}) // read before the step worded it again
+	if v := read(); !slices.ContainsFunc(v.Arguments, func(a argumentView) bool { return a.Conclusion == id(limited) && a.Premises[0] == id("Oslo did it") }) {
+		t.Errorf("what supports a thesis worded again: %+v", v.Arguments)
 	}
 	if a, s := standing(limited), standing(shops); a != "ACCEPTED" || s != "REJECTED" {
 		t.Errorf("after the first step: %s, %s", a, s)
@@ -161,7 +172,7 @@ func TestThesesGoOnBySteps(t *testing.T) {
 	}
 
 	threads := theses()
-	if len(threads) != 3 {
+	if len(threads) != 4 {
 		t.Fatalf("threads: %+v", threads)
 	}
 	a, s := threads[0], threads[1]

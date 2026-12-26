@@ -30,7 +30,7 @@ elif "You are FOR" in asked and "chasse déjà" in asked and "Les jours sans ven
 elif "You are FOR" in asked: out = said("L’air du centre serait plus sain, " * 10) if "plus sain" not in asked else {"messages": [], "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
 elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
     {"action": "object", "target": (re.search(r"(c\\d+) \\[pour[^\\]]*\\]: L’air", asked) or ["", "c999"])[1], "text": "Le vent chasse déjà la pollution"},
-    *({"action": "object", "target": thesis[1], "text": f"Objection {i}"} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
+    *({"action": "object", "target": thesis[1], "text": f"Objection {i}", "gives": "case" if i == 2 else None} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
 else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "asks": [{"to": "AGAINST", "about": None, "text": "Dites qui livrera les commerces"}, {"to": "Personne", "text": "Rien"}], "answer": "Il faut un péage urbain", "done": False}
 print(json.dumps({"result": "Voici :\\n" + json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
@@ -63,6 +63,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	expect(log).toContain('+ Les commerces perdraient des clients');
 	expect(log).not.toContain(args.at(-1)); // the key
 
+	expect(stdout).toContain('+ Objection 2'); // its first real case has room
 	await expect(panel).toContainText('Terminé après 14 tours : plus rien à ajouter.');
 	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');
 	await panel.getByText('notes précédentes du modérateur').click();
@@ -80,7 +81,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	const claims = await api(request, ana, 'GET', `/debates/${d.id}/statements`);
 	expect(new Set(claims.map((c: any) => c.text))).toEqual(new Set(['Il faut fermer le centre aux voitures', 'L’air du centre serait plus sain les jours sans vent', 'Les commerces perdraient des clients',
 		'Un centre est un lieu où l’on se rencontre', 'Un centre est un lieu où l’on travaille', 'On se rencontre aussi en banlieue',
-		'Le vent compte plus que les voitures', 'Il faut un péage urbain', 'Le vent chasse déjà la pollution', 'Les jours sans vent sont les plus pollués']));
+		'Le vent compte plus que les voitures', 'Il faut un péage urbain', 'Objection 2', 'Le vent chasse déjà la pollution', 'Les jours sans vent sont les plus pollués']));
 	const { concepts } = await api(request, ana, 'GET', `/debates/${d.id}/concepts`);
 	expect(concepts.map((c: any) => [c.name, c.meanings.length])).toEqual([['Centre', 2]]);
 	const objection = claims.find((c: any) => c.text.startsWith('Les commerces'));

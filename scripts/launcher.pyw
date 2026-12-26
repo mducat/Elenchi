@@ -765,6 +765,10 @@ class Remote:
             except OSError:
                 pass  # nobody waits for the answer any more
 
+    def _runs(self, s):
+        if self.stack.closing or s.state not in (RUNNING, ERROR):
+            raise Failure(f"{s.name} : {LABELS[s.state].lower()}. Seul ce qui tourne dans le lanceur peut être recompilé d'ici")
+
     def rebuild(self, services, tell):
         if not services:
             raise Failure("Rien à recompiler : api ou worker")
@@ -772,12 +776,12 @@ class Remote:
             raise Failure("Une recompilation est déjà en cours")
         try:
             for s in services:
-                if self.stack.closing or s.state not in (RUNNING, ERROR):
-                    raise Failure(f"{s.name} : {LABELS[s.state].lower()}. Seul ce qui tourne dans le lanceur peut être recompilé d'ici")
+                self._runs(s)
             refuse_during_agents()
             asked = f"recompilation demandée par Claude à {time.strftime('%H:%M')}"
             for s in services:  # the API first: it is the one that the site needs
                 with s.lock:
+                    self._runs(s)  # it can have been stopped from the window meanwhile
                     s.listener = lambda text, name=s.name: tell(f"[{name}] {text}")
                     try:
                         s.say("› " + asked)

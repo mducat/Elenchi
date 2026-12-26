@@ -254,7 +254,17 @@
 		{/each}
 	</div>
 
-	{#if subs?.proposed.length && subs.can_open}
+	{#if exchanges[0]?.aside}
+		<div class="card asks" role="status">
+			<p><strong>{t('subs.aside')}</strong> {exchanges[0].aside.question}</p>
+			<a class="btn" href="/debates/{exchanges[0].aside.debate_id}">{t('subs.follow')}</a>
+		</div>
+	{:else if subs?.can_update}
+		<div class="card asks">
+			<p><strong>{t('subs.ended')}</strong> {t('subs.endedHint')}</p>
+			<button class="primary" onclick={toSubs}>{t('subs.seeUpdate')}</button>
+		</div>
+	{:else if subs?.proposed.length && subs.can_open}
 		<div class="card asks">
 			<p><strong>{t('subs.waiting', { n: subs.proposed.length })}</strong> {subs.proposed[0].question}</p>
 			<button class="primary" onclick={toSubs}>{t('subs.see')}</button>

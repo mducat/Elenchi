@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -67,6 +68,8 @@ type subsView struct {
 		Camps                        []struct{ Name, Text string }
 		Turns                        int
 		Counted                      bool
+		ByModerator                  bool `json:"by_moderator"`
+		Why                          string
 	}
 	Proposed    []struct{ ID, Question, Why string }
 	Camps       []string
@@ -89,6 +92,13 @@ type agentView struct {
 	SubQuestions []struct{ Question, Summary string } `json:"sub_questions"`
 	MayAsk       *int                                 `json:"may_ask"`
 	Asked        []string
+	MayOpen      bool `json:"may_open"`
+	Led          bool
+	CanRun       bool `json:"can_run"`
+	Aside        *struct {
+		DebateID string `json:"debate_id"`
+		Question string
+	}
 }
 
 func TestSubQuestions(t *testing.T) {
@@ -251,5 +261,136 @@ func TestSubQuestions(t *testing.T) {
 	asModel(t, h, more.Secret, "GET", "/api/v1/llm/exchange", "", 200, &x)
 	if *x.MayAsk != 2 || len(x.Asked) != 4 {
 		t.Errorf("room left: %d, asked: %v", *x.MayAsk, x.Asked)
+	}
+}
+
+// The moderator opens one sub-question by itself: the exchange waits for it, then goes on with what it came to.
+func TestModeratorOpensASubQuestion(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	type started struct {
+		Exchange agentView
+		Secret   string
+	}
+	const turns, mine = "/api/v1/llm/exchange/turns", "/api/v1/llm/exchange"
+	// begin has the camps of a new debate speak until the moderator can open a sub-question.
+	begin := func(opens bool) (debate, key string, x agentView) {
+		t.Helper()
+		var d idOnly
+		call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Richesse", "question": "Comment limiter la concentration ?", "kind": "DELIBERATION", "language": "fr", "participants": "MODELS"}), 201, &d)
+		var s started
+		call(t, h, ana, "POST", "/api/v1/debates/"+d.ID+"/exchanges", js(map[string]any{"model": "Model X", "max_turns": 12, "camps": true, "opens_questions": opens}), 201, &s)
+		for n := 1; n < 6; n++ {
+			body := map[string]any{"number": n, "opens": map[string]any{"question": "Trop tôt ?"}}
+			if n == 1 {
+				body["camps"] = []any{map[string]any{"name": "Taxer", "text": "Taxer le stock"}, map[string]any{"name": "Partager", "text": "Partager à la source"}}
+			}
+			if n > 1 {
+				for _, c := range x.Camps {
+					if c.Name == x.Next.Camp {
+						asModel(t, h, s.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "REASON", "target": c.Answer.ID, "text": fmt.Sprintf("Raison %d", n)}), 201, nil)
+					}
+				}
+			}
+			x = agentView{}
+			asModel(t, h, s.Secret, "POST", turns, js(body), 200, &x)
+			if x.Aside != nil || x.MayOpen != (opens && n == 5) {
+				t.Fatalf("after turn %d: %+v", n, x)
+			}
+		}
+		return d.ID, s.Secret, x
+	}
+	ask := func(number int, q string) string {
+		return js(map[string]any{"number": number, "opens": map[string]any{"question": q, "why": "Tout en dépend"}, "done": true})
+	}
+	subs := func(d string) (v subsView) {
+		t.Helper()
+		call(t, h, ana, "GET", "/api/v1/debates/"+d+"/subquestions", "", 200, &v)
+		return v
+	}
+
+	d, key, _ := begin(false) // who started it did not let it
+	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, nil)
+	if v := subs(d); len(v.Opened) != 0 {
+		t.Errorf("opened without being let: %+v", v)
+	}
+	asModel(t, h, key, "POST", mine+"/aside", "", 409, nil)
+
+	d, key, _ = begin(true)
+	x := agentView{}
+	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
+	if x.Aside == nil || x.Aside.Question != "Faut-il un accord mondial ?" || x.MayOpen || x.Next == nil || x.Next.Last {
+		t.Fatalf("waits: %+v", x)
+	}
+	v := subs(d)
+	if len(v.Opened) != 1 || !v.Opened[0].ByModerator || v.Opened[0].Why != "Tout en dépend" || v.Opened[0].State != "RUNNING" || len(v.Proposed) != 0 {
+		t.Fatalf("opened: %+v", v)
+	}
+	asModel(t, h, key, "POST", turns, `{"number":7}`, 409, nil) // it waits
+	var old, below started
+	asModel(t, h, key, "POST", mine+"/aside", "", 200, &old)
+	asModel(t, h, key, "POST", mine+"/aside", "", 200, &below) // taken up again after a stop
+	asModel(t, h, old.Secret, "GET", mine, "", 401, nil)
+	x = agentView{}
+	asModel(t, h, below.Secret, "GET", mine, "", 200, &x)
+	if !x.Led || x.Aside != nil || x.CanRun || x.Parent == nil || len(x.Parent.Camps) != 2 || x.MayOpen {
+		t.Errorf("what its agents know: %+v", x)
+	}
+	var there []agentView
+	call(t, h, ana, "GET", "/api/v1/debates/"+v.Opened[0].ID+"/exchanges", "", 200, &there)
+	if len(there) != 1 || !there[0].Led || there[0].CanRun {
+		t.Errorf("read on its page: %+v", there)
+	}
+	for {
+		x = agentView{}
+		asModel(t, h, below.Secret, "GET", mine, "", 200, &x)
+		if x.Next == nil {
+			break
+		}
+		body := map[string]any{"number": len(x.Turns) + 1, "note": "Quelques pays suffisent."}
+		if len(x.Turns) == 0 {
+			body["camps"] = []any{map[string]any{"name": "Taxer", "text": "Non"}, map[string]any{"name": "Partager", "text": "Oui"}}
+		}
+		asModel(t, h, below.Secret, "POST", turns, js(body), 200, nil)
+	}
+
+	// The turns that follow have what it came to, and the summary took it up without being asked to.
+	x = agentView{}
+	asModel(t, h, key, "GET", mine, "", 200, &x)
+	if x.Aside != nil || len(x.SubQuestions) != 1 || x.SubQuestions[0].Summary != "Quelques pays suffisent." {
+		t.Fatalf("goes on: %+v", x)
+	}
+	if v = subs(d); v.Opened[0].Counted || v.CanUpdate {
+		t.Errorf("before the summary: %+v", v)
+	}
+	for x.Next != nil {
+		n := len(x.Turns) + 1
+		if x.MayOpen {
+			t.Errorf("turn %d opens a second one", n)
+		}
+		x = agentView{}
+		asModel(t, h, key, "POST", turns, js(map[string]any{"number": n, "note": "Bilan"}), 200, &x)
+	}
+	if v = subs(d); !v.Opened[0].Counted || v.CanUpdate {
+		t.Errorf("after the summary: %+v", v)
+	}
+
+	// Whoever stops the exchange stops what it waits for.
+	d, key, x = begin(true)
+	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
+	call(t, h, ana, "POST", "/api/v1/debates/"+d+"/exchanges/"+x.ID+"/stop", "", 204, nil)
+	if v = subs(d); v.Opened[0].State != "STOPPED" {
+		t.Errorf("stopped: %+v", v)
+	}
+
+	// Stopped alone, the exchange goes on without it.
+	d, key, x = begin(true)
+	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
+	asModel(t, h, key, "POST", mine+"/aside", "", 200, &below)
+	call(t, h, ana, "POST", "/api/v1/debates/"+subs(d).Opened[0].ID+"/exchanges/"+below.Exchange.ID+"/stop", "", 204, nil)
+	x = agentView{}
+	asModel(t, h, key, "POST", turns, `{"number":7}`, 200, &x)
+	if x.Aside != nil || len(x.SubQuestions) != 0 {
+		t.Errorf("without it: %+v", x)
 	}
 }

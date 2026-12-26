@@ -102,6 +102,7 @@ type openings struct {
 	gaps     []gap
 	concepts []debateConcept
 	replies  []api.LLMReply
+	steps    steps
 	unlinked []string // claims that bear on no possible answer, those that bring the most others first
 }
 
@@ -179,8 +180,13 @@ func openingsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.
 		}
 	}
 	opposed := map[string]bool{} // claims and arguments
+	made, err := stepsOf(ctx, q, d.ID, snap)
+	if err != nil {
+		return o, err
+	}
+	o.steps = made
 	for _, c := range snap.Conflicts {
-		if kept(c.Status) {
+		if kept(c.Status) && !c.Answered {
 			opposed[find(c.TargetStatementID)], opposed[c.TargetInferenceID] = true, true
 		}
 	}
@@ -189,8 +195,8 @@ func openingsOf(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.
 		if i, ok := arguments[c.SourceInferenceID]; ok {
 			from = find(i.ConclusionID)
 		}
-		if kept(c.Status) && from != "" {
-			out = append(out, gap{kind: api.LLMGapKindREPLY, target: pg.UUID(uuid.MustParse(c.ID)), claim: from,
+		if kept(c.Status) && !c.Answered && from != "" { // what was said in a step is replied to by aiming at its thesis
+			out = append(out, gap{kind: api.LLMGapKindREPLY, target: pg.UUID(uuid.MustParse(c.ID)), claim: made.thesis(from),
 				empty: !opposed[from] && (c.SourceInferenceID == "" || !opposed[c.SourceInferenceID])})
 		}
 	}
@@ -378,7 +384,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	}
 	out := api.LLMDebate{Participants: debateSettings(d).Participants, Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
 		FormerQuestions: []string{}, ProposedWordings: []api.ProposedWording{}, Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
-		Objections: []api.LLMObjection{}, Replies: []api.LLMReply{}, Gaps: []api.LLMGap{}, Defining: debateSettings(d).Defining, Concepts: []api.LLMConcept{}}
+		Objections: []api.LLMObjection{}, Replies: []api.LLMReply{}, Steps: []api.LLMStep{}, Gaps: []api.LLMGap{}, Defining: debateSettings(d).Defining, Concepts: []api.LLMConcept{}}
 	for _, c := range o.concepts {
 		v := api.LLMConcept{Id: c.ID, Name: c.Name, Meanings: []uuid.UUID{}}
 		for _, m := range c.meanings {
@@ -430,6 +436,15 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		}
 	}
 	out.Replies = append(out.Replies, o.replies...)
+	for _, r := range o.steps.rows {
+		if thesis, said := o.steps.now[r.ThesisStep.StatementID], o.steps.now[r.ThesisStep.WordsID]; thesis != "" && said != "" {
+			v := api.LLMStep{Thesis: uuid.MustParse(thesis), Objection: r.ThesisStep.ConflictID, Words: uuid.MustParse(said)}
+			if snap.StatementByID()[said].Text != hiddenText(ctx) {
+				v.Granted = pg.StrPtr(r.ThesisStep.Granted)
+			}
+			out.Steps = append(out.Steps, v)
+		}
+	}
 	statements := snap.StatementByID()
 	for _, g := range o.gaps {
 		if !g.empty {
@@ -477,6 +492,10 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	}
 	if (name != "") != (req.Body.Kind == api.LLMGapKindMEANING && !target.Valid) {
 		return nil, errBadRequest("concept_required", "a MEANING without a target names the concept to add, and nothing else does")
+	}
+	step := req.Body.Step
+	if step != nil && (req.Body.Kind != api.LLMGapKindREPLY || !modelsOnly(d)) {
+		return nil, errBadRequest("step_is_a_reply", "only a REPLY, in a debate of models, is a step of a thesis")
 	}
 	var p db.LlmProposal
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
@@ -548,6 +567,19 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if among && turn == nil && published >= maxPublished {
 			return errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
 		}
+		thesis := ""
+		if step != nil {
+			if claim != "" {
+				return errConflict("already_there", "a step says something new: this is already in the debate")
+			}
+			mine := func(x db.LlmProposal) bool { return x.KeyID == key.ID }
+			if turn != nil {
+				mine = func(x db.LlmProposal) bool { return x.Role == turn.stored() }
+			}
+			if thesis, err = stepOn(ctx, q, d, snap, o, target, *step, mine, proposals); err != nil {
+				return err
+			}
+		}
 		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
 			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored()})
 		if err != nil || !among {
@@ -557,8 +589,17 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if err != nil {
 			return err
 		}
-		if p, err = s.publish(ctx, q, d, u, p); err != nil || turn == nil || turn.exchange.StatementID.Valid {
+		var st db.Statement
+		if p, st, err = s.publish(ctx, q, d, u, p); err != nil {
 			return err
+		}
+		if step != nil {
+			if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {
+				return err
+			}
+		}
+		if turn == nil || turn.exchange.StatementID.Valid {
+			return nil
 		}
 		return q.SetExchangeAnswer(ctx, db.SetExchangeAnswerParams{ID: turn.exchange.ID, StatementID: p.StatementID})
 	})
@@ -570,14 +611,14 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 
 // publish puts what a model wrote in a debate of models, in the name of who answers for its key. Its
 // link counts at once: nobody else could review it there, and its review says so.
-func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.LlmProposal, error) {
+func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.LlmProposal, db.Statement, error) {
 	st, link, err := s.addProposal(ctx, q, d, u, p)
 	if err != nil {
-		return p, err
+		return p, st, err
 	}
 	p.StatementID = pg.UUID(st.CanonicalID.UUID)
 	if err := q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: p.StatementID}); err != nil {
-		return p, err
+		return p, st, err
 	}
 	why := "Published without a review, in a debate of language models."
 	if i18n.Parse(d.Language) == i18n.FR {
@@ -591,12 +632,12 @@ func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.A
 	case link.ConflictId != nil:
 		r.ConflictID, made = pg.UUIDPtr(link.ConflictId), proposal{kind: "conflict", id: *link.ConflictId}
 	default:
-		return p, nil
+		return p, st, nil
 	}
 	if err := q.CreateReview(ctx, r); err != nil {
-		return p, err
+		return p, st, err
 	}
-	return p, made.settle(ctx, q)
+	return p, st, made.settle(ctx, q)
 }
 
 // placeOf finds the gap that a proposal is for and the claim of the debate worded like it, if any.

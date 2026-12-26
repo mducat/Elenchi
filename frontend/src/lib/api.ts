@@ -7,7 +7,7 @@ import type {
 	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { Participants } from './types';
 import type { Theme } from './themes';
@@ -139,6 +139,8 @@ export const api = {
 	/** The secret is given this once. */
 	createLlmKey: (model: string) => request<{ key: LlmKey; secret: string }>('POST', '/users/me/llm-keys', { model }, false),
 	revokeLlmKey: (id: string) => request<void>('DELETE', `/users/me/llm-keys/${id}`),
+	/** Empty while none of the claims of the debate has a step. */
+	theses: (id: string) => request<Thesis[]>('GET', `/debates/${id}/theses`),
 	exchanges: (id: string) => request<Exchange[]>('GET', `/debates/${id}/exchanges`),
 	/** The secret is given this once. */
 	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number }) =>

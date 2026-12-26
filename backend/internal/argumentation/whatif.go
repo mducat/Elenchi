@@ -121,7 +121,7 @@ func relevant(s *snapshot.Snapshot, target string) map[string]int {
 			}
 		}
 		for _, c := range s.Conflicts {
-			if c.Status == "REJECTED" || c.Status == "RETRACTED" {
+			if c.Status == "REJECTED" || c.Status == "RETRACTED" || c.Answered {
 				continue
 			}
 			if c.TargetStatementID == x || c.TargetInferenceID == x {
@@ -162,7 +162,7 @@ func candidates(s *snapshot.Snapshot, target string, p Profile) []candidate {
 	for i, c := range s.Conflicts {
 		tgt := c.TargetStatementID + c.TargetInferenceID
 		d, ok := dist[tgt]
-		if !ok {
+		if !ok || c.Answered {
 			continue
 		}
 		i := i

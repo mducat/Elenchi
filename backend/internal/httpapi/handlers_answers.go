@@ -443,7 +443,7 @@ func linkClaim(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.S
 }
 
 // linked reports whether a claim is already a reason for an answer on its own, or an
-// objection to it.
+// objection to it. One that was answered since can be made again.
 func linked(snap *snapshot.Snapshot, claim, answer string, side api.Side) bool {
 	find := argumentation.Finder(snap)
 	claim = find(claim)
@@ -452,7 +452,7 @@ func linked(snap *snapshot.Snapshot, claim, answer string, side api.Side) bool {
 	}
 	if side == api.AGAINST {
 		return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
-			return kept(c.Status) && find(c.SourceStatementID) == claim && find(c.TargetStatementID) == answer
+			return kept(c.Status) && !c.Answered && find(c.SourceStatementID) == claim && find(c.TargetStatementID) == answer
 		})
 	}
 	return slices.ContainsFunc(snap.Inferences, func(i snapshot.Inference) bool {

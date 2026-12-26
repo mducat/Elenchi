@@ -154,6 +154,25 @@ paths:
               schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/theses:
+    get:
+      operationId: listTheses
+      tags: [debates]
+      description: |
+        The claims of a debate as threads: each says how a claim went on, step by step, by answering the
+        objections made to it. Empty while no claim of the debate has a step. The possible answers, and what
+        defines its concepts, are not among them.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The threads, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ThesisThread'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/exchanges:
     get:
       operationId: listExchanges
@@ -3119,7 +3138,7 @@ components:
         next_cursor: {type: string}
     LLMDebate:
       type: object
-      required: [id, title, question, former_questions, proposed_wordings, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, replies, gaps]
+      required: [id, title, question, former_questions, proposed_wordings, kind, language, participants, defining, concepts, claims, answers, unlinked, arguments, objections, replies, steps, gaps]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -3157,7 +3176,56 @@ components:
           type: array
           description: The critical questions that have an answer
           items: {$ref: '#/components/schemas/LLMReply'}
+        steps:
+          type: array
+          description: The steps of the theses, oldest first
+          items: {$ref: '#/components/schemas/LLMStep'}
         gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
+    ThesisThread:
+      type: object
+      required: [id, text, first, about, steps, objections, created_at]
+      description: A claim of a debate that goes on by steps, followed from what it first said to what it says now
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        first: {type: string, description: What it said at first}
+        model: {type: string, description: 'The model that wrote it, with its role in an exchange'}
+        about:
+          type: array
+          description: What it speaks for or against. One that it is AGAINST and that has a thread of its own faces it.
+          items: {$ref: '#/components/schemas/ThesisAbout'}
+        steps:
+          type: array
+          items: {$ref: '#/components/schemas/ThesisStep'}
+        objections:
+          type: array
+          description: Those that wait for an answer, oldest first
+          items: {$ref: '#/components/schemas/ThesisObjection'}
+        created_at: {type: string, format: date-time}
+    ThesisAbout:
+      type: object
+      required: [claim, side]
+      properties:
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        side: {$ref: '#/components/schemas/Side'}
+    ThesisStep:
+      type: object
+      required: [objection, words, text, created_at]
+      properties:
+        objection: {$ref: '#/components/schemas/ThesisObjection'}
+        words: {$ref: '#/components/schemas/ClaimRef'}
+        text: {type: string, description: What the thesis says from there on}
+        granted: {type: string, description: What the objection was right about}
+        created_at: {type: string, format: date-time}
+    ThesisObjection:
+      type: object
+      required: [id, claim, thesis]
+      properties:
+        id: {type: string, format: uuid}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        thesis: {type: string, format: uuid, description: 'The thesis that it comes from: the claim itself, or the one that the claim is a step of'}
+        step: {type: integer, description: 'Which step of that thesis it is, from 1; none when it is how the thesis started'}
+        model: {type: string}
     LLMConcept:
       type: object
       required: [id, name, meanings]
@@ -3203,6 +3271,23 @@ components:
         concept: {type: string, minLength: 2, maxLength: 60, description: 'The concept to add with this meaning (MEANING without a target)'}
         text: {type: string, minLength: 3, maxLength: 500, description: 'One claim, in the language of the debate'}
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
+        step: {$ref: '#/components/schemas/LLMStepCreate'}
+    LLMStepCreate:
+      type: object
+      description: |
+        Makes a REPLY a step of your own thesis, the one that the objection aims at, in a debate of models.
+        `text` answers the objection, which no longer counts against the thesis, and aims at the thesis that it comes from.
+      properties:
+        thesis: {type: string, minLength: 3, maxLength: 500, description: 'What the thesis says from there on, when the objection has you limit it or make it clearer'}
+        granted: {type: string, minLength: 3, maxLength: 500, description: 'What the objection is right about'}
+    LLMStep:
+      type: object
+      required: [thesis, objection, words]
+      properties:
+        thesis: {type: string, format: uuid, description: The claim that went on}
+        objection: {type: string, format: uuid, description: The objection that it answers}
+        words: {type: string, format: uuid, description: The claim that answers it}
+        granted: {type: string, description: What the objection was right about}
     LLMRole:
       type: string
       enum: [FOR, AGAINST, MODERATOR]
@@ -4830,7 +4915,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer)'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis)'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, or the debate'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

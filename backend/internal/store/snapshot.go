@@ -61,6 +61,11 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		return nil, err
 	}
 
+	steps, err := q.ListAnsweredConflicts(ctx, debateID)
+	if err != nil {
+		return nil, err
+	}
+
 	// Collect every referenced statement id and resolve to current versions.
 	var refs []uuid.UUID
 	for _, i := range infs {
@@ -185,7 +190,7 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		}
 	}
 	for _, c := range confs {
-		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind)}
+		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind), Answered: slices.Contains(steps, c.ID)}
 		if c.SourceInferenceID.Valid {
 			sc.SourceInferenceID = c.SourceInferenceID.UUID.String()
 		}

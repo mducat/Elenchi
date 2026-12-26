@@ -20,11 +20,16 @@ elif "what its words mean" in asked:
            + ([{"action": "object", "target": known[1], "text": "On se rencontre aussi en banlieue"}] if known else [])}
 elif "ends now" in asked:
     c = {t: i for i, t in re.findall(r"(c\\d+) \\[[^\\]]*\\]: (.*)", asked)}
-    air, shops = c["L’air du centre serait plus sain"], c["Les commerces perdraient des clients"]
+    air, shops = c["Les jours sans vent sont les plus pollués"], c["Les commerces perdraient des clients"]
     out = {"conclusion": "Tout dépend des commerces.", "agreed": [{"text": "Le centre compte pour tous.", "by": [air, shops]}, {"text": "La voiture est finie.", "by": [air]}],
            "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "unanswered": [air, shops, thesis[1]]}
+elif "You are FOR" in asked and "chasse déjà" in asked and "Les jours sans vent" not in asked:
+    wind = re.search(r"(c\\d+) \\[contre[^\\]]*\\]: Le vent chasse", asked)
+    out = {"messages": [{"action": "advance", "target": wind[1], "text": "Les jours sans vent sont les plus pollués", "now": "L’air du centre serait plus sain les jours sans vent", "granted": "Le vent chasse une part de la pollution"}],
+           "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
 elif "You are FOR" in asked: out = said("L’air du centre serait plus sain, " * 10) if "plus sain" not in asked else {"messages": [], "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
 elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
+    {"action": "object", "target": (re.search(r"(c\\d+) \\[pour[^\\]]*\\]: L’air", asked) or ["", "c999"])[1], "text": "Le vent chasse déjà la pollution"},
     *({"action": "object", "target": thesis[1], "text": f"Objection {i}"} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
 else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "answer": "Il faut un péage urbain", "done": False}
 print(json.dumps({"result": "Voici :\\n" + json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
@@ -48,12 +53,12 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	const { stdout } = await promisify(execFile)('python3', [...args, '--claude', claude], { cwd: '..' });
 	expect(stdout).toContain('Échange terminé');
 	const log = readFileSync(stdout.match(/Journal : (.*)/)![1], 'utf8');
-	expect(log).toContain('## Tour 11 sur 24 : Modérateur');
+	expect(log).toContain('## Tour 14 sur 24 : Modérateur');
 	expect(log).toContain('You are AGAINST'); // what it was asked, and what it answered
 	expect(log).toContain('+ Les commerces perdraient des clients');
 	expect(log).not.toContain(args.at(-1)); // the key
 
-	await expect(panel).toContainText('Terminé après 11 tours : plus rien à ajouter.');
+	await expect(panel).toContainText('Terminé après 14 tours : plus rien à ajouter.');
 	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
@@ -61,18 +66,37 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await expect(panel).toContainText('Tout dépend des commerces.');
 	await expect(panel).toContainText('Le centre compte pour tous.');
 	await expect(panel.getByRole('list', { name: 'Points accordés' })).toHaveText('L’agent pour accorde : Les commerces perdraient des clients');
-	await expect(panel).toContainText('L’air du centre serait plus sain (pour)');
+	await expect(panel).toContainText('Les jours sans vent sont les plus pollués (pour)');
 	await expect(panel).not.toContainText('Les commerces perdraient des clients (contre)'); // granted is answered
 	await expect(panel).not.toContainText('La voiture est finie.'); // one side only said it
 	const claims = await api(request, ana, 'GET', `/debates/${d.id}/statements`);
-	expect(new Set(claims.map((c: any) => c.text))).toEqual(new Set(['Il faut fermer le centre aux voitures', 'L’air du centre serait plus sain', 'Les commerces perdraient des clients',
+	expect(new Set(claims.map((c: any) => c.text))).toEqual(new Set(['Il faut fermer le centre aux voitures', 'L’air du centre serait plus sain les jours sans vent', 'Les commerces perdraient des clients',
 		'Un centre est un lieu où l’on se rencontre', 'Un centre est un lieu où l’on travaille', 'On se rencontre aussi en banlieue',
-		'Le vent compte plus que les voitures', 'Il faut un péage urbain']));
+		'Le vent compte plus que les voitures', 'Il faut un péage urbain', 'Le vent chasse déjà la pollution', 'Les jours sans vent sont les plus pollués']));
 	const { concepts } = await api(request, ana, 'GET', `/debates/${d.id}/concepts`);
 	expect(concepts.map((c: any) => [c.name, c.meanings.length])).toEqual([['Centre', 2]]);
 	const objection = claims.find((c: any) => c.text.startsWith('Les commerces'));
 	await page.goto(`/statements/${objection.id}`);
 	await expect(page.getByText('proposé par Claude Sonnet (contre)')).toBeVisible();
+
+	// The thesis that took a step, from its start to now, then face to face with the one it answered.
+	await page.goto(`/debates/${d.id}?tab=arguments`);
+	await page.getByRole('button', { name: /plus sain les jours sans vent.*2 étapes, aucune objection sans réponse/s }).click();
+	const thread = page.getByRole('tabpanel');
+	await expect(thread).toContainText('Au départ, elle disait');
+	await expect(thread.locator('ins')).toHaveText('les jours sans vent');
+	await expect(thread).toContainText('Accorde : Le vent chasse une part de la pollution');
+	await expect(thread).toContainText('A reçu une réponse à l’étape 2');
+	await thread.getByRole('button', { name: 'Suivre la thèse d’en face' }).click();
+	await expect(thread.getByRole('heading', { level: 2 })).toHaveText('Le vent chasse déjà la pollution');
+	await expect(thread).toContainText('Attend une réponse');
+	await thread.getByRole('button', { name: 'Pas à pas' }).click();
+	await expect(thread).not.toContainText('Attend une réponse');
+	await page.goto(`/debates/${d.id}/graph`);
+	await page.getByRole('button', { name: 'En fils' }).click();
+	const lanes = page.getByRole('region', { name: 'Deux thèses face à face' });
+	await expect(lanes.getByRole('link')).toHaveCount(5);
+	await expect(lanes).toContainText('Étape 2, reformulée');
 
 	await page.goto(`/debates/${d.id}`);
 	await panel.getByText('Relancer trois agents').click();

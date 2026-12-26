@@ -17,7 +17,8 @@ UPDATE review SET reply = $2 WHERE id = $1;
 
 -- name: OutdateReviewsOfClaim :exec
 -- A claim says something else: the decisions on what it has a part in are to be checked. Those are
--- its arguments and its objections, and the objections to or from these arguments.
+-- its arguments and its objections, and the objections to or from these arguments. Nobody checks
+-- anything where only models write.
 WITH said AS (
   SELECT id FROM statement WHERE canonical_id = sqlc.arg('canonical_id')
 ), arguments AS (
@@ -30,4 +31,5 @@ WITH said AS (
      OR k.source_inference_id IN (SELECT id FROM arguments) OR k.target_inference_id IN (SELECT id FROM arguments)
 )
 UPDATE review SET outdated_at = now()
-WHERE outdated_at IS NULL AND (inference_id IN (SELECT id FROM arguments) OR conflict_id IN (SELECT id FROM objections));
+WHERE outdated_at IS NULL AND (inference_id IN (SELECT id FROM arguments) OR conflict_id IN (SELECT id FROM objections))
+  AND NOT EXISTS (SELECT 1 FROM debate d WHERE d.id = review.debate_id AND d.settings->>'participants' = 'MODELS');

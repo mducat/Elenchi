@@ -4,8 +4,9 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
+	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import Concepts from '$lib/components/Concepts.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
@@ -36,7 +37,11 @@
 	const tabOf = (url?: URL) => TABS.find((x) => x === url?.searchParams.get('tab')) ?? 'overview';
 	let tab = $state<Tab>(tabOf(page.url));
 	// A link of this page to another of its tabs changes the address only, like going back from it.
-	afterNavigate(({ to }) => (tab = tabOf(to?.url)));
+	afterNavigate(({ to }) => {
+		tab = tabOf(to?.url);
+		thesis = to?.url.searchParams.get('thesis') ?? '';
+		if (thesis) stepByStep = false;
+	});
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
 	const closed = $derived(closedBy(debate));
@@ -52,6 +57,9 @@
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let proposed = $state<LlmProposal[]>([]); // by language models
+	let theses = $state<Thesis[]>([]); // those that go on by steps, and what faces them
+	let thesis = $state(page.url.searchParams.get('thesis') ?? '');
+	let stepByStep = $state(page.url.searchParams.has('point'));
 	let links = $state<ClaimElsewhere[]>([]); // its claims that other debates have too
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
@@ -60,9 +68,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null)
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => [])
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -109,8 +117,17 @@
 		const url = new URL(location.href);
 		url.searchParams.set('tab', t);
 		if (point) url.searchParams.set('point', point);
+		if (point) stepByStep = true;
 		history.replaceState(history.state, '', url);
 		tab = t;
+	}
+	function follow(x: string) {
+		const url = new URL(location.href);
+		if (x) url.searchParams.set('thesis', x);
+		else url.searchParams.delete('thesis');
+		url.hash = '';
+		history.replaceState(history.state, '', url);
+		thesis = x;
 	}
 	// On a phone the tabs do not all fit: the selected one is kept in view.
 	let tabs = $state<HTMLElement | null>(null);
@@ -256,7 +273,17 @@
 		{:else if tab === 'concepts'}
 			{#if concepts}{#key id}<Concepts debateId={id} {concepts} onchange={refresh} onreword={session.handle && !closed ? reword : undefined} />{/key}{/if}
 		{:else if tab === 'arguments'}
+			{#if theses.length}
+				<div class="modes" role="group" aria-label={t('threads.reading')}>
+					<button aria-pressed={!stepByStep} onclick={() => (stepByStep = false)}>{t('threads.mode')}</button>
+					<button aria-pressed={stepByStep} onclick={() => (stepByStep = true)}>{t('threads.steps')}</button>
+				</div>
+			{/if}
+			{#if theses.length && !stepByStep}
+				<ThesisThreads {theses} {standing} chosen={thesis} onchoose={follow} />
+			{:else}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
+			{/if}
 			<div class="more">
 				{#if building}
 					<div class="panel-head"><h2>{t('debate.buildByHand')}</h2><button onclick={() => (building = false)}>{t('common.close')}</button></div>
@@ -342,6 +369,10 @@
 	.step button:not(.primary), .words button { border-color: var(--field); background: transparent; }
 	.panel :global(.overview + .words) { margin: 20px 0 0; }
 	.closed { margin: 0 0 16px; }
+
+	.modes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+	.modes button { min-height: 44px; padding: 0 18px; border-radius: 999px; font-size: 1rem; }
+	.modes button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
 
 	.more { margin-top: 16px; }
 	.more > button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }

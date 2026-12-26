@@ -157,10 +157,12 @@ WITH said AS (
 )
 UPDATE review SET outdated_at = now()
 WHERE outdated_at IS NULL AND (inference_id IN (SELECT id FROM arguments) OR conflict_id IN (SELECT id FROM objections))
+  AND NOT EXISTS (SELECT 1 FROM debate d WHERE d.id = review.debate_id AND d.settings->>'participants' = 'MODELS')
 `
 
 // A claim says something else: the decisions on what it has a part in are to be checked. Those are
-// its arguments and its objections, and the objections to or from these arguments.
+// its arguments and its objections, and the objections to or from these arguments. Nobody checks
+// anything where only models write.
 func (q *Queries) OutdateReviewsOfClaim(ctx context.Context, canonicalID uuid.NullUUID) error {
 	_, err := q.db.Exec(ctx, outdateReviewsOfClaim, canonicalID)
 	return err

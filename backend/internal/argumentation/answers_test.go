@@ -146,3 +146,42 @@ func TestMainClaimsAreTheAnswers(t *testing.T) {
 		t.Errorf("without answers, main claims = %v", got)
 	}
 }
+
+// Two theses that face each other: each step answers the last objection of the other one, which no
+// longer counts, and aims at the thesis that it came from.
+func TestStepsOfTheses(t *testing.T) {
+	s := &snapshot.Snapshot{
+		Answers:    []string{"close"},
+		Statements: []snapshot.Statement{{ID: "close"}, {ID: "air"}, {ID: "shops"}, {ID: "s1"}, {ID: "s2"}},
+		Inferences: []snapshot.Inference{{ID: "i", Premises: []string{"air"}, ConclusionID: "close", Status: "VALIDATED"}},
+		Conflicts: []snapshot.Conflict{
+			{ID: "c0", Kind: "REBUT", SourceStatementID: "shops", TargetStatementID: "air", Status: "VALIDATED"},
+			{ID: "c1", Kind: "REBUT", SourceStatementID: "s1", TargetStatementID: "shops", Status: "VALIDATED"},
+			{ID: "c2", Kind: "REBUT", SourceStatementID: "s2", TargetStatementID: "air", Status: "VALIDATED"},
+		},
+	}
+	for answered, want := range [][2]string{{"REJECTED", Unargued}, {Unargued, "REJECTED"}, {"REJECTED", Unargued}} {
+		x := clone(s)
+		x.Conflicts = x.Conflicts[:answered+1]
+		for i := range answered {
+			x.Conflicts[i].Answered = true
+		}
+		said := ReadClaims(x, []string{"air", "shops"})
+		if got := [2]string{said["air"].Standing, said["shops"].Standing}; got != want {
+			t.Errorf("after %d steps: %v, want %v", answered, got, want)
+		}
+		if o := said["air"].Objections[len(said["air"].Objections)-1]; answered > 0 && (o.ID != "c0" || o.State != Defeated) {
+			t.Errorf("the objection that was answered: %+v", o)
+		}
+		if answered < 2 {
+			continue
+		}
+		for _, set := range WhatIf(context.Background(), x, "air", SemGrounded, Profile{}, DefaultBudget(), DefaultWhatIf()).Sets {
+			for _, ch := range set.Changes {
+				if ch.TargetID != "c2" {
+					t.Errorf("more than the last objection could change the conclusion: %+v", ch)
+				}
+			}
+		}
+	}
+}

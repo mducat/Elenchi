@@ -32,12 +32,18 @@
 	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role, camp: x.camp }))) ?? []);
 	const canStart = $derived(!!session.handle && open && !last?.next && session.stale !== 'api');
 
+	let reads = 0;
+	async function load() {
+		const n = ++reads;
+		const found = await api.exchanges(debateId);
+		if (n === reads) all = found; // not what was read before an action, if it comes after
+	}
 	async function act(work: () => Promise<unknown>) {
 		error = '';
 		busy = true;
 		try {
 			await work();
-			all = await api.exchanges(debateId);
+			await load();
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -46,7 +52,7 @@
 	$effect(() => {
 		void version;
 		void session.handle; // who may stop it
-		act(async () => {});
+		load().then(() => (error = ''), (e) => (error = errorMessage(e))); // the buttons stay usable meanwhile: a click would be lost
 	});
 	const connector = $derived(openConnector());
 	const runs = $derived(!!canStart || !!last?.can_run || !!last?.run); // here, by the reader

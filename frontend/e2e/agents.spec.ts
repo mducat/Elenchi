@@ -56,7 +56,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 
 	expect(stdout).toContain('+ Objection 2'); // its first real case has room
 	await expect(panel).toContainText('Terminé après 14 tours : plus rien à ajouter.');
-	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');
+	expect(stdout).toContain('écarté (un texte de trop) Objection 0');
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
 	await expect(panel.getByRole('list', { name: 'Demandes du modérateur' }).last()).toHaveText('Demandé à l’agent contre : Dites qui livrera les commerces');

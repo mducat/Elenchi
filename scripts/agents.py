@@ -857,10 +857,9 @@ class Reading:
 
     def limits(self):
         """How many texts the side whose turn it is keeps for what waits for it, and how many points it can open."""
-        subject = any(a.get("claim", {}).get("id") not in self.claims for a in self.asked)  # that nobody went into
-        kept = min(KEPT - subject, len(self.waiting(self.me)))
+        kept = min(KEPT, len(self.waiting(self.me)))
         room = min(LOOSE - len(self.loose), self.left)
-        if (self.me in self.late or subject) and not self.closing:  # there are enough points, but not of these
+        if self.me in self.late and not self.closing:  # there are enough points, but few of its own
             room = max(1, room)
         return kept, 1 if self.joins else 0 if self.closing else max(0, min(OPENED, MOST - kept, room))
 
@@ -1067,7 +1066,9 @@ def chosen(messages, reading):
     kept, room = reading.limits()
     # What the moderator asked, but for the answer to another side: of a claim of its own, or None for a subject.
     asked = [c if c in reading.claims else None for c in (a.get("claim", {}).get("id") for a in reading.asked) if c not in reading.claims or c == reading.answer or reading.role[c] == reading.me]
-    for m in messages if isinstance(messages, list) else []:
+    messages = messages if isinstance(messages, list) else []
+    # Real cases and obstacles first, so that they are not the ones left out of a turn that says too much.
+    for m in sorted(messages, key=lambda m: not (isinstance(m, dict) and m.get("gives"))):
         p = proposal(m, reading)
         opens = p is not None and p["kind"] in ("REASON", "OBJECTION") and p["target"] == reading.answer
         other = p is not None and (opens or p["kind"] not in ("OBJECTION", "REPLY"))

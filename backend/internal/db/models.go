@@ -1489,6 +1489,16 @@ type LlmCamp struct {
 	Reopens     bool               `json:"reopens"`
 }
 
+type LlmConnector struct {
+	ID         uuid.UUID          `json:"id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Name       string             `json:"name"`
+	KeyHash    string             `json:"key_hash"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	LastSeenAt pgtype.Timestamptz `json:"last_seen_at"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
 type LlmExchange struct {
 	ID          uuid.UUID          `json:"id"`
 	DebateID    uuid.UUID          `json:"debate_id"`
@@ -1502,6 +1512,10 @@ type LlmExchange struct {
 	ClosedBy    pgtype.Int4        `json:"closed_by"`
 	KeptTurn    pgtype.Int4        `json:"kept_turn"`
 	KeptBy      pgtype.Text        `json:"kept_by"`
+	ConnectorID uuid.NullUUID      `json:"connector_id"`
+	RunState    pgtype.Text        `json:"run_state"`
+	RunAskedAt  pgtype.Timestamptz `json:"run_asked_at"`
+	Halted      pgtype.Text        `json:"halted"`
 }
 
 type LlmIssue struct {

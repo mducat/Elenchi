@@ -35,7 +35,7 @@ func (s *Server) authenticate(next http.Handler) http.Handler {
 			s.authenticateLLM(w, r, next)
 			return
 		}
-		if strings.HasPrefix(bearer(r), llmKeyPrefix) {
+		if strings.HasPrefix(bearer(r), llmKeyPrefix) || strings.HasPrefix(bearer(r), connectorKeyPrefix) {
 			writeError(w, http.StatusForbidden, "llm_key_elsewhere", "this key only opens "+llmRoutes)
 			return
 		}

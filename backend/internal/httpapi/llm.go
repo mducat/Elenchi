@@ -61,17 +61,29 @@ func (s *Server) authenticateLLM(w http.ResponseWriter, r *http.Request, next ht
 		next.ServeHTTP(w, r)
 		return
 	}
+	if r.URL.Path == connectorRoute {
+		s.authenticateConnector(w, r, next)
+		return
+	}
 	row, err := s.Store.Q.UseLLMKey(r.Context(), auth.HashToken(bearer(r)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = &apiError{http.StatusUnauthorized, "llm_key_required", "send a key that works: Authorization: Bearer " + llmKeyPrefix + "…"}
-	} else if err == nil && (row.AppUser.DeletedAt.Valid || row.AppUser.ModerationStatus == "SUSPENDED") {
-		err = errForbidden("account_unavailable", "the account that made this key cannot act")
+	} else if err == nil {
+		err = answersFor(row.AppUser)
 	}
 	if err != nil {
 		mapError(s.Log, w, r, err)
 		return
 	}
 	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), llmCtx, row.LlmKey)))
+}
+
+// answersFor refuses the keys of an account that cannot act.
+func answersFor(u db.AppUser) error {
+	if u.DeletedAt.Valid || u.ModerationStatus == "SUSPENDED" {
+		return errForbidden("account_unavailable", "the account that made this key cannot act")
+	}
+	return nil
 }
 
 func currentLLM(ctx context.Context) (db.LlmKey, bool) {

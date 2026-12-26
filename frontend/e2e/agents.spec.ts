@@ -1,5 +1,5 @@
-import { execFile } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -236,4 +236,52 @@ test('an API older than the site says so before agents are got ready, and the co
 	await expect(command).toHaveCount(0);
 	await page.getByText('Vue d’ensemble', { exact: true }).first().click();
 	await expect(command).toHaveValue(again);
+});
+
+test('a connector that stays open runs the agents that the site starts', async ({ browser, request, baseURL }) => {
+	const ana = handle('ana');
+	const page = await pageAs(browser, ana, 'fr');
+	const folder = mkdtempSync(join(tmpdir(), 'connector-')); // its key is kept next to the scripts
+	cpSync('../scripts', join(folder, 'scripts'), { recursive: true });
+	const claude = join(folder, 'claude');
+	const answers = (program: string) => { writeFileSync(claude, program); chmodSync(claude, 0o755); };
+	const open = () => {
+		const p = spawn('python3', [join(folder, 'scripts/connector.py'), '--url', baseURL!, '--claude', claude, '--no-browser']);
+		const said = { text: '' };
+		p.stdout.on('data', (d) => (said.text += d));
+		return { p, said };
+	};
+	let { p, said } = open();
+	try {
+		// Linked once, on the page that it gives. Its key is not in there.
+		await expect.poll(() => said.text).toContain('/llm#');
+		const key = JSON.parse(readFileSync(join(folder, 'logs/connector.json'), 'utf8')).key;
+		const link = said.text.match(/http\S+/)![0];
+		expect(link).not.toContain(key);
+		await page.goto(link);
+		await expect(page.getByText('Acceptez seulement si vous venez de l’ouvrir')).toBeVisible();
+		await page.getByRole('button', { name: 'Relier', exact: true }).click();
+		await expect(page.getByText('Connecteur relié.')).toBeVisible();
+		await expect(page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Délier' }) })).toContainText('ouvert');
+
+		// Claude refuses: the exchange stops, says why, and waits.
+		answers('#!/bin/sh\necho \'{"result": "Limite atteinte", "is_error": true}\'\n');
+		const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', defining: true });
+		await page.goto(`/debates/${d.id}`);
+		const panel = page.getByRole('region', { name: 'Débat entre agents' });
+		await panel.getByRole('button', { name: 'Lancer le débat' }).click();
+		await expect(panel).toContainText('Raison donnée : Claude s’est arrêté : Limite atteinte', { timeout: 20_000 });
+		await expect(panel.getByLabel('Commande à lancer')).toHaveCount(0);
+
+		// Asked again, it goes on to the end.
+		answers(CLAUDE);
+		await panel.getByRole('button', { name: /Reprendre sur/ }).click();
+		await expect(panel).toContainText('Terminé après 14 tours', { timeout: 60_000 });
+
+		// Closed: the page says so, and gives the command instead.
+		p.kill();
+		await expect(panel).toContainText('Pour lancer les agents d’un clic', { timeout: 30_000 });
+	} finally {
+		p.kill();
+	}
 });

@@ -9,7 +9,7 @@ export type ReviewStatus = 'PROPOSED' | 'VALIDATED' | 'REJECTED' | 'RETRACTED';
 export type ConflictKind = 'REBUT' | 'UNDERCUT' | 'UNDERMINE';
 export type Semantics = 'GROUNDED' | 'PREFERRED' | 'STABLE';
 
-export interface ApiError { code: string; message: string }
+export interface ApiError { code: string; message: string; /** When several things are sent together, which one is refused. */ item?: number }
 
 export interface Debate {
 	id: UUID; title: string; question: string; kind: 'INQUIRY' | 'DELIBERATION';
@@ -190,10 +190,12 @@ export interface LlmProposal {
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
-	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
-	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean };
+	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; person: boolean; written: number; note?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
+	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean; person: boolean };
+	/** The sides that people hold instead of an agent. No `side`: they have yet to choose a camp. */
+	seats: { side?: string; by?: string }[]; can_defend: boolean;
 	/** Where it runs, for whoever started it. `can_run`: they can have their connector run it. */
-	can_run?: boolean; run?: { state: 'ASKED' | 'RUNNING' | 'HALTED'; connector: string; open: boolean; reason?: string };
+	can_run?: boolean; run?: { state: 'ASKED' | 'RUNNING' | 'WAITING' | 'HALTED'; connector: string; open: boolean; reason?: string };
 	between_camps: boolean; can_join?: boolean; more_turns?: number;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
@@ -205,6 +207,15 @@ export interface Exchange {
 	aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
+/** What a person needs to speak for the side they hold. `side` and `by`: FOR, AGAINST or the name of a camp. */
+export interface PersonTurn {
+	number: number; side: string; answer?: ClaimRef; asks: { to: string; claim?: ClaimRef; text: string }[];
+	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef }[];
+	/** `worn`: it was answered enough, and can only be granted. */
+	others: { claim: ClaimRef; by: string; concept?: string; reply?: ClaimRef; worn: boolean }[];
+	mine: ClaimRef[];
+}
+export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string } }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */
@@ -215,16 +226,16 @@ export interface SubQuestions {
 	can_open: boolean; can_update: boolean; update_turns?: number;
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
-export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string }
+export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean }
 /** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion. */
 export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' }
 /** It now holds under a condition, or admits a limit, as these words show. */
 export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
 export interface Thesis {
-	id: UUID; text: string; first: string; model?: string; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
+	id: UUID; text: string; first: string; model?: string; person: boolean; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
 	/** `text`: what the thesis says from there on. `shifts`: how it moved from its last wording, read by rules. */
-	steps: { objection: ThesisObjection; words: ClaimRef; text: string; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
+	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
@@ -366,7 +377,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;

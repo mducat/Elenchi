@@ -94,7 +94,7 @@ func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
 }
 
 const addTurn = `-- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp, granted_as, asks) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp, granted_as, asks, author_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 `
 
 type AddTurnParams struct {
@@ -110,6 +110,7 @@ type AddTurnParams struct {
 	Camp       pgtype.Text     `json:"camp"`
 	GrantedAs  []uuid.UUID     `json:"granted_as"`
 	Asks       json.RawMessage `json:"asks"`
+	AuthorID   uuid.NullUUID   `json:"author_id"`
 }
 
 func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
@@ -126,6 +127,7 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 		arg.Camp,
 		arg.GrantedAs,
 		arg.Asks,
+		arg.AuthorID,
 	)
 	return err
 }
@@ -324,6 +326,32 @@ func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) 
 	return err
 }
 
+const leaveSeat = `-- name: LeaveSeat :exec
+DELETE FROM llm_seat WHERE exchange_id = $1 AND user_id = $2
+`
+
+type LeaveSeatParams struct {
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	UserID     uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) LeaveSeat(ctx context.Context, arg LeaveSeatParams) error {
+	_, err := q.db.Exec(ctx, leaveSeat, arg.ExchangeID, arg.UserID)
+	return err
+}
+
+const leaveSeatsByUser = `-- name: LeaveSeatsByUser :exec
+WITH gone AS (DELETE FROM llm_seat WHERE user_id = $1 RETURNING exchange_id)
+UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now()
+WHERE id IN (SELECT exchange_id FROM gone) AND run_state = 'WAITING' AND ended_at IS NULL
+`
+
+// The exchanges that waited for them go on.
+func (q *Queries) LeaveSeatsByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, leaveSeatsByUser, userID)
+	return err
+}
+
 const listDebateCamps = `-- name: ListDebateCamps :many
 SELECT exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at, reopens FROM llm_camp WHERE debate_id = $1 ORDER BY exchange_id, number
 `
@@ -390,6 +418,44 @@ func (q *Queries) ListDebateIssues(ctx context.Context, debateID uuid.UUID) ([]L
 	return items, nil
 }
 
+const listDebateSeats = `-- name: ListDebateSeats :many
+SELECT s.exchange_id, s.user_id, s.side, u.handle FROM llm_seat s JOIN app_user u ON u.id = s.user_id
+WHERE s.debate_id = $1 ORDER BY s.exchange_id, s.created_at
+`
+
+type ListDebateSeatsRow struct {
+	ExchangeID uuid.UUID   `json:"exchange_id"`
+	UserID     uuid.UUID   `json:"user_id"`
+	Side       pgtype.Text `json:"side"`
+	Handle     string      `json:"handle"`
+}
+
+// The sides that people hold in the exchanges of a debate.
+func (q *Queries) ListDebateSeats(ctx context.Context, debateID uuid.UUID) ([]ListDebateSeatsRow, error) {
+	rows, err := q.db.Query(ctx, listDebateSeats, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDebateSeatsRow{}
+	for rows.Next() {
+		var i ListDebateSeatsRow
+		if err := rows.Scan(
+			&i.ExchangeID,
+			&i.UserID,
+			&i.Side,
+			&i.Handle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDebateStances = `-- name: ListDebateStances :many
 SELECT s.issue_id, s.camp, s.turn, s.holds, s.reason FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp
 `
@@ -421,7 +487,7 @@ func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as, asks FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as, asks, author_id FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -447,6 +513,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Camp,
 			&i.GrantedAs,
 			&i.Asks,
+			&i.AuthorID,
 		); err != nil {
 			return nil, err
 		}
@@ -522,6 +589,39 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 	return items, nil
 }
 
+const listSidesOfClaims = `-- name: ListSidesOfClaims :many
+SELECT DISTINCT ON (statement_id) statement_id, role, camp FROM llm_proposal
+WHERE key_id = $1 AND statement_id IS NOT NULL AND role IS NOT NULL
+ORDER BY statement_id, accepted_at, id
+`
+
+type ListSidesOfClaimsRow struct {
+	StatementID uuid.NullUUID `json:"statement_id"`
+	Role        pgtype.Text   `json:"role"`
+	Camp        pgtype.Text   `json:"camp"`
+}
+
+// Who wrote the claims of an exchange, by their first version, the first time that each was said.
+func (q *Queries) ListSidesOfClaims(ctx context.Context, keyID uuid.UUID) ([]ListSidesOfClaimsRow, error) {
+	rows, err := q.db.Query(ctx, listSidesOfClaims, keyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSidesOfClaimsRow{}
+	for rows.Next() {
+		var i ListSidesOfClaimsRow
+		if err := rows.Scan(&i.StatementID, &i.Role, &i.Camp); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setExchangeAnswer = `-- name: SetExchangeAnswer :exec
 UPDATE llm_exchange SET statement_id = $2 WHERE id = $1
 `
@@ -555,5 +655,28 @@ WHERE ended_at IS NULL AND key_id IN (SELECT k.id FROM llm_key k WHERE k.user_id
 
 func (q *Queries) StopExchangesByUser(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, stopExchangesByUser, userID)
+	return err
+}
+
+const takeSeat = `-- name: TakeSeat :exec
+INSERT INTO llm_seat (exchange_id, debate_id, user_id, side) VALUES ($1, $2, $3, $4)
+ON CONFLICT (exchange_id, user_id) DO UPDATE SET side = EXCLUDED.side
+`
+
+type TakeSeatParams struct {
+	ExchangeID uuid.UUID   `json:"exchange_id"`
+	DebateID   uuid.UUID   `json:"debate_id"`
+	UserID     uuid.UUID   `json:"user_id"`
+	Side       pgtype.Text `json:"side"`
+}
+
+// Or chooses a side, for somebody who waited for the camps to be named.
+func (q *Queries) TakeSeat(ctx context.Context, arg TakeSeatParams) error {
+	_, err := q.db.Exec(ctx, takeSeat,
+		arg.ExchangeID,
+		arg.DebateID,
+		arg.UserID,
+		arg.Side,
+	)
 	return err
 }

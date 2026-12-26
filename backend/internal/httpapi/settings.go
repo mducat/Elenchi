@@ -76,7 +76,7 @@ func (s *Server) SetDebateSettings(ctx context.Context, req api.SetDebateSetting
 			return err
 		}
 		if !modelsOnly(d) {
-			if err = q.StopDebateExchanges(ctx, d.ID); err != nil {
+			if err = stopExchanges(ctx, q, d); err != nil {
 				return err
 			}
 		}

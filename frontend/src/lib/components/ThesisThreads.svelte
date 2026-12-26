@@ -55,7 +55,7 @@
 	const name = (g: Group) => g.root?.id ?? '';
 </script>
 
-{#snippet who(x: { model?: string })}{#if campOf(x)}<span class="camp" style={colour(x)}>{campOf(x)}</span>{/if}{/snippet}
+{#snippet who(x: { model?: string; person: boolean })}{#if campOf(x)}<span class="camp" style={colour(x)}>{campOf(x)}</span>{/if}{#if x.person}{' '}<span class="dim">({t('seat.aPerson')})</span>{/if}{/snippet}
 
 {#snippet entry({ thesis: x, against }: Group['theses'][number], g: Group)}
 	{@const facing = [...new Set([...x.steps.map((s) => s.objection), ...x.objections].map(campOf))].filter((c) => c)}
@@ -73,7 +73,7 @@
 	{#if shown}
 		<button class="follow" onclick={() => choose('')}>← {t('threads.all')}</button>
 		<div class="top" style={colour(shown)}>
-			<p>{t(shown.text === shown.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(shown)}{' · '}<strong class="name">{campOf(shown)}</strong>{/if}</p>
+			<p>{t(shown.text === shown.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(shown)}{' · '}<strong class="name">{campOf(shown)}</strong>{#if shown.person}{' '}({t('seat.aPerson')}){/if}{/if}</p>
 			<h2 tabindex="-1">{spaced(shown.text)}</h2>
 			<p>
 				{#if standing?.statuses[shown.id] === 'ACCEPTED' || standing?.statuses[shown.id] === 'REJECTED' || standing?.statuses[shown.id] === 'UNDECIDED'}{t(`threads.holds.${standing.statuses[shown.id] as 'ACCEPTED'}`)}{' · '}{/if}{t('threads.sum', { n: shown.steps.length })}{#if grants}, {t('threads.sumGranted', { n: grants })}{/if}, {shown.objections.length ? t('threads.waits', { n: shown.objections.length }) : t('threads.none')}
@@ -115,7 +115,7 @@
 							</div>
 							{#if r.step}
 								<div class="reply">
-									<p class="line">{@render who(shown)} <span class="dim">{t('threads.answers')}</span></p>
+									<p class="line">{@render who({ ...shown, person: r.step.person })} <span class="dim">{t('threads.answers')}</span></p>
 									{#if r.step.granted}<p><strong>{t('threads.grants')}</strong> {spaced(r.step.granted)}</p>{/if}
 									<p>{#if r.step.granted}<strong>{t('threads.but')}</strong>{' '}{/if}<a href="/statements/{r.step.words.id}">{spaced(r.step.words.text)}</a></p>
 								</div>

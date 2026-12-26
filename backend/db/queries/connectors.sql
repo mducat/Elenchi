@@ -29,6 +29,19 @@ UPDATE llm_exchange SET run_state = 'RUNNING' WHERE id = (
   ORDER BY x.run_asked_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING *;
 
+-- name: PauseRun :exec
+-- A person has to speak before its agents do.
+UPDATE llm_exchange SET run_state = 'WAITING' WHERE id = $1 AND run_state IN ('ASKED', 'RUNNING') AND ended_at IS NULL;
+
+-- name: ResumeRun :exec
+-- They did.
+UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now() WHERE id = $1 AND run_state = 'WAITING' AND ended_at IS NULL;
+
+-- name: KeepRun :exec
+-- They did so fast that its agents never left.
+UPDATE llm_exchange SET run_state = 'RUNNING'
+WHERE id = $1 AND connector_id = sqlc.arg('connector')::uuid AND run_state = 'ASKED' AND ended_at IS NULL;
+
 -- name: HaltRun :exec
 UPDATE llm_exchange SET run_state = 'HALTED', halted = sqlc.narg('reason')
 WHERE id = $1 AND connector_id = sqlc.arg('connector')::uuid AND run_state = 'RUNNING' AND ended_at IS NULL;

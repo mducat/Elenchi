@@ -59,9 +59,9 @@ func (q *Queries) CreateLLMKey(ctx context.Context, arg CreateLLMKeyParams) (Llm
 }
 
 const createLLMProposal = `-- name: CreateLLMProposal :one
-INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role, camp)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, debate_id, key_id, gap, target_id, text, note, created_at, accepted_by, accepted_at, statement_id, role, concept, camp
+INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role, camp, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, debate_id, key_id, gap, target_id, text, note, created_at, accepted_by, accepted_at, statement_id, role, concept, camp, author_id
 `
 
 type CreateLLMProposalParams struct {
@@ -75,6 +75,7 @@ type CreateLLMProposalParams struct {
 	Concept  pgtype.Text   `json:"concept"`
 	Role     pgtype.Text   `json:"role"`
 	Camp     pgtype.Text   `json:"camp"`
+	AuthorID uuid.NullUUID `json:"author_id"`
 }
 
 func (q *Queries) CreateLLMProposal(ctx context.Context, arg CreateLLMProposalParams) (LlmProposal, error) {
@@ -89,6 +90,7 @@ func (q *Queries) CreateLLMProposal(ctx context.Context, arg CreateLLMProposalPa
 		arg.Concept,
 		arg.Role,
 		arg.Camp,
+		arg.AuthorID,
 	)
 	var i LlmProposal
 	err := row.Scan(
@@ -106,6 +108,7 @@ func (q *Queries) CreateLLMProposal(ctx context.Context, arg CreateLLMProposalPa
 		&i.Role,
 		&i.Concept,
 		&i.Camp,
+		&i.AuthorID,
 	)
 	return i, err
 }
@@ -169,7 +172,7 @@ func (q *Queries) ListClaimDates(ctx context.Context, claims []uuid.UUID) ([]Lis
 }
 
 const listLLMClaims = `-- name: ListLLMClaims :many
-SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role, p.camp
+SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role, p.camp, (p.author_id IS NOT NULL)::bool AS person
 FROM llm_proposal p JOIN llm_key k ON k.id = p.key_id JOIN statement s ON s.id = p.statement_id
 WHERE s.canonical_id = ANY($1::uuid[]) AND s.created_at >= p.accepted_at
 ORDER BY s.id, p.accepted_at
@@ -180,9 +183,10 @@ type ListLLMClaimsRow struct {
 	Model       string      `json:"model"`
 	Role        pgtype.Text `json:"role"`
 	Camp        pgtype.Text `json:"camp"`
+	Person      bool        `json:"person"`
 }
 
-// The claims that a model wrote, by the first version of each. One that somebody had already made
+// The claims that a model wrote, or a person who took its place in an exchange, by the first version of each. One that somebody had already made
 // when its proposal was added is not among them.
 func (q *Queries) ListLLMClaims(ctx context.Context, claims []uuid.UUID) ([]ListLLMClaimsRow, error) {
 	rows, err := q.db.Query(ctx, listLLMClaims, claims)
@@ -198,6 +202,7 @@ func (q *Queries) ListLLMClaims(ctx context.Context, claims []uuid.UUID) ([]List
 			&i.Model,
 			&i.Role,
 			&i.Camp,
+			&i.Person,
 		); err != nil {
 			return nil, err
 		}
@@ -295,7 +300,7 @@ func (q *Queries) ListLLMKeys(ctx context.Context, userID uuid.UUID) ([]LlmKey, 
 }
 
 const listLLMProposals = `-- name: ListLLMProposals :many
-SELECT p.id, p.debate_id, p.key_id, p.gap, p.target_id, p.text, p.note, p.created_at, p.accepted_by, p.accepted_at, p.statement_id, p.role, p.concept, p.camp, k.model, u.handle, u.deleted_at AS owner_deleted_at,
+SELECT p.id, p.debate_id, p.key_id, p.gap, p.target_id, p.text, p.note, p.created_at, p.accepted_by, p.accepted_at, p.statement_id, p.role, p.concept, p.camp, p.author_id, k.model, u.handle, u.deleted_at AS owner_deleted_at,
        EXISTS (SELECT 1 FROM llm_proposal_refusal r WHERE r.proposal_id = p.id)::bool AS refused,
        EXISTS (SELECT 1 FROM llm_proposal_refusal r WHERE r.proposal_id = p.id AND r.user_id = $1)::bool AS refused_by_viewer
 FROM llm_proposal p JOIN llm_key k ON k.id = p.key_id JOIN app_user u ON u.id = k.user_id
@@ -341,6 +346,7 @@ func (q *Queries) ListLLMProposals(ctx context.Context, arg ListLLMProposalsPara
 			&i.LlmProposal.Role,
 			&i.LlmProposal.Concept,
 			&i.LlmProposal.Camp,
+			&i.LlmProposal.AuthorID,
 			&i.Model,
 			&i.Handle,
 			&i.OwnerDeletedAt,
@@ -358,7 +364,7 @@ func (q *Queries) ListLLMProposals(ctx context.Context, arg ListLLMProposalsPara
 }
 
 const lockLLMProposal = `-- name: LockLLMProposal :one
-SELECT id, debate_id, key_id, gap, target_id, text, note, created_at, accepted_by, accepted_at, statement_id, role, concept, camp FROM llm_proposal WHERE id = $1 AND debate_id = $2 FOR UPDATE
+SELECT id, debate_id, key_id, gap, target_id, text, note, created_at, accepted_by, accepted_at, statement_id, role, concept, camp, author_id FROM llm_proposal WHERE id = $1 AND debate_id = $2 FOR UPDATE
 `
 
 type LockLLMProposalParams struct {
@@ -384,6 +390,7 @@ func (q *Queries) LockLLMProposal(ctx context.Context, arg LockLLMProposalParams
 		&i.Role,
 		&i.Concept,
 		&i.Camp,
+		&i.AuthorID,
 	)
 	return i, err
 }

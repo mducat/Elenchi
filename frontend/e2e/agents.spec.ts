@@ -107,6 +107,56 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await expect(panel).toContainText('Arrêté après 0 tour');
 });
 
+test('a person speaks for a side, and the agents wait for them', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByLabel('Qui parle').selectOption({ label: 'Moi pour, face à un agent' });
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	await expect(panel).toContainText('Vous tenez ce côté : Pour.');
+	const over = runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
+
+	const turn = page.getByRole('region', { name: 'C’est à vous de parler' });
+	await expect(turn).toContainText('Il faut fermer le centre aux voitures', { timeout: 20_000 });
+	await expect(panel).toContainText('Tour 2 sur 24 : à vous de parler.');
+	await page.getByRole('tab', { name: 'Arguments' }).click();
+	await page.getByRole('button', { name: 'Répondre', exact: true }).click(); // it is told on the other tabs too
+	await expect(turn.getByRole('button', { name: 'Passer mon tour' })).toBeVisible();
+	await turn.getByLabel('Votre thèse').fill('L’air du centre serait plus sain');
+	await page.reload(); // the draft stays
+	await expect(turn.getByLabel('Votre thèse')).toHaveValue('L’air du centre serait plus sain');
+	await turn.getByRole('button', { name: 'Ajouter une thèse' }).click();
+	await turn.getByLabel('Votre thèse').last().fill('Il faut fermer le centre aux voitures');
+	await turn.getByRole('button', { name: 'Publier et passer la main' }).click();
+	await expect(turn.getByRole('listitem').last()).toContainText('Rien n’a été publié, à cause de ce texte.');
+	await turn.getByLabel('Votre thèse').last().fill('');
+	await turn.getByRole('button', { name: 'Publier et passer la main' }).click();
+
+	// What the agent says against it, answered in part, then an agent speaks for this side.
+	const against = turn.getByRole('list', { name: '1 objection à laquelle répondre' });
+	await expect(against).toContainText('Contre : Le vent chasse déjà la pollution', { timeout: 20_000 });
+	await expect(turn.getByRole('list', { name: 'Ce que disent les autres' })).toContainText('Les commerces perdraient des clients');
+	await against.getByLabel('Votre réponse').fill('Les jours sans vent sont les plus pollués');
+	await against.getByLabel('Elle a en partie raison').check();
+	await against.getByLabel('Ce que vous lui accordez').fill('Le vent chasse une part de la pollution');
+	await against.getByLabel('Votre thèse, reformulée').fill('L’air du centre serait plus sain les jours sans vent');
+	await turn.getByRole('button', { name: 'Publier, puis rendre ce côté à un agent' }).click();
+	const said = await over;
+	expect(said).toMatch(/Tour 2 sur 24 : une personne, Pour\s+\(elle répond sur la page/);
+	expect(said).toContain('Échange terminé');
+	await expect(panel).toContainText(/Terminé après \d+ tours/);
+	await expect(panel.getByRole('list', { name: 'Points accordés' })).toHaveText('L’agent pour accorde : Les commerces perdraient des clients');
+
+	// It is told from what agents wrote.
+	await page.getByRole('tab', { name: 'Arguments' }).click();
+	await page.getByRole('button', { name: /plus sain les jours sans vent/ }).click();
+	const thread = page.getByRole('tabpanel');
+	await expect(thread.getByRole('listitem').first()).toContainText('pour (une personne)');
+	await expect(thread.getByRole('listitem').nth(1)).toContainText(/contre objection à la thèse.*pour \(une personne\) réponse/s);
+});
+
 // The same for several camps: each opens with a thesis, then answers what it can and moves once.
 const CAMPS = `#!/usr/bin/env python3
 import json, re, sys
@@ -271,6 +321,16 @@ test('a connector that stays open runs the agents that the site starts', async (
 		answers(CLAUDE);
 		await panel.getByRole('button', { name: /Reprendre sur/ }).click();
 		await expect(panel).toContainText('Terminé après 14 tours', { timeout: 60_000 });
+
+		// A person speaks for a side: the connector is free meanwhile, and its agents come back by themselves.
+		const held = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
+		await page.goto(`/debates/${held.id}`);
+		await panel.getByLabel('Qui parle').selectOption({ label: 'Moi pour, face à un agent' });
+		await panel.getByRole('button', { name: 'Lancer le débat' }).click();
+		await expect(panel).toContainText('pendant qu’une personne écrit', { timeout: 20_000 });
+		await expect.poll(() => said.text).toContain('C’est à une personne d’écrire');
+		await page.getByRole('region', { name: 'C’est à vous de parler' }).getByRole('button', { name: 'Rendre ce côté à un agent' }).click();
+		await expect(panel).toContainText(/Terminé après \d+ tours/, { timeout: 60_000 });
 
 		// Closed: the page says so, and gives the command instead.
 		p.kill();

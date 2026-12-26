@@ -351,7 +351,7 @@ func (s *Server) ConcludeDebate(ctx context.Context, req api.ConcludeDebateReque
 		if err := q.SetDebateConcluded(ctx, db.SetDebateConcludedParams{ID: d.ID, ConcludedAt: now}); err != nil {
 			return err
 		}
-		if err := q.StopDebateExchanges(ctx, d.ID); err != nil {
+		if err := stopExchanges(ctx, q, d); err != nil {
 			return err
 		}
 		return tellEverybody(ctx, q, d.ID, u.ID, notify.DebateConcluded, events.DebateConcluded, number)

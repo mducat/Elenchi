@@ -68,6 +68,11 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 			return nil, err
 		}
 	}
+	if b.Running != nil {
+		if err := s.Store.Q.KeepRun(ctx, db.KeepRunParams{ID: *b.Running, Connector: c.ID}); err != nil {
+			return nil, err
+		}
+	}
 	opened := b.Opened != nil && *b.Opened
 	if err := s.Store.Q.HaltOtherRuns(ctx, db.HaltOtherRunsParams{Connector: c.ID, Running: pg.UUIDPtr(b.Running), Waiting: opened}); err != nil {
 		return nil, err
@@ -161,7 +166,11 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 			if len(mine) == 0 || !mine[0].Open {
 				return errConflict("no_connector", "open your connector first")
 			}
-			return q.AskRun(ctx, db.AskRunParams{ID: x.ID, ConnectorID: pg.UUID(mine[0].LlmConnector.ID)})
+			if err := q.AskRun(ctx, db.AskRunParams{ID: x.ID, ConnectorID: pg.UUID(mine[0].LlmConnector.ID)}); err != nil {
+				return err
+			}
+			_, err = settleRun(ctx, q, d)
+			return err
 		}
 		return errNotFound("exchange")
 	})

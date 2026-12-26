@@ -29,8 +29,8 @@ ORDER BY created_at DESC
 LIMIT $1;
 
 -- name: CreateLLMProposal :one
-INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role, camp)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role, camp, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING *;
 
 -- name: ListLLMProposals :many
@@ -51,9 +51,9 @@ UPDATE llm_proposal SET accepted_by = $2, accepted_at = now(), statement_id = $3
 INSERT INTO llm_proposal_refusal (proposal_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
 
 -- name: ListLLMClaims :many
--- The claims that a model wrote, by the first version of each. One that somebody had already made
+-- The claims that a model wrote, or a person who took its place in an exchange, by the first version of each. One that somebody had already made
 -- when its proposal was added is not among them.
-SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role, p.camp
+SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role, p.camp, (p.author_id IS NOT NULL)::bool AS person
 FROM llm_proposal p JOIN llm_key k ON k.id = p.key_id JOIN statement s ON s.id = p.statement_id
 WHERE s.canonical_id = ANY(sqlc.arg('claims')::uuid[]) AND s.created_at >= p.accepted_at
 ORDER BY s.id, p.accepted_at;

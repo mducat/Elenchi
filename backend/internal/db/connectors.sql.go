@@ -97,6 +97,22 @@ func (q *Queries) HaltRun(ctx context.Context, arg HaltRunParams) error {
 	return err
 }
 
+const keepRun = `-- name: KeepRun :exec
+UPDATE llm_exchange SET run_state = 'RUNNING'
+WHERE id = $1 AND connector_id = $2::uuid AND run_state = 'ASKED' AND ended_at IS NULL
+`
+
+type KeepRunParams struct {
+	ID        uuid.UUID `json:"id"`
+	Connector uuid.UUID `json:"connector"`
+}
+
+// They did so fast that its agents never left.
+func (q *Queries) KeepRun(ctx context.Context, arg KeepRunParams) error {
+	_, err := q.db.Exec(ctx, keepRun, arg.ID, arg.Connector)
+	return err
+}
+
 const linkConnector = `-- name: LinkConnector :one
 INSERT INTO llm_connector (id, user_id, name, key_hash) VALUES ($1, $2, $3, $4)
 ON CONFLICT (key_hash) DO UPDATE SET name = EXCLUDED.name WHERE llm_connector.user_id = EXCLUDED.user_id AND llm_connector.revoked_at IS NULL
@@ -180,6 +196,26 @@ WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = $1::uuid
 // The secrets that a connector was given for exchanges that go on open nothing any more.
 func (q *Queries) LockOutConnector(ctx context.Context, connector uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockOutConnector, connector)
+	return err
+}
+
+const pauseRun = `-- name: PauseRun :exec
+UPDATE llm_exchange SET run_state = 'WAITING' WHERE id = $1 AND run_state IN ('ASKED', 'RUNNING') AND ended_at IS NULL
+`
+
+// A person has to speak before its agents do.
+func (q *Queries) PauseRun(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, pauseRun, id)
+	return err
+}
+
+const resumeRun = `-- name: ResumeRun :exec
+UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now() WHERE id = $1 AND run_state = 'WAITING' AND ended_at IS NULL
+`
+
+// They did.
+func (q *Queries) ResumeRun(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, resumeRun, id)
 	return err
 }
 

@@ -19,12 +19,37 @@ SELECT * FROM llm_exchange WHERE key_id = $1;
 UPDATE llm_exchange SET statement_id = $2 WHERE id = $1;
 
 -- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp, granted_as, asks) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp, granted_as, asks, author_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
 
 -- name: CountWrittenSinceTurn :one
 -- What the agent whose turn it is has published, without the answer of a camp that joined meanwhile.
 SELECT count(*) FROM llm_proposal p
 WHERE p.key_id = $1 AND p.role = sqlc.arg('role')::text AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity');
+
+-- name: ListDebateSeats :many
+-- The sides that people hold in the exchanges of a debate.
+SELECT s.exchange_id, s.user_id, s.side, u.handle FROM llm_seat s JOIN app_user u ON u.id = s.user_id
+WHERE s.debate_id = $1 ORDER BY s.exchange_id, s.created_at;
+
+-- name: TakeSeat :exec
+-- Or chooses a side, for somebody who waited for the camps to be named.
+INSERT INTO llm_seat (exchange_id, debate_id, user_id, side) VALUES ($1, $2, $3, $4)
+ON CONFLICT (exchange_id, user_id) DO UPDATE SET side = EXCLUDED.side;
+
+-- name: LeaveSeat :exec
+DELETE FROM llm_seat WHERE exchange_id = $1 AND user_id = $2;
+
+-- name: LeaveSeatsByUser :exec
+-- The exchanges that waited for them go on.
+WITH gone AS (DELETE FROM llm_seat WHERE user_id = $1 RETURNING exchange_id)
+UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now()
+WHERE id IN (SELECT exchange_id FROM gone) AND run_state = 'WAITING' AND ended_at IS NULL;
+
+-- name: ListSidesOfClaims :many
+-- Who wrote the claims of an exchange, by their first version, the first time that each was said.
+SELECT DISTINCT ON (statement_id) statement_id, role, camp FROM llm_proposal
+WHERE key_id = $1 AND statement_id IS NOT NULL AND role IS NOT NULL
+ORDER BY statement_id, accepted_at, id;
 
 -- name: CountWrittenByOthers :one
 -- How many of some claims were published with a key by the others than a given role, or a given camp.

@@ -306,6 +306,19 @@ func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestOb
 		if err := q.ExtendExchange(ctx, extended); err != nil {
 			return err
 		}
+		if req.Body.Defend != nil && *req.Body.Defend {
+			if x.EndedAt.Valid { // whoever spoke for another camp until then can change
+				if err := q.LeaveSeat(ctx, db.LeaveSeatParams{ExchangeID: x.ID, UserID: u.ID}); err != nil {
+					return err
+				}
+			}
+			if err := takeSeat(ctx, q, x, u.ID, campName(c.Name)); err != nil {
+				return err
+			}
+		}
+		if _, err := settleRun(ctx, q, d); err != nil {
+			return err
+		}
 		if x.EndedAt.Valid { // the former secret may be lost
 			secret := llmKeyPrefix + auth.RandomToken()
 			if err := q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: x.KeyID, KeyHash: auth.HashToken(secret)}); err != nil {

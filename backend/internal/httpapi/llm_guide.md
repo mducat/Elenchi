@@ -89,6 +89,11 @@ you open more: a point is worked out once the other side has objected to it and 
 do what is asked of you first.
 `granted` lists what a side granted to the other, with what it `said` then if it was worded again since.
 
+A person can hold a side instead of an agent. While the `next` turn has `"person": true`, nobody else writes: a
+proposal or the end of the turn is refused with `held_by_person`. Read `GET /exchange` again from time to time, without
+waking a model. Send the number of the turn that you write for as `turn` with each proposal: it is refused with `turn_over`
+if somebody took that turn meanwhile. What a person wrote has a `model` that says so, with its side like the others.
+
 End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others,
 its `directions` (six at most), its `asks` (three at most: `to`, `text`, and the id of a `claim` if it is about one), and `"done": true` when it closes the exchange: each side then has a last word, and the
 moderator a `last` turn to sum up. `FOR` and `AGAINST` can send

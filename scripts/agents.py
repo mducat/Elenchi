@@ -1419,7 +1419,7 @@ class Agent:
         with tempfile.TemporaryDirectory() as empty:
             p = self.run(args, prompt, empty)
         asked, opened, out = {}, set(), None
-        for line in p.stdout.splitlines():
+        for line in p.stdout.split("\n"):  # and not where a web page breaks its lines
             try:
                 event = json.loads(line)
             except ValueError:

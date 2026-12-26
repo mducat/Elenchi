@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -264,4 +265,72 @@ func TestCamps(t *testing.T) {
 	if x.EndReason != "DONE" {
 		t.Errorf("ended: %+v", x.EndReason)
 	}
+}
+
+// Several missing camps can wait for a person. One leaves the list when it joins, or when its words change.
+func TestProposedCampsWait(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Esprit","question":"Qu’est-ce que l’esprit ?","kind":"DELIBERATION","language":"fr","participants":"MODELS"}`, 201, &d)
+	var made struct {
+		Exchange campsView
+		Secret   string
+	}
+	exchanges := "/api/v1/debates/" + d.ID + "/exchanges"
+	call(t, h, ana, "POST", exchanges, `{"model":"Model X","max_turns":40,"camps":true}`, 201, &made)
+	x := made.Exchange
+	camp := func(name, text string) map[string]any { return map[string]any{"name": name, "text": text} }
+	end := func(code int, want string, camps ...any) {
+		t.Helper()
+		into := campsView{}
+		body := map[string]any{"number": len(x.Turns) + 1}
+		if len(camps) > 0 {
+			body["camps"] = camps
+		}
+		if got := asModel(t, h, made.Secret, "POST", "/api/v1/llm/exchange/turns", js(body), code, &into); got != want {
+			t.Fatalf("%v: %q, want %q", camps, got, want)
+		}
+		if code == 200 {
+			x = into
+		}
+	}
+	waiting := func(want ...string) {
+		t.Helper()
+		got := []string{}
+		for _, c := range x.Camps {
+			if !c.Joined {
+				got = append(got, c.Name+": "+c.Text)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("waiting: %q, want %q", got, want)
+		}
+	}
+	moderator := func() { // on to its next turn, while somebody has something to say
+		t.Helper()
+		for x.Next.Role != "MODERATOR" {
+			for _, c := range x.Camps {
+				if c.Name == x.Next.Camp {
+					asModel(t, h, made.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "REASON", "target": c.Answer.ID, "text": fmt.Sprintf("Raison %d", len(x.Turns))}), 201, nil)
+				}
+			}
+			end(200, "")
+		}
+	}
+	end(200, "", camp("Dualistes", "L’esprit est distinct du corps"), camp("Matérialistes", "L’esprit est le cerveau"))
+	moderator()
+	end(200, "", camp("Panpsychistes", "Tout a un esprit"))
+	moderator()
+	end(200, "", camp("Illusionnistes", "L’esprit est une illusion"))
+	moderator()
+	end(200, "", camp("panpsychistes", "La matière porte une forme d’expérience"))
+	waiting("Illusionnistes: L’esprit est une illusion", "panpsychistes: La matière porte une forme d’expérience")
+	moderator()
+	end(200, "", camp("Idéalistes", "Tout est esprit"))
+	moderator()
+	end(409, "enough_camps", camp("Mystériens", "Personne ne peut le savoir"))
+	call(t, h, ana, "POST", exchanges+"/"+x.ID+"/camps", js(map[string]any{"proposed": x.Camps[2].Number}), 200, &made)
+	x = made.Exchange
+	waiting("panpsychistes: La matière porte une forme d’expérience", "Idéalistes: Tout est esprit")
 }

@@ -223,12 +223,17 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 }
 
 const dropProposedCamp = `-- name: DropProposedCamp :exec
-DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL
+DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL AND number = $2
 `
 
-// One at a time is proposed.
-func (q *Queries) DropProposedCamp(ctx context.Context, exchangeID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, dropProposedCamp, exchangeID)
+type DropProposedCampParams struct {
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	Number     int32     `json:"number"`
+}
+
+// Once it joins, or is proposed in other words.
+func (q *Queries) DropProposedCamp(ctx context.Context, arg DropProposedCampParams) error {
+	_, err := q.db.Exec(ctx, dropProposedCamp, arg.ExchangeID, arg.Number)
 	return err
 }
 

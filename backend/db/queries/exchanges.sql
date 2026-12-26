@@ -48,8 +48,8 @@ INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, 
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END);
 
 -- name: DropProposedCamp :exec
--- One at a time is proposed.
-DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL;
+-- Once it joins, or is proposed in other words.
+DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL AND number = $2;
 
 -- name: CloseExchange :exec
 -- Each side has a last word, then the moderator sums up.

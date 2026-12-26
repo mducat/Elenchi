@@ -36,6 +36,8 @@ WHOLE = 8000  # characters of a debate that an agent reads at once, instead of a
 LOOKS = 3  # at the debate, in a turn
 LOOK = 12000  # characters that a look gives
 CAMPS = (2, 4)  # that debate, at least and at most
+PROPOSED = 3  # more camps that can wait for a person at once
+FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears out
 START = 3  # of them at first, so that one that is missing can join
 ISSUES = 8  # points at stake between camps
 LONG = 260  # characters of a claim, from where it is made shorter: agents are asked for 200
@@ -58,9 +60,10 @@ Write {most} messages at most, each one of these:
 - "advance": one of your own theses takes a step. "target" is the objection to it that you answer, "text" says why
   the objection does not hold, or not entirely. If it is right about something, say what in "granted" and word your
   thesis again in "now", so that it holds: limit it, or make it clearer. "now" stays the same thesis, in one full
-  sentence that stands on its own, and never becomes so narrow that nobody would dispute it, nor only says again or denies the answer argued about. When the objection
+  sentence that stands on its own, and never becomes so narrow that nobody would dispute it, nor only says again or denies the answer argued about.
+  It does not take for granted what it had to show, nor move to another example to get away from the objection. When the objection
   is plainly wrong, "granted" and "now" are null: do not reword for the sake of it.
-- "object": against a thesis of the other side.
+- "object": against a thesis of the other side, unless it is marked "far enough": it was answered enough, take on another.
 Under "Waiting for you" is what waits for you the most: the objections to your own theses, to answer with "advance",
 then the points of the other side that nobody contested, to answer with "object". {kept} Then come the last
 words of the other side against theses that already went on, under "You can go further": take one up when the
@@ -89,7 +92,7 @@ Answer with this JSON only:
   {{"action": "reply", "target": "<id of a question, like q1>", "text": "<the claim>"}}], "granted": ["<id>"]}}"""
 SETTLED = """Under "Answered since your last turn" are the theses of the other side that took a step to answer you. Say what you
 make of each that matters. If your objection is met by what the thesis says now, put the id of the thesis in "settled": it
-means that you hold it too, as it is worded now. If something of your objection stands, "object" to the thesis with what
+means that you hold it too, as it is worded now, along with all that you write in this turn. To agree only with what it grants you is not enough. If something of your objection stands, "object" to the thesis with what
 still stands against its new words, not with the same words again. Do not leave it unsaid when the other side granted you something.
 """
 LAST_WORD = """
@@ -184,12 +187,19 @@ MISSING_CAMP = """
 Look at "Points at stake": if the debate leaves open a position that none of the camps holds, that people really defend,
 and that would change what the others have to answer, propose it in "camp", with "name" and "text" as the others have,
 and in "why" what nobody holds as things stand, in one sentence. A person decides whether it joins. Not every
-combination makes a position: this is rare, and otherwise "camp" is null."""
+combination makes a position, and those that already wait for a person stay proposed: this is rare, and otherwise "camp" is null."""
 NO_CAMP = """
 No camp is to be proposed: "camp" is null."""
 MORE_ISSUES = """
 If the camps turn out to be apart on a point that is not under "Points at stake", add it in "issues", two at most: one
 claim that some hold and others contest, in one full sentence of at most 150 characters. Otherwise "issues" is []."""
+UNTOUCHED = """
+Go through "Points at stake" one by one: is there a claim of the debate that argues about it? Saying where a camp stands is
+not arguing. If nobody argued about one, ask for it first: name in your note the two camps that stand apart on it, and
+make it one of the directions, if you give any."""
+WORN = """
+The theses marked "far enough" took many steps, and nobody can object to them any more. Say in a few words what each new one
+came to, and send those who argued about it to a point that was argued about less."""
 
 MODERATE = """
 You are the MODERATOR, and you take no side. The two others argue about {answer}. A point is worked out once
@@ -218,7 +228,7 @@ CLEARER = """
 The question and the answers can be made clearer. If the two sides keep coming back to a word that one of them
 leaves vague, so that each side answers something else, propose better words for it in "wordings", two at most:
 one for the question, one for an answer. Keep what is asked or claimed and take no side: only say in full what
-the vague word stood for, without another vague word. "of" is "question", or the id of the answer; the text is
+the vague word stood for, without another vague word, and keep the word that the question is about. "of" is "question", or the id of the answer; the text is
 one full sentence of at most 300 characters; the reason, one sentence, names the word and what each side takes
 it to mean. A person takes your words up or not. This is rare: otherwise "wordings" is []."""
 
@@ -394,6 +404,8 @@ class Reading:
         self.senses = {m: c["name"] for c in debate["concepts"] for m in c["meanings"]}
         self.part = {t["words"]: t["thesis"] for t in debate["steps"]}  # what was said in a step -> its thesis
         self.steps = {t["objection"]: t for t in debate["steps"]}
+        taken = [t["thesis"] for t in debate["steps"]]
+        self.far = {t for t in taken if taken.count(t) >= FAR}  # theses that took enough steps
         self.met = set()  # the claims whose objection was answered by a step
         self.open = {}  # objections that no step answered: the claim that objects -> [(objection, its target)]
         self.under = {c: [] for c in self.claims}  # what was said about each claim, and how
@@ -475,17 +487,22 @@ class Reading:
         """What the other side replied to one, on points that are worked out: the first replies first."""
         depth = lambda c: 1 + depth(self.above[c][0]) if c in self.above and c not in self.answers else 0
         found = [c for c, (target, how) in self.above.items() if how == "objects to" and self.role[target] == role
-                 and self.role[c] not in (None, role) and c not in self.points and not self.answered(c)]
+                 and self.role[c] not in (None, role) and c not in self.points and not self.answered(c) and self.part.get(c, c) not in self.far]
         waiting = self.waiting(role)
         return sorted((c for c in found if c not in waiting), key=depth)
 
     def never_answered(self):
-        """The claims that another side had a turn to answer and did not, the points first."""
+        """The claims that a side had a turn to answer and did not, the points first. An objection is for the side that it is
+        made to, any other claim for all the others."""
         spoke = {t.get("camp") or t["role"]: moment(t["created_at"]) for t in self.exchange["turns"] if t["role"] != "MODERATOR"}
         others = lambda role: max((at for who, at in spoke.items() if who != role), default=("", 0.0))
+        def late(c):  # whoever it is for had no turn after it
+            target, how = self.above.get(c, (None, ""))
+            whom = self.role.get(target) if how == "objects to" else None
+            return moment(self.claims[c]["created_at"]) >= (spoke.get(whom, ("", 0.0)) if whom else others(self.role[c]))
+
         argued = {c for a in self.answers for c in self._below(a)}  # and not what the words mean
-        left = [c for c, v in self.claims.items() if self.role[c] and c in argued and not self.answered(c)
-                and moment(v["created_at"]) < others(self.role[c]) and not self._answered_since(c)]
+        left = [c for c in self.claims if self.role[c] and c in argued and not self.answered(c) and not late(c) and not self._answered_since(c)]
         return sorted(left, key=lambda c: c not in self.points)
 
     def _answered_since(self, claim):
@@ -518,6 +535,8 @@ class Reading:
         elif claim in self.points:
             left = self.objections(claim)
             about.append("worked out" if left is None else "contested, no reply" if left else "never contested")
+        if claim in self.far:
+            about.append("far enough")
         if c.get("former"):
             about.append(f"reworded, it said before: “{c['former']}”")
         text = c["text"] if not short or len(c["text"]) <= 80 else c["text"][:70].rsplit(" ", 1)[0] + "…"
@@ -670,6 +689,10 @@ class Reading:
         room = min(LOOSE - len(self.loose), self.left)
         return kept, 1 if self.joins else 0 if self.closing else max(0, min(OPENED, MOST - kept, room))
 
+    def can_propose(self):
+        """Whether one more camp can be proposed, beside those that wait for a person already."""
+        return len(self.camps) < CAMPS[1] and sum(not c["joined"] for c in self.exchange["camps"]) < PROPOSED
+
     def can_add_answer(self):
         added = [a for a in self.answers if a != self.answer and side_of(self.claims[a]) in ("modérateur", "moderator")]
         return not self.closing and len(added) < ANSWERS
@@ -708,10 +731,10 @@ def instructions(reading, more):
     if turn["last"]:
         return fit(SUMMARY).format(answer=named, clearer=fit(CLEARER).strip())
     if reading.between:
-        missing = (MISSING_CAMP if len(reading.camps) < CAMPS[1] else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
+        missing = (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
         return fit(MODERATE).format(explore=explore, clearer=fit(CLEARER), directions=NO_AHEAD if reading.closing or reading.left <= 0 else fit(AHEAD), missing=missing)
     return MODERATE.format(answer=named, explore=explore, clearer=CLEARER, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
-                           missing=MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.')
+                           missing=(WORN if reading.far else "") + (MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.'))
 
 
 def summary(out, reading):
@@ -828,6 +851,8 @@ def chosen(messages, reading):
             why = "plus personne ne pourrait y répondre"
         elif len(said) == MOST:
             why = "un texte de trop"
+        elif arguing and p["kind"] == "OBJECTION" and p["target"] in reading.far:
+            why = "cette thèse a fait assez d’étapes"
         elif arguing and opens and opened == room:
             why = "assez de points ouverts"
         elif arguing and other and others == (0 if reading.closing and not reading.joins else MOST - kept):
@@ -1017,7 +1042,7 @@ def play(elenchi, agent, exchange):
             if opens and len(end["camps"]) < CAMPS[0]:
                 raise Stop("Le modérateur n’a pas nommé deux camps.")
             if not opens:
-                end["camps"] = [] if len(reading.camps) == CAMPS[1] else [c for c in end["camps"][:1] if c["name"].lower() not in map(str.lower, reading.camps)]
+                end["camps"] = [c for c in end["camps"][:1] if reading.can_propose() and c["name"].lower() not in {o["name"].lower() for o in exchange["camps"]}]
             for c in end["camps"]:
                 say(f"   {'camp' if opens else 'propose un camp de plus'} : {c['name']}, « {c['text']} »")
             for i in end["issues"]:

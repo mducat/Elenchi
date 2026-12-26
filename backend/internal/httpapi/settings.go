@@ -26,6 +26,10 @@ func debateSettings(d db.Debate) api.DebateSettings {
 	if out.LlmGaps == nil {
 		out.LlmGaps = append([]api.LLMGapKind{}, allGaps...)
 	}
+	if out.FactChecks == nil {
+		n := defaultChecks
+		out.FactChecks = &n
+	}
 	return out
 }
 

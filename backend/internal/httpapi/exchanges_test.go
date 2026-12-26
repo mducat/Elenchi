@@ -368,3 +368,120 @@ func TestExchangesStartedAtOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestFactChecks(t *testing.T) {
+	hs := handles("ana", "ben", "cleo")
+	ana, ben, cleo := hs[0], hs[1], hs[2]
+	h := devServer(t)
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Trams", "question": "Should trams be free?", "kind": "DELIBERATION", "language": "en",
+		"participants": "MODELS", "answers": []string{"Trams should be free"}}), 201, &d)
+	type checked struct {
+		exchangeView
+		Checks []struct {
+			ID, Fact, Verdict, Finding, URL, Said string
+			Claim                                 struct{ ID, Text string }
+			Turn                                  int
+			Answers                               []struct {
+				Side, By, Text string
+				Accepts        bool
+			}
+		}
+		MayCheck   int  `json:"may_check"`
+		Before     int  `json:"checked_before"`
+		CanContest bool `json:"can_contest"`
+	}
+	var made struct {
+		Exchange checked
+		Secret   string
+	}
+	exchanges := "/api/v1/debates/" + d.ID + "/exchanges"
+	call(t, h, ben, "POST", exchanges, `{"model":"Model X","max_turns":12}`, 201, &made)
+	x, key := made.Exchange, made.Secret
+	if x.MayCheck != defaultChecks || x.Checks == nil || !x.CanContest {
+		t.Fatalf("started: %+v", x)
+	}
+	set := func(n int) {
+		t.Helper()
+		call(t, h, ana, "PUT", "/api/v1/debates/"+d.ID+"/settings", fmt.Sprintf(`{"participants":"MODELS","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","reword":"RUNNERS","repeats":"RULES","llm_gaps":["REASON","OBJECTION","REPLY"],"defining":false,"fact_checks":%d}`, n), 200, nil)
+	}
+	set(1)
+	end := func(number int, rest string) {
+		t.Helper()
+		x = checked{}
+		asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", fmt.Sprintf(`{"number":%d%s}`, number, rest), 200, &x)
+	}
+	end(1, "")
+	var claim idOnly
+	asModel(t, h, key, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]string{"kind": "REASON", "target": x.Answer.ID, "text": "Tallinn made its trams free in 1990"}), 201, nil)
+	var said []struct{ ID, Text string }
+	call(t, h, ana, "GET", "/api/v1/debates/"+d.ID+"/statements", "", 200, &said)
+	for _, s := range said {
+		if strings.HasPrefix(s.Text, "Tallinn") {
+			claim.ID = s.ID
+		}
+	}
+	end(2, "")
+
+	check := func(before int, want string, code int, checks ...map[string]string) {
+		t.Helper()
+		if checks == nil {
+			checks = []map[string]string{}
+		}
+		x = checked{}
+		if got := asModel(t, h, key, "POST", "/api/v1/llm/exchange/checks", js(map[string]any{"before": before, "checks": checks}), code, &x); got != want {
+			t.Errorf("check before %d: %s, want %s", before, got, want)
+		}
+	}
+	one := func(more ...string) map[string]string {
+		m := map[string]string{"claim": claim.ID, "fact": "Trams free since 1990", "verdict": "CONTRADICTED", "finding": "Free since 2013"}
+		for i := 0; i < len(more); i += 2 {
+			m[more[i]] = more[i+1]
+		}
+		return m
+	}
+	page := []string{"url", "https://www.tallinn.ee/en/free", "source", "City of Tallinn"}
+	check(2, "turn_over", 409)
+	check(3, "source_needed", 400, one())
+	for _, u := range []string{"javascript:alert(1)//a.b", "http://localhost/x", "http://127.0.0.1/", "https://me:pass@example.org/"} {
+		check(3, "not_a_page", 400, one("url", u))
+	}
+	check(3, "not_a_claim", 400, one("claim", uuid.NewString(), "url", "https://example.org"))
+	check(3, "enough_checks", 409, one(page...), one(page...))
+	check(3, "", 200, one(page...)) // what was refused left no trace
+	if len(x.Checks) != 1 || x.Checks[0].Claim.ID != claim.ID || x.Checks[0].URL != page[1] || x.Checks[0].Turn != 3 || x.MayCheck != 0 || x.Before != 3 {
+		t.Fatalf("checked: %+v", x)
+	}
+	check(3, "already_checked", 409)
+
+	// The sides answer it once, and who runs the debate contests it.
+	reply := func(accepts bool, text string) string {
+		return `,"facts":` + js([]map[string]any{{"check": x.Checks[0].ID, "accepts": accepts, "text": text}})
+	}
+	if code := asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", `{"number":3,"facts":`+js([]map[string]any{{"check": uuid.NewString(), "accepts": true, "text": "Right"}})+`}`, 400, nil); code != "not_a_check" {
+		t.Errorf("another check: %s", code)
+	}
+	end(3, "")
+	end(4, reply(true, "It is 2013, and the point stands"))
+	asModel(t, h, key, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]string{"kind": "OBJECTION", "target": x.Answer.ID, "text": "Somebody has to pay for them"}), 201, nil)
+	end(5, "")
+	check(6, "", 200) // nothing worth it is said too
+	end(6, "")
+	end(7, reply(false, "Changed my mind")) // not kept
+	contest := "/api/v1/debates/" + d.ID + "/checks/" + x.Checks[0].ID + "/contest"
+	refused(t, h, refusedCase{cleo, "POST", contest, `{"text":"No"}`, 400, "invalid_request"})
+	refused(t, h, refusedCase{cleo, "POST", contest, `{"text":"I do not think so"}`, 403, "cannot_contest"})
+	refused(t, h, refusedCase{ana, "POST", "/api/v1/debates/" + d.ID + "/checks/" + uuid.NewString() + "/contest", `{"text":"No such one"}`, 404, "not_found"})
+	call(t, h, ana, "POST", contest, `{"text":"Only for residents"}`, 204, nil)
+	call(t, h, ana, "POST", contest, `{"text":"Free for residents only"}`, 204, nil)
+	var all []checked
+	call(t, h, "", "GET", exchanges, "", 200, &all)
+	if a := all[0].Checks[0].Answers; len(a) != 2 || a[0].Side != "FOR" || !a[0].Accepts || a[1].By != ana || a[1].Accepts || a[1].Text != "Free for residents only" || all[0].CanContest {
+		t.Errorf("answers: %+v", all[0].Checks)
+	}
+	set(0)
+	asModel(t, h, key, "GET", "/api/v1/llm/exchange", "", 200, &x)
+	if x.MayCheck != 0 || len(x.Checks) != 1 {
+		t.Errorf("turned off: %+v", x)
+	}
+}

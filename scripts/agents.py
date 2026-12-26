@@ -88,14 +88,15 @@ sake of it: put its id in "granted", one at most. It costs you nothing that you 
 tells what you both hold. Do not grant what you would only accept under a condition: object with the condition.
 When the question asks what to do, or how, principles are not enough. Before the debate ends, your side gives at least one
 real case where what it defends, or something close, was tried, with what came of it; and it says what stands most in the way
-of its measure, and how to get past it. One message each, with "support" or in a step. Take a case that you know well, told in general
+of its measure, and how to get past it. One message each, with "support" or in a step, that says so in "gives": "case" or "obstacle". The
+first of each is published whatever else you write; "gives" is null in all your other messages. Take a case that you know well, told in general
 terms. If you are not sure of it, say so in the message, as in "as far as I know"; if you know none, do without: a case made up is
 worse than none. When another one cites a case that shows something else, object to it.
 {settled}Send fewer messages rather than weak ones.{explore}
 
 Answer with this JSON only:
-{{"messages": [{{"action": "advance", "target": "<id of the objection, like c3>", "text": "<your answer>", "now": "<your thesis from now on>" or null, "granted": "<what is right in it>" or null}},
-  {{"action": "object" or "support", "target": "<id of a claim, like c3>", "text": "<the claim>"}},
+{{"messages": [{{"action": "advance", "target": "<id of the objection, like c3>", "text": "<your answer>", "now": "<your thesis from now on>" or null, "granted": "<what is right in it>" or null, "gives": null}},
+  {{"action": "object" or "support", "target": "<id of a claim, like c3>", "text": "<the claim>", "gives": "case", "obstacle" or null}},
   {{"action": "open", "text": "<the claim>"}},
   {{"action": "reply", "target": "<id of a question, like q1>", "text": "<the claim>"}}], "granted": ["<id>"]}}"""
 SETTLED = """Under "Answered since your last turn" are the theses of the other side that took a step to answer you. Say what you
@@ -252,8 +253,8 @@ Answer with this JSON only:
 "done": true ends the exchange: each side has a last word, then you sum up."""
 ASKS_FOR = """Put in "asks" what you expect from one side in particular, three at most, those that matter most: it reads them before
 anything else, while a note is easily passed over. "to" is {to}. "about" is the id of the claim that it has to answer or to
-defend, not marked "far enough", or null for a subject that nobody went into. "text" says what to do, in one sentence of at most 200 characters, without ids. Ask one side
-for one thing at a time, and only for what it can do."""
+defend, not marked "far enough", or null for a subject that nobody went into. "text" says what to do, in one sentence of at most 200 characters, without ids. A subject that you
+bring up in your note or as a direction, and that nobody took up since, belongs here. Ask one side for one thing at a time, and only for what it can do."""
 ASKED_BEFORE = """
 Under "What you asked for" is what came of it. Ask again for what matters and was not done, more precisely, or of another side
 that can say something about it; but not a third time: say in your note that nobody took it up, and go on."""
@@ -291,7 +292,9 @@ or two short sentences, 300 characters at most.
 - "answers": for each other answer of the debate that was really discussed, or that a side ended up close to,
   one sentence on what the exchange says for or against it. An empty list if there is none.
 - "feasible": only when the question asks what to do, or how: which measures the sides themselves hold to be the easiest to carry out, who
-  says so, and what stands in the way according to them. Three at most, only from what they wrote, and say if they do not
+  says so, and what stands in the way. The obstacle is one that the side itself named for its own measure, as under "Obstacles named" if there is
+  such a list: never what it granted to another, nor what another objected to it. If it named none, say that it gave none.
+  Three at most, only from what they wrote, and say if they do not
   point to the same ones. Otherwise, or if none of them said, an empty list.
 - "unanswered": the ids of the strongest claims listed under "Never answered", five at most, those that weigh
   most on the answer first.
@@ -468,13 +471,17 @@ def whole(value, most):
     return text[:ends[-1]] if ends else text[:most - 1].rsplit(" ", 1)[0] + "…"
 
 
+GIVES = {"case": "Real cases given:", "obstacle": "Obstacles named, each by who defends the measure:"}
+
+
 class Reading:
     """The debate as the agents see it: a tree of claims with short names, and where each point stands.
     A point is a claim that bears on one of the answers. It is worked out once the other side has objected
     to it and its own side has replied, or once the other side has granted it."""
 
-    def __init__(self, debate, exchange):
+    def __init__(self, debate, exchange, given=None):
         self.debate, self.exchange = debate, exchange
+        self.given = given or {}  # (who, "case" or "obstacle") -> the first that it gave, as far as this program saw
         self.claims = {c["id"]: c for c in debate["claims"]}
         self.ids = {c: f"c{n}" for n, c in enumerate(self.claims, 1)}
         self.names = {short: long for long, short in self.ids.items()}
@@ -811,6 +818,10 @@ class Reading:
         elif not self.updating:
             out += listed("Not worked out:", self.loose)
             out += (["", "What you asked for:"] + [f"{self.request(a)} [{a['to']}, turn {n}: {'done, it seems' if done else 'not done'}]" for n, a, done in self.asks]) if self.asks else []
+        if arguing and not self.last_word:
+            for what, title in GIVES.items():
+                gave = [f"- {who}: {text}" for (who, kind), text in self.given.items() if kind == what and (not sides or who == self.me)]
+                out += (["", title] + gave) if gave else []
         spoken = [t for t in self.exchange["turns"] if t["role"] == "MODERATOR" and (t.get("note") or t["directions"])]
         if spoken:
             out += ["", f"Last note of the moderator (turn {spoken[-1]['number']}): {spoken[-1].get('note', '')}"]
@@ -1051,13 +1062,15 @@ def proposal(message, reading):
 def chosen(messages, reading):
     """What an agent says in its turn. Once they argue, it keeps room for what waits for its answer, and
     opens a point only when few of them do: otherwise nobody would answer most of what is written."""
-    said, others, opened, targets = [], 0, 0, set()
+    said, others, opened, targets, given = [], 0, 0, set(), {what for who, what in reading.given if who == reading.me}
     arguing = reading.exchange["next"]["phase"] == "ARGUE"
     kept, room = reading.limits()
     for m in messages if isinstance(messages, list) else []:
         p = proposal(m, reading)
         opens = p is not None and p["kind"] in ("REASON", "OBJECTION") and p["target"] == reading.answer
         other = p is not None and (opens or p["kind"] not in ("OBJECTION", "REPLY"))
+        gives = m["gives"] if p is not None and arguing and isinstance(m.get("gives"), str) and m["gives"] in GIVES else None
+        first = gives is not None and gives not in given  # its first real case, or obstacle: the debate needs it more than room
         if p is None or len(p["text"]) < 3:
             why = "incompréhensible"
         elif reading.last_word and not reading.joins and p["kind"] != "REPLY":
@@ -1066,14 +1079,18 @@ def chosen(messages, reading):
             why = "un texte de trop"
         elif arguing and p["kind"] == "OBJECTION" and p["target"] in reading.far:
             why = "cette thèse a fait assez d’étapes"
-        elif arguing and opens and opened == room:
+        elif arguing and opens and opened >= room and not first:
             why = "assez de points ouverts"
-        elif arguing and other and others == (0 if reading.closing and not reading.joins else MOST - kept):
+        elif arguing and other and not first and others >= (0 if reading.closing and not reading.joins else MOST - kept):
             why = "place gardée pour ce qui attend une réponse"
         elif arguing and not other and p["target"] in targets:
             why = "deux réponses au même texte"
         else:
-            others, opened = others + other, opened + opens
+            if first:
+                given.add(gives)
+                p["gives"] = gives
+            else:
+                others, opened = others + other, opened + opens
             targets.add(p.get("target"))
             said.append(p)
             continue
@@ -1163,6 +1180,7 @@ def read_json(text):
 class Agent:
     def __init__(self, program, model):
         self.program, self.model = shutil.which(program), model
+        self.given = {}  # by each side: see Reading
         self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
         if not self.program:
             raise Stop(f"« {program} » est introuvable. Installez Claude Code, ou donnez son chemin avec --claude.")
@@ -1220,7 +1238,7 @@ def play(elenchi, agent, exchange):
     """One turn: what the agent whose turn it is has to say, published. Gives the exchange after it."""
     turn, debate = exchange["next"], elenchi.must("GET", f"/debates/{exchange['debate_id']}")
     say(f"Tour {turn['number']} sur {exchange['max_turns']} : {turn.get('camp') or NAMES[turn['role']]}{', sur les concepts' if turn['phase'] == 'DEFINE' else ''}", title=True)
-    reading = Reading(debate, exchange)
+    reading = Reading(debate, exchange, agent.given)
     about, more = reading.brief()
     if not reading.updating and reading.last_word and not reading.joins and not reading.waiting(reading.me) and not reading.answers_to_me and not (reading.issues and reading.conceded()):
         say("   (aucune objection n’attend sa réponse)")
@@ -1236,11 +1254,14 @@ def play(elenchi, agent, exchange):
     for m in shorten(agent, said):
         if len(m["text"]) < 3:
             continue
+        gives = m.pop("gives", None)
         code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
         step = m.get("step", {})
         if res.get("code") == "already_there" and "thesis" in step:  # another claim says it: the thesis stays as it was
             del step["thesis"]
             code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
+        if gives and code < 400:
+            agent.given[reading.me, gives] = m["text"]
         say("\n".join([f"   {'+' if code < 400 else 'refusé (' + res.get('code', str(code)) + ')'} {m['text']}"] + [
             f"   → {name} : {step[k]}" for k, name in (("thesis", "sa thèse devient"), ("granted", "accorde")) if code < 400 and k in step]))
     end = {"number": turn["number"]}

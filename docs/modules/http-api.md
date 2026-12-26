@@ -25,6 +25,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `repeats.go` | Claims of one debate that say the same: those the rules find, proposing, confirming and separating them |
 | `handlers_links.go` | What other debates say of the claims of a debate, linking two claims by hand, and the questions close to a new one |
 | `handlers_concepts.go` | What the words of a debate mean, in which sense its claims take them, and the step that comes before the arguments |
+| `handlers_wordings.go` | Clearer words for the question of a debate or for an answer: who may change them, what others and moderators propose, and the former ones |
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
 | `settings.go` | The rules that a debate or a person can change, with their defaults |

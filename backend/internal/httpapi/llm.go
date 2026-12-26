@@ -377,7 +377,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		return nil, err
 	}
 	out := api.LLMDebate{Participants: debateSettings(d).Participants, Id: d.ID, Title: d.Title, Question: d.Question, Kind: api.QuestionKind(d.Kind), Language: d.Language,
-		Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
+		FormerQuestions: []string{}, ProposedWordings: []api.ProposedWording{}, Claims: []api.LLMClaim{}, Answers: parseIDs(argumentation.AnswerIDs(snap)), Unlinked: parseIDs(o.unlinked), Arguments: []api.LLMArgument{},
 		Objections: []api.LLMObjection{}, Replies: []api.LLMReply{}, Gaps: []api.LLMGap{}, Defining: debateSettings(d).Defining, Concepts: []api.LLMConcept{}}
 	for _, c := range o.concepts {
 		v := api.LLMConcept{Id: c.ID, Name: c.Name, Meanings: []uuid.UUID{}}
@@ -385,6 +385,24 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 			v.Meanings = append(v.Meanings, uuid.MustParse(m.claim))
 		}
 		out.Concepts = append(out.Concepts, v)
+	}
+	wordings, err := s.wordingsOf(ctx, s.Store.Q, d, snap)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range wordings.Question[:len(wordings.Question)-1] {
+		out.FormerQuestions = append(out.FormerQuestions, w.Text)
+	}
+	for _, p := range wordings.Proposals {
+		v := api.ProposedWording{Text: p.Text}
+		if p.Answer != nil {
+			v.Answer = &p.Answer.Id
+		}
+		out.ProposedWordings = append(out.ProposedWordings, v)
+	}
+	former, err := s.formerWords(ctx, snap)
+	if err != nil {
+		return nil, err
 	}
 	since, err := s.Store.Q.ListClaimDates(ctx, claims)
 	if err != nil {
@@ -395,7 +413,7 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 		written[c.ID] = ts(c.CreatedAt)
 	}
 	for _, st := range snap.Statements {
-		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind), Model: models[first(st)], CreatedAt: written[first(st)]})
+		out.Claims = append(out.Claims, api.LLMClaim{Id: uuid.MustParse(st.ID), Text: st.Text, Kind: api.StatementKind(st.Kind), Model: models[first(st)], CreatedAt: written[first(st)], Former: former[st.ID]})
 	}
 	slices.SortStableFunc(out.Claims, func(a, b api.LLMClaim) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	for _, i := range snap.Inferences {

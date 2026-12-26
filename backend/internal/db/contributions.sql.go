@@ -641,6 +641,8 @@ SELECT x.kind, x.about, x.text, x.written_at FROM (
     FROM research_task t WHERE t.created_by = $1
   UNION ALL SELECT 'OUTCOME', o.task_id, o.note, o.created_at FROM research_outcome o WHERE o.created_by = $1
   UNION ALL SELECT 'REOPENING', c.debate_id, c.reopened_for, c.reopened_at FROM conclusion c WHERE c.reopened_by = $1
+  UNION ALL SELECT 'WORDING', w.debate_id, concat_ws(E'\n', w.text, w.reason), w.since FROM question_wording w WHERE w.set_by = $1
+  UNION ALL SELECT 'WORDING', p.debate_id, concat_ws(E'\n', p.text, p.reason), p.created_at FROM wording_proposal p WHERE p.created_by = $1
 ) x
 ORDER BY x.written_at
 `

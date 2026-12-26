@@ -84,6 +84,11 @@ End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the m
 its `directions` (six at most), and `"done": true` when it closes the exchange. `FOR` and `AGAINST` can send
 `granted` instead: the ids of claims of the other side, two at most, that they hold too as they are worded.
 
+The moderator can also send `wordings`, two at most: `{"text", "reason"}` for the question, with `answer` (its id)
+for one of the answers, when a word that they leave vague has the two sides talk past each other. Nothing changes
+until a person takes them up; `proposed_wordings` lists those that wait. The debate then has `former_questions`,
+and an answer its `former` words: what was written before was about them.
+
 ## Linking a claim that is already there
 
 `unlinked` lists the claims that bear on no possible answer. To link one, propose its exact text: the

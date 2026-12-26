@@ -20,6 +20,7 @@ import (
 	"elenchi/internal/pg"
 	"elenchi/internal/store"
 	"elenchi/internal/summary"
+	"elenchi/internal/words"
 )
 
 func (s *Server) ListDebates(ctx context.Context, req api.ListDebatesRequestObject) (api.ListDebatesResponseObject, error) {
@@ -429,6 +430,26 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		maxNodes = *req.Params.MaxNodes
 	}
 	q := s.Store.Q
+	wordings, err := q.ListQuestionWordings(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	asked := map[uuid.UUID]*int{} // under which former wording of the question each claim was written
+	if n := len(wordings); n > 1 {
+		added, err := q.ListWhenAdded(ctx, req.DebateId)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range added {
+			at := 0
+			for at < n-1 && !a.AddedAt.Time.Before(wordings[at+1].Since.Time) {
+				at++
+			}
+			if at < n-1 {
+				asked[a.StatementID] = ptrInt(int(wordings[at].Number))
+			}
+		}
+	}
 	unanswered := req.Params.UnansweredQuestions == nil || *req.Params.UnansweredQuestions
 	stmts, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: req.DebateId, Limit: maxGraphRows})
 	if err != nil {
@@ -515,6 +536,23 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 		return id.String()
 	}
+	var olds []uuid.UUID
+	for id, c := range current {
+		if id != c {
+			olds = append(olds, id)
+		}
+	}
+	old, err := q.ListStatementWords(ctx, olds)
+	if err != nil {
+		return nil, err
+	}
+	before := map[uuid.UUID]string{}
+	hiddenOld := s.hiddenSet(ctx, "statement", olds)
+	for _, st := range old {
+		if !hiddenOld[st.ID] {
+			before[st.ID] = st.Text
+		}
+	}
 
 	g := api.Graph{Nodes: []api.GraphNode{}, Edges: []api.GraphEdge{}, Withdrawn: []api.WithdrawnItem{},
 		Truncated: max(len(stmts), len(infs), len(confs)) == maxGraphRows}
@@ -541,6 +579,14 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	// What was withdrawn is told apart: a claim takes with it the links it has a part in.
 	gone := map[string]bool{}
 	claims := map[string]api.ClaimRef{} // and arguments, by what they conclude
+	// former is what a claim said when something was written about it, if it is not what it says now.
+	former := func(id uuid.UUID) *string {
+		now, ok := claims[cur(id)]
+		if was := before[id]; ok && was != "" && !hiddenStmts[now.Id] && !words.Same(was, now.Text) {
+			return &was
+		}
+		return nil
+	}
 	for _, st := range stmts {
 		if hiddenStmts[st.ID] {
 			st.Text = hiddenText(ctx)
@@ -554,7 +600,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 			continue
 		}
 		addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeSTATEMENT, Label: st.Text, Kind: str(string(st.Kind)), Status: str(string(st.Status)),
-			CreatedBy: pg.UUIDOrNil(authors[st.CanonicalID.UUID]), CanonicalId: pg.UUIDOrNil(st.CanonicalID), Llm: written[st.CanonicalID.UUID]})
+			CreatedBy: pg.UUIDOrNil(authors[st.CanonicalID.UUID]), CanonicalId: pg.UUIDOrNil(st.CanonicalID), Llm: written[st.CanonicalID.UUID], Question: asked[st.ID]})
 	}
 	premisesOf := map[uuid.UUID][]string{}
 	for _, p := range prems {
@@ -586,7 +632,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		addNode(api.GraphNode{Id: id, Type: api.GraphNodeTypeINFERENCE, Label: i.Scheme, Status: str(string(i.ReviewStatus)),
 			CreatedBy: pg.UUIDOrNil(i.CreatedBy), Reviews: reviews[i.ID], OpenQuestions: ptrInt(open[i.ID])})
 		g.TotalArguments++
-		addEdge(api.GraphEdge{Id: "c:" + id, Source: id, Target: to, Type: api.GraphEdgeTypeHASCONCLUSION})
+		addEdge(api.GraphEdge{Id: "c:" + id, Source: id, Target: to, Type: api.GraphEdgeTypeHASCONCLUSION, Former: former(i.ConclusionID)})
 	}
 	for _, p := range prems {
 		addEdge(api.GraphEdge{Id: "p:" + p.InferenceID.String() + ":" + p.StatementID.String(), Source: cur(p.StatementID), Target: p.InferenceID.String(), Type: api.GraphEdgeTypeHASPREMISE,
@@ -633,6 +679,9 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 		e := api.GraphEdge{Id: "x:" + c.ID.String(), Source: from, Target: to, Type: api.GraphEdgeType(c.Kind), Status: str(string(c.ReviewStatus)),
 			CreatedBy: pg.UUIDOrNil(c.CreatedBy), Reviews: reviews[c.ID]}
+		if c.TargetStatementID.Valid {
+			e.Former = former(c.TargetStatementID.UUID)
+		}
 		if c.ReviewStatus != db.ReviewStatusRETRACTED { // by moderation, maybe for these words
 			e.Rationale = pg.StrPtr(c.Rationale)
 		}

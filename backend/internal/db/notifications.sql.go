@@ -28,7 +28,7 @@ INSERT INTO notification (id, user_id, type, debate_id, subject_type, subject_id
 SELECT $1, u.id, $2, $3, $4, $5, $6
 FROM app_user u
 WHERE u.id = $7
-  AND NOT ($2::text IN ('DEBATE_CONCLUDED', 'DEBATE_REOPENED') AND u.settings->'tell_conclusions' IS NOT DISTINCT FROM 'false'::jsonb)
+  AND NOT ($2::text IN ('DEBATE_CONCLUDED', 'DEBATE_REOPENED', 'QUESTION_REWORDED') AND u.settings->'tell_conclusions' IS NOT DISTINCT FROM 'false'::jsonb)
   AND NOT ($2::text = 'CLAIM_REPEATS' AND u.settings->'tell_repeats' IS NOT DISTINCT FROM 'false'::jsonb)
 `
 

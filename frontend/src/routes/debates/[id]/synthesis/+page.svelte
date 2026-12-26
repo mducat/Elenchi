@@ -80,8 +80,8 @@
 	/** A synthesis that will not change, of a debate that anyone can read, can go anywhere. */
 	const savable = $derived(!!own && !own.reopened_at && debate?.visibility === 'PUBLIC');
 	function save() {
-		const { title, question } = debate!;
-		download(standalone(SynthesisFile, { question, synthesis: synthesis! }, `${question} · ${t('synthesis.title')}`), 'text/html', `${slug(title)}.html`);
+		const { question } = synthesis!;
+		download(standalone(SynthesisFile, { question, synthesis: synthesis! }, `${question} · ${t('synthesis.title')}`), 'text/html', `${slug(debate!.title)}.html`);
 	}
 	async function reopen(reason: string) {
 		await api.reopen(id, reason);
@@ -95,7 +95,7 @@
 	<article class="card">
 		<a class="crumb" href={base}>← {debate.title}</a>
 		<p class="kicker">{own ? t('synthesis.dated', { date: day(own.concluded_at) }) : t('synthesis.draft')}</p>
-		<QuestionTitle question={debate.question} />
+		<QuestionTitle question={synthesis.question} />
 		<p class="muted">
 			{t('synthesis.from', { arguments: t('count.arguments', { n: synthesis.counts.arguments }), objections: t('count.objections', { n: synthesis.counts.objections }), people: t('synthesis.people', { n: synthesis.people.length }) })}
 			{#if own}{t('synthesis.concludedBy', { who: own.concluded_by })}{/if}

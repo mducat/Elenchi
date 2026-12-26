@@ -12,7 +12,11 @@
 	import AddLine from './AddLine.svelte';
 	import PointDot from './PointDot.svelte';
 
-	let { debateId, concepts: all, onchange }: { debateId: string; concepts: DebateConcepts; onchange: () => unknown } = $props();
+	let { debateId, concepts: all, onchange, onreword }: {
+		debateId: string; concepts: DebateConcepts; onchange: () => unknown;
+		/** Makes the question clearer, for whoever can. */
+		onreword?: () => void;
+	} = $props();
 
 	let error = $state('');
 	let adding = $state(false);
@@ -81,6 +85,7 @@
 					</ul>
 				</div>
 			{/each}
+			{#if onreword && clashes(c).length}<button class="quiet" onclick={onreword}>{t('reword.fromConcept')}</button>{/if}
 			{#if !c.meanings.length}<p class="muted">{t('concepts.undefined')}</p>{/if}
 			<ol class="meanings">
 				{#each c.meanings as m (m.canonical_id)}

@@ -273,7 +273,7 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 		}
 		v.Settings = debateSettings(d)
 		may := func(who api.WhoMay) bool { return v.CanSet || signedIn && who == api.ANYONE }
-		v.CanConclude, v.CanReopen, v.CanChooseThemes = may(v.Settings.Conclude), may(v.Settings.Reopen), may(v.Settings.Themes)
+		v.CanConclude, v.CanReopen, v.CanChooseThemes, v.CanReword = may(v.Settings.Conclude), may(v.Settings.Reopen), may(v.Settings.Themes), may(v.Settings.Reword)
 		out = append(out, v)
 	}
 	return out

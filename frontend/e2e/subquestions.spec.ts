@@ -78,6 +78,7 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	await page.getByRole('link', { name: `← Retour à « ${d.title} »` }).click();
 
 	// The main summary takes it up when asked: a word of each camp, then the moderator.
+	await expect(page.getByText('Le bilan principal n’en tient pas encore compte.')).toBeVisible();
 	await expect(panel).toContainText('Tout tient à la fuite des capitaux.');
 	await expect(subs).toContainText(/4 tours\s: chaque camp dit .* Environ 65.000 jetons/);
 	await subs.getByRole('button', { name: 'Mettre à jour le bilan principal' }).click();
@@ -91,4 +92,58 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	await expect(panel).toContainText('Bilan d’avant les sous-questions');
 	await expect(card).toContainText('prise en compte dans le bilan principal');
 	await expect(subs.getByRole('button', { name: 'Mettre à jour le bilan principal' })).toHaveCount(0);
+});
+
+// Two camps, whose moderator opens a sub-question at its second turn.
+const OPENS = `#!/usr/bin/env python3
+import json, re, sys
+asked = sys.stdin.read()
+camp = re.search("You speak for the camp “(.*?)”", asked)
+below = "The larger question that it was taken out of: “" in asked
+if below: assert "Outline of the larger debate:\\n- o" in asked and "Un impôt annuel suit les fortunes" in asked, asked
+if "starts between several camps" in asked:
+    out = {"note": "Que peut-on faire ?", "directions": [], "issues": ["Les fortunes partent"], "camps": [{"name": "Taxer", "text": "Quelques pays suffisent" if below else "Il faut un impôt annuel"}, {"name": "Laisser faire", "text": "Il faut le monde entier" if below else "Il ne faut rien ajouter"}]}
+elif "ends now" in asked and below: out = {"conclusion": "Quelques pays suffisent."}
+elif "ends now" in asked:
+    assert "What the sub-questions came to:" in asked and '"learned"' in asked
+    out = {"conclusion": "La fuite ne départage plus les camps.", "learned": ["Un accord de quelques pays limite les départs."]}
+elif camp:
+    text = "Un impôt annuel suit les fortunes" if camp[1] == "Taxer" else "Un capital taxé s’en va"
+    new = [t for t in ([text + " ici"] if below else [text, text + " partout"]) if t not in asked]
+    out = {"messages": [{"action": "open", "text": t} for t in new[:1]]}
+elif '"opens"' in asked: out = {"note": "Tout tient aux départs.", "opens": {"question": "Combien de pays faut-il ?", "why": "Chaque camp en dépend."}}
+else: out = {"note": "Continuez.", "directions": [], "done": True}
+print(json.dumps({"result": json.dumps(out), "is_error": False}))
+`;
+
+test('the moderator opens a sub-question during the debate, which goes on with its answer', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', question: 'Comment limiter la concentration des richesses ?' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
+	await expect(panel.getByLabel('Laisser le modérateur ouvrir une sous-question')).toBeChecked();
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	const command = await panel.getByLabel('Commande à lancer').inputValue();
+
+	// Claude reaches its limit in the sub-question: the debate waits for it.
+	const limited = OPENS.replace('if "starts between', 'if below and camp: sys.exit("limit reached")\nif "starts between');
+	await expect(runAgents(command, limited)).rejects.toThrow();
+	await expect(page.getByText('Le modérateur a ouvert une sous-question, en cours.')).toBeVisible();
+	await expect(panel).toContainText('Le débat attend la réponse d’une sous-question · tour 2 sur 16');
+	await page.getByRole('link', { name: 'La suivre' }).click();
+	await expect(panel).toContainText('elle avance avec les agents du débat principal');
+	await page.getByRole('link', { name: `← Retour à « ${d.title} »` }).click();
+
+	// The same command takes both up again, and the summary counts the answer without being asked to.
+	const said = await runAgents(command, OPENS);
+	expect(said).toContain('Une sous-question d’abord : Combien de pays faut-il ?');
+	expect(said).toContain('Retour au débat principal');
+	await expect(panel).toContainText('Ce que les sous-questions ont établi Un accord de quelques pays limite les départs.');
+	const card = page.getByRole('region', { name: 'Sous-questions' }).getByRole('article', { name: 'Combien de pays faut-il ?' });
+	await expect(card).toContainText('Ouverte par le modérateur pendant le débat');
+	await expect(card).toContainText('Chaque camp en dépend.');
+	await expect(card).toContainText('prise en compte dans le bilan principal');
+	await expect(page.getByText('Le débat attend')).toHaveCount(0);
 });

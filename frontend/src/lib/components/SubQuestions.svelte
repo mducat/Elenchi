@@ -81,8 +81,10 @@
 	{#each subs.opened as s (s.id)}
 		{@const command = commands[s.id]}
 		<article class="card" aria-labelledby="sub-{s.id}">
+			{#if s.by_moderator}<p class="muted">{t('subs.opened')}</p>{/if}
 			<h3 id="sub-{s.id}"><a href="/debates/{s.id}">{s.question}</a></h3>
 			<p class="muted">{t(`subs.state.${s.state}`, { n: s.state === 'RUNNING' ? s.turns + 1 : s.turns, max: s.max_turns ?? 0 })}{#if s.counted}{' · '}{t('subs.counted')}{/if}</p>
+			{#if s.by_moderator && s.why}<p>{s.why}</p>{/if}
 			{#if s.camps.length}
 				<ul class="camps">{#each s.camps as c (c.name)}<li style={colour(c.name)}><strong>{c.name}</strong> {c.text}</li>{/each}</ul>
 			{/if}

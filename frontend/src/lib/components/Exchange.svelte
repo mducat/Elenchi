@@ -1,10 +1,12 @@
 <script lang="ts">
 	// Agents that debate in turn, in a debate of language models: getting them ready, following
-	// them, stopping them. They run on the machine of who asked, with the command shown here once.
-	import { agentCommand, commands, MODELS } from '$lib/agents.svelte';
+	// them, stopping them. They run on the machine of who asked: on the connector that they left open, or
+	// else with the command shown here once.
+	import { commands, launch, linked, MODELS, openConnector, watchConnectors } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
+	import { untrack } from 'svelte';
 	import type { DebateAnswers, Exchange } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
 
@@ -39,10 +41,22 @@
 		void session.handle; // who may stop it
 		act(async () => {});
 	});
+	const connector = $derived(openConnector());
+	const runs = $derived(!!canStart || !!last?.can_run || !!last?.run); // here, by the reader
+	$effect(() => (runs ? watchConnectors() : undefined));
+	const connected = $derived(connector?.id);
+	$effect(() => {
+		if (connected === undefined && !linked.list) return; // not known yet
+		if (untrack(() => last?.run)) act(async () => {}); // whether it still runs
+	});
 	const start = () => act(async () => {
 		const name = MODELS.find(([, id]) => id === model)![0];
 		const made = await api.startExchange(debateId, { model: name, answer: camps ? undefined : answer || undefined, max_turns: turns, camps });
-		commands[made.exchange.id] = agentCommand(name, made.secret);
+		await launch(made.exchange, made.secret);
+	});
+	const run = (x: Exchange) => act(async () => {
+		await api.runExchange(debateId, x.id);
+		delete commands[x.id];
 	});
 	const stop = (x: Exchange) => act(async () => {
 		await api.stopExchange(debateId, x.id);
@@ -63,10 +77,15 @@
 		</strong></p>
 		{#if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>
 		{:else if last.next?.closing}<p class="muted">{t('agents.closing')}</p>{/if}
-		{#if command && last.next}<AgentCommand {command} />{/if}
+		{#if last.next && last.run}
+			{@const r = last.run}
+			<p class="muted">{t(r.state === 'HALTED' ? 'agents.run.HALTED' : r.open ? `agents.run.${r.state}` : 'agents.run.closed', { x: r.connector })}{#if r.reason}{' '}{t('agents.run.reason', { x: r.reason })}{/if}</p>
+		{:else if command && last.next}<AgentCommand {command} />{/if}
 		{#if last.next && last.can_stop}
-			{#if !command}<p class="muted">{t('agents.lost')}</p>{/if}
+			{#if !command && !last.run && !(last.can_run && connector)}<p class="muted">{t('agents.lost')}</p>{/if}
+			{#if last.can_run && !connector && linked.list}<p class="muted">{t('agents.reopen')} <a href="/llm">{t('agents.openIt')}</a></p>{/if}
 			<div class="row">
+				{#if last.can_run && connector}<button class="primary" disabled={busy} onclick={() => run(last)}>{t(last.turns.length || last.run ? 'agents.resume' : 'agents.run', { x: connector.name })}</button>{/if}
 				<button disabled={busy} onclick={() => stop(last)}>{t('agents.stop')}</button>
 			</div>
 		{/if}
@@ -121,7 +140,8 @@
 				<select bind:value={turns}>{#each [12, 24, 40] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
 			</label>
 			<p class="muted wide">{t('agents.cost')}</p>
-			<button class="primary" type="submit" disabled={busy}>{t('agents.start')}</button>
+			<button class="primary" type="submit" disabled={busy}>{t(connector ? 'agents.launch' : 'agents.start')}</button>
+			<p class="muted wide">{#if connector}{t('agents.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
 		</form>
 	{/snippet}
 	{#if canStart}

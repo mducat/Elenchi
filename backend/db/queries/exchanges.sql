@@ -3,8 +3,9 @@ INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps)
 
 -- name: ListExchanges :many
 -- Those of a debate, the latest first, with who answers for them.
-SELECT sqlc.embed(x), k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
-FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id
+SELECT sqlc.embed(x), k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at, c.name AS connector,
+       COALESCE(c.revoked_at IS NULL AND c.last_seen_at > now() - interval '15 seconds', false)::bool AS connector_open
+FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id LEFT JOIN llm_connector c ON c.id = x.connector_id
 WHERE x.debate_id = $1
 ORDER BY x.created_at DESC, x.id;
 
@@ -57,7 +58,10 @@ UPDATE llm_exchange SET closed_by = $2 WHERE id = $1;
 
 -- name: ExtendExchange :exec
 -- It goes on again if it was over, or closing. The turn in progress, if any, stays the one of who writes it.
-UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1;
+-- Where it ran is forgotten if it was over: somebody has to run it again.
+UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL,
+  connector_id = CASE WHEN ended_at IS NULL THEN connector_id END, run_state = CASE WHEN ended_at IS NULL THEN run_state END
+WHERE id = $1;
 
 -- name: ListDebateIssues :many
 SELECT * FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number;

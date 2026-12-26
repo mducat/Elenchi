@@ -88,6 +88,9 @@ func (s *Server) Router() (http.Handler, error) {
 			if k, ok := currentLLM(r.Context()); ok {
 				return "llm:" + k.UserID.String() // one allowance for all the models of a person
 			}
+			if c, ok := currentConnector(r.Context()); ok {
+				return "connector:" + c.ID.String() // its agents have theirs
+			}
 			return "ip:" + r.RemoteAddr
 		}))
 		v1.Use(s.objectAccess) // private debates: objects addressed by id inherit their debate's visibility
@@ -190,7 +193,11 @@ func (s *Server) requestLog(next http.Handler) http.Handler {
 		start := time.Now()
 		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 		next.ServeHTTP(ww, r)
-		s.Log.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
+		level := slog.LevelInfo
+		if r.URL.Path == connectorRoute && ww.Status() == http.StatusOK {
+			level = slog.LevelDebug // it comes every few seconds
+		}
+		s.Log.Log(r.Context(), level, "http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
 			"duration_ms", time.Since(start).Milliseconds(), "request_id", middleware.GetReqID(r.Context()), "trace_id", trace.TraceID(r.Context()))
 	})
 }

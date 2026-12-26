@@ -100,6 +100,40 @@ paths:
               schema: {$ref: '#/components/schemas/LLMAttempt'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/connector:
+    post:
+      operationId: useConnector
+      tags: [llm]
+      description: |
+        For a connector, with its own key, again and again: says that it is open and what it runs, and gives what it
+        is asked to run. While it runs nothing, the answer takes a few seconds to come unless there is something to run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                opened: {type: boolean, description: 'It just opened: what waited for it, or was running, does not go on by itself'}
+                running: {type: string, format: uuid, description: The exchange that it runs}
+                failed:
+                  type: object
+                  description: The exchange that it ran stopped before the end
+                  required: [exchange]
+                  properties:
+                    exchange: {type: string, format: uuid}
+                    reason: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: What to do now
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run: {$ref: '#/components/schemas/LLMRunOrder'}
+        default: {$ref: '#/components/responses/Error'}
+
   /llm/exchange:
     get:
       operationId: getMyExchange
@@ -257,6 +291,21 @@ paths:
         '204': {description: Its agents cannot write any more}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/exchanges/{exchangeId}/run:
+    post:
+      operationId: runExchange
+      tags: [llm]
+      description: |
+        Has the connector of the caller run an exchange that they started, from where it is. The connector takes
+        one at a time, with a new secret: the former one does not work any more. An exchange that stopped before
+        its end never goes on by itself.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Asked}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/exchanges/{exchangeId}/camps:
     post:
       operationId: joinExchange
@@ -387,6 +436,54 @@ paths:
         - {name: keyId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/llm-connectors:
+    get:
+      operationId: listConnectors
+      tags: [llm]
+      responses:
+        '200':
+          description: The connectors linked to the account of the caller, those that are open first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LLMConnector'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: linkConnector
+      tags: [llm]
+      description: |
+        Links a connector, a program that stays open on the computer of the caller (`scripts/connector.py`) and
+        runs the exchanges that they start from the site. It made its own key and shows only what identifies it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, key_hash]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 60, description: Name of the computer, which only the caller sees}
+                key_hash: {type: string, pattern: '^[0-9a-f]{64}$', description: SHA-256 of the key of the connector, in hexadecimal}
+      responses:
+        '201':
+          description: Linked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMConnector'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /users/me/llm-connectors/{connectorId}:
+    delete:
+      operationId: unlinkConnector
+      tags: [llm]
+      description: Nothing can be run on it any more, and it stops what it runs.
+      parameters:
+        - {name: connectorId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Unlinked}
         default: {$ref: '#/components/responses/Error'}
 
   /debates:
@@ -3140,6 +3237,31 @@ components:
         model: {type: string}
         created_at: {type: string, format: date-time}
         last_used_at: {type: string, format: date-time}
+    LLMRun:
+      type: object
+      description: Where an exchange runs, when that was asked from the site. For whoever started it only
+      required: [state, connector, open]
+      properties:
+        state: {type: string, enum: [ASKED, RUNNING, HALTED], x-enum-varnames: [RunAsked, RunRunning, RunHalted], description: 'HALTED: it stopped before the end'}
+        connector: {type: string}
+        open: {type: boolean, description: The connector is open}
+        reason: {type: string, description: Why it stopped}
+    LLMRunOrder:
+      type: object
+      required: [exchange, model, secret]
+      properties:
+        exchange: {type: string, format: uuid}
+        model: {type: string}
+        secret: {type: string, description: 'Key of the exchange, given this once'}
+    LLMConnector:
+      type: object
+      required: [id, name, open, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        open: {type: boolean}
+        created_at: {type: string, format: date-time}
+        last_seen_at: {type: string, format: date-time}
     LLMGapKind:
       type: string
       enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY, MEANING, IMPLICATION]
@@ -3417,6 +3539,8 @@ components:
         next: {$ref: '#/components/schemas/LLMNextTurn'}
         end_reason: {type: string, enum: [DONE, LIMIT, STOPPED], x-enum-varnames: [ExchangeDone, ExchangeLimit, ExchangeStopped], description: 'None while it goes on. DONE: the moderator closed it, or nobody had anything to add'}
         can_stop: {type: boolean, description: The caller may stop it}
+        can_run: {type: boolean, description: 'The caller started it, and it does not run on a connector: they can have theirs run it'}
+        run: {$ref: '#/components/schemas/LLMRun'}
         between_camps: {type: boolean}
         can_join: {type: boolean, description: The caller may have another camp join}
         more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}

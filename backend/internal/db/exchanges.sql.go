@@ -190,7 +190,7 @@ func (q *Queries) CountWrittenSinceTurn(ctx context.Context, arg CountWrittenSin
 }
 
 const createExchange = `-- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, connector_id, run_state, run_asked_at, halted
 `
 
 type CreateExchangeParams struct {
@@ -225,6 +225,10 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		&i.ClosedBy,
 		&i.KeptTurn,
 		&i.KeptBy,
+		&i.ConnectorID,
+		&i.RunState,
+		&i.RunAskedAt,
+		&i.Halted,
 	)
 	return i, err
 }
@@ -262,7 +266,7 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 }
 
 const exchangeOfKey = `-- name: ExchangeOfKey :one
-SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by FROM llm_exchange WHERE key_id = $1
+SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, connector_id, run_state, run_asked_at, halted FROM llm_exchange WHERE key_id = $1
 `
 
 func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchange, error) {
@@ -281,12 +285,18 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 		&i.ClosedBy,
 		&i.KeptTurn,
 		&i.KeptBy,
+		&i.ConnectorID,
+		&i.RunState,
+		&i.RunAskedAt,
+		&i.Halted,
 	)
 	return i, err
 }
 
 const extendExchange = `-- name: ExtendExchange :exec
-UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1
+UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL,
+  connector_id = CASE WHEN ended_at IS NULL THEN connector_id END, run_state = CASE WHEN ended_at IS NULL THEN run_state END
+WHERE id = $1
 `
 
 type ExtendExchangeParams struct {
@@ -297,6 +307,7 @@ type ExtendExchangeParams struct {
 }
 
 // It goes on again if it was over, or closing. The turn in progress, if any, stays the one of who writes it.
+// Where it ran is forgotten if it was over: somebody has to run it again.
 func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) error {
 	_, err := q.db.Exec(ctx, extendExchange,
 		arg.ID,
@@ -442,8 +453,9 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 }
 
 const listExchanges = `-- name: ListExchanges :many
-SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, x.closed_by, x.kept_turn, x.kept_by, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
-FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id
+SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, x.closed_by, x.kept_turn, x.kept_by, x.connector_id, x.run_state, x.run_asked_at, x.halted, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at, c.name AS connector,
+       COALESCE(c.revoked_at IS NULL AND c.last_seen_at > now() - interval '15 seconds', false)::bool AS connector_open
+FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id LEFT JOIN llm_connector c ON c.id = x.connector_id
 WHERE x.debate_id = $1
 ORDER BY x.created_at DESC, x.id
 `
@@ -454,6 +466,8 @@ type ListExchangesRow struct {
 	UserID         uuid.UUID          `json:"user_id"`
 	Handle         string             `json:"handle"`
 	OwnerDeletedAt pgtype.Timestamptz `json:"owner_deleted_at"`
+	Connector      pgtype.Text        `json:"connector"`
+	ConnectorOpen  bool               `json:"connector_open"`
 }
 
 // Those of a debate, the latest first, with who answers for them.
@@ -479,10 +493,16 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 			&i.LlmExchange.ClosedBy,
 			&i.LlmExchange.KeptTurn,
 			&i.LlmExchange.KeptBy,
+			&i.LlmExchange.ConnectorID,
+			&i.LlmExchange.RunState,
+			&i.LlmExchange.RunAskedAt,
+			&i.LlmExchange.Halted,
 			&i.Model,
 			&i.UserID,
 			&i.Handle,
 			&i.OwnerDeletedAt,
+			&i.Connector,
+			&i.ConnectorOpen,
 		); err != nil {
 			return nil, err
 		}

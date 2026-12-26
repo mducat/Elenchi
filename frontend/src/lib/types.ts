@@ -190,6 +190,8 @@ export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
 	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
 	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean };
+	/** Where it runs, for whoever started it. `can_run`: they can have their connector run it. */
+	can_run?: boolean; run?: { state: 'ASKED' | 'RUNNING' | 'HALTED'; connector: string; open: boolean; reason?: string };
 	between_camps: boolean; can_join?: boolean; more_turns?: number;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
@@ -207,6 +209,8 @@ export interface Thesis {
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
+/** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
+export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
 export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }
 export interface VocabularyTerm {

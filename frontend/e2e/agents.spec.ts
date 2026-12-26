@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -56,7 +56,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 
 	expect(stdout).toContain('+ Objection 2'); // its first real case has room
 	await expect(panel).toContainText('Terminé après 14 tours : plus rien à ajouter.');
-	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');
+	expect(stdout).toContain('écarté (un texte de trop) Objection 0');
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
 	await expect(panel.getByRole('list', { name: 'Demandes du modérateur' }).last()).toHaveText('Demandé à l’agent contre : Dites qui livrera les commerces');
@@ -276,4 +276,30 @@ test('a connector that stays open runs the agents that the site starts', async (
 	} finally {
 		p.kill();
 	}
+});
+
+// Near the end, no point is opened any more: only what the moderator asked is still published.
+const ASKED = `
+import json, sys
+sys.path.insert(0, "scripts")
+import agents
+at = lambda n: f"2026-12-26T01:{n:02d}:00Z"
+claim = lambda id, who, n: {"id": id, "text": f"Text of {id}", "model": f"M ({who})", "created_at": at(n)}
+turn = lambda n, role, camp=None, asks=[]: {"number": n, "role": role, "camp": camp, "written": 1, "directions": [], "granted": [], "asks": asks, "created_at": at(n)}
+debate = {"question": "Q", "language": "fr", "claims": [claim("a", "modérateur", 1), claim("b", "modérateur", 1), claim("t", "A", 2), claim("u", "B", 3)], "answers": ["a", "b"],
+  "arguments": [{"id": "1", "premises": ["t"], "conclusion": "a"}, {"id": "2", "premises": ["u"], "conclusion": "b"}],
+  **{k: [] for k in ("concepts", "steps", "objections", "replies", "gaps", "former_questions", "proposed_wordings")}}
+camps = [{"number": n, "name": name, "text": "", "answer": {"id": id}, "joined": True, "after_turn": 1, "reopens": False} for n, name, id in ((1, "A", "a"), (2, "B", "b"))]
+def published(*asks):
+    exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12, "next": {"number": 10, "role": "CAMP", "camp": "A", "phase": "ARGUE", "last": False, "closing": False},
+      "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A"), turn(3, "CAMP", "B"), turn(9, "MODERATOR", asks=[{"to": "A", "text": "Do", **about} for about in asks])]}
+    reading = agents.Reading(debate, exchange)
+    return [m["text"] for m in agents.chosen([{"action": "support", "target": reading.ids["a"], "text": "For the answer"}, {"action": "support", "target": reading.ids["t"], "text": "For the thesis"}], reading)]
+said = [published(), published({"claim": {"id": "a"}}), published({"claim": {"id": "t"}}), published({}), published({"claim": {"id": "u"}})]
+sys.stderr.write(json.dumps(said))
+`;
+
+test('what the moderator asks of a camp has its place when there is none left', () => {
+	const { stderr } = spawnSync('python3', ['-c', ASKED], { cwd: '..', encoding: 'utf8' });
+	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], []]);
 });

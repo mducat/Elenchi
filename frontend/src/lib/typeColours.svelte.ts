@@ -1,5 +1,7 @@
-// One colour per type of argument, and one for objections. Each can be changed by the reader;
-// the choice is kept in this browser and serves in both themes.
+// One colour per type of argument, one for objections, and one for each sort of point that
+// stands for itself (see `lookOf`). Each can be changed by the reader; the choice is kept in
+// this browser and serves in both themes.
+import { t, tOr } from './i18n.svelte';
 import { theme } from './theme.svelte';
 
 const KEY = 'elenchi.typeColours';
@@ -18,9 +20,15 @@ const DEFAULTS: Record<string, [string, string]> = {
 };
 /** The types a point can be given. */
 export const TYPES = Object.keys(DEFAULTS).filter((type) => type !== 'objection');
+/** Stronger, or without a hue: they are not reasons. A definition has the colour of the arguments that rest on one. */
+const SORTS: Record<string, [string, string]> = {
+	answer: ['#2450a8', '#5c92ff'],
+	thesis: ['#cbd2dd', '#a7b1c2'],
+	concept: ['#94410b', '#ff8b3d']
+};
 const NEUTRAL: [string, string] = ['#dfe3e9', '#b9bfca'];
 /** Offered first by the colour picker. */
-export const PRESETS = [...Object.values(DEFAULTS).map((c) => c[0]), NEUTRAL[0]];
+export const PRESETS = [...Object.values(DEFAULTS).map((c) => c[0]), ...Object.values(SORTS).map((c) => c[0]), NEUTRAL[0]];
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -52,7 +60,11 @@ export function resetColours() {
 }
 export const isChanged = () => Object.keys(chosen).length > 0;
 
-export const colourOf = (type: string): string => chosen[type] ?? (DEFAULTS[type] ?? NEUTRAL)[theme.dark ? 1 : 0];
+export const colourOf = (type: string): string => chosen[type] ?? (DEFAULTS[type] ?? SORTS[type] ?? NEUTRAL)[theme.dark ? 1 : 0];
+
+const SORT_NAMES = { answer: 'steps.possibleAnswer', thesis: 'steps.thesis', concept: 'steps.concept', objection: 'steps.objection' } as const;
+/** What a colour stands for, in words. */
+export const lookName = (type: string): string => (type in SORT_NAMES ? t(SORT_NAMES[type as keyof typeof SORT_NAMES]) : tOr(`scheme.${type}`, type));
 
 /** The text colour that reads best on a background: dark ink unless the colour is too deep. */
 export function inkOn(colour: string): string {

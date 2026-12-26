@@ -4,9 +4,9 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { api, errorMessage } from '$lib/api';
-	import { inOrder, isObjection, MANY, pathTo, saidIn, typeOf, type Argument, type Point, type Reading, type Wording } from '$lib/argumentTree';
-	import { colourOf, isChanged, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
-	import { t, tOr } from '$lib/i18n.svelte';
+	import { inOrder, isObjection, lookOf, looksOf, MANY, pathTo, saidIn, typeOf, type Argument, type Point, type Reading, type Wording } from '$lib/argumentTree';
+	import { colourOf, isChanged, lookName, PRESETS, resetColours, setColour, tint, TYPES } from '$lib/typeColours.svelte';
+	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { writer } from '$lib/writing.svelte';
 	import type { ClaimElsewhere, Repeat, Standing } from '$lib/types';
@@ -149,9 +149,8 @@
 		return own.size === 1 ? [...own][0] : (g.argument?.scheme ?? '');
 	}
 
-	const types = $derived([...new Set(all.map(typeOf).filter(Boolean))]);
-	const typeName = (type: string) => (type === 'objection' ? t('steps.objection') : tOr(`scheme.${type}`, type));
-	const role = (p: Point) => (typeOf(p) ? typeName(typeOf(p)) : p.link ? '' : p.answer ? t('steps.possibleAnswer') : p.children.length ? t('steps.thesis') : t('steps.loose'));
+	const types = $derived(looksOf(all));
+	const role = (p: Point) => (lookOf(p) ? lookName(lookOf(p)) + (p.link || p.answer || p.children.length ? '' : `, ${t('steps.loose')}`) : '');
 
 	// ---- A point can be given another type than its argument, for every reader: by who proposed
 	// the argument and by those who may review it.
@@ -292,16 +291,16 @@
 </script>
 
 {#snippet swatch(type: string)}
-	<input type="color" list="type-colours" value={colourOf(type)} aria-label={t('steps.changeColour', { type: typeName(type) })}
-		title={t('steps.changeColour', { type: typeName(type) })} oninput={(e) => setColour(type, e.currentTarget.value)} />
+	<input type="color" list="type-colours" value={colourOf(type)} aria-label={t('steps.changeColour', { type: lookName(type) })}
+		title={t('steps.changeColour', { type: lookName(type) })} oninput={(e) => setColour(type, e.currentTarget.value)} />
 {/snippet}
 {#snippet colour(type: string)}
-	<label class="colour">{@render swatch(type)}<span aria-hidden="true">{typeName(type)}</span></label>
+	<label class="colour">{@render swatch(type)}<span aria-hidden="true">{lookName(type)}</span></label>
 {/snippet}
 {#snippet chooser(p: Point)}
 	<span class="chooser">
 		<select value={typeOf(p)} aria-label={t('steps.changeType')} title={t('steps.changeType')} onchange={(e) => setType(p, e.currentTarget)}>
-			{#each TYPES as type}<option value={type} style={tint(type)}>{typeName(type)}</option>{/each}
+			{#each TYPES as type}<option value={type} style={tint(type)}>{lookName(type)}</option>{/each}
 		</select>
 	</span>
 {/snippet}
@@ -331,7 +330,7 @@
 							</div>
 						{/if}
 						{#if p === current}
-							<div class="claim-box now" class:thesis={!p.link} style={tint(typeOf(p))} tabindex="-1" bind:this={here}>
+							<div class="claim-box now" class:thesis={lookOf(p) === 'thesis'} style={tint(lookOf(p))} tabindex="-1" bind:this={here}>
 								{#if canType(p)}<span class="colour">{@render swatch(typeOf(p))}{@render chooser(p)}</span>
 								{:else if typeOf(p)}{@render colour(typeOf(p))}
 								{:else}<span class="type">{role(p)}</span>{/if}
@@ -386,7 +385,7 @@
 								<p class="told" role="status">{told.text} {#if told.undo}<button class="linkish" onclick={() => undo(told!.undo!)}>{t('withdraw.undo')}</button>{/if}</p>
 							{/if}
 						{:else}
-							<button class="claim-box" class:thesis={!p.link} style={tint(typeOf(p))} onclick={() => go(p, true)}>
+							<button class="claim-box" class:thesis={lookOf(p) === 'thesis'} style={tint(lookOf(p))} onclick={() => go(p, true)}>
 								<span class="type">{role(p)}</span>{p.text}
 							</button>
 						{/if}
@@ -409,7 +408,7 @@
 					<div class="group">
 						{#if g.argument}
 							<p class="head">
-								<strong>{t(g.argument.size > 1 ? 'steps.together' : 'steps.supports')}</strong><span class="scheme">{typeName(type)}</span>
+								<strong>{t(g.argument.size > 1 ? 'steps.together' : 'steps.supports')}</strong><span class="scheme">{lookName(type)}</span>
 								{#if g.argument.again.length}<span class="scheme">{t('steps.given', { n: g.argument.again.length + 1 })}</span>{/if}
 								{#if g.argument.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
 								{#if g.argument.openQuestions}<button class="linkish" onclick={onquestions}>{t('count.openQuestions', { n: g.argument.openQuestions })}</button>{/if}
@@ -417,8 +416,8 @@
 						{/if}
 						{#if g.argument && session.handle}<div class="accept"><AcceptButton kind="inferences" id={g.argument.id} /></div>{/if}
 						{#each g.points as p (p.key)}
-							<button class="next" style={tint(typeOf(p))} onclick={() => go(p, true)}>
-								<PointDot type={typeOf(p)} square={isObjection(p)} read={read.has(p.id)} />
+							<button class="next" style={tint(lookOf(p))} onclick={() => go(p, true)}>
+								<PointDot type={lookOf(p)} square={isObjection(p)} read={read.has(p.id)} />
 								<span>
 									{#if p.link !== 'supports'}<strong class="verb">{t(`steps.${p.link!}`)}</strong>{/if}
 									{p.text}
@@ -427,7 +426,7 @@
 							</button>
 							<!-- A point developed elsewhere opens there: its type in this argument is changed here. -->
 							{#if p.link === 'supports' && (typeOf(p) !== type || (p.elsewhere && canType(p)))}
-								<p class="own">{#if canType(p)}{@render chooser(p)}{:else}{typeName(typeOf(p))}{/if}</p>
+								<p class="own">{#if canType(p)}{@render chooser(p)}{:else}{lookName(typeOf(p))}{/if}</p>
 							{/if}
 						{/each}
 					</div>

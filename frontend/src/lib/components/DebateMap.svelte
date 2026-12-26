@@ -1,15 +1,19 @@
 <script lang="ts">
 	// The whole debate on one map: the points most discussed are written out, the others are dots.
-	// Choosing a point writes out the way to it and what bears on it.
+	// Choosing a point writes out the way to it and what bears on it. Reduced, all of it fits in the frame.
 	import { untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { inOrder, isObjection, typeOf, type Point } from '$lib/argumentTree';
-	import { drawMap, type MapItem } from '$lib/argumentMap';
-	import { t, tOr } from '$lib/i18n.svelte';
-	import { tint } from '$lib/typeColours.svelte';
+	import { inOrder, isObjection, lookOf, pathTo, typeOf, type Point } from '$lib/argumentTree';
+	import { drawMap, fitMap, hasTitle, type MapItem } from '$lib/argumentMap';
+	import { t } from '$lib/i18n.svelte';
+	import { lookName, tint } from '$lib/typeColours.svelte';
 
-	let { theses, statuses, current, lit, news, onpick, onmenu }: {
+	let { theses, loose, reduced, statuses, current, lit, news, onpick, onmenu }: {
 		theses: Point[];
+		/** Linked to nothing: on the map when it is reduced. */
+		loose: Point[];
+		/** Everything in the frame, as dots. */
+		reduced: boolean;
 		/** What holds for now, by statement. */
 		statuses: Record<string, string>;
 		current: Point | null;
@@ -31,10 +35,13 @@
 	const pen = document.createElement('canvas').getContext('2d')!;
 	let fonts = $state(0);
 	document.fonts.ready.then(() => fonts++);
-	function linesOf(p: Point): number {
+	function use(font: string) {
 		void fonts;
-		pen.font = `${p.parent ? 400 : 700} 14px ${getComputedStyle(document.body).fontFamily}`;
-		const max = boxWidth - 30;
+		pen.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
+	}
+	function linesOf(p: Point): number {
+		use(`${p.parent ? 400 : 700} 14px`);
+		const max = widthOf(p) - 30;
 		let lines = 1, at = 0;
 		const space = pen.measureText(' ').width;
 		for (const word of p.text.split(/\s+/)) {
@@ -49,38 +56,48 @@
 		return lines;
 	}
 
-	const drawing = $derived(wide ? drawMap(theses, { current, lit, linesOf, width: boxWidth, gap: wide < 700 ? 56 : 78, room: Math.max(480, high - 8), wide: Math.max(wide, 900) }) : null);
+	/** A concept is a word or two. */
+	function widthOf(p: Point) {
+		if (p.kind !== 'CONCEPT') return boxWidth;
+		use('700 14px');
+		return Math.min(boxWidth, Math.max(150, Math.ceil(pen.measureText(p.text).width) + 44));
+	}
+	/** Of a thesis on one line, or of the title of the points linked to nothing. */
+	function labelWidth(text: string, most = Infinity) {
+		use('700 13px');
+		return Math.min(most, Math.ceil(pen.measureText(text).width) + 28);
+	}
+
+	const drawing = $derived(!wide ? null : reduced ? fitMap(theses, loose, { wide, high, widthOf: (p, roomy) => labelWidth(p.text, wide < 700 ? 130 : roomy ? 360 : 210) + (p.kind === 'CONCEPT' ? 14 : 0), apart: labelWidth(t('graph.apart')) }) : drawMap(theses, { current, lit, linesOf, widthOf, width: boxWidth, gap: wide < 700 ? 56 : 78, room: Math.max(480, high - 8), wide: Math.max(wide, 900) }));
 	const items = $derived(new Map(drawing?.items.map((i) => [i.point.key, i])));
 	const lines = $derived.by(() => (drawing?.items ?? []).flatMap((to) => {
 		const from = to.point.parent && items.get(to.point.parent.key);
-		// One line for a row of points side by side.
-		if (!from || !drawing || (!to.box && to.x > columnOf(to))) return [];
-		return [{ key: to.point.key, near: !!to.box, against: isObjection(to.point), off: off(to),
-			d: course(areaOf(to), areaOf(from)) }];
+		const near = reduced ? way.has(to.point.key) : !!to.box;
+		if (!from || !(to.line || near)) return [];
+		return [{ key: to.point.key, near, against: !reduced && isObjection(to.point), off: off(to), back: to.point.link === 'implies', d: course(areaOf(to), areaOf(from), to.line) }];
 	}).sort((a, b) => Number(a.near) - Number(b.near)));
+	const way = $derived(new Set(reduced && current ? pathTo(current).map((p) => p.key) : []));
 	/** Of a point on the map: its top left corner, and its size. */
 	interface Area { x: number; y: number; w: number; h: number }
 	function areaOf(i: MapItem): Area {
 		const h = i.box ? i.box.height : drawing!.dot;
-		return { x: i.x, y: i.y - h / 2, w: i.box ? boxWidth : drawing!.dot, h };
+		return { x: i.x, y: i.y - h / 2, w: i.box ? i.box.width : drawing!.dot, h };
 	}
-	function course(to: Area, from: Area): string {
+	function course(to: Area, from: Area, line: MapItem['line']): string {
+		if (reduced) return elbow(to, from, line);
 		const a = to.x - 2, b = from.x + from.w + 3, bend = Math.min(46, (a - b) / 2);
 		const y = to.y + to.h / 2, end = from.y + from.h / 2;
 		return `M${a} ${y}C${a - bend} ${y} ${b + bend} ${end} ${b} ${end}`;
 	}
-	const columnX = $derived.by(() => {
-		const out: number[] = [];
-		for (const i of drawing?.items ?? []) out[i.point.depth] = Math.min(out[i.point.depth] ?? Infinity, i.x);
-		return out;
-	});
-	function columnOf(i: MapItem) {
-		return columnX[i.point.depth];
+	/** Reduced, branches stand side by side: the line runs down next to the point above, then between the rows. */
+	function elbow(to: Area, from: Area, line: MapItem['line']): string {
+		const right = from.x + from.w, trunk = right + to.w * 0.7, y = from.y + from.h / 2;
+		const [x, end, between] = line === 'side' ? [to.x, to.y + to.h / 2, to.y + to.h / 2] : [to.x + to.w / 2, to.y, to.y - to.w * 0.25];
+		return `M${x} ${end}L${x} ${between}L${trunk} ${between}L${trunk} ${y}L${right} ${y}`;
 	}
 
 	// ---- What a point says of itself.
 	const fails = (p: Point) => statuses[p.id] === 'REJECTED';
-	const type = (p: Point) => (typeOf(p) === 'objection' ? t('steps.objection') : typeOf(p) ? tOr(`scheme.${typeOf(p)}`, typeOf(p)) : '');
 	/** Not looked for, and hides nothing that is. */
 	const off = (i: MapItem) => !!lit && !lit(i.point) && !(i.folded && inOrder(i.point.children).some(lit));
 	/** A folded point also tells what changed under it. */
@@ -90,13 +107,14 @@
 		p.pending ? t('graph.toReview') : fails(p) ? t('graph.fails') : statuses[p.id] === 'UNDECIDED' ? t('mark.undecided') : '';
 	function below(p: Point) {
 		if (p.elsewhere) return t('steps.elsewhere');
+		if (p.kind === 'CONCEPT') return p.children.length ? t('concepts.count', { n: p.children.length }) : t('concepts.notYet');
 		const objections = p.children.filter(isObjection).length;
-		const reasons = p.children.filter((c) => c.link === 'supports').length;
-		const out = [reasons && t('graph.reasons', { n: reasons }), objections && t('count.objections', { n: objections })].filter(Boolean).join(', ');
+		const [reasons, implied] = (['supports', 'implies'] as const).map((link) => p.children.filter((c) => c.link === link).length);
+		const out = [reasons && t('graph.reasons', { n: reasons }), implied && t('graph.implications', { n: implied }), objections && t('count.objections', { n: objections })].filter(Boolean).join(', ');
 		return out || (isObjection(p) ? t('graph.unanswered') : '');
 	}
 	const about = (p: Point) => [stateOf(p), below(p), items.get(p.key)?.folded && !items.get(p.key)?.box ? t('graph.folded', { n: items.get(p.key)!.folded }) : ''].filter(Boolean).join(' · ');
-	const role = (p: Point) => (p.link ? [t(`steps.${p.link}`), typeOf(p) === 'objection' ? '' : type(p)].filter(Boolean).join(' · ') : t(p.answer ? 'steps.possibleAnswer' : 'steps.thesis'));
+	const role = (p: Point) => (!p.link ? lookName(lookOf(p)) : p.link === 'supports' ? `${t('steps.supports')} · ${lookName(typeOf(p))}` : t(`steps.${p.link}`));
 
 	// ---- Dots are small: the closest one to the pointer is meant.
 	let pointed = $state<string | null>(null);
@@ -125,16 +143,17 @@
 		onmenu(closest(e, 16), { x: e.clientX, y: e.clientY });
 	}
 	const bubble = $derived.by(() => {
-		if (!shown || shown.box || !drawing) return null;
+		if (!shown || (shown.box && !reduced) || !drawing) return null;
 		const w = 300, left = Math.max(4, Math.min(Math.max(drawing.width, wide) - w - 4, shown.x - w / 2));
-		return { left, w, top: shown.y < 150 ? shown.y + 16 : undefined, bottom: shown.y < 150 ? undefined : drawing.height - shown.y + 16 };
+		const under = shown.y < Math.min(200, drawing.height / 2);
+		return { left, w, top: under ? shown.y + 16 : undefined, bottom: under ? undefined : drawing.height - shown.y + 16 };
 	});
 
 	// ---- One tab stop. The arrows follow the drawing: right goes to what bears on the point.
 	let focused = $state<string | null>(null);
-	const list = $derived(inOrder(theses).filter((p) => items.has(p.key)));
-	const stop = $derived(focused && items.has(focused) ? focused : (current?.key ?? theses[0]?.key));
-	const siblings = (p: Point) => p.parent?.children ?? theses;
+	const list = $derived([...inOrder(theses), ...(reduced ? loose : [])].filter((p) => items.has(p.key)));
+	const stop = $derived(focused && items.has(focused) ? focused : (current?.key ?? list[0]?.key));
+	const siblings = (p: Point) => p.parent?.children ?? (loose.includes(p) ? loose : theses);
 	function move(e: KeyboardEvent) {
 		if (e.key === 'Escape' && pointed) pointed = null;
 		const i = list.findIndex((p) => p.key === stop);
@@ -157,7 +176,7 @@
 	const GLIDE = { duration: 450, easing: 'cubic-bezier(.3, 0, .1, 1)', fill: 'backwards' } as const;
 	/** Where the points were seen in the frame, by key, just before the drawing changed. */
 	let before = new Map<string, Area>();
-	let last: { theses: Point[]; current: string; lit: unknown; items: Map<string, MapItem>; news: unknown } | undefined;
+	let last: { theses: Point[]; current: string; lit: unknown; reduced: boolean; items: Map<string, MapItem>; news: unknown } | undefined;
 	let movedAt = -Infinity;
 	let newsAt = -Infinity;
 	let running: Animation[] = [];
@@ -180,19 +199,20 @@
 			const now = performance.now();
 			const key = current?.key ?? '';
 			// The width also changes when the card of the chosen point opens: part of the same move.
-			if (last && (last.theses !== theses || last.current !== key || last.lit !== lit)) movedAt = now;
+			if (last && (last.theses !== theses || last.current !== key || last.lit !== lit || last.reduced !== reduced)) movedAt = now;
 			if (last && last.news !== news && news.size) newsAt = now;
 			pointed = null;
 			keepInSight(key);
 			for (const a of running) a.cancel();
 			running = [];
 			if (now - movedAt < GLIDE.duration && !still.matches) glide(now - newsAt < GLIDE.duration);
-			last = { theses, current: key, lit, items, news };
+			last = { theses, current: key, lit, reduced, items, news };
 		});
 	});
 
 	function keepInSight(key: string) {
 		const f = frame!;
+		if (reduced) return f.scrollTo({ left: 0, top: 0 });
 		const chosen = items.get(key);
 		const changed = !!last && last.theses !== theses;
 		if (chosen && !(changed && last!.current === key && before.has(key))) {
@@ -202,7 +222,7 @@
 			return f.scrollTo({ left, top: chosen.y - high / 2 });
 		}
 		// Without a choice, the top of the map.
-		if (!chosen && (!last || last.current || last.lit !== lit)) return f.scrollTo({ left: 0, top: 0 });
+		if (!chosen && (!last || last.current || last.lit !== lit || last.reduced)) return f.scrollTo({ left: 0, top: 0 });
 		if (!changed) return;
 		// The debate changed under the reader's eyes: what they were looking at stays where it is.
 		const middle = (a: Area) => Math.hypot(a.x + a.w / 2 - wide / 2, a.y + a.h / 2 - high / 2);
@@ -214,12 +234,20 @@
 		}
 		// Unless what changed is out of sight.
 		const told = chosen ? [] : [...items.values()].filter(newsOf);
+		readScroll();
 		if (told.length && !told.some((i) => inSight(seen(areaOf(i))))) f.scrollTo({ left: told[0].x - wide / 3, top: told[0].y - high / 2 });
 	}
-	const seen = (a: Area): Area => ({ ...a, x: a.x - frame!.scrollLeft, y: a.y - frame!.scrollTop });
+	/** Read once: between two animations, asking the browser again would have it lay everything out each time. */
+	let scrolled = { x: 0, y: 0 };
+	const readScroll = () => (scrolled = { x: frame!.scrollLeft, y: frame!.scrollTop });
+	const seen = (a: Area): Area => ({ ...a, x: a.x - scrolled.x, y: a.y - scrolled.y });
 	const inSight = (a: Area) => a.x < wide && a.x + a.w > 0 && a.y < high && a.y + a.h > 0;
 
+	/** Beyond that, moving everything at once would stutter. */
+	const MOST = 900;
 	function glide(told: boolean) {
+		if (items.size > MOST) return;
+		readScroll();
 		const dot = drawing!.dot;
 		// A claim can have changed places in the debate.
 		const places = new Map([...last!.items.values()].filter((i) => !i.point.elsewhere).map((i) => [i.point.first, i.point.key]));
@@ -254,20 +282,20 @@
 			run(el, frames);
 		}
 		// Safari cannot bend a line: it shows up in its new place.
-		const bends = CSS.supports('d', 'path("M0 0")');
+		const bends = CSS.supports('d', 'path("M0 0")') && last!.reduced === reduced;
 		for (const el of canvas!.querySelectorAll<SVGPathElement>('path[data-to]')) {
 			const i = items.get(el.dataset.to!)!, up = items.get(i.point.parent!.key)!;
 			const a = origin(i), b = origin(up);
 			const start: Keyframe = { offset: 0 };
 			if (!before.has(i.point.key) || !bends) start.opacity = 0;
-			if (bends && a && b) start.d = `path("${course(unseen(a), unseen(b))}")`;
+			if (bends && a && b) start.d = `path("${course(unseen(a), unseen(b), i.line)}")`;
 			run(el, [start]);
 		}
 	}
-	const unseen = (a: Area): Area => ({ ...a, x: a.x + frame!.scrollLeft, y: a.y + frame!.scrollTop });
+	const unseen = (a: Area): Area => ({ ...a, x: a.x + scrolled.x, y: a.y + scrolled.y });
 </script>
 
-<div class="frame" bind:this={frame} bind:clientWidth={wide} bind:clientHeight={high}>
+<div class="frame" class:reduced bind:this={frame} bind:clientWidth={wide} bind:clientHeight={high}>
 	{#if drawing}
 		<!-- Choosing a point fetches what its card says: the point itself has nothing to wait for. -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -275,30 +303,33 @@
 			onclick={click} oncontextmenu={menu} onkeydown={move}
 			onpointermove={(e) => e.pointerType === 'mouse' && (pointed = closest(e, 14)?.key ?? null)} onpointerleave={() => (pointed = null)}>
 			<svg width={drawing.width} height={drawing.height} aria-hidden="true">
-				<defs><marker id="map-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse"><path class="tip" d="M0 0 10 5 0 10z" /></marker></defs>
-				{#each lines as l (l.key)}<path data-to={l.key} d={l.d} class:near={l.near} class:against={l.against} class:off={l.off} marker-end={l.near ? 'url(#map-tip)' : undefined} />{/each}
+				<defs><marker id="map-tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path class="tip" d="M0 0 10 5 0 10z" /></marker></defs>
+				{#each lines as l (l.key)}<path data-to={l.key} d={l.d} class:near={l.near} class:against={l.against} class:off={l.off}
+					marker-end={l.near && !l.back ? 'url(#map-tip)' : undefined} marker-start={l.near && l.back ? 'url(#map-tip)' : undefined} />{/each}
 			</svg>
 			{#each drawing.items as i (i.point.key)}
 				{@const p = i.point}
-				{@const thesis = !p.parent}
+				{@const look = lookOf(p)}
 				{@const at = areaOf(i)}
 				{@const told = newsOf(i)}
 				<button out:fade={{ duration: still.matches ? 0 : 150 }} role="treeitem" data-key={p.key} tabindex={p.key === stop ? 0 : -1}
-					class:box={i.box} class:dot={!i.box} class:thesis class:square={isObjection(p)} class:hollow={fails(p) || p.elsewhere} class:pending={p.pending} class:folded={i.folded && !i.box}
-					class:current={p.key === current?.key} class:pointed={p.key === pointed && !i.box} class:off={off(i)} class:added={told === 'added'} class:changed={told === 'changed'}
-					style={tint(typeOf(p))} style:left={`${at.x}px`} style:top={`${at.y}px`} style:width={`${at.w}px`} style:height={`${at.h}px`}
+					class:box={i.box} class:dot={!i.box} class:label={i.box && reduced} class:top={!p.parent} class:thesis={look === 'thesis'} class:concept={look === 'concept'} class:square={isObjection(p)} class:hollow={fails(p) || p.elsewhere} class:pending={p.pending} class:folded={i.folded && !i.box}
+					class:current={p.key === current?.key} class:pointed={p.key === pointed && (!i.box || reduced)} class:off={off(i)} class:added={told === 'added'} class:changed={told === 'changed'}
+					style={tint(look)} style:left={`${at.x}px`} style:top={`${at.y}px`} style:width={`${at.w}px`} style:height={`${at.h}px`}
 					aria-level={p.depth + 1} aria-setsize={siblings(p).length} aria-posinset={siblings(p).indexOf(p) + 1}
 					aria-selected={p.key === current?.key} aria-expanded={p.children.length ? !i.folded : undefined}
 					aria-label={`${role(p)} : ${p.text}${about(p) ? ` (${about(p)})` : ''}`}
 					onfocus={(e) => { focused = p.key; if (e.currentTarget.matches(':focus-visible')) pointed = p.key; }} onblur={() => (pointed = null)}>
 					{#if i.box}
-						<span class="in" style:width={`${boxWidth}px`}>
+						<span class="in" style:width={`${i.box.width}px`}>
+							{#if !reduced && hasTitle(p)}<span class="role">{role(p)}</span>{/if}
 							<span class="text" style:-webkit-line-clamp={i.box.lines} style:line-clamp={i.box.lines}>{p.text}</span>
-							<small>{about(p)}</small>
+							{#if !reduced}<small>{about(p)}</small>{/if}
 						</span>
 					{/if}
 				</button>
 			{/each}
+			{#if drawing.apart}<p class="apart" style:left={`${drawing.apart.x}px`} style:top={`${drawing.apart.y}px`}>{t('graph.apart')}</p>{/if}
 			{#if shown && bubble}
 				<div class="bubble" aria-hidden="true" style:width={`${bubble.w}px`} style:left={`${bubble.left}px`}
 					style:top={bubble.top === undefined ? undefined : `${bubble.top}px`} style:bottom={bubble.bottom === undefined ? undefined : `${bubble.bottom}px`}>
@@ -311,13 +342,15 @@
 
 <style>
 	.frame { width: 100%; height: 100%; overflow: auto; }
+	.frame.reduced { overflow: hidden; }
 	.map { position: relative; min-width: 100%; overflow: clip; }
 	svg { position: absolute; inset: 0; }
-	path { fill: none; stroke: color-mix(in srgb, var(--field) 80%, transparent); stroke-width: 1; transition: stroke .3s, opacity .3s; }
+	/* No transparency: lines run over each other. */
+	path { fill: none; stroke: color-mix(in srgb, var(--field) 80%, var(--surface)); stroke-width: 1; transition: stroke .3s; }
 	path.against { stroke: var(--attack); stroke-dasharray: 3 3; }
 	path.near { stroke: var(--ink); stroke-width: 2; }
 	path.near.against { stroke-dasharray: 6 5; }
-	path.off { opacity: .2; }
+	path.off { stroke: color-mix(in srgb, var(--field) 20%, var(--surface)); }
 	.tip { fill: var(--ink); stroke: none; }
 
 	button { position: absolute; padding: 0; color: var(--t-ink); transition: opacity .2s; }
@@ -327,19 +360,30 @@
 	.box { display: block; overflow: hidden; border: 1.5px solid transparent; border-radius: 10px; background: var(--t); font-size: 14px; line-height: 19px; text-align: left; }
 	.text { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 	.box small { display: block; min-height: 19px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.box.thesis { border-color: var(--ink); background: var(--surface); color: var(--ink); font-weight: 700; }
-	.box.thesis small { font-weight: 400; }
-	.box.current { z-index: 1; border: 3px solid var(--ink); }
-	.box.current .in { margin: -3px; }
+	.box.top .text { font-weight: 700; }
+	.role { display: block; font-size: 13px; line-height: 18px; }
+	.role::first-letter { text-transform: uppercase; }
+	.box.thesis { border-color: var(--ink); }
+	.box.concept { border-radius: 22px; }
+	.box.concept .in { padding-inline: 18px; }
+	.box.current { z-index: 1; outline: 3px solid var(--ink); outline-offset: 2px; }
 	.box:hover { border-color: var(--ink); }
+	/* Reduced, a thesis still shows its first words. */
+	.box.label { border-radius: 7px; font-size: 13px; line-height: 26px; }
+	.box.label.concept { border-radius: 13px; }
+	.label .in { padding: 0 11px; }
+	.label .text { display: block; white-space: nowrap; text-overflow: ellipsis; }
+	.apart { position: absolute; margin: 0; font-size: 13px; line-height: 26px; font-weight: 700; white-space: nowrap; }
 	.box.off { opacity: .45; }
 
 	.dot { border: 1.5px solid color-mix(in srgb, var(--t) 45%, var(--ink)); border-radius: 50%; background: var(--t); }
 	.dot.square { border-radius: 25%; }
+	.dot.thesis { border-color: var(--ink); }
+	.dot.current { z-index: 1; outline: 3px solid var(--ink); outline-offset: 2px; }
 	.dot.hollow { background: var(--surface); }
 	.dot.pending { border-style: dashed; }
 	.dot.off { opacity: .2; }
-	.dot.pointed { outline: 2px solid var(--ink); outline-offset: 2px; cursor: pointer; }
+	.box.pointed, .dot.pointed { outline: 2px solid var(--ink); outline-offset: 2px; cursor: pointer; }
 	.dot.folded { border: 2.5px solid; border-color: var(--ink); }
 
 	/* What was just added or changed calls for a look, once everything is in place. */

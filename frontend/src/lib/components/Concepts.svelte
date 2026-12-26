@@ -10,6 +10,7 @@
 	import { writer } from '$lib/writing.svelte';
 	import AcceptButton from './AcceptButton.svelte';
 	import AddLine from './AddLine.svelte';
+	import PointDot from './PointDot.svelte';
 
 	let { debateId, concepts: all, onchange }: { debateId: string; concepts: DebateConcepts; onchange: () => unknown } = $props();
 
@@ -67,7 +68,7 @@
 	{#each all.concepts as c (c.id)}
 		<article class="card" aria-labelledby={`k-${c.id}`}>
 			<div class="top">
-				<h3 id={`k-${c.id}`}>{c.name}</h3>
+				<h3 id={`k-${c.id}`}><PointDot type="concept" read /><span>{c.name}</span></h3>
 				{#if writer.handle && c.removable}<button class="quiet" title={t('concepts.removeHint')} aria-label={t('concepts.removeNamed', { x: c.name })} onclick={() => act(() => api.removeConcept(debateId, c.id))}>{t('concepts.remove')}</button>{/if}
 			</div>
 			{#each clashes(c) as k (k.id + k.from.id)}
@@ -84,7 +85,7 @@
 			<ol class="meanings">
 				{#each c.meanings as m (m.canonical_id)}
 					<li>
-						<p class="meaning"><a href={`/statements/${m.statement_id}`}>{m.text}</a></p>
+						<p class="meaning"><PointDot type="definition" read /><a href={`/statements/${m.statement_id}`}>{m.text}</a></p>
 						<p class="muted small">
 							{#if m.model}{t('concepts.byModel', { x: m.model })}{:else if m.author}{t('concepts.by', { x: m.author })}{/if}
 							{#if writer.handle && m.removable}<button class="quiet" title={t('concepts.removeMeaningHint')} onclick={() => act(() => api.removeMeaning(debateId, c.id, m.statement_id))}>{t('concepts.removeMeaning')}</button>{/if}
@@ -179,8 +180,8 @@
 	.card { margin: 0; }
 	ul, ol { list-style: none; margin: 0; padding: 0; }
 	.top { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: baseline; justify-content: space-between; }
-	h3 { margin: 0; font-size: 1.6rem; overflow-wrap: anywhere; }
-	h3::first-letter { text-transform: uppercase; }
+	h3 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 1.6rem; overflow-wrap: anywhere; }
+	h3 span::first-letter { text-transform: uppercase; }
 	h4 { margin: 0 0 6px; font-size: 1rem; }
 	.clash { margin: 14px 0 0; }
 	.clash p { margin: 0 0 6px; }
@@ -188,7 +189,8 @@
 	.clash .muted { display: block; }
 	.meanings > li { display: grid; gap: 10px; padding: 20px 0; border-bottom: 1px solid var(--rule); }
 	.meanings p { margin: 0; }
-	.meaning { font-size: 1.2rem; line-height: 1.35; font-weight: 650; }
+	.meaning { display: flex; gap: 12px; font-size: 1.2rem; line-height: 1.35; font-weight: 650; }
+	.meaning :global(.dot) { margin-top: 3px; }
 	li a { color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 	li a:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px 32px; margin-top: 6px; }

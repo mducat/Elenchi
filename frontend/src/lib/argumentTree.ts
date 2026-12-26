@@ -3,7 +3,7 @@
 // to each other), so each point is developed once, where it is closest to the thesis; any
 // other place only refers to it.
 import { toCheck } from './reviews';
-import type { ClaimRef, Graph, GraphEdge, GraphNode, Review } from './types';
+import type { ClaimRef, Concept, Graph, GraphEdge, GraphNode, Review } from './types';
 
 export interface Argument {
 	id: string;
@@ -28,8 +28,8 @@ export interface Objection {
 	toCheck: boolean;
 }
 
-/** How a point bears on the one above it. `opposes`: each objects to the other. */
-export type Link = 'supports' | 'objects' | 'opposes' | 'undercuts' | 'answers' | 'refines' | 'repeats';
+/** How a point bears on the one above it. `opposes`: each objects to the other. `implies`: it follows from the definition above it. */
+export type Link = 'supports' | 'objects' | 'opposes' | 'undercuts' | 'answers' | 'refines' | 'repeats' | 'defines' | 'implies';
 
 /** A claim confirmed to say the same as another, and who said so. */
 export interface Wording { id: string; first: string; text: string; by?: string; repeat: { id: string; by?: string; toCheck: boolean } }
@@ -42,6 +42,7 @@ export interface Point {
 	/** Its first version. */
 	first: string;
 	text: string;
+	/** That of the claim, or CONCEPT: a word that the debate defines. */
 	kind: string;
 	/** Who made the claim. */
 	by?: string;
@@ -102,14 +103,23 @@ const live = (status?: string) => status !== 'REJECTED' && status !== 'RETRACTED
 export const isObjection = (p: Point) => OBJECTIONS.has(p.link);
 /** What gives a point its colour: its own type or that of its argument, or being an objection. */
 export const typeOf = (p: Point): string => (p.link === 'supports' ? (p.scheme ?? p.argument!.scheme) : isObjection(p) ? 'objection' : '');
+/** The same, for the points that are there for themselves too: the possible answers, theses, concepts and definitions. */
+export const lookOf = (p: Point): string =>
+	typeOf(p) || (p.kind === 'CONCEPT' ? 'concept' : p.answer ? 'answer' : p.kind === 'DEF' || p.link === 'defines' ? 'definition' : !p.link || p.link === 'implies' ? 'thesis' : '');
+/** All that some points are coloured for, in the order it is explained: what is there for itself, then the types of argument. */
+export function looksOf(points: Point[]): string[] {
+	const seen = new Set(points.map(lookOf).filter(Boolean));
+	return [...['answer', 'thesis', 'concept', 'definition'].filter((x) => seen.delete(x)), ...seen];
+}
 
 interface Incoming { from: string; link: Link; argument?: Argument; objection?: Objection; scheme?: string; question?: string; pending: boolean }
 
 /**
  * `answers`: the claims put forward as answers to the question, when the debate lists them.
  * `asWritten`: the reader wants long lists in the order they were written.
+ * `concepts`: when given, each is a tree too: its definitions, and what follows from them alone.
  */
-export function readDebate(graph: Graph, answers: string[] = [], asWritten = false): Reading {
+export function readDebate(graph: Graph, answers: string[] = [], asWritten = false, concepts: Concept[] = []): Reading {
 	const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
 	// A claim confirmed to repeat another is read as that one, as it is when the debate is evaluated.
 	const repeated = new Map(graph.edges.filter((e) => e.type === 'DUPLICATE_OF' && e.status === 'VALIDATED').map((e) => [e.source, e]));
@@ -218,6 +228,15 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	// ---- Where to start: the claims no argument rests on, the one with the most under it first.
 	const mains = statements.filter((n) => claims.has(n.id) && !used.has(n.id));
 	const isMain = new Set(mains.map((n) => n.id));
+	const speaks = new Set([...incoming.values()].flat().map((x) => x.from));
+	const meanings = concepts.map((c) => c.meanings.map((m) => same(m.statement_id)).filter((id) => nodes.has(id)));
+	const defined = new Set(meanings.flat());
+	for (const n of mains) {
+		const reasons = incoming.get(n.id)!.filter((x) => x.link === 'supports');
+		if (answers.includes(n.id) || speaks.has(n.id) || !reasons.every((x) => defined.has(x.from))) continue;
+		for (const x of reasons) bear(x.from, { from: n.id, link: 'implies', argument: x.argument, pending: x.pending });
+	}
+	concepts.forEach((c, i) => meanings[i].forEach((from) => bear(c.id, { from, link: 'defines', pending: false })));
 	/** Every statement under one, stopping at those `stop` holds. */
 	const under = (id: string, stop?: Set<string>) => {
 		const seen = new Set([id]);
@@ -233,6 +252,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 		starts.push(id);
 		under(id).forEach((x) => covered.add(x));
 	};
+	concepts.forEach((c) => start(c.id));
 	answers.filter((id) => nodes.has(id)).forEach(start); // in the order they were given
 	mains
 		.filter((n) => !answers.includes(n.id))
@@ -240,15 +260,15 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 		// Reached from another thesis, a claim is one of its points; a rival is a thesis too.
 		.forEach((n) => (!covered.has(n.id) || starts.some((id) => objectsTo(n.id, id) && objectsTo(id, n.id))) && start(n.id));
 	// The rest is discussed apart from any argument (two definitions, say).
-	const speaks = new Set([...incoming.values()].flat().map((x) => x.from));
 	statements
 		.filter((n) => incoming.has(n.id))
 		.sort((a, b) => Number(speaks.has(a.id)) - Number(speaks.has(b.id)))
 		.forEach((n) => !covered.has(n.id) && start(n.id));
 
 	// ---- The trees, breadth first, so that the first place found is the closest to a thesis.
+	const words = new Map<string, Partial<GraphNode>>(concepts.map((c) => [c.id, { kind: 'CONCEPT', label: c.name.charAt(0).toLocaleUpperCase() + c.name.slice(1) }]));
 	const point = (id: string, parent: Point | null, x?: Incoming): Point => {
-		const n = nodes.get(id);
+		const n = nodes.get(id) ?? words.get(id);
 		const first = n?.canonical_id ?? id;
 		return {
 			key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${first}` : first,
@@ -263,7 +283,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	const queue = [...theses];
 	for (const p of queue) {
 		for (const x of incoming.get(p.id) ?? []) {
-			if (x.link === 'opposes' && x.from === p.parent?.id) continue; // said once, on the way down
+			if ((x.link === 'opposes' || p.link === 'implies') && x.from === p.parent?.id) continue; // said once, on the way down
 			const child = point(x.from, p, x);
 			child.elsewhere = placed.has(x.from);
 			p.children.push(child);
@@ -281,7 +301,9 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	const withdrawn = graph.withdrawn.map((w): SetAside => ({
 		id: w.id, kind: w.kind.toLowerCase() as SetAside['kind'], why: 'withdrawn', points: w.claims, on: w.about, by: w.withdrawn_by, reviews: [], at: w.withdrawn_at
 	}));
-	return { theses, loose, aside: [...refused, ...withdrawn] };
+	// The concepts were first so that a definition is developed under its own: they come after the answers.
+	const possible = theses.filter((p) => p.answer);
+	return { theses: [...possible, ...theses.filter((p) => !p.answer)], loose, aside: [...refused, ...withdrawn] };
 }
 
 /** From here on, what bears on a point is too much to be read in the order it came, unless the reader wants to. */

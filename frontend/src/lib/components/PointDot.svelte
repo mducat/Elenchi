@@ -2,12 +2,13 @@
 	// A point of the debate: round when it supports, square when it objects, hollow until read.
 	import { tint } from '$lib/typeColours.svelte';
 
-	let { type, square = false, read = false, thesis = false, current = false }: {
-		type: string; square?: boolean; read?: boolean; thesis?: boolean; current?: boolean;
+	let { type, square = false, read = false, current = false }: {
+		/** What it is coloured for (see `lookOf`). */
+		type: string; square?: boolean; read?: boolean; current?: boolean;
 	} = $props();
 </script>
 
-<span class="dot" class:square class:read class:thesis class:current style={tint(type)} aria-hidden="true"></span>
+<span class="dot" class:square class:read class:concept={type === 'concept'} class:thesis={type === 'thesis'} class:current style={tint(type)} aria-hidden="true"></span>
 
 <style>
 	.dot {
@@ -19,6 +20,7 @@
 	.square { border-radius: 5px; }
 	.square::after { border-radius: 2px; }
 	.read::after { display: none; }
-	.thesis { background: var(--ink); border-color: var(--ink); }
+	.thesis { border-color: var(--ink); }
+	.concept { width: 28px; border-radius: 999px; }
 	.current { outline: 2.5px solid var(--ink); outline-offset: 3px; }
 </style>

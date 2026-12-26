@@ -1,7 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { drawMap } from '../src/lib/argumentMap';
-import { inOrder, pathTo, readDebate } from '../src/lib/argumentTree';
-import type { Graph } from '../src/lib/types';
+import { drawMap, fitMap, type MapDrawing } from '../src/lib/argumentMap';
+import { inOrder, lookOf, looksOf, pathTo, readDebate } from '../src/lib/argumentTree';
+import type { Concept, Graph } from '../src/lib/types';
 import { api, handle, newDebate, pageAs } from './helpers';
 
 // ---- Where the points go (no page involved).
@@ -25,21 +25,28 @@ function debate(wide: number, deep: number): Graph {
 	grow('T', deep);
 	return { truncated: false, total_arguments: 0, withdrawn: [], nodes, edges };
 }
-const SIZE = { width: 300, gap: 78, room: 720, wide: 1400, linesOf: () => 3 };
+const SIZE = { width: 300, widthOf: () => 300, gap: 78, room: 720, wide: 1400, linesOf: () => 3 };
+
+/** Whether everything is within the map and nothing covers anything else. */
+function apart({ items, dot }: MapDrawing, wide: number, high: number): boolean {
+	const areas = items.map((i) => ({ x: i.x, r: i.x + (i.box?.width ?? dot), y: i.y - (i.box?.height ?? dot) / 2, b: i.y + (i.box?.height ?? dot) / 2 })).sort((a, b) => a.y - b.y);
+	const near = 0.01; // rounding
+	return areas.every((a, i) => {
+		for (let j = i + 1; j < areas.length && areas[j].y < a.b - near; j++) if (a.x < areas[j].r - near && areas[j].x < a.r - near) return false;
+		return a.x >= 0 && a.y >= 0 && a.r <= wide && a.b <= high;
+	});
+}
 
 test('a map shows or counts every point, and nothing covers anything else', () => {
 	for (const [wide, deep] of [[2, 2], [4, 4], [9, 3], [70, 2]]) {
 		const { theses } = readDebate(debate(wide, deep));
 		const all = inOrder(theses);
 		for (const current of [null, all[0], all[Math.floor(all.length / 2)], all.at(-1)!]) {
-			const { items, dot, height, width } = drawMap(theses, { ...SIZE, current });
+			const map = drawMap(theses, { ...SIZE, current });
+			const { items } = map;
 			expect(items.reduce((n, i) => n + 1 + i.folded, 0)).toBe(all.length);
 			for (const p of current ? pathTo(current) : []) expect(items.find((i) => i.point === p)?.box).toBeTruthy();
-			const areas = items.map((i) => ({ x: i.x, r: i.x + (i.box ? SIZE.width : dot), y: i.y - (i.box?.height ?? dot) / 2, b: i.y + (i.box?.height ?? dot) / 2 }));
-			for (const [i, a] of areas.entries()) {
-				expect(a.y >= 0 && a.b <= height && a.r <= width).toBe(true);
-				expect(areas.slice(i + 1).some((b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b)).toBe(false);
-			}
+			expect(apart(map, map.width, map.height)).toBe(true);
 		}
 	}
 });
@@ -48,6 +55,46 @@ test('a very large debate still gives a map that can be looked over', () => {
 	const { theses } = readDebate(debate(14, 3));
 	expect(inOrder(theses).length).toBeGreaterThan(2900);
 	expect(drawMap(theses, SIZE).height).toBeLessThan(2 * SIZE.room);
+});
+
+test('reduced, the whole debate stands in the frame, whatever its size', () => {
+	for (const [wide, high] of [[1400, 700], [366, 420]]) {
+		for (const [size, deep] of [[2, 2], [9, 3], [70, 2], [14, 3], [1, 40]]) {
+			const { theses } = readDebate(debate(size, deep));
+			const all = inOrder(theses);
+			const loose = all.slice(0, 30).map((p) => ({ ...p, key: `loose ${p.key}`, parent: null, children: [] }));
+			const map = fitMap(theses, loose, { wide, high, widthOf: () => 130, apart: 140 });
+			expect(map.items.map((i) => i.point.key).sort()).toEqual([...all, ...loose].map((p) => p.key).sort());
+			expect(apart(map, wide, high)).toBe(true);
+		}
+	}
+});
+
+test('a possible answer, a thesis, a concept and a definition each have their look', () => {
+	const claim = (id: string, kind = 'FACT') => ({ id, type: 'STATEMENT' as const, label: id, kind });
+	const argue = (from: string, to: string, scheme: string) => ({
+		node: { id: `${from}>${to}`, type: 'INFERENCE' as const, label: scheme, status: 'VALIDATED' },
+		edges: [{ id: `p${from}${to}`, source: from, target: `${from}>${to}`, type: 'HAS_PREMISE' }, { id: `c${from}${to}`, source: `${from}>${to}`, target: to, type: 'HAS_CONCLUSION' }]
+	});
+	const args = [argue('sense', 'follows', 'definition'), argue('other sense', 'answer', 'definition'), argue('reason', 'thesis', 'sign')];
+	const graph: Graph = {
+		truncated: false, total_arguments: 3, withdrawn: [],
+		nodes: [claim('answer'), claim('thesis'), claim('reason'), claim('follows'), claim('sense', 'DEF'), claim('other sense', 'DEF'), claim('alone', 'DEF'), ...args.map((a) => a.node)],
+		edges: args.flatMap((a) => a.edges)
+	};
+	const word = { id: 'word', name: 'freedom', meanings: ['sense', 'other sense'].map((id) => ({ statement_id: id, canonical_id: id, text: id })) } as Concept;
+	const { theses, loose } = readDebate(graph, ['answer'], false, [word]);
+	const tell = (p: (typeof theses)[number]): string => `${lookOf(p)} ${p.text}${p.elsewhere ? ' (elsewhere)' : ''}${p.children.length ? ` < ${p.children.map(tell).join(', ')}` : ''}`;
+	expect(theses.map(tell)).toEqual([
+		'answer answer < definition other sense (elsewhere)',
+		// What follows from a definition alone is read under it.
+		'concept Freedom < definition sense < thesis follows, definition other sense',
+		'thesis thesis < sign reason'
+	]);
+	expect(loose.map(tell)).toEqual(['definition alone']);
+	expect(looksOf([...inOrder(theses), ...loose])).toEqual(['answer', 'thesis', 'concept', 'definition', 'sign']);
+	// Without the concepts, as in the step-by-step reading, a definition still looks like one.
+	expect(readDebate(graph, ['answer']).theses.map((p) => p.id)).toEqual(['answer', 'thesis', 'follows']);
 });
 
 // ---- The same in the page.
@@ -176,4 +223,42 @@ test('the points glide to their new place, unless the reader wants no motion', a
 		if (reducedMotion === 'reduce') expect(glides).toBe(0);
 		else expect(glides).toBeGreaterThan(5);
 	}
+});
+
+test('everything can be reduced, to see the whole debate without scrolling', async ({ browser, request }) => {
+	const me = handle('mre');
+	const debate = await argued(request, me);
+	for (let i = 1; i <= 12; i++) await api(request, me, 'POST', `/debates/${debate.id}/answers`, { text: `Answer number ${i}` });
+	await api(request, me, 'POST', `/debates/${debate.id}/statements`, { text: 'Said on its own', kind: 'FACT', language: 'en' });
+	const { id: word } = await api<{ id: string }>(request, me, 'POST', `/debates/${debate.id}/concepts`, { name: 'safety', meaning: 'Safety is the absence of injuries' });
+	for (const size of [{ width: 1280, height: 720 }, { width: 390, height: 780 }]) {
+		const page = await pageAs(browser, me);
+		await page.setViewportSize(size);
+		await page.goto(`/debates/${debate.id}/graph`);
+		const points = page.getByRole('tree').getByRole('treeitem');
+		const hidden = () => page.locator('.frame').evaluate((f) => [f.scrollHeight - f.clientHeight, f.scrollWidth - f.clientWidth]);
+		await expect(points).toHaveCount(29); // 15 of the argued thesis, 12 answers, a concept and its definition
+		expect((await hidden())[0]).toBeGreaterThan(200);
+		await page.getByRole('button', { name: 'Reduce everything' }).click();
+		await expect(points).toHaveCount(30); // with what is linked to nothing
+		expect(await hidden()).toEqual([0, 0]);
+
+		// A point is still read by choosing it, and the map stays whole.
+		await page.getByRole('treeitem', { name: 'Reason number 7' }).click();
+		await expect(page.locator('aside .full')).toHaveText('Reason number 7');
+		expect(await hidden()).toEqual([0, 0]);
+		await page.reload();
+		await expect(points).toHaveCount(30);
+		await expect(page.locator('aside .full')).toHaveText('Reason number 7');
+		await page.getByRole('button', { name: 'Enlarge' }).click();
+		await expect(points).toHaveCount(29);
+		await expect(page.getByRole('treeitem', { name: 'Reason number 7' })).toHaveClass(/box/);
+	}
+	const page = await pageAs(browser, me);
+	await page.goto(`/debates/${debate.id}/graph?select=${word}`);
+	await expect(page.locator('aside')).toContainText('1 definition');
+	await expect(page.getByRole('treeitem', { name: /^concept : Safety/ })).toHaveClass(/concept/);
+	await expect(page.getByRole('treeitem', { name: /^definition : Safety is/ }).locator('.text')).toBeVisible();
+	await page.getByRole('link', { name: 'Open the concepts' }).click();
+	await expect(page).toHaveURL(/tab=concepts/);
 });

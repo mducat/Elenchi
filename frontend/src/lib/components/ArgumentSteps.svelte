@@ -9,7 +9,7 @@
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { writer } from '$lib/writing.svelte';
-	import type { ClaimElsewhere, Repeat, Standing } from '$lib/types';
+	import type { ArgumentHint, ClaimElsewhere, Repeat, Standing } from '$lib/types';
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import AcceptButton from './AcceptButton.svelte';
 	import ArgumentTree from './ArgumentTree.svelte';
@@ -25,10 +25,12 @@
 	import WithdrawPanel, { type Withdrawal } from './WithdrawPanel.svelte';
 
 	/** Keyed by debate: another debate is another reading. */
-	let { debateId, reading, standing, links = [], questions = [], onquestions, onchange }: {
+	let { debateId, reading, standing, links = [], hints = [], questions = [], onquestions, onchange }: {
 		debateId: string; reading: Reading; standing: Standing | null; onquestions: () => void;
 		/** The claims that other debates have too. */
 		links?: ClaimElsewhere[];
+		/** What rules notice in its arguments. */
+		hints?: ArgumentHint[];
 		/** Every wording of the question, oldest first. */
 		questions?: { number: number; text: string }[];
 		/** Reloads the debate. */
@@ -420,6 +422,7 @@
 								{#if g.argument.openQuestions}<button class="linkish" onclick={onquestions}>{t('count.openQuestions', { n: g.argument.openQuestions })}</button>{/if}
 							</p>
 						{/if}
+						{#each hints.filter((h) => h.argument === g.argument?.id) as h (h.kind)}<p class="note">{t(`hint.${h.kind}`)}</p>{/each}
 						{#if g.argument && session.handle}<div class="accept"><AcceptButton kind="inferences" id={g.argument.id} /></div>{/if}
 						{#each g.points as p (p.key)}
 							<button class="next" style={tint(lookOf(p))} onclick={() => go(p, true)}>

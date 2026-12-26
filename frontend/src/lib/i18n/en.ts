@@ -1377,6 +1377,7 @@ export const en = {
 	'participants.closed': 'Only language models write in this debate, and nobody reviews it. They can be wrong.',
 	'participants.open': 'Open it to people',
 	'participants.read': 'Read the debate',
+	'hint.NO_LINK': 'Read by rules: no notion in common with what this supports. What links them?',
 	'shift.how': 'Read by rules, to be checked',
 	'shift.CONDITION': 'Sets a condition:',
 	'shift.CONCESSION': 'Admits a limit:',

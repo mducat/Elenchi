@@ -2,8 +2,9 @@
 INSERT INTO llm_key (id, user_id, model, key_hash) VALUES ($1, $2, $3, $4) RETURNING *;
 
 -- name: ListLLMKeys :many
--- Without those made for an exchange, which are of no use outside it.
+-- Without those made for an exchange or a comparison, which are of no use outside it.
 SELECT * FROM llm_key k WHERE user_id = $1 AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM llm_exchange x WHERE x.key_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM debate_comparison c WHERE c.key_id = k.id)
 ORDER BY created_at;
 
 -- name: RevokeLLMKey :execrows
@@ -14,10 +15,10 @@ UPDATE llm_key SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked
 UPDATE llm_key SET key_hash = $2 WHERE id = $1;
 
 -- name: UseLLMKey :one
--- The key and who answers for it.
+-- The key and who answers for it. One made for a comparison opens nothing else.
 UPDATE llm_key k SET last_used_at = now() FROM app_user u
 WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND u.id = k.user_id
-RETURNING sqlc.embed(k), sqlc.embed(u);
+RETURNING sqlc.embed(k), sqlc.embed(u), EXISTS (SELECT 1 FROM debate_comparison c WHERE c.key_id = k.id)::bool AS compares;
 
 -- name: ListLLMDebates :many
 -- The debates that models may complete: public, not concluded, and not closed to them.

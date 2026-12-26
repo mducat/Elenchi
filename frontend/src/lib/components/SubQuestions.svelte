@@ -10,9 +10,8 @@
 	import type { Exchange, SubQuestions } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
 
-	let { debateId, version, latest, onchange }: { debateId: string; version: number; latest?: Exchange; onchange: () => void } = $props();
+	let { debateId, subs, latest, onchange }: { debateId: string; subs: SubQuestions; latest?: Exchange; onchange: () => Promise<void> } = $props();
 
-	let subs = $state<SubQuestions | null>(null);
 	let error = $state('');
 	let busy = $state(false);
 	/** The one whose form is open: a proposed one, or '' for one's own. */
@@ -26,7 +25,7 @@
 	const PER_TURN = [16_000, 22_000];
 	const tokens = (n: number, to: number) => (Math.round(n / to) * to).toLocaleString(i18n.locale);
 
-	const camps = $derived(subs?.camps ?? []);
+	const camps = $derived(subs.camps);
 	const come = $derived(camps.filter((c) => !left.includes(c)));
 	const paint = $derived(colours([], camps));
 	/** The colour that a camp has in the first debate, also when it speaks here with another one. */
@@ -34,8 +33,8 @@
 		const same = camps.find((c) => c === name) ?? camps.find((c) => name.startsWith(c));
 		return same ? paint({ model: `(${same})` }) : '--camp: var(--rule)';
 	};
-	const shown = $derived(!!subs && (subs.opened.length > 0 || subs.proposed.length > 0 || (subs.can_open && !!latest?.ended_at)));
-	const mayOpen = $derived(!!subs?.can_open && session.stale !== 'api');
+	const some = $derived(subs.opened.length + subs.proposed.length > 0);
+	const mayOpen = $derived(subs.can_open && session.stale !== 'api');
 
 	async function act(work: () => Promise<unknown>) {
 		error = '';
@@ -45,14 +44,9 @@
 		} catch (e) {
 			error = errorMessage(e);
 		}
-		subs = await api.subQuestions(debateId).catch(() => subs);
+		await onchange();
 		busy = false;
 	}
-	$effect(() => {
-		void version;
-		void session.handle; // who may open one
-		api.subQuestions(debateId).then((s) => (subs = s), (e) => (error = errorMessage(e)));
-	});
 
 	function prepare(id: string, text = '') {
 		preparing = id;
@@ -70,19 +64,19 @@
 	const update = (x: Exchange) => act(async () => {
 		const made = await api.updateSummary(debateId, x.id);
 		await launch(made.exchange, made.secret);
-		onchange();
 		document.getElementById('agents-h')?.scrollIntoView({ block: 'start' }); // where the command is
 	});
 	const dismiss = (id: string) => act(() => api.dismissSubQuestion(debateId, id));
 </script>
 
-{#if shown && subs}
+{#if some || (subs.can_open && latest)}
 <section aria-labelledby="subs-h">
 	<div>
 		<h2 id="subs-h">{t('subs.title')}</h2>
 		<p class="muted">{t('subs.hint')}</p>
 	</div>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if !some && latest}<p>{t(latest.next ? 'subs.soon' : 'subs.none')}</p>{/if}
 	{#each subs.opened as s (s.id)}
 		{@const command = commands[s.id]}
 		<article class="card" aria-labelledby="sub-{s.id}">
@@ -119,7 +113,7 @@
 		</article>
 	{/each}
 	{#if preparing === ''}<div class="card">{@render form()}</div>
-	{:else if mayOpen && latest?.ended_at}<button class="own" onclick={() => prepare('')}>{t(subs.opened.length + subs.proposed.length ? 'subs.own' : 'subs.first')}</button>{/if}
+	{:else if mayOpen && latest?.ended_at}<button class="own" onclick={() => prepare('')}>{t(some ? 'subs.own' : 'subs.first')}</button>{/if}
 	{#snippet form()}
 		<form onsubmit={(e) => { e.preventDefault(); open(); }}>
 			<label class="wide">{t('subs.question')}
@@ -148,13 +142,12 @@
 		</form>
 	{/snippet}
 </section>
-{:else if error}<p class="error" role="alert">{error}</p>
 {/if}
 
 <style>
 	section { display: grid; gap: 14px; margin: 0 0 28px; }
 	h2, h3, p, ul { margin: 0; }
-	h2 { font-size: 1.3rem; }
+	h2 { font-size: 1.3rem; scroll-margin-top: 96px; }
 	h3 { font-size: 1.1rem; overflow-wrap: anywhere; }
 	p { max-width: 46rem; overflow-wrap: anywhere; }
 	article { display: grid; gap: 10px; }

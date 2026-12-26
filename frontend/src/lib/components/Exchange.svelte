@@ -10,10 +10,10 @@
 	import type { DebateAnswers, Exchange } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
 
-	/** `sub`: the debate is a sub-question of another one. */
-	let { debateId, version, open, answers, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; sub?: boolean } = $props();
+	/** `sub`: the debate is a sub-question of another one. `known`: what the page read, so that nothing moves once it is read again. */
+	let { debateId, version, open, answers, known, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; sub?: boolean } = $props();
 
-	let all = $state<Exchange[] | null>(null);
+	let all = $state<Exchange[] | null>(untrack(() => (known.length ? known : null)));
 	let error = $state('');
 	let busy = $state(false);
 	let answer = $state('');

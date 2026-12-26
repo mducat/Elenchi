@@ -227,11 +227,13 @@ export interface SubQuestions {
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
 export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string }
+/** It now holds under a condition, or admits a limit, as these words show. */
+export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
 export interface Thesis {
 	id: UUID; text: string; first: string; model?: string; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
-	/** `text`: what the thesis says from there on. */
-	steps: { objection: ThesisObjection; words: ClaimRef; text: string; granted?: string; created_at: string }[];
+	/** `text`: what the thesis says from there on. `shifts`: how it moved from its last wording, read by rules. */
+	steps: { objection: ThesisObjection; words: ClaimRef; text: string; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }

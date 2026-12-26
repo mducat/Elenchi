@@ -7,12 +7,15 @@ import (
 
 	"github.com/google/uuid"
 
+	"elenchi/analysis/lexicon"
+	"elenchi/analysis/shift"
 	api "elenchi/internal/apigen"
 	"elenchi/internal/argumentation"
 	"elenchi/internal/db"
 	"elenchi/internal/pg"
 	"elenchi/internal/snapshot"
 	"elenchi/internal/store"
+	"elenchi/internal/vocabulary"
 )
 
 // In a debate of models, a thesis goes on by steps instead of objections to objections. A step answers one
@@ -243,5 +246,35 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 		}
 		out[i].Steps = append(out[i].Steps, v)
 	}
+	if vocabulary.Supports(d.Language) {
+		if err := readShifts(ctx, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
+}
+
+// readShifts tells how each step moved its thesis, when its words show it.
+func readShifts(ctx context.Context, theses []api.ThesisThread) error {
+	lex, err := lexicon.French()
+	if err != nil {
+		return err
+	}
+	for _, t := range theses {
+		was := t.First
+		for i := range t.Steps {
+			step := &t.Steps[i]
+			if step.Text != was && step.Text != hiddenText(ctx) && was != hiddenText(ctx) {
+				var moves []api.ThesisShift
+				for _, m := range shift.Compare(lex, was, step.Text) {
+					moves = append(moves, api.ThesisShift{Kind: api.ThesisShiftKind(strings.ToUpper(string(m.Kind))), Words: m.Words})
+				}
+				if len(moves) > 0 {
+					step.Shifts = &moves
+				}
+			}
+			was = step.Text
+		}
+	}
+	return nil
 }

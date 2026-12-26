@@ -14,6 +14,7 @@ import (
 	"elenchi/analysis/lexicon"
 	"elenchi/analysis/match"
 	"elenchi/analysis/question"
+	"elenchi/analysis/shift"
 )
 
 // Analyzer is safe for concurrent use.
@@ -270,4 +271,10 @@ func (a *Analyzer) facts(s Statement) []deduce.Fact {
 
 func rank(v match.Verdict) int {
 	return slices.Index([]match.Verdict{match.Same, match.Opposite, match.Quantity, match.Refines, match.Related, match.None}, v)
+}
+
+// Shifts tells how a claim moved from one wording to the next: a new condition, or a limit that it admits.
+// It is empty when its words do not tell.
+func (a *Analyzer) Shifts(before, after string) []shift.Shift {
+	return shift.Compare(a.lexicon, before, after)
 }

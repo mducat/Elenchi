@@ -216,8 +216,9 @@ export interface SubQuestions {
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
 export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string }
-/** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion. */
-export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' }
+/** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion.
+    EXAMPLE: it argues from a real case, named by `words`. */
+export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' | 'EXAMPLE'; words?: string }
 /** It now holds under a condition, or admits a limit, as these words show. */
 export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */

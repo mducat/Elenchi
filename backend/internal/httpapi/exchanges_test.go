@@ -123,7 +123,11 @@ type exchangeView struct {
 		Role, Note string
 		Written    int
 		Directions []string
-		Granted    []struct{ Text, Said string }
+		Asks       []struct {
+			To, Text string
+			Claim    *struct{ ID, Text string }
+		}
+		Granted []struct{ Text, Said string }
 	}
 	Next *struct {
 		Number  int
@@ -206,7 +210,10 @@ func TestExchange(t *testing.T) {
 		say("REASON", thesis, fmt.Sprintf("Reason %d to close them", i), "")
 	}
 	say("REASON", thesis, "One reason too many", "turn_full")
-	x = end(2, `,"note":"I won","directions":["Mine"]`)
+	x = end(2, `,"note":"I won","directions":["Mine"],"asks":[{"to":"AGAINST","text":"Give up"}]`)
+	if len(x.Turns[1].Asks) != 0 {
+		t.Errorf("a side asks: %+v", x.Turns[1].Asks)
+	}
 	if x.Next.Role != "AGAINST" || x.Turns[1].Written != maxPerTurn || x.Turns[1].Note != "" || len(x.Turns[1].Directions) != 0 {
 		t.Errorf("after the first side: %+v", x)
 	}

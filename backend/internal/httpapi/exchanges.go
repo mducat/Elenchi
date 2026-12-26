@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -263,6 +265,46 @@ func inRole(ctx context.Context, model, role, camp string) string {
 	return model + " (" + name[0] + ")"
 }
 
+// An ask is what the moderator expects from one side, as it is stored.
+type ask struct {
+	To    string        `json:"to"`
+	Claim uuid.NullUUID `json:"claim"` // its first version
+	Text  string        `json:"text"`
+}
+
+// asksOf reads what the moderator asked in its turn, with the claims as they stand.
+func asksOf(t db.LlmTurn, snap *snapshot.Snapshot) ([]api.LLMAsk, error) {
+	var asks []ask
+	if err := json.Unmarshal(t.Asks, &asks); err != nil {
+		return nil, err
+	}
+	out := []api.LLMAsk{}
+	for _, a := range asks {
+		out = append(out, api.LLMAsk{To: a.To, Claim: claimRef(snap.StatementByID(), claimNow(a.Claim, snap)), Text: a.Text})
+	}
+	return out, nil
+}
+
+// storedAsks checks what the moderator asks: of a side that debates, about a claim of the debate if any.
+func storedAsks(asks []api.LLMAskCreate, sides []side, snap *snapshot.Snapshot) (json.RawMessage, error) {
+	out := []ask{}
+	for _, a := range asks {
+		if !slices.ContainsFunc(sides, func(s side) bool { return a.To == cmp.Or(s.camp, string(s.role)) }) {
+			return nil, errBadRequest("not_a_side", "something is asked of a side of the exchange")
+		}
+		v := ask{To: a.To, Text: strings.TrimSpace(a.Text)}
+		if a.Claim != nil {
+			st, ok := snap.StatementByID()[a.Claim.String()]
+			if !ok {
+				return nil, errBadRequest("not_a_claim", "what is asked is about a claim of the debate, or none")
+			}
+			v.Claim = pg.UUID(uuid.MustParse(st.CanonicalID))
+		}
+		out = append(out, v)
+	}
+	return json.Marshal(out)
+}
+
 // wordsThen gives what the claims granted in some turns said at that time, by version.
 func (s *Server) wordsThen(ctx context.Context, q *db.Queries, turns []db.LlmTurn) (map[uuid.UUID]string, error) {
 	var ids []uuid.UUID
@@ -334,7 +376,11 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 						granted = append(granted, g)
 					}
 				}
-				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Granted: granted, CreatedAt: ts(t.CreatedAt)})
+				asks, err := asksOf(t, snap)
+				if err != nil {
+					return nil, err
+				}
+				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Asks: asks, Granted: granted, CreatedAt: ts(t.CreatedAt)})
 			}
 		}
 		theirs := slices.DeleteFunc(slices.Clone(camps), func(c db.LlmCamp) bool { return c.ExchangeID != x.ID })
@@ -535,6 +581,16 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		if moderates && req.Body.Directions != nil {
 			directions = *req.Body.Directions
 		}
+		asks := json.RawMessage("[]")
+		if moderates && !t.next.Last && req.Body.Asks != nil && len(*req.Body.Asks) > 0 {
+			snap, err := store.LoadSnapshot(ctx, q, d.ID)
+			if err != nil {
+				return err
+			}
+			if asks, err = storedAsks(*req.Body.Asks, t.sides, snap); err != nil {
+				return err
+			}
+		}
 		granted, grantedAs := []uuid.UUID{}, []uuid.UUID{} // the first version of each claim, and what it says now
 		if !moderates && req.Body.Granted != nil {
 			snap, err := store.LoadSnapshot(ctx, q, d.ID)
@@ -594,7 +650,7 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
 			Role: string(t.next.Role), Camp: t.camp(), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
 		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
-			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs}); err != nil {
+			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks}); err != nil {
 			return err
 		}
 		if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {

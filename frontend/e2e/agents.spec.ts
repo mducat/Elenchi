@@ -22,7 +22,7 @@ elif "ends now" in asked:
     c = {t: i for i, t in re.findall(r"(c\\d+) \\[[^\\]]*\\]: (.*)", asked)}
     air, shops = c["Les jours sans vent sont les plus pollués"], c["Les commerces perdraient des clients"]
     out = {"conclusion": "Tout dépend des commerces.", "agreed": [{"text": "Le centre compte pour tous.", "by": [air, shops]}, {"text": "La voiture est finie.", "by": [air]}],
-           "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "unanswered": [air, shops, thesis[1]]}
+           "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "feasible": ["Le péage, selon les deux."], "unanswered": [air, shops, thesis[1]]}
 elif "You are FOR" in asked and "chasse déjà" in asked and "Les jours sans vent" not in asked:
     wind = re.search(r"(c\\d+) \\[contre[^\\]]*\\]: Le vent chasse", asked)
     out = {"messages": [{"action": "advance", "target": wind[1], "text": "Les jours sans vent sont les plus pollués", "now": "L’air du centre serait plus sain les jours sans vent", "granted": "Le vent chasse une part de la pollution"}],
@@ -31,7 +31,7 @@ elif "You are FOR" in asked: out = said("L’air du centre serait plus sain, " *
 elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
     {"action": "object", "target": (re.search(r"(c\\d+) \\[pour[^\\]]*\\]: L’air", asked) or ["", "c999"])[1], "text": "Le vent chasse déjà la pollution"},
     *({"action": "object", "target": thesis[1], "text": f"Objection {i}"} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
-else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "answer": "Il faut un péage urbain", "done": False}
+else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "asks": [{"to": "AGAINST", "about": None, "text": "Dites qui livrera les commerces"}, {"to": "Personne", "text": "Rien"}], "answer": "Il faut un péage urbain", "done": False}
 print(json.dumps({"result": "Voici :\\n" + json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
 
@@ -67,6 +67,9 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
+	await expect(panel.getByRole('list', { name: 'Demandes du modérateur' }).last()).toHaveText('Demandé à l’agent contre : Dites qui livrera les commerces');
+	expect(log).toContain('Asked of you:\n- Dites qui livrera les commerces');
+	await expect(panel).toContainText('Ce qui est jugé le plus faisable\n– Le péage, selon les deux.');
 	await expect(panel).toContainText('Bilan du modérateur');
 	await expect(panel).toContainText('Tout dépend des commerces.');
 	await expect(panel).toContainText('Le centre compte pour tous.');

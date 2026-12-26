@@ -1566,6 +1566,7 @@ type LlmTurn struct {
 	Granted    []uuid.UUID        `json:"granted"`
 	Camp       pgtype.Text        `json:"camp"`
 	GrantedAs  []uuid.UUID        `json:"granted_as"`
+	Asks       json.RawMessage    `json:"asks"`
 }
 
 type ModerationAction struct {

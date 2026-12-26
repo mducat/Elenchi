@@ -41,6 +41,10 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0034` | The steps of a thesis: the objection answered, the words, the wording from there on, what is granted and when |
 | `0035` | The camps of an exchange, the issues that set them apart, and where each stands on them over time |
 | `0036` | The turn in which the moderator closed an exchange, before the last words and the summary |
+| `0037` | What each claim said when a side granted it |
+| `0038` | Whether a camp joined an exchange that was over, which goes on for it |
+| `0039` | The turn that stays with who writes it when a camp joins |
+| `0040` | What the moderator of an exchange asks of one side |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

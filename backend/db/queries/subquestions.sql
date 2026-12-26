@@ -23,4 +23,6 @@ UPDATE sub_question SET opened_as = $3 WHERE id = $1 AND debate_id = $2 AND dism
 
 -- name: UpdateExchangeSummary :exec
 -- An exchange that was over goes on for its last words and another summary.
-UPDATE llm_exchange SET max_turns = $2, updates_after = $3, kept_turn = NULL, kept_by = NULL, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1;
+UPDATE llm_exchange SET max_turns = $2, updates_after = $3, kept_turn = NULL, kept_by = NULL, ended_at = NULL, end_reason = NULL, closed_by = NULL,
+  connector_id = NULL, run_state = NULL -- somebody has to run it again
+WHERE id = $1;

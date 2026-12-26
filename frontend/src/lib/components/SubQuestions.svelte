@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The sub-questions of a debate between agents: short debates of their own, that a person opens from this one,
-	// and that its summary takes up when asked. The moderator proposes some.
-	import { agentCommand, commands, MODELS } from '$lib/agents.svelte';
+	// and that its summary takes up when asked. The moderator proposes some. Exchange.svelte, on the same page, follows
+	// the connectors that run their agents.
+	import { commands, launch, MODELS } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -63,11 +64,12 @@
 		preparing = null;
 		const name = MODELS.find(([, id]) => id === model)![0];
 		const started = await api.startExchange(made.id, { model: name, max_turns: turns, camps: true });
-		commands[made.id] = commands[started.exchange.id] = agentCommand(name, started.secret);
+		await launch(started.exchange, started.secret);
+		if (commands[started.exchange.id]) commands[made.id] = commands[started.exchange.id]; // no connector is open
 	});
 	const update = (x: Exchange) => act(async () => {
 		const made = await api.updateSummary(debateId, x.id);
-		commands[x.id] = agentCommand(x.model, made.secret);
+		await launch(made.exchange, made.secret);
 		onchange();
 		document.getElementById('agents-h')?.scrollIntoView({ block: 'start' }); // where the command is
 	});

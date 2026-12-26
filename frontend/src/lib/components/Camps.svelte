@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The camps of a debate: two of them at a time, what sets them all apart, what each granted over time,
 	// and the place that nobody holds.
-	import { agentCommand, commands } from '$lib/agents.svelte';
+	import { commands, launch, watchConnectors } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { campPairs, concessions, joined, stand, type Concession } from '$lib/camps';
 	import { t } from '$lib/i18n.svelte';
@@ -43,6 +43,8 @@
 	let error = $state('');
 	let command = $state('');
 	let entered = $state('');
+	let again = $state(false); // it was over: somebody has to run it
+	$effect(() => (x.can_join ? watchConnectors() : undefined));
 	let name = $state('');
 	let text = $state('');
 	async function join(b: { proposed: number } | { camp: { name: string; text: string } }, who: string) {
@@ -50,7 +52,11 @@
 		error = '';
 		try {
 			const made = await api.joinExchange(x.debate_id, x.id, b);
-			if (made.secret) command = commands[x.id] = agentCommand(x.model, made.secret);
+			again = !!made.secret;
+			if (made.secret) {
+				await launch(x, made.secret);
+				command = commands[x.id] ?? '';
+			}
 			entered = who;
 			name = text = '';
 			onchange();
@@ -163,7 +169,7 @@
 		<section class="card free" aria-labelledby="free-h">
 			<h2 id="free-h">{t(free.length ? 'camps.free' : 'camps.more')}</h2>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			{#if entered}<p role="status">{t(command ? 'camps.enteredAgain' : 'camps.entered', { x: entered })}</p>{/if}
+			{#if entered}<p role="status">{t(command ? 'camps.enteredAgain' : again ? 'camps.enteredRuns' : 'camps.entered', { x: entered })}</p>{/if}
 			{#if command}<AgentCommand {command} />{/if}
 			{#each free as c, i (c.number)}
 				<div class="proposed">

@@ -7,7 +7,7 @@ import type {
 	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { Participants } from './types';
 import type { Theme } from './themes';
@@ -139,6 +139,10 @@ export const api = {
 	llmKeys: () => request<LlmKey[]>('GET', '/users/me/llm-keys'),
 	/** The secret is given this once. */
 	createLlmKey: (model: string) => request<{ key: LlmKey; secret: string }>('POST', '/users/me/llm-keys', { model }, false),
+	/** In the background: no button waits for it. */
+	connectors: () => send<LlmConnector[]>('GET', '/users/me/llm-connectors'),
+	linkConnector: (name: string, key_hash: string) => request<LlmConnector>('POST', '/users/me/llm-connectors', { name, key_hash }),
+	unlinkConnector: (id: string) => request<void>('DELETE', `/users/me/llm-connectors/${id}`),
 	revokeLlmKey: (id: string) => request<void>('DELETE', `/users/me/llm-keys/${id}`),
 	/** Empty while none of the claims of the debate has a step. */
 	theses: (id: string) => request<Thesis[]>('GET', `/debates/${id}/theses`),
@@ -146,6 +150,8 @@ export const api = {
 	/** The secret is given this once. */
 	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number; camps?: boolean }) =>
 		request<{ exchange: Exchange; secret: string }>('POST', `/debates/${id}/exchanges`, b, false),
+	/** Has the open connector of the reader run it. */
+	runExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/run`),
 	/** The secret comes when the exchange was over: it goes on with that one. */
 	joinExchange: (id: string, exchange: string, b: { proposed: number } | { camp: { name: string; text: string } }) =>
 		request<{ exchange: Exchange; secret?: string }>('POST', `/debates/${id}/exchanges/${exchange}/camps`, b, false),

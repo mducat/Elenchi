@@ -5,6 +5,7 @@
 	import { ago, t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { LlmKey } from '$lib/types';
+	import Connector from '$lib/components/Connector.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
 	let keys = $state<LlmKey[] | null>(null);
@@ -51,6 +52,8 @@
 <svelte:head><title>{t('llm.keys')} · Elenchi</title></svelte:head>
 
 <h1>{t('llm.keys')}</h1>
+<Connector />
+<h2>{t('llm.keysTitle')}</h2>
 <p class="intro">{t('llm.keysIntro')}</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 

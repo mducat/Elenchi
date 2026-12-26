@@ -185,7 +185,9 @@ func (q *Queries) SetDebateParent(ctx context.Context, arg SetDebateParentParams
 }
 
 const updateExchangeSummary = `-- name: UpdateExchangeSummary :exec
-UPDATE llm_exchange SET max_turns = $2, updates_after = $3, kept_turn = NULL, kept_by = NULL, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1
+UPDATE llm_exchange SET max_turns = $2, updates_after = $3, kept_turn = NULL, kept_by = NULL, ended_at = NULL, end_reason = NULL, closed_by = NULL,
+  connector_id = NULL, run_state = NULL -- somebody has to run it again
+WHERE id = $1
 `
 
 type UpdateExchangeSummaryParams struct {

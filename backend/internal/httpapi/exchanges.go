@@ -391,6 +391,9 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		for _, c := range theirs {
 			v.Camps = append(v.Camps, toCamp(c, snap))
 		}
+		if signedIn && r.UserID == u.ID && !x.EndedAt.Valid {
+			setRun(&v, r)
+		}
 		mayRun := signedIn && (runs || r.UserID == u.ID)
 		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && !d.ConcludedAt.Valid && modelsOnly(d) {
 			latest := len(out) == 0

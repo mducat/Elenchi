@@ -663,6 +663,29 @@ class Frontend(Program):
         self.go()
 
 
+class Connector(Program):
+    """Runs the agents that debates start from the site (scripts/connector.py)."""
+    key, name, role = "connector", "Connecteur", "Lance les débats entre agents depuis le site, avec ton abonnement Claude"
+    KEPT = ROOT / "logs/connector.json"
+
+    def linked(self):
+        try:
+            return json.loads(self.KEPT.read_text("utf-8"))["linked"] is True
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def go(self):
+        python = Path(sys.executable).with_name("python.exe")  # not pythonw: Claude Code would open a window at each turn
+        self.launch([python, "-u", ROOT / "scripts/connector.py", "--url", f"http://localhost:{Frontend.PORT}"], ROOT)
+        deadline = time.time() + 2
+        while time.time() < deadline and self.owned():
+            time.sleep(0.2)
+        self.wait_ready(1)
+
+    def hint(self):
+        return "À relier à ton compte : accepte sur la page ouverte dans le navigateur" if self.owned() and not self.linked() else ""
+
+
 class Stack:
     def __init__(self):
         self.events = queue.Queue()
@@ -670,7 +693,8 @@ class Stack:
         self.backend_changed = newest_backend_source()
         self.db, self.keycloak = Postgres(self), Keycloak(self)
         self.api, self.worker, self.web = API(self), Worker(self), Frontend(self)
-        self.services = [self.db, self.keycloak, self.api, self.worker, self.web]
+        self.connector = Connector(self)
+        self.services = [self.db, self.keycloak, self.api, self.worker, self.web, self.connector]
         self.closing = False
 
     def active(self):
@@ -683,7 +707,10 @@ class Stack:
                 if not self.keycloak.needed() or self.keycloak.do("start"):
                     if self.api.do("start"):
                         self.worker.do("start")
-        self._parallel([backend, lambda: self.web.do("start")])
+        def site():
+            if self.web.do("start") and self.connector.linked():  # the first time, it is started by hand
+                self.connector.do("start")
+        self._parallel([backend, site])
 
     def stop_all(self, containers=True):
         self._parallel([lambda s=s: s.do("stop") for s in self.services if isinstance(s, Program) and s.owned()])
@@ -859,7 +886,7 @@ class App:
         self.root, self.stack, self.global_busy = root, Stack(), False
         root.title("Elenchi : lanceur")
         root.configure(bg=BG)
-        root.geometry(f"{self.px(880)}x{self.px(760)}")
+        root.geometry(f"{self.px(880)}x{self.px(820)}")
         root.minsize(self.px(720), self.px(520))
         root.protocol("WM_DELETE_WINDOW", self.quit)
 
@@ -938,7 +965,7 @@ class App:
         containers = any(s.state == RUNNING for s in (self.stack.db, self.stack.keycloak))
         if containers:
             answer = messagebox.askyesnocancel(
-                "Elenchi", "Le frontend, l'API et le worker vont s'arrêter.\n\nArrêter aussi la base de données ?", parent=self.root)
+                "Elenchi", "Le frontend, l'API, le worker et le connecteur vont s'arrêter.\n\nArrêter aussi la base de données ?", parent=self.root)
             if answer is None:
                 return
             containers = answer

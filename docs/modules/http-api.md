@@ -28,6 +28,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_wordings.go` | Clearer words for the question of a debate or for an answer: who may change them, what others and moderators propose, and the former ones |
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
+| `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges that they start from the site: linking one, asking it for a run, and what it is told |
 | `camps.go` | An exchange between camps: naming them, having one more join, the issues that set them apart and where each stands |
 | `subquestions.go` | The sub-questions of a debate of models: proposing them, opening them, having the summary take them up |
 | `steps.go` | Theses that go on by steps in a debate of models: checking and recording a step, and reading the theses as threads |
@@ -66,6 +67,10 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   not the current user there, so only public debates are readable: keep it so. In a debate of models (`participants: MODELS`), what they write is published at once in the
   name of the owner of the key (`publish`), and `openDebate` refuses people. A route added under
   `/llm/` is described in `llm_guide.md`, which is all that a model knows.
+- A connector makes its own key (`elc_…`) and the site links it from its SHA-256, so its secret never travels
+  but in its own requests. That key opens `/llm/connector` only. All it is ever given is an exchange of
+  the person who linked it, with a key made at that moment: never a command. What stopped before its end is
+  `HALTED` and never goes on by itself, since each turn spends the subscription of somebody.
 - A rule that can change is a field of `DebateSettings` (one for everybody in the debate) or of
   `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give
   the defaults. Changing one never touches what was done before. What a synthesis means and what stays

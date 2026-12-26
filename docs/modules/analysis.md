@@ -34,9 +34,10 @@ dictionary.
 | `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts; and the words left unread |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
 | `argument` | A post → its claims, the reasons given for them, and the claims it disputes |
+| `shift` | Two wordings of a claim → how it moved |
 | `question` | A question → the answers it names |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
-| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers` |
+| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers`, `Shifts` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -182,6 +183,33 @@ a debate should admit.
 
 A test fails when a new definition uses a word without an entry or closes a circle. Each word has one sense for all
 definitions; the senses were checked by reading the list of forms, not every sentence.
+
+## How a thesis moves
+
+`analyze shift BEFORE AFTER` tells how a claim moved when its author worded it again. The threads of a debate
+between agents show it beside each step (`readShifts` in `httpapi/steps.go`), always with the words of
+the thesis. It is a reading to check and changes no result.
+
+- **Sets a condition**: "si …" after the claim, "sauf si", "à condition que", "pourvu que", "ne … qu'en …", when the
+  former wording had none. "Si A, B" is left out: A is more often a case to reason about.
+- **Admits a limit**: "même si", "bien que", "mais …", "sans garantir", "reste à …", when the former wording had none.
+
+Read on real debates between agents, whose texts are not in this repository. Each set was read once by the
+author of the rules, after the rules were written; the rules then changed with it.
+
+| Texts not read before | Limits right | Conditions right | Less or more right |
+|---|---|---|---|
+| Free will and mind, 95 rewordings | 16 of 18 | 5 of 10 | 0 of 6 |
+| Mind and democracy, 99 rewordings | 21 of 23 | 7 of 11 | 0 of 2 |
+| Mind, 79 rewordings, with the final rules | 11 of 12 | none found | left out |
+
+- **Limits are right nine times out of ten.**
+- **Conditions are less sure**: "tant que" was dropped after the second set, and "si" after verbs like "déduire". With
+  these changes 5 of the 6 left there are right, but no new text has confirmed it.
+- **Saying less or more is not shown.** "Prouve" becoming "suggère", "peut", "surtout", "toujours" were tried
+  and were nearly always wrong: when these words come or go, the rest of the sentence changes too. Agents hardly ever
+  harden a thesis either.
+- Silence means nothing: in a sample of 37 rewordings with no signal, about ten had moved.
 
 ## Deducing new statements (trial)
 

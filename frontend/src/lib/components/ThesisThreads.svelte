@@ -3,6 +3,7 @@
 	// with who objects, who replies, and what the thesis becomes.
 	import { onMount, tick } from 'svelte';
 	import { t } from '$lib/i18n.svelte';
+	import StepShift from './StepShift.svelte';
 	import { spaced } from '$lib/prose';
 	import { campOf, colours, groups, rounds, turnAt, turnsAfter, type Group, type Root, type Round } from '$lib/theses';
 	import type { Exchange, Standing, Thesis } from '$lib/types';
@@ -123,6 +124,7 @@
 								{#if quiet.why}<p>{quiet.why}</p>{/if}
 							{:else}
 								<h4>{t(!r.parts ? 'threads.stays' : r.whole ? 'threads.rewritten' : 'threads.changes')}</h4>
+								<StepShift shifts={r.step!.shifts} />
 								{#if r.parts}<p>{#if r.whole}{spaced(r.step!.text)}{:else}{#each r.parts as p, i (i)}{#if i}{' '}{/if}{#if p.added}<ins>{p.text}</ins>{:else}{p.text}{/if}{/each}{/if}</p>{/if}
 							{/if}
 						</div>

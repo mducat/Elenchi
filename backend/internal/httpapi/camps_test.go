@@ -27,7 +27,7 @@ func TestNextTurnOfCamps(t *testing.T) {
 		for _, c := range camps {
 			sides = append(sides, side{api.RoleCamp, string(c)})
 		}
-		n := nextTurn(turns, sides, limit, false)
+		n := nextTurn(turns, sides, limit, false, false)
 		got := "M"
 		if n.Camp != nil {
 			got = *n.Camp
@@ -187,12 +187,18 @@ func TestCamps(t *testing.T) {
 		}
 	}
 	asModel(t, h, key, "GET", "/api/v1/llm/debates/"+d.ID, "", 200, &read)
-	say(map[string]any{"kind": "REPLY", "target": read.Objections[0].ID, "text": "Il manque alors quelque chose à la description", "step": map[string]any{"granted": "Décrire n’est pas vivre"}}, "")
+	say(map[string]any{"kind": "REPLY", "target": read.Objections[0].ID, "text": "Il manque alors quelque chose à la description", "step": map[string]any{"granted": "Décrire n’est pas vivre", "thesis": red + ", même au savant qui le connaît"}}, "")
 	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": true, "reason": "Penser n’est pas sentir"}}}, 200, "")
 	if s := x.Issues[1].Stances; len(x.Issues[0].Stances) != 2 || len(s) != 2 || s[1].Turn != 4 || !s[1].Holds || s[1].Reason == "" {
 		t.Errorf("stances: %+v", x.Issues)
 	}
-	end(map[string]any{}, 200, "")
+	if g := x.Turns[2].Granted; len(g) != 1 || g[0].Text != red+", même au savant qui le connaît" {
+		t.Errorf("granted, then worded again: %+v", g)
+	}
+	end(map[string]any{"granted": []string{claim(red + ", même au savant qui le connaît")}}, 200, "")
+	if g := x.Turns[4].Granted; len(g) != 1 {
+		t.Errorf("a thesis worded again is granted: %+v", g)
+	}
 
 	// The moderator proposes a camp that is missing; a person has it join.
 	missing := map[string]any{"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne le défend"}

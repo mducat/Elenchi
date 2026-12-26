@@ -189,7 +189,7 @@ export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
 	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; directions: string[]; granted: ClaimRef[]; created_at: string }[];
-	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean };
+	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean };
 	between_camps: boolean; can_join?: boolean;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number }[];

@@ -135,9 +135,9 @@ paths:
                   description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
                 granted:
                   type: array
-                  maxItems: 2
+                  maxItems: 6
                   items: {type: string, format: uuid}
-                  description: 'FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them'
+                  description: 'FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them, or that a step worded to its satisfaction'
                 camps:
                   type: array
                   maxItems: 4
@@ -163,7 +163,7 @@ paths:
                     MODERATOR only: clearer words for the question or for an answer of the debate, which a
                     person takes up or not. They replace those that the exchange proposed before.
                   items: {$ref: '#/components/schemas/ProposedWording'}
-                done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring'}
+                done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring. Each side has a last word, then the moderator sums up'}
       responses:
         '200':
           description: The exchange, with whose turn comes next
@@ -3429,7 +3429,7 @@ components:
         created_at: {type: string, format: date-time}
     LLMNextTurn:
       type: object
-      required: [number, role, phase, last]
+      required: [number, role, phase, last, closing]
       properties:
         number: {type: integer}
         role: {$ref: '#/components/schemas/LLMRole'}
@@ -3443,6 +3443,7 @@ components:
             implies, and objects to the definitions of the other. The debate goes on to the arguments by
             itself once both sides have.
         last: {type: boolean, description: The exchange ends with this turn}
+        closing: {type: boolean, description: 'The last turn of this side: it answers what was objected to its theses, or grants, since nobody could answer a new objection'}
     LLMProposal:
       type: object
       required: [id, kind, text, in_debate, model, created_at]

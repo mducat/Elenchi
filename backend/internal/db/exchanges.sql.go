@@ -123,6 +123,21 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 	return err
 }
 
+const closeExchange = `-- name: CloseExchange :exec
+UPDATE llm_exchange SET closed_by = $2 WHERE id = $1
+`
+
+type CloseExchangeParams struct {
+	ID       uuid.UUID   `json:"id"`
+	ClosedBy pgtype.Int4 `json:"closed_by"`
+}
+
+// Each side has a last word, then the moderator sums up.
+func (q *Queries) CloseExchange(ctx context.Context, arg CloseExchangeParams) error {
+	_, err := q.db.Exec(ctx, closeExchange, arg.ID, arg.ClosedBy)
+	return err
+}
+
 const countWrittenByOthers = `-- name: CountWrittenByOthers :one
 SELECT count(DISTINCT statement_id) FROM llm_proposal
 WHERE key_id = $1 AND role <> 'MODERATOR' AND (role, camp) IS DISTINCT FROM ($2::text, $3::text) AND statement_id = ANY($4::uuid[])
@@ -168,7 +183,7 @@ func (q *Queries) CountWrittenSinceTurn(ctx context.Context, arg CountWrittenSin
 }
 
 const createExchange = `-- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by
 `
 
 type CreateExchangeParams struct {
@@ -200,6 +215,7 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		&i.EndedAt,
 		&i.EndReason,
 		&i.Camps,
+		&i.ClosedBy,
 	)
 	return i, err
 }
@@ -232,7 +248,7 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 }
 
 const exchangeOfKey = `-- name: ExchangeOfKey :one
-SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps FROM llm_exchange WHERE key_id = $1
+SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by FROM llm_exchange WHERE key_id = $1
 `
 
 func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchange, error) {
@@ -248,12 +264,13 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 		&i.EndedAt,
 		&i.EndReason,
 		&i.Camps,
+		&i.ClosedBy,
 	)
 	return i, err
 }
 
 const extendExchange = `-- name: ExtendExchange :exec
-UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL WHERE id = $1
+UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1
 `
 
 type ExtendExchangeParams struct {
@@ -261,7 +278,7 @@ type ExtendExchangeParams struct {
 	MaxTurns int32     `json:"max_turns"`
 }
 
-// It goes on again if it was over.
+// It goes on again if it was over, or closing.
 func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) error {
 	_, err := q.db.Exec(ctx, extendExchange, arg.ID, arg.MaxTurns)
 	return err
@@ -399,7 +416,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 }
 
 const listExchanges = `-- name: ListExchanges :many
-SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
+SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, x.closed_by, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
 FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id
 WHERE x.debate_id = $1
 ORDER BY x.created_at DESC, x.id
@@ -433,6 +450,7 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 			&i.LlmExchange.EndedAt,
 			&i.LlmExchange.EndReason,
 			&i.LlmExchange.Camps,
+			&i.LlmExchange.ClosedBy,
 			&i.Model,
 			&i.UserID,
 			&i.Handle,

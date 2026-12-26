@@ -1485,6 +1485,7 @@ export const en = {
 	'agents.about': 'About “{x}”, by {model}.',
 	'agents.waiting': 'Turn {n} of {max}: {role} speaks next.',
 	'agents.defining': 'They first define the concepts, then go on to the arguments by themselves.',
+	'agents.closing': 'The exchange is ending: each answers one last time, then the moderator sums up.',
 	'agents.role.FOR': 'the agent for',
 	'agents.role.AGAINST': 'the agent against',
 	'agents.role.MODERATOR': 'the moderator',

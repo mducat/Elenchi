@@ -88,8 +88,11 @@ you open more: a point is worked out once the other side has objected to it and 
 `granted` lists what a side granted to the other.
 
 End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others,
-its `directions` (six at most), and `"done": true` when it closes the exchange. `FOR` and `AGAINST` can send
-`granted` instead: the ids of claims of the other side, two at most, that they hold too as they are worded.
+its `directions` (six at most), and `"done": true` when it closes the exchange: each side then has a last word, and the
+moderator a `last` turn to sum up. `FOR` and `AGAINST` can send
+`granted` instead: the ids of claims of the other side, six at most, that they hold too as they are worded, such as a thesis that a step worded again so that
+their objection is met. In a turn that is `closing`, answer the objections to your theses or grant: nobody could
+answer a new objection.
 
 The moderator can also send `wordings`, two at most: `{"text", "reason"}` for the question, with `answer` (its id)
 for one of the answers, when a word that they leave vague has the two sides talk past each other. Nothing changes

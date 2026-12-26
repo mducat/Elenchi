@@ -1498,6 +1498,7 @@ type LlmExchange struct {
 	EndedAt     pgtype.Timestamptz `json:"ended_at"`
 	EndReason   pgtype.Text        `json:"end_reason"`
 	Camps       bool               `json:"camps"`
+	ClosedBy    pgtype.Int4        `json:"closed_by"`
 }
 
 type LlmIssue struct {

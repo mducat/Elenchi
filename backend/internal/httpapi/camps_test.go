@@ -11,6 +11,61 @@ import (
 	"elenchi/internal/pg"
 )
 
+// Whatever the length and the number of camps, each has a last word right before the summary.
+func TestEveryCampHasALastWord(t *testing.T) {
+	type plan struct{ limit, camps, joinAfter int }
+	play := func(p plan) string {
+		var turns []db.LlmTurn
+		sides := []side{}
+		for i := range p.camps {
+			sides = append(sides, side{api.RoleCamp, string(rune('A' + i))})
+		}
+		out, limit := "", p.limit
+		for {
+			if p.joinAfter > 0 && len(turns) == p.joinAfter {
+				limit = longer(limit, len(turns), len(sides), false)
+				sides = append(sides, side{api.RoleCamp, "Z"})
+			}
+			n := nextTurn(turns, sides, limit, false, false)
+			switch {
+			case n.Last && n.Number > limit, len(turns) > 200:
+				t.Fatalf("%+v: turn %d of %d", p, n.Number, limit)
+			case n.Last:
+				return out
+			case n.Camp == nil:
+				out += "m"
+			case n.Closing:
+				out += *n.Camp
+			default:
+				out += strings.ToLower(*n.Camp)
+			}
+			v := db.LlmTurn{Role: string(n.Role), Written: 1}
+			if n.Camp != nil {
+				v.Camp = pg.Text(*n.Camp)
+			}
+			turns = append(turns, v)
+		}
+	}
+	for camps := 2; camps <= 4; camps++ {
+		all := "ABCD"[:camps]
+		for limit := 2*camps + 2; limit <= mostTurns; limit++ { // each argues, then has a last word
+			got := play(plan{limit, camps, 0})
+			if before, ok := strings.CutSuffix(got, all); !ok || before != strings.ToLower(before) {
+				t.Errorf("%d camps, %d turns: %s", camps, limit, got)
+			}
+			if camps == 4 {
+				continue
+			}
+			for after := 1; after < len(got); after++ { // one joins on the way: it argues too, before its last word
+				joined := play(plan{limit, camps, after})
+				if before, ok := strings.CutSuffix(joined, all+"Z"); !ok || !strings.Contains(before, "z") || before[after:] != strings.ToLower(before[after:]) {
+					t.Errorf("%d camps, %d turns, one more after %d: %s", camps, limit, after, joined)
+				}
+			}
+		}
+	}
+}
+
 func TestNextTurnOfCamps(t *testing.T) {
 	// Each letter is the camp whose turn is over, in lower case when it wrote nothing. M is the moderator.
 	next := func(before, camps string, limit int) string {

@@ -81,6 +81,16 @@ func (q *Queries) HaltOtherRuns(ctx context.Context, arg HaltOtherRunsParams) er
 	return err
 }
 
+const haltPausedRuns = `-- name: HaltPausedRuns :exec
+UPDATE llm_exchange SET run_state = 'HALTED' WHERE connector_id = $1::uuid AND run_state = 'WAITING' AND ended_at IS NULL
+`
+
+// Those that would come back to a connector once a person has spoken.
+func (q *Queries) HaltPausedRuns(ctx context.Context, connector uuid.UUID) error {
+	_, err := q.db.Exec(ctx, haltPausedRuns, connector)
+	return err
+}
+
 const haltRun = `-- name: HaltRun :exec
 UPDATE llm_exchange SET run_state = 'HALTED', halted = $2
 WHERE id = $1 AND connector_id = $3::uuid AND run_state = 'RUNNING' AND ended_at IS NULL
@@ -190,7 +200,7 @@ func (q *Queries) ListConnectors(ctx context.Context, userID uuid.UUID) ([]ListC
 
 const lockOutConnector = `-- name: LockOutConnector :exec
 UPDATE llm_key SET key_hash = encode(sha256(gen_random_uuid()::text::bytea), 'hex')
-WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = $1::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL)
+WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = $1::uuid AND x.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND x.ended_at IS NULL)
 `
 
 // The secrets that a connector was given for exchanges that go on open nothing any more.

@@ -268,6 +268,17 @@ func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestOb
 			return err
 		}
 		x := rows[0].LlmExchange
+		led, err := q.WaitsFor(ctx, x.ID)
+		if err != nil {
+			return err
+		}
+		if led && req.Body.Defend != nil && *req.Body.Defend {
+			return errConflict("cannot_defend", "agents alone debate the sub-question that a moderator opened, while the larger debate waits for it")
+		}
+		_, before, err := waiting(ctx, q, d)
+		if err != nil {
+			return err
+		}
 		camps, err := campsOf(ctx, q, x)
 		if err != nil {
 			return err
@@ -316,8 +327,13 @@ func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestOb
 				return err
 			}
 		}
-		if _, err := settleRun(ctx, q, d); err != nil {
+		if err := passOn(ctx, q, d, pg.UUID(u.ID), before); err != nil {
 			return err
+		}
+		if led { // the larger debate waits for this one, again if it was over
+			if _, err := settleRun(ctx, q, db.Debate{ID: d.ParentID.UUID}); err != nil {
+				return err
+			}
 		}
 		if x.EndedAt.Valid { // the former secret may be lost
 			secret := llmKeyPrefix + auth.RandomToken()

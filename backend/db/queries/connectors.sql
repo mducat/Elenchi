@@ -64,4 +64,8 @@ SELECT * FROM llm_key WHERE id = $1;
 -- name: LockOutConnector :exec
 -- The secrets that a connector was given for exchanges that go on open nothing any more.
 UPDATE llm_key SET key_hash = encode(sha256(gen_random_uuid()::text::bytea), 'hex')
-WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL);
+WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND x.ended_at IS NULL);
+
+-- name: HaltPausedRuns :exec
+-- Those that would come back to a connector once a person has spoken.
+UPDATE llm_exchange SET run_state = 'HALTED' WHERE connector_id = sqlc.arg('connector')::uuid AND run_state = 'WAITING' AND ended_at IS NULL;

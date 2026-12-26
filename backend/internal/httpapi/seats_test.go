@@ -27,6 +27,10 @@ type seatsView struct {
 	CanDefend bool `json:"can_defend"`
 	Run       *struct{ State string }
 	Camps     []struct{ Name string }
+	Issues    []struct {
+		ID      string
+		Stances []struct{ Reason string }
+	}
 }
 
 type turnBrief struct {
@@ -37,6 +41,8 @@ type turnBrief struct {
 		ID, By string
 		Claim  struct{ ID, Text string }
 		Thesis struct{ ID, Text string }
+
+		Concept string
 	}
 	Others []struct {
 		By    string
@@ -227,7 +233,7 @@ func TestPersonChoosesACamp(t *testing.T) {
 	call(t, h, ana, "POST", at+"/run", "", 204, nil)
 	got := beat(`{}`).Run
 	asModel(t, h, got.Secret, "POST", "/api/v1/llm/exchange/turns", js(map[string]any{"number": 1, "camps": []any{
-		map[string]any{"name": "Dualistes", "text": "L’esprit est distinct du corps"}, map[string]any{"name": "Matérialistes", "text": "L’esprit est le cerveau"}}}), 200, nil)
+		map[string]any{"name": "Dualistes", "text": "L’esprit est distinct du corps"}, map[string]any{"name": "Matérialistes", "text": "L’esprit est le cerveau"}}, "issues": []string{"Une machine peut-elle penser ?"}}), 200, nil)
 	x := state("WAITING")
 	if !x.Next.Person || x.Seats[0].Side != nil {
 		t.Fatalf("it waits for a choice: %+v", x)
@@ -251,7 +257,8 @@ func TestPersonChoosesACamp(t *testing.T) {
 	if brief.Answer == nil || !strings.Contains(brief.Answer.Text, "cerveau") {
 		t.Errorf("what they defend: %+v", brief)
 	}
-	call(t, h, ana, "POST", at+"/turn", js(map[string]any{"number": 3, "messages": []any{map[string]any{"kind": "REASON", "target": brief.Answer.ID, "text": "Une lésion change la personne"}}}), 200, nil)
+	call(t, h, ana, "POST", at+"/turn", js(map[string]any{"number": 3, "messages": []any{map[string]any{"kind": "REASON", "target": brief.Answer.ID, "text": "Une lésion change la personne"}},
+		"stances": []any{map[string]any{"issue": x.Issues[0].ID, "holds": true, "reason": "Le cerveau en est une"}}}), 200, nil)
 	state("ASKED")
 	again := beat(`{}`).Run
 	if again == nil || again.Exchange != made.Exchange.ID {
@@ -279,6 +286,19 @@ func TestPersonChoosesACamp(t *testing.T) {
 	call(t, h, ana, "POST", at+"/camps", `{"camp":{"name":"Mystériens","text":"On ne le saura jamais"},"defend":true}`, 200, &made)
 	if s := made.Exchange.Seats; len(s) != 1 || *s[0].Side != "Mystériens" || !made.Exchange.Next.Person {
 		t.Errorf("after the end: %+v, %+v", s, made.Exchange.Next)
+	}
+
+	// What they said on a point at stake is theirs: exported, then erased with their account.
+	var export struct{ Texts []struct{ Kind, Text string } }
+	call(t, h, ana, "GET", "/api/v1/users/me/export", "", 200, &export)
+	if !slices.Contains(export.Texts, struct{ Kind, Text string }{"STANCE", "Le cerveau en est une"}) {
+		t.Errorf("exported: %+v", export.Texts)
+	}
+	call(t, h, ana, "DELETE", "/api/v1/users/me", "", 202, nil)
+	var left []seatsView
+	call(t, h, "", "GET", exchanges, "", 200, &left)
+	if s := left[0].Issues[0].Stances; len(s) != 1 || s[0].Reason != "" {
+		t.Errorf("once they are gone: %+v", s)
 	}
 }
 
@@ -337,11 +357,112 @@ func TestPersonAfterASubQuestion(t *testing.T) {
 		if stopped {
 			call(t, h, ana, "POST", there+"/stop", "", 204, nil)
 		} else {
-			turn(below.Secret, map[string]any{"number": 1}) // it names no camp: over
+			turn(below.Secret, map[string]any{"number": 1, "camps": []any{map[string]any{"name": "Livreurs", "text": "Les livreurs, à vélo"}, map[string]any{"name": "Clients", "text": "Les clients, à pied"}}})
+			refused(t, h, refusedCase{ana, "POST", there + "/camps", `{"camp":{"name":"Commerçants","text":"Eux-mêmes"},"defend":true}`, 409, "cannot_defend"})
+			for n := 2; !see().Next.Person && n < 30; n++ { // nobody has anything to add
+				turn(below.Secret, map[string]any{"number": n})
+			}
 		}
 		if x := see(); !x.Next.Person || notified(t, h, ana, "YOUR_TURN") != 1 {
 			t.Errorf("once it is over (stopped: %v): %+v", stopped, x.Next)
 		}
 		call(t, h, ana, "GET", at+"/turn", "", 200, nil)
+		if !stopped { // it goes on with one more camp: the larger debate waits for it again
+			call(t, h, ana, "POST", there+"/camps", `{"camp":{"name":"Commerçants","text":"Les commerçants eux-mêmes"}}`, 200, nil)
+			if x := see(); x.Next.Person {
+				t.Errorf("once it goes on: %+v", x.Next)
+			}
+		}
 	}
+}
+
+// Somebody who holds a side of the exchange of another defines words, answers what is said against them, then deletes
+// their account: the exchange goes on without them. Its connector, once unlinked, is kept out while a person has to write.
+func TestPersonDefinesThenGoes(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	h := devServer(t)
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Liberté","question":"La liberté suppose-t-elle des lois ?","kind":"DELIBERATION","language":"fr","participants":"MODELS","defining":true,"answers":["La liberté suppose des lois"]}`, 201, &d)
+	exchanges := "/api/v1/debates/" + d.ID + "/exchanges"
+	var made struct{ Exchange seatsView }
+	call(t, h, ben, "POST", exchanges, `{"model":"Model X","max_turns":12}`, 201, &made)
+	at := exchanges + "/" + made.Exchange.ID
+	call(t, h, ana, "POST", at+"/seat", `{"side":"FOR"}`, 200, nil)
+
+	connector := connectorKeyPrefix + auth.RandomToken()
+	var linked idOnly
+	call(t, h, ben, "POST", "/api/v1/users/me/llm-connectors", js(map[string]string{"name": "Desk", "key_hash": auth.HashToken(connector)}), 201, &linked)
+	asModel(t, h, connector, "POST", connectorRoute, `{"opened":true}`, 200, nil)
+	call(t, h, ben, "POST", at+"/run", "", 204, nil)
+	secret := ""
+	run := func() {
+		t.Helper()
+		var got connectorAnswer
+		asModel(t, h, connector, "POST", connectorRoute, `{}`, 200, &got)
+		if got.Run == nil {
+			t.Fatal("nothing to run")
+		}
+		secret = got.Run.Secret
+	}
+	see := func() seatsView {
+		t.Helper()
+		var all []seatsView
+		call(t, h, ben, "GET", exchanges, "", 200, &all)
+		return all[0]
+	}
+	state := func(want string) {
+		t.Helper()
+		if x := see(); x.Run == nil || x.Run.State != want {
+			t.Errorf("runs: %+v, want %s", x.Run, want)
+		}
+	}
+	end := func() {
+		t.Helper()
+		asModel(t, h, secret, "POST", "/api/v1/llm/exchange/turns", js(map[string]any{"number": see().Next.Number}), 200, nil)
+	}
+	say := func(messages ...any) {
+		t.Helper()
+		call(t, h, ana, "POST", at+"/turn", js(map[string]any{"number": see().Next.Number, "messages": messages}), 200, nil)
+	}
+	var brief turnBrief
+	read := func() turnBrief {
+		t.Helper()
+		brief = turnBrief{}
+		call(t, h, ana, "GET", at+"/turn", "", 200, &brief)
+		return brief
+	}
+
+	run()
+	end()
+	say(map[string]any{"kind": "MEANING", "concept": "liberté", "text": "Être libre, c’est obéir à ses propres règles"})
+	run()
+	var words struct{ Concepts []struct{ Meanings []string } }
+	asModel(t, h, secret, "GET", "/api/v1/llm/debates/"+d.ID, "", 200, &words)
+	asModel(t, h, secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "OBJECTION", "target": words.Concepts[0].Meanings[0], "text": "Une règle peut devenir une prison"}), 201, nil)
+	end()
+	if read(); len(brief.Objections) != 1 || brief.Objections[0].Concept != "liberté" || brief.Objections[0].By != "AGAINST" {
+		t.Fatalf("against their definition: %+v", brief.Objections)
+	}
+	say(map[string]any{"kind": "REPLY", "target": brief.Objections[0].ID, "text": "Pas une règle qu’on peut changer"})
+	run()
+	for !see().Next.Person {
+		end()
+	}
+	if read(); len(brief.Objections) != 0 {
+		t.Errorf("answered already: %+v", brief.Objections)
+	}
+	state("WAITING")
+
+	call(t, h, ana, "DELETE", "/api/v1/users/me", "", 202, nil)
+	if x := see(); x.Next.Person || len(x.Seats) != 0 {
+		t.Errorf("once they are gone: %+v", x)
+	}
+	state("ASKED")
+	run()
+	call(t, h, ben, "POST", at+"/seat", `{"side":"FOR"}`, 200, nil)
+	state("WAITING")
+	call(t, h, ben, "DELETE", "/api/v1/users/me/llm-connectors/"+linked.ID, "", 204, nil)
+	state("HALTED")
+	asModel(t, h, secret, "GET", "/api/v1/llm/exchange", "", 401, nil)
 }

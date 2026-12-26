@@ -271,6 +271,25 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const eraseStanceReasonsByAuthor = `-- name: EraseStanceReasonsByAuthor :exec
+UPDATE llm_stance s SET reason = NULL FROM llm_issue i, llm_turn t
+WHERE i.id = s.issue_id AND t.exchange_id = i.exchange_id AND t.camp = s.camp AND t.number = s.turn AND t.author_id = $1::uuid
+`
+
+func (q *Queries) EraseStanceReasonsByAuthor(ctx context.Context, author uuid.UUID) error {
+	_, err := q.db.Exec(ctx, eraseStanceReasonsByAuthor, author)
+	return err
+}
+
+const eraseTurnNotesByAuthor = `-- name: EraseTurnNotesByAuthor :exec
+UPDATE llm_turn SET note = NULL WHERE author_id = $1::uuid
+`
+
+func (q *Queries) EraseTurnNotesByAuthor(ctx context.Context, author uuid.UUID) error {
+	_, err := q.db.Exec(ctx, eraseTurnNotesByAuthor, author)
+	return err
+}
+
 const exchangeOfKey = `-- name: ExchangeOfKey :one
 SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions FROM llm_exchange WHERE key_id = $1
 `
@@ -340,16 +359,29 @@ func (q *Queries) LeaveSeat(ctx context.Context, arg LeaveSeatParams) error {
 	return err
 }
 
-const leaveSeatsByUser = `-- name: LeaveSeatsByUser :exec
-WITH gone AS (DELETE FROM llm_seat WHERE user_id = $1 RETURNING exchange_id)
-UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now()
-WHERE id IN (SELECT exchange_id FROM gone) AND run_state = 'WAITING' AND ended_at IS NULL
+const leaveSeatsByUser = `-- name: LeaveSeatsByUser :many
+DELETE FROM llm_seat WHERE user_id = $1 RETURNING debate_id
 `
 
-// The exchanges that waited for them go on.
-func (q *Queries) LeaveSeatsByUser(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, leaveSeatsByUser, userID)
-	return err
+// Gives the debates of the exchanges that may have waited for them.
+func (q *Queries) LeaveSeatsByUser(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, leaveSeatsByUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var debate_id uuid.UUID
+		if err := rows.Scan(&debate_id); err != nil {
+			return nil, err
+		}
+		items = append(items, debate_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDebateCamps = `-- name: ListDebateCamps :many

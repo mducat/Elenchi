@@ -39,11 +39,16 @@ ON CONFLICT (exchange_id, user_id) DO UPDATE SET side = EXCLUDED.side;
 -- name: LeaveSeat :exec
 DELETE FROM llm_seat WHERE exchange_id = $1 AND user_id = $2;
 
--- name: LeaveSeatsByUser :exec
--- The exchanges that waited for them go on.
-WITH gone AS (DELETE FROM llm_seat WHERE user_id = $1 RETURNING exchange_id)
-UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now()
-WHERE id IN (SELECT exchange_id FROM gone) AND run_state = 'WAITING' AND ended_at IS NULL;
+-- name: LeaveSeatsByUser :many
+-- Gives the debates of the exchanges that may have waited for them.
+DELETE FROM llm_seat WHERE user_id = $1 RETURNING debate_id;
+
+-- name: EraseTurnNotesByAuthor :exec
+UPDATE llm_turn SET note = NULL WHERE author_id = sqlc.arg('author')::uuid;
+
+-- name: EraseStanceReasonsByAuthor :exec
+UPDATE llm_stance s SET reason = NULL FROM llm_issue i, llm_turn t
+WHERE i.id = s.issue_id AND t.exchange_id = i.exchange_id AND t.camp = s.camp AND t.number = s.turn AND t.author_id = sqlc.arg('author')::uuid;
 
 -- name: ListSidesOfClaims :many
 -- Who wrote the claims of an exchange, by their first version, the first time that each was said.

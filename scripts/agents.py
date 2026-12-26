@@ -464,7 +464,7 @@ class Elenchi:
     def must(self, method, path, body=None):
         code, out = self.call(method, path, body)
         if code >= 400:
-            raise Stop(f"Elenchi refuse : {out.get('message', code)}")
+            raise (Unreachable if code >= 500 or code == 429 else Stop)(f"Elenchi refuse : {out.get('message', code)}")
         return out
 
 

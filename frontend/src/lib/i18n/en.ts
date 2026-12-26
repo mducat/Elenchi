@@ -1609,6 +1609,8 @@ export const en = {
 	'turn.about': 'About:',
 	'turn.against': { one: '{n} objection to answer', other: '{n} objections to answer' },
 	'turn.toYour': 'To your thesis:',
+	'turn.toYourWord': 'To your definition of “{x}”:',
+	'turn.grants': 'You grant {n} claims already, the most in a turn.',
 	'turn.reply': 'Your answer',
 	'turn.partly': 'It is partly right',
 	'turn.granted': 'What you grant it',

@@ -3847,6 +3847,7 @@ components:
         claim: {$ref: '#/components/schemas/ClaimRef'}
         by: {type: string, description: 'FOR, AGAINST or the name of a camp'}
         thesis: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: The thesis of this side that it aims at}
+        concept: {type: string, description: 'The word that `thesis` defines, if it is a definition: answered without a `step`'}
     PersonThesis:
       type: object
       required: [claim, by, worn]
@@ -5564,7 +5565,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis)'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, or the debate'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

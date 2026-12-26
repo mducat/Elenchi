@@ -42,7 +42,7 @@
 	}));
 
 	/** Whether the reader can speak for the camp that they add: they hold one at most. */
-	const canHold = $derived(!x.next || !x.seats.some((s) => s.by === session.handle));
+	const canHold = $derived(!x.next ? !x.led : !x.led && !x.seats.some((s) => s.by === session.handle));
 	const holder = (camp: string) => x.next && x.seats.find((s) => s.side === camp);
 	const says = (g: Concession) => t(`camps.gave.${g.kind}`);
 

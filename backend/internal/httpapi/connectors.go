@@ -235,6 +235,9 @@ func (s *Server) UnlinkConnector(ctx context.Context, req api.UnlinkConnectorReq
 		if err := q.LockOutConnector(ctx, req.ConnectorId); err != nil {
 			return err
 		}
+		if err := q.HaltPausedRuns(ctx, req.ConnectorId); err != nil {
+			return err
+		}
 		return q.HaltOtherRuns(ctx, db.HaltOtherRunsParams{Connector: req.ConnectorId, Waiting: true})
 	})
 	if err != nil {

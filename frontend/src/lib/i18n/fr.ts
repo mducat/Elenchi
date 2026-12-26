@@ -1607,6 +1607,8 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'turn.about': 'À propos de :',
 	'turn.against': { one: '{n} objection à laquelle répondre', other: '{n} objections auxquelles répondre' },
 	'turn.toYour': 'À votre thèse :',
+	'turn.toYourWord': 'À votre définition de « {x} » :',
+	'turn.grants': 'Vous admettez déjà {n} affirmations, le plus possible en un tour.',
 	'turn.reply': 'Votre réponse',
 	'turn.partly': 'Elle a en partie raison',
 	'turn.granted': 'Ce que vous lui accordez',

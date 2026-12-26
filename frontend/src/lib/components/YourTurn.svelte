@@ -11,6 +11,7 @@
 	let { exchange: x, side, onchange }: { exchange: Exchange; side?: string; onchange: () => Promise<void> } = $props();
 
 	const MOST = 5; // texts in a turn
+	const GRANTS = 6; // claims of the others admitted in a turn
 	const FIRST = 4; // theses of the others shown, until the reader asks for the rest
 	const next = $derived(x.next!);
 	let turn = $state<PersonTurn | null>(null);
@@ -19,7 +20,8 @@
 	let whole = $state(false);
 
 	interface Draft {
-		replies: Record<string, { text: string; partly: boolean; granted: string; thesis: string }>; // by objection
+		replies: Record<string, { text: string; partly: boolean; granted: string }>; // by objection
+		wordings: Record<string, string>; // by thesis of this side: two objections to one word it again together
 		objections: Record<string, string>; // by thesis of the others
 		admitted: Record<string, boolean>;
 		theses: { text: string; about: string }[];
@@ -27,7 +29,7 @@
 		stances: Record<string, { holds: '' | 'yes' | 'no'; reason: string }>; // by point at stake
 		note: string;
 	}
-	const empty = (): Draft => ({ replies: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, note: '' });
+	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, note: '' });
 	let draft = $state<Draft>(empty());
 	const kept = $derived(`elenchi.turn.${x.id}.${next.number}`);
 
@@ -41,7 +43,10 @@
 			} catch {
 				/* storage unavailable */
 			}
-			for (const o of got.objections) from.replies[o.id] ??= { text: '', partly: false, granted: '', thesis: o.thesis.text };
+			for (const o of got.objections) {
+				from.replies[o.id] ??= { text: '', partly: false, granted: '' };
+				from.wordings[o.thesis.id] ??= o.thesis.text;
+			}
 			for (const i of x.issues) from.stances[i.id] ??= { holds: '', reason: '' };
 			if (next.phase === 'DEFINE' ? !from.meanings.length : !got.mine.length && !from.theses.length) add(from);
 			whole = got.others.slice(FIRST).some((o) => o.claim.id in from.objections || from.admitted[o.claim.id]);
@@ -75,8 +80,8 @@
 		const say = (key: string, text: string, m: Omit<TurnMessage, 'text'>) => text.trim() && out.push({ key, m: { ...m, text: text.trim() } });
 		for (const o of turn.objections) {
 			const r = draft.replies[o.id];
-			const thesis = r.thesis.trim();
-			say(o.id, r.text, { kind: 'REPLY', target: o.id, step: r.partly ? { granted: r.granted.trim() || undefined, thesis: thesis && thesis !== o.thesis.text ? thesis : undefined } : {} });
+			const thesis = draft.wordings[o.thesis.id].trim();
+			say(o.id, r.text, { kind: 'REPLY', target: o.id, step: o.concept ? undefined : r.partly ? { granted: r.granted.trim() || undefined, thesis: thesis && thesis !== o.thesis.text ? thesis : undefined } : {} });
 		}
 		for (const o of turn.others) if (!draft.admitted[o.claim.id]) say(o.claim.id, draft.objections[o.claim.id] ?? '', { kind: 'OBJECTION', target: o.claim.id });
 		draft.theses.forEach((n, i) => {
@@ -148,7 +153,7 @@
 			{#if turn.asks.length}
 				<div class="asked">
 					<h3 id="asked-h">{t('turn.asked')}</h3>
-					<ul aria-labelledby="asked-h">{#each turn.asks as a (a.text)}<li>{a.text}{#if a.claim}<br /><span class="muted">{t('turn.about')} {@render claim(a.claim)}</span>{/if}</li>{/each}</ul>
+					<ul aria-labelledby="asked-h">{#each turn.asks as a, i (i)}<li>{a.text}{#if a.claim}<br /><span class="muted">{t('turn.about')} {@render claim(a.claim)}</span>{/if}</li>{/each}</ul>
 				</div>
 			{/if}
 
@@ -159,13 +164,13 @@
 						{#each turn.objections as o (o.id)}
 							{@const r = draft.replies[o.id]}
 							<li>
-								<p class="muted">{t('turn.toYour')} {@render claim(o.thesis)}</p>
+								<p class="muted">{o.concept ? t('turn.toYourWord', { x: o.concept }) : t('turn.toYour')} {@render claim(o.thesis)}</p>
 								<p id="objection-{o.id}" class="claim"><strong>{by(o.by)}</strong>{' : '}{@render claim(o.claim)}</p>
 								<label>{t('turn.reply')}<textarea rows="2" minlength="3" maxlength="500" aria-describedby="objection-{o.id}" required={r.partly} bind:value={r.text}></textarea></label>
-								<label class="check"><input type="checkbox" bind:checked={r.partly} /> {t('turn.partly')}</label>
+								{#if !o.concept}<label class="check"><input type="checkbox" bind:checked={r.partly} /> {t('turn.partly')}</label>{/if}
 								{#if r.partly}
 									<label>{t('turn.granted')}<textarea rows="2" minlength="3" maxlength="500" bind:value={r.granted}></textarea></label>
-									<label>{t('turn.now')}<textarea rows="2" minlength="3" maxlength="500" bind:value={r.thesis}></textarea></label>
+									<label>{t('turn.now')}<textarea rows="2" minlength="3" maxlength="500" bind:value={draft.wordings[o.thesis.id]}></textarea></label>
 								{/if}
 								{@render no(o.id)}
 							</li>
@@ -185,13 +190,14 @@
 								{#if o.reply}<p class="muted">{t('turn.answered')} {@render claim(o.reply)}</p>{/if}
 								<div class="row">
 									{#if !o.worn && !lastWord && !updating}<button type="button" aria-describedby="other-{id}" aria-expanded={id in draft.objections} onclick={() => { if (id in draft.objections) delete draft.objections[id]; else { draft.objections[id] = ''; delete draft.admitted[id]; } }}>{t('turn.object')}</button>{/if}
-									<button type="button" aria-describedby="other-{id}" aria-pressed={!!draft.admitted[id]} onclick={() => { if (draft.admitted[id]) delete draft.admitted[id]; else { draft.admitted[id] = true; delete draft.objections[id]; } }}>{t('turn.admit')}</button>
+									<button type="button" aria-describedby="other-{id}" aria-pressed={!!draft.admitted[id]} disabled={!draft.admitted[id] && granted.length >= GRANTS} onclick={() => { if (draft.admitted[id]) delete draft.admitted[id]; else { draft.admitted[id] = true; delete draft.objections[id]; } }}>{t('turn.admit')}</button>
 								</div>
 								{#if id in draft.objections}<label>{t('turn.objection')}<textarea rows="2" minlength="3" maxlength="500" required bind:value={draft.objections[id]}></textarea></label>{/if}
 								{@render no(id)}
 							</li>
 						{/each}
 					</ul>
+					{#if granted.length >= GRANTS}<p class="muted">{t('turn.grants', { n: GRANTS })}</p>{/if}
 					{#if !whole && turn.others.length > FIRST}<button type="button" onclick={() => (whole = true)}>{t('turn.rest', { n: turn.others.length - FIRST })}</button>{/if}
 				</div>
 			{/if}

@@ -14,6 +14,7 @@ import (
 	"elenchi/internal/db"
 	"elenchi/internal/i18n"
 	"elenchi/internal/pg"
+	"elenchi/internal/snapshot"
 	"elenchi/internal/store"
 )
 
@@ -81,34 +82,40 @@ func sideName(next api.LLMNextTurn) string {
 // settleRun has the exchange in progress in a debate leave the connector that runs it while it waits for a person, and
 // go back to it afterwards. It gives who it waits for, if anybody.
 func settleRun(ctx context.Context, q *db.Queries, d db.Debate) (*db.ListDebateSeatsRow, error) {
-	rows, err := q.ListExchanges(ctx, d.ID)
-	if err != nil || len(rows) == 0 || rows[0].LlmExchange.EndedAt.Valid {
+	x, to, err := waiting(ctx, q, d)
+	if err != nil || x == uuid.Nil {
 		return nil, err
 	}
+	if to != nil {
+		return to, q.PauseRun(ctx, x)
+	}
+	return nil, q.ResumeRun(ctx, x)
+}
+
+// waiting gives the exchange in progress in a debate, if any, and the person that it waits for.
+func waiting(ctx context.Context, q *db.Queries, d db.Debate) (uuid.UUID, *db.ListDebateSeatsRow, error) {
+	rows, err := q.ListExchanges(ctx, d.ID)
+	if err != nil || len(rows) == 0 || rows[0].LlmExchange.EndedAt.Valid {
+		return uuid.Nil, nil, err
+	}
 	if d, err = q.GetDebate(ctx, d.ID); err != nil { // its first step may just be over
-		return nil, err
+		return uuid.Nil, nil, err
 	}
 	x := rows[0].LlmExchange
 	turns, err := turnsOf(ctx, q, x)
 	if err != nil {
-		return nil, err
+		return uuid.Nil, nil, err
 	}
 	camps, err := campsOf(ctx, q, x)
 	if err != nil {
-		return nil, err
+		return uuid.Nil, nil, err
 	}
 	seats, err := seatsOf(ctx, q, x)
 	if err != nil {
-		return nil, err
+		return uuid.Nil, nil, err
 	}
 	to, err := waitedFor(ctx, q, x, turnAfter(x, turns, sidesOf(x, camps), debateSettings(d).Defining), len(turns), seats)
-	if err != nil {
-		return nil, err
-	}
-	if to != nil {
-		return to, q.PauseRun(ctx, x.ID)
-	}
-	return nil, q.ResumeRun(ctx, x.ID)
+	return x.ID, to, err
 }
 
 // takeSeat has a person hold a side, unless somebody does or they hold another one.
@@ -179,6 +186,10 @@ func (s *Server) TakeSeat(ctx context.Context, req api.TakeSeatRequestObject) (a
 		if !v.CanDefend {
 			return errForbidden("cannot_defend", "whoever started this exchange, or runs the debate, can hold a side of it")
 		}
+		_, before, err := waiting(ctx, q, d)
+		if err != nil {
+			return err
+		}
 		camps, err := campsOf(ctx, q, r.LlmExchange)
 		if err != nil {
 			return err
@@ -189,8 +200,7 @@ func (s *Server) TakeSeat(ctx context.Context, req api.TakeSeatRequestObject) (a
 		if err := takeSeat(ctx, q, r.LlmExchange, u.ID, req.Body.Side); err != nil {
 			return err
 		}
-		_, err = settleRun(ctx, q, d)
-		return err
+		return passOn(ctx, q, d, pg.UUID(u.ID), before)
 	})
 	if err != nil {
 		return nil, err
@@ -200,6 +210,10 @@ func (s *Server) TakeSeat(ctx context.Context, req api.TakeSeatRequestObject) (a
 
 func (s *Server) LeaveSeat(ctx context.Context, req api.LeaveSeatRequestObject) (api.LeaveSeatResponseObject, error) {
 	x, err := s.onExchange(ctx, req.DebateId, req.ExchangeId, func(q *db.Queries, d db.Debate, u db.AppUser, r db.ListExchangesRow, v api.LLMExchange) error {
+		_, before, err := waiting(ctx, q, d)
+		if err != nil {
+			return err
+		}
 		seats, err := seatsOf(ctx, q, r.LlmExchange)
 		if err != nil {
 			return err
@@ -219,8 +233,7 @@ func (s *Server) LeaveSeat(ctx context.Context, req api.LeaveSeatRequestObject) 
 		if err := q.LeaveSeat(ctx, db.LeaveSeatParams{ExchangeID: v.Id, UserID: seats[at].UserID}); err != nil {
 			return err
 		}
-		_, err = settleRun(ctx, q, d)
-		return err
+		return passOn(ctx, q, d, pg.UUID(u.ID), before)
 	})
 	if err != nil {
 		return nil, err
@@ -362,11 +375,12 @@ func (s *Server) GetPersonTurn(ctx context.Context, req api.GetPersonTurnRequest
 			}
 		}
 	}
+	concepts, err := conceptsOf(ctx, q, d.ID, snap)
+	if err != nil {
+		return nil, err
+	}
+	out.Objections = againstWords(snap, concepts, me, by)
 	if v.Next.Phase == api.PhaseDefine {
-		concepts, err := conceptsOf(ctx, q, d.ID, snap)
-		if err != nil {
-			return nil, err
-		}
 		for _, c := range concepts {
 			for _, m := range c.meanings {
 				if who := sides[m.first.String()]; who != "" && who != me {
@@ -420,6 +434,33 @@ func (s *Server) GetPersonTurn(ctx context.Context, req api.GetPersonTurnRequest
 	}
 	slices.SortStableFunc(out.Others, func(a, b api.PersonThesis) int { return ranks[a.Claim.Id] - ranks[b.Claim.Id] })
 	return out, nil
+}
+
+// againstWords lists the objections to the definitions of a side that it did not answer.
+func againstWords(snap *snapshot.Snapshot, concepts []debateConcept, me string, by func(uuid.UUID) string) []api.PersonObjection {
+	find, statements := argumentation.Finder(snap), snap.StatementByID()
+	out := []api.PersonObjection{}
+	for _, c := range concepts {
+		for _, m := range c.meanings {
+			if by(uuid.MustParse(m.claim)) != me {
+				continue
+			}
+			for _, k := range snap.Conflicts {
+				from := find(k.SourceStatementID)
+				if !kept(k.Status) || from == "" || find(k.TargetStatementID) != m.claim || by(uuid.MustParse(from)) == me {
+					continue
+				}
+				if slices.ContainsFunc(snap.Conflicts, func(r snapshot.Conflict) bool {
+					said := find(r.SourceStatementID)
+					return kept(r.Status) && said != "" && find(r.TargetStatementID) == from && by(uuid.MustParse(said)) == me
+				}) {
+					continue
+				}
+				out = append(out, api.PersonObjection{Id: uuid.MustParse(k.ID), Claim: *claimRef(statements, from), By: by(uuid.MustParse(from)), Thesis: *claimRef(statements, m.claim), Concept: &c.Name})
+			}
+		}
+	}
+	return out
 }
 
 // personClaims tells which claims a person wrote for a side of an exchange, by the first version of each.

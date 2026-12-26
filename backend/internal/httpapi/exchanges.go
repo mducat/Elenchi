@@ -661,13 +661,14 @@ func (s *Server) endTurn(ctx context.Context, q *db.Queries, d db.Debate, key db
 	if x.Led != nil {
 		return goOn(ctx, q, d, by)
 	}
-	return passOn(ctx, q, d, by)
+	return passOn(ctx, q, d, by, nil)
 }
 
-// passOn settles where the exchange in progress in a debate runs, and tells the person whose turn it is, if it is one's.
-func passOn(ctx context.Context, q *db.Queries, d db.Debate, by uuid.NullUUID) error {
+// passOn settles where the exchange in progress in a debate runs, and tells the person whose turn it is, if it is one's,
+// unless the same turn waited for them before.
+func passOn(ctx context.Context, q *db.Queries, d db.Debate, by uuid.NullUUID, before *db.ListDebateSeatsRow) error {
 	to, err := settleRun(ctx, q, d)
-	if err != nil || to == nil {
+	if err != nil || to == nil || before != nil && before.UserID == to.UserID {
 		return err
 	}
 	return notify.Send(ctx, q, notify.Notification{To: pg.UUID(to.UserID), Type: notify.YourTurn, DebateID: d.ID, SubjectType: "debate", SubjectID: d.ID, Actor: by})
@@ -682,7 +683,7 @@ func goOn(ctx context.Context, q *db.Queries, d db.Debate, by uuid.NullUUID) err
 	if err != nil {
 		return err
 	}
-	return passOn(ctx, q, larger, by)
+	return passOn(ctx, q, larger, by, nil)
 }
 
 func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {

@@ -210,7 +210,7 @@ export interface Exchange {
 /** What a person needs to speak for the side they hold. `side` and `by`: FOR, AGAINST or the name of a camp. */
 export interface PersonTurn {
 	number: number; side: string; answer?: ClaimRef; asks: { to: string; claim?: ClaimRef; text: string }[];
-	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef }[];
+	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef; concept?: string }[];
 	/** `worn`: it was answered enough, and can only be granted. */
 	others: { claim: ClaimRef; by: string; concept?: string; reply?: ClaimRef; worn: boolean }[];
 	mine: ClaimRef[];

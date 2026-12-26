@@ -39,6 +39,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0032` | What a side of an exchange grants to the other |
 | `0033` | The wordings of a question, and those proposed |
 | `0034` | The steps of a thesis: the objection answered, the words, the wording from there on, what is granted and when |
+| `0035` | The camps of an exchange, the issues that set them apart, and where each stands on them over time |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

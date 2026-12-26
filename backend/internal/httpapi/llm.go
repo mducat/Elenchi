@@ -574,14 +574,14 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			}
 			mine := func(x db.LlmProposal) bool { return x.KeyID == key.ID }
 			if turn != nil {
-				mine = func(x db.LlmProposal) bool { return x.Role == turn.stored() }
+				mine = func(x db.LlmProposal) bool { return x.Role == turn.stored() && x.Camp == turn.camp() }
 			}
 			if thesis, err = stepOn(ctx, q, d, snap, o, target, *step, mine, proposals); err != nil {
 				return err
 			}
 		}
 		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
-			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored()})
+			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored(), Camp: turn.camp()})
 		if err != nil || !among {
 			return err
 		}
@@ -598,7 +598,7 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 				return err
 			}
 		}
-		if turn == nil || turn.exchange.StatementID.Valid {
+		if turn == nil || turn.exchange.StatementID.Valid || turn.exchange.Camps {
 			return nil
 		}
 		return q.SetExchangeAnswer(ctx, db.SetExchangeAnswerParams{ID: turn.exchange.ID, StatementID: p.StatementID})
@@ -794,7 +794,7 @@ func llmClaims(ctx context.Context, q *db.Queries, claims []uuid.UUID) (map[uuid
 	rows, err := q.ListLLMClaims(ctx, claims)
 	out := map[uuid.UUID]*string{}
 	for _, r := range rows {
-		name := inRole(ctx, r.Model, r.Role.String)
+		name := inRole(ctx, r.Model, r.Role.String, r.Camp.String)
 		out[r.CanonicalID] = &name
 	}
 	return out, err

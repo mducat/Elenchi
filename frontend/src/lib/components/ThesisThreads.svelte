@@ -6,9 +6,9 @@
 	import { before, campOf, changes, colours, families } from '$lib/theses';
 	import type { Standing, Thesis, ThesisObjection } from '$lib/types';
 
-	let { theses, standing, chosen, onchoose }: { theses: Thesis[]; standing: Standing | null; chosen: string; onchoose: (id: string) => void } = $props();
+	let { theses, standing, named, chosen, onchoose }: { theses: Thesis[]; standing: Standing | null; named?: string[]; chosen: string; onchoose: (id: string) => void } = $props();
 
-	const colour = $derived(colours(theses));
+	const colour = $derived(colours(theses, named));
 	const by = $derived(new Map(theses.map((x) => [x.id, x])));
 	const shown = $derived(by.get(chosen));
 	/** The objection beside a step is the one that the next step answers. Those that wait come last. */

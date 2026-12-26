@@ -184,12 +184,17 @@ export interface LlmProposal {
 	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
-/** Three agents that debate in turn, run by scripts/agents.py. */
-export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR';
+/** Agents that debate in turn, run by scripts/agents.py: for and against an answer, or several camps. */
+export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
-	max_turns: number; turns: { number: number; role: LlmRole; written: number; note?: string; directions: string[]; granted: ClaimRef[]; created_at: string }[];
-	next?: { number: number; role: LlmRole; phase: 'DEFINE' | 'ARGUE'; last: boolean };
+	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; directions: string[]; granted: ClaimRef[]; created_at: string }[];
+	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean };
+	between_camps: boolean; can_join?: boolean;
+	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
+	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number }[];
+	/** What sets the camps apart. `stances`: every one that they took, in order. */
+	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */

@@ -7,6 +7,7 @@
 	import DebateMap from '$lib/components/DebateMap.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
 	import PointDot from '$lib/components/PointDot.svelte';
+	import { joined } from '$lib/camps';
 	import ThesisLanes from '$lib/components/ThesisLanes.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import TrustIndicator from '$lib/components/TrustIndicator.svelte';
@@ -21,15 +22,15 @@
 
 	let debate = $state<Debate | null>(null);
 	readOnlyWhen(() => closedBy(debate));
-	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[]; theses: Thesis[] }
+	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[]; theses: Thesis[]; camps: string[] }
 	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');
 	let wanted = $state(page.url.searchParams.has('threads'));
 	const threads = $derived(wanted && !!shown?.theses.length); // two theses at a time, instead of the map
 
 	const fetchMap = async (): Promise<Loaded> => {
-		const [graph, standing, words, theses] = await Promise.all([api.graph(id), api.standing(id).catch(() => null), api.concepts(id).catch(() => null), api.theses(id).catch(() => [])]);
-		return { graph, standing, concepts: words?.concepts ?? [], theses };
+		const [graph, standing, words, theses, exchanges] = await Promise.all([api.graph(id), api.standing(id).catch(() => null), api.concepts(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => [])]);
+		return { graph, standing, concepts: words?.concepts ?? [], theses, camps: exchanges[0] ? joined(exchanges[0]).map((c) => c.name) : [] };
 	};
 	$effect(() => {
 		void id;
@@ -284,7 +285,7 @@
 			{#if !reading}
 				{#if !error}<Skeleton variant="nodes" />{/if}
 			{:else if threads}
-				<ThesisLanes theses={shown!.theses} debateId={id} />
+				<ThesisLanes theses={shown!.theses} debateId={id} named={shown!.camps} between={page.url.searchParams.get('camps') ?? ''} />
 			{:else if !reading.theses.length && !reading.loose.length}
 				<div class="empty">
 					<p>{t('graph.empty')}</p>

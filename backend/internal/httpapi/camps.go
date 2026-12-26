@@ -1,0 +1,312 @@
+package httpapi
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	api "elenchi/internal/apigen"
+	"elenchi/internal/argumentation"
+	"elenchi/internal/auth"
+	"elenchi/internal/db"
+	"elenchi/internal/pg"
+	"elenchi/internal/snapshot"
+	"elenchi/internal/store"
+)
+
+// An exchange between camps: each defends one possible answer, and none is for or against by itself. The
+// moderator names them when it opens, then raises the issues that set them apart, on which each says where
+// it stands and changes its mind. When nobody holds a position that the debate leaves open, the moderator
+// proposes one more camp, which joins only if a person wants it to.
+
+const (
+	minCamps   = 2
+	maxCamps   = 4 // from there, nobody follows who answers whom
+	maxIssues  = 8
+	mostTurns  = 80 // of an exchange that camps joined
+	moreRounds = 3  // turns of each camp, once one joined an exchange that was over
+)
+
+func campsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.LlmCamp, error) {
+	all, err := q.ListDebateCamps(ctx, x.DebateID)
+	return slices.DeleteFunc(all, func(c db.LlmCamp) bool { return c.ExchangeID != x.ID }), err
+}
+
+func toCamp(c db.LlmCamp, snap *snapshot.Snapshot) api.LLMCamp {
+	v := api.LLMCamp{Number: int(c.Number), Name: c.Name, Text: c.Text, Why: pg.StrPtr(c.Why), Joined: c.JoinedAt.Valid, AfterTurn: int(c.AfterTurn)}
+	if v.Joined { // its words may have been changed, hidden or withdrawn since
+		v.Text, v.Answer = "", claimRef(snap.StatementByID(), claimNow(c.StatementID, snap))
+		if v.Answer != nil {
+			v.Text = v.Answer.Text
+		}
+	}
+	return v
+}
+
+// issuesOf reads what sets the camps of each exchange of a debate apart, and where they stand.
+func issuesOf(ctx context.Context, q *db.Queries, debate uuid.UUID) (map[uuid.UUID][]api.LLMIssue, error) {
+	issues, err := q.ListDebateIssues(ctx, debate)
+	if err != nil || len(issues) == 0 {
+		return nil, err
+	}
+	stances, err := q.ListDebateStances(ctx, debate)
+	out := map[uuid.UUID][]api.LLMIssue{}
+	for _, i := range issues {
+		v := api.LLMIssue{Id: i.ID, Text: i.Text, Turn: int(i.Turn), Stances: []api.LLMStance{}}
+		for _, s := range stances {
+			if s.IssueID == i.ID {
+				v.Stances = append(v.Stances, api.LLMStance{Camp: s.Camp, Holds: s.Holds, Reason: pg.StrPtr(s.Reason), Turn: int(s.Turn)})
+			}
+		}
+		out[i.ExchangeID] = append(out[i.ExchangeID], v)
+	}
+	return out, err
+}
+
+// campName is how a camp is called. It is read between brackets, after the name of the model.
+func campName(name string) string {
+	return strings.Join(strings.Fields(strings.NewReplacer("(", " ", ")", " ").Replace(name)), " ")
+}
+
+// addCamp has a camp take part, or only proposes it. `by` is the key of the moderator, if the words are its own.
+func (s *Server) addCamp(ctx context.Context, q *db.Queries, d db.Debate, x db.LlmExchange, camps []db.LlmCamp, turns int, c api.LLMCampCreate, joins bool, actor uuid.UUID, by *db.LlmKey) ([]db.LlmCamp, error) {
+	name, text, why := campName(c.Name), strings.Join(strings.Fields(c.Text), " "), ""
+	if c.Why != nil {
+		why = strings.TrimSpace(*c.Why)
+	}
+	if len([]rune(name)) < 2 || len([]rune(text)) < minProposal {
+		return nil, errBadRequest("invalid_text", "a camp has a name and defends an answer")
+	}
+	number := 1
+	for _, o := range camps {
+		if strings.EqualFold(o.Name, name) {
+			return nil, errConflict("camp_there", "a camp already has this name")
+		}
+		number = max(number, int(o.Number)+1)
+	}
+	p := db.AddCampParams{ExchangeID: x.ID, DebateID: d.ID, Number: int32(number), Name: name, Text: text, Why: pg.Text(why), AfterTurn: int32(turns)}
+	made := db.LlmCamp{ExchangeID: x.ID, Number: p.Number, Name: name}
+	if joins {
+		if len(sidesOf(x, camps)) >= maxCamps {
+			return nil, errConflict("enough_camps", "an exchange has four camps at most")
+		}
+		answer, err := s.campAnswer(ctx, q, d, text, actor, by)
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(camps, func(o db.LlmCamp) bool { return o.StatementID == answer }) {
+			return nil, errConflict("answer_taken", "another camp already defends this answer")
+		}
+		p.StatementID, made.StatementID, made.JoinedAt = answer, answer, pgtype.Timestamptz{Valid: true}
+	}
+	return append(slices.Clone(camps), made), q.AddCamp(ctx, p)
+}
+
+// campAnswer finds the possible answer with some words, or adds it to the debate. It gives its first version.
+func (s *Server) campAnswer(ctx context.Context, q *db.Queries, d db.Debate, text string, actor uuid.UUID, by *db.LlmKey) (uuid.NullUUID, error) {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return uuid.NullUUID{}, err
+	}
+	claim, err := claimWorded(ctx, q, snap, d, text)
+	if err != nil {
+		return uuid.NullUUID{}, err
+	}
+	if slices.Contains(argumentation.AnswerIDs(snap), claim) {
+		return pg.UUID(uuid.MustParse(snap.StatementByID()[claim].CanonicalID)), nil
+	}
+	u, err := q.GetUser(ctx, actor)
+	if err != nil {
+		return uuid.NullUUID{}, err
+	}
+	if by == nil {
+		st, _, err := s.addProposal(ctx, q, d, u, db.LlmProposal{Gap: string(api.LLMGapKindANSWER), Text: text})
+		return st.CanonicalID, err
+	}
+	p, err := q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: by.ID,
+		Gap: string(api.LLMGapKindANSWER), Text: text, Role: pg.Text(string(api.RoleModerator))})
+	if err != nil {
+		return uuid.NullUUID{}, err
+	}
+	_, st, err := s.publish(ctx, q, d, u, p)
+	return st.CanonicalID, err
+}
+
+// nameCamps is for the moderator: who debates when it opens, then who is missing.
+func (s *Server) nameCamps(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, t *turn, named []api.LLMCampCreate) error {
+	opens := len(t.turns) == 0
+	switch {
+	case len(named) == 0:
+		return nil
+	case !opens && (len(named) > 1 || len(t.sides) >= maxCamps):
+		return errConflict("enough_camps", "one camp at a time is proposed, and an exchange has four at most")
+	case !opens:
+		if err := q.DropProposedCamp(ctx, t.exchange.ID); err != nil {
+			return err
+		}
+	case len(named) < minCamps:
+		return errBadRequest("too_few_camps", "two camps at least debate")
+	}
+	camps := slices.DeleteFunc(slices.Clone(t.camps), func(c db.LlmCamp) bool { return !c.JoinedAt.Valid })
+	for _, c := range named {
+		var err error
+		if camps, err = s.addCamp(ctx, q, d, t.exchange, camps, len(t.turns)+1, c, opens, key.UserID, &key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func raiseIssues(ctx context.Context, q *db.Queries, d db.Debate, t *turn, texts []string) error {
+	all, err := issuesOf(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	said := []string{}
+	for _, i := range all[t.exchange.ID] {
+		said = append(said, strings.ToLower(i.Text))
+	}
+	for _, text := range texts {
+		text = strings.Join(strings.Fields(text), " ")
+		if slices.Contains(said, strings.ToLower(text)) {
+			continue
+		}
+		if len(said) == maxIssues {
+			return errConflict("enough_issues", "eight issues at most: go further into those")
+		}
+		said = append(said, strings.ToLower(text))
+		if err := q.AddIssue(ctx, db.AddIssueParams{ID: uuid.New(), ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(len(said)), Text: text, Turn: int32(t.next.Number)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func takeStances(ctx context.Context, q *db.Queries, d db.Debate, t *turn, stances []api.LLMStanceCreate) error {
+	all, err := issuesOf(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	for n, st := range stances {
+		at := slices.IndexFunc(all[t.exchange.ID], func(i api.LLMIssue) bool { return i.Id == st.Issue })
+		if at < 0 || slices.ContainsFunc(stances[:n], func(o api.LLMStanceCreate) bool { return o.Issue == st.Issue }) {
+			return errBadRequest("not_an_issue", "say once where you stand on an issue of the exchange")
+		}
+		same := false
+		for _, was := range all[t.exchange.ID][at].Stances {
+			if was.Camp == *t.next.Camp {
+				same = was.Holds == st.Holds
+			}
+		}
+		if same {
+			continue
+		}
+		reason := ""
+		if st.Reason != nil {
+			reason = strings.TrimSpace(*st.Reason)
+		}
+		if err := q.AddStance(ctx, db.AddStanceParams{IssueID: st.Issue, Camp: *t.next.Camp, Turn: int32(t.next.Number), Holds: st.Holds, Reason: pg.Text(reason)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// longer tells how many turns an exchange has once a camp joined its n others, so that these speak as much as planned.
+func longer(limit, over, n int, ended bool) int {
+	if ended { // some rounds, what the moderator says between them, and its summary
+		return over + moreRounds*(n+1) + 2
+	}
+	return limit + (limit-over+n)/(n+1)
+}
+
+func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestObject) (api.JoinExchangeResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.unconcluded(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	if (req.Body.Proposed == nil) == (req.Body.Camp == nil) {
+		return nil, errBadRequest("which_camp", "choose the camp proposed, or name another")
+	}
+	var out api.JoinExchange200JSONResponse
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		if d, err = q.LockDebate(ctx, d.ID); err != nil {
+			return err
+		}
+		all, err := s.exchangesOf(ctx, q, d)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(all, func(v api.LLMExchange) bool { return v.Id == req.ExchangeId }) {
+			return errNotFound("exchange")
+		}
+		if all[0].Id != req.ExchangeId || all[0].CanJoin == nil || !*all[0].CanJoin {
+			return errForbidden("cannot_join", "whoever started the latest exchange, or runs the debate, can add a camp while it has fewer than four")
+		}
+		rows, err := q.ListExchanges(ctx, d.ID)
+		if err != nil {
+			return err
+		}
+		x := rows[0].LlmExchange
+		camps, err := campsOf(ctx, q, x)
+		if err != nil {
+			return err
+		}
+		// Its words are the moderator's, unless a person wrote them.
+		c, by := api.LLMCampCreate{}, (*db.LlmKey)(nil)
+		if req.Body.Camp != nil {
+			c = *req.Body.Camp
+		} else {
+			at := slices.IndexFunc(camps, func(c db.LlmCamp) bool { return !c.JoinedAt.Valid && int(c.Number) == *req.Body.Proposed })
+			if at < 0 {
+				return errConflict("camp_gone", "this camp is not proposed any more")
+			}
+			c = api.LLMCampCreate{Name: camps[at].Name, Text: camps[at].Text, Why: pg.StrPtr(camps[at].Why)}
+			by = &db.LlmKey{ID: x.KeyID, UserID: rows[0].UserID}
+		}
+		actor := u.ID
+		if by != nil {
+			actor = by.UserID
+		}
+		if req.Body.Proposed != nil || slices.ContainsFunc(camps, func(o db.LlmCamp) bool { return !o.JoinedAt.Valid && strings.EqualFold(o.Name, campName(c.Name)) }) {
+			if err := q.DropProposedCamp(ctx, x.ID); err != nil {
+				return err
+			}
+			camps = slices.DeleteFunc(camps, func(c db.LlmCamp) bool { return !c.JoinedAt.Valid })
+		}
+		turns, n := len(all[0].Turns), len(sidesOf(x, camps))
+		limit := longer(int(x.MaxTurns), turns, n, x.EndedAt.Valid)
+		if limit > mostTurns {
+			return errConflict("exchange_full", "this exchange is long enough: start another one")
+		}
+		if _, err := s.addCamp(ctx, q, d, x, camps, turns, c, true, actor, by); err != nil {
+			return err
+		}
+		if err := q.ExtendExchange(ctx, db.ExtendExchangeParams{ID: x.ID, MaxTurns: int32(limit)}); err != nil {
+			return err
+		}
+		if x.EndedAt.Valid { // the former secret may be lost
+			secret := llmKeyPrefix + auth.RandomToken()
+			if err := q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: x.KeyID, KeyHash: auth.HashToken(secret)}); err != nil {
+				return err
+			}
+			out.Secret = &secret
+		}
+		if all, err = s.exchangesOf(ctx, q, d); err != nil {
+			return err
+		}
+		out.Exchange = all[0]
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}

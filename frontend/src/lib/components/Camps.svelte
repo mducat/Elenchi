@@ -1,0 +1,250 @@
+<script lang="ts">
+	// The camps of a debate: two of them at a time, what sets them all apart, what each granted over time,
+	// and the place that nobody holds.
+	import { agentCommand } from '$lib/agents';
+	import { api, errorMessage } from '$lib/api';
+	import { campPairs, concessions, joined, stand, type Concession } from '$lib/camps';
+	import { t } from '$lib/i18n.svelte';
+	import { colours } from '$lib/theses';
+	import type { Exchange, Thesis } from '$lib/types';
+	import AgentCommand from './AgentCommand.svelte';
+
+	let { exchange: x, theses, onchange }: { exchange: Exchange; theses: Thesis[]; onchange: () => void } = $props();
+
+	const camps = $derived(joined(x));
+	const free = $derived(x.camps.find((c) => !c.joined));
+	const over = $derived(x.turns.length);
+	let moment = $state<number | null>(null); // a turn, or now
+	const at = $derived(Math.min(moment ?? over, over));
+	const pairs = $derived(campPairs(x, at));
+	let chosen = $state('');
+	const key = (p: { a: string; b: string }) => `${p.a} / ${p.b}`;
+	const pair = $derived(pairs.find((p) => key(p) === chosen) ?? pairs.reduce((best, p) => (p.apart.length > best.apart.length ? p : best), pairs[0]));
+	const given = $derived(concessions(x, theses));
+	const soFar = $derived(given.filter((g) => g.turn <= at || moment === null));
+	const paint = $derived(colours(theses, camps.map((c) => c.name)));
+	const colour = (camp: string) => paint({ model: `(${camp})` });
+	const debate = $derived(`/debates/${x.debate_id}`);
+
+	// Where each camp stands on the map, in hundredths of it.
+	const PLACES: Record<number, number[][]> = { 2: [[15, 50], [85, 50]], 3: [[15, 20], [85, 20], [50, 82]], 4: [[15, 18], [85, 18], [15, 82], [85, 82]] };
+	const places = $derived(PLACES[camps.length] ?? PLACES[4]);
+	const drawn = $derived(pairs.map((p) => {
+		const [i, j] = [p.a, p.b].map((n) => camps.findIndex((c) => c.name === n));
+		const [from, to] = [places[i], places[j]];
+		const share = camps.length === 4 && from[0] !== to[0] && from[1] !== to[1] ? 0.33 : 0.5; // two lines cross in the middle
+		return { ...p, from, to, x: from[0] + share * (to[0] - from[0]), y: from[1] + share * (to[1] - from[1]) };
+	}));
+
+	const says = (g: Concession) => t(`camps.gave.${g.kind}`);
+
+	let busy = $state(false);
+	let error = $state('');
+	let command = $state('');
+	let entered = $state('');
+	let name = $state('');
+	let text = $state('');
+	async function join(b: { proposed: number } | { camp: { name: string; text: string } }, who: string) {
+		busy = true;
+		error = '';
+		try {
+			const made = await api.joinExchange(x.debate_id, x.id, b);
+			if (made.secret) command = agentCommand(x.model, made.secret);
+			entered = who;
+			name = text = '';
+			onchange();
+		} catch (e) {
+			error = errorMessage(e);
+		}
+		busy = false;
+	}
+</script>
+
+<div class="camps">
+	<section aria-labelledby="camps-h">
+		<h2 id="camps-h">{t('camps.title')}</h2>
+		<p class="dim">{t('camps.hint')}</p>
+		<div class="map" class:two={camps.length === 2}>
+			<svg aria-hidden="true">
+				{#each drawn as p (key(p))}
+					<line class:on={p === drawn.find((o) => key(o) === key(pair))} x1="{p.from[0]}%" y1="{p.from[1]}%" x2="{p.to[0]}%" y2="{p.to[1]}%" stroke-width={2 + 2 * p.apart.length} />
+				{/each}
+			</svg>
+			{#each camps as c, i (c.number)}
+				<div class="camp" style="{colour(c.name)}; left: {places[i][0]}%; top: {places[i][1]}%">
+					<strong>{c.name}</strong>
+					{#if c.answer}<a href="/statements/{c.answer.id}">{c.text}</a>{/if}
+					{#if c.after_turn > 1}<span>{t('camps.since', { n: c.after_turn })}</span>{/if}
+				</div>
+			{/each}
+			<div class="links" role="group" aria-label={t('camps.two')}>
+				{#each drawn as p (key(p))}
+					<button style="left: {p.x}%; top: {p.y}%" aria-pressed={key(p) === key(pair)} onclick={() => (chosen = key(p))}>
+						<span class="who">{t('camps.pair', { a: p.a, b: p.b })}</span>
+						<span>{t('camps.shared', { n: p.same.length })}, {t('camps.apart', { n: p.apart.length })}</span>
+					</button>
+				{/each}
+			</div>
+		</div>
+	</section>
+
+	{#if pair}
+		<section class="card" aria-labelledby="pair-h">
+			<h3 id="pair-h">{t('camps.pair', { a: pair.a, b: pair.b })}</h3>
+			<div class="sides">
+				<div>
+					<h4>{t('camps.both')}</h4>
+					{#if pair.same.length}<ul>{#each pair.same as s (s.issue.id)}<li>{s.holds ? '' : t('camps.bothContest')}{s.issue.text}</li>{/each}</ul>{:else}<p class="dim">{t('camps.nothingShared')}</p>{/if}
+				</div>
+				<div>
+					<h4>{t('camps.between')}</h4>
+					{#if pair.apart.length}<ul>
+						{#each pair.apart as s (s.issue.id)}
+							<li>{s.issue.text}
+								{#each [s.holds, s.contests] as who (who)}
+									{@const now = stand(s.issue, who, at)}
+									<span class="dim">{t(who === s.holds ? 'camps.heldBy' : 'camps.contestedBy', { x: who })}{#if now?.reason}{' '}{now.reason}{/if}</span>
+								{/each}
+							</li>
+						{/each}
+					</ul>{:else}<p class="dim">{t('camps.nothingApart')}</p>{/if}
+				</div>
+			</div>
+			<a href="{debate}/graph?threads&camps={encodeURIComponent(key(pair))}">{t('camps.read')}</a>
+		</section>
+	{/if}
+
+	{#if x.issues.length}
+		<section aria-labelledby="table-h">
+			<h2 id="table-h">{t('camps.table')}</h2>
+			{#if over > 2}
+				<label class="moment">
+					<span>{at === over ? t('camps.now', { n: over }) : t('camps.after', { n: at, max: over })}</span>
+					<input type="range" min="1" max={over} value={at} aria-valuetext={t('camps.after', { n: at, max: over })} oninput={(e) => { const n = +e.currentTarget.value; moment = n === over ? null : n; }} />
+				</label>
+			{/if}
+			<table>
+				<thead><tr><th scope="col">{t('camps.issue')}</th>{#each camps as c (c.number)}<th scope="col" class="name" style={colour(c.name)}><span>{c.name}</span></th>{/each}</tr></thead>
+				<tbody>
+					{#each x.issues.filter((i) => i.turn <= at) as i (i.id)}
+						<tr>
+							<th scope="row">{i.text}</th>
+							{#each camps as c (c.number)}
+								{@const now = stand(i, c.name, at)}
+								<td data-camp={c.name} class:holds={now?.holds} style={colour(c.name)}>
+									{#if now}<span class="mark">{t(now.holds ? 'camps.holds' : 'camps.contests')}</span>{#if now.changed}<span class="dim">{t('camps.changed', { n: now.changed })}</span>{/if}
+									{:else}<span class="dim">{t('camps.silent')}</span>{/if}
+								</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+				<tfoot><tr><th scope="row">{t('camps.given')}</th>{#each camps as c (c.number)}<td data-camp={c.name}><strong>{soFar.filter((g) => g.camp === c.name).length}</strong></td>{/each}</tr></tfoot>
+			</table>
+		</section>
+
+		<section aria-labelledby="given-h">
+			<h2 id="given-h">{t('camps.overTime')}</h2>
+			{#if soFar.length}
+				<ol>
+					{#each soFar as g, i (i)}
+						<li style={colour(g.camp)}>
+							<span class="dim">{t('camps.turn', { n: g.turn })}</span>
+							<p><strong class="tag">{g.camp}</strong> {says(g)} {#if g.thesis}<a href="{debate}?tab=arguments&thesis={g.thesis}#step-{g.step}">{g.text}</a>{:else}{g.text}{/if}{#if g.why}<span class="dim why">{g.why}</span>{/if}</p>
+						</li>
+					{/each}
+				</ol>
+			{:else}<p class="dim">{t('camps.noneGiven')}</p>{/if}
+		</section>
+	{/if}
+
+	{#if free || x.can_join || command || entered}
+		<section class="card free" aria-labelledby="free-h">
+			<h2 id="free-h">{t(free ? 'camps.free' : 'camps.more')}</h2>
+			{#if error}<p class="error" role="alert">{error}</p>{/if}
+			{#if entered}<p role="status">{t(command ? 'camps.enteredAgain' : 'camps.entered', { x: entered })}</p>{/if}
+			{#if command}<AgentCommand {command} />{/if}
+			{#if free}
+				{#if free.why}<p>{free.why}</p>{/if}
+				<p><strong>{free.name}</strong> : {free.text}</p>
+				{#if x.can_join}<button class="primary" disabled={busy} onclick={() => join({ proposed: free.number }, free.name)}>{t('camps.letIn')}</button>{/if}
+			{/if}
+			{#if x.can_join}
+				{#snippet form()}
+					<form onsubmit={(e) => { e.preventDefault(); join({ camp: { name, text } }, name); }}>
+						<label>{t('camps.name')}<input required minlength="2" maxlength="40" bind:value={name} placeholder={t('camps.nameExample')} /></label>
+						<label class="wide">{t('camps.text')}<input required minlength="3" maxlength="500" bind:value={text} /></label>
+						<button type="submit" disabled={busy}>{t('camps.add')}</button>
+					</form>
+				{/snippet}
+				<p class="dim">{t(x.next ? 'camps.cost' : 'camps.costAgain')}</p>
+				{#if free}<details><summary>{t('camps.another')}</summary>{@render form()}</details>{:else}{@render form()}{/if}
+			{/if}
+		</section>
+	{/if}
+</div>
+
+<style>
+	.camps, section { display: grid; gap: 12px; }
+	.camps { gap: 30px; }
+	h2, h3, h4, p, ul, ol { margin: 0; }
+	h2 { font-size: 1.3rem; }
+	h3 { font-size: 1.1rem; }
+	h4 { font-size: 1rem; }
+	.dim { color: var(--ink-3); max-width: 46rem; }
+	.map { position: relative; height: 460px; max-width: 900px; }
+	.map.two { height: 200px; }
+	svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+	line { stroke: var(--rule); }
+	line.on { stroke: var(--ink); }
+	.camp { position: absolute; display: grid; gap: 4px; width: 29%; padding: 12px 14px; border-radius: 12px; background: var(--camp); color: var(--claim-ink); transform: translate(-50%, -50%); line-height: 1.35; overflow-wrap: anywhere; }
+	.camp strong { font-size: 1.1rem; }
+	.camp a { color: inherit; }
+	.camp span { font-size: .9rem; }
+	.links button { position: absolute; display: grid; padding: 6px 14px; border-radius: 12px; background: var(--surface); transform: translate(-50%, -50%); font-size: .95rem; white-space: nowrap; }
+	button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+	.links .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+	.sides div { display: grid; gap: 6px; align-content: start; }
+	.sides ul { padding-left: 1.2rem; }
+	.sides li + li { margin-top: 8px; }
+	.sides li .dim { display: block; }
+	.moment { display: grid; gap: 4px; max-width: 26rem; }
+	input[type='range'] { width: 100%; min-height: 32px; padding: 0; accent-color: var(--ink); }
+	table { width: 100%; border-collapse: collapse; }
+	th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; font-weight: 400; }
+	thead th, tfoot th { font-weight: 650; }
+	tbody th { min-width: 12rem; }
+	.name span, .tag { padding: 2px 10px; border-radius: 999px; background: var(--camp); color: var(--claim-ink); }
+	.mark { display: inline-block; padding: 2px 10px; border: 1px solid var(--ink-3); border-radius: 8px; }
+	.holds .mark { border-color: transparent; background: var(--camp); color: var(--claim-ink); font-weight: 600; }
+	td .dim { display: block; font-size: .9rem; }
+	ol { display: grid; gap: 10px; padding: 0; list-style: none; }
+	ol li { display: grid; grid-template-columns: 5rem 1fr; gap: 10px; }
+	ol p { max-width: 46rem; overflow-wrap: anywhere; }
+	.why { display: block; margin-top: 2px; }
+	.free { justify-items: start; }
+	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; width: 100%; }
+	form label { display: grid; gap: 4px; }
+	form .wide { flex: 1 1 24rem; }
+	details { width: 100%; }
+	details form { margin-top: 14px; }
+	summary { cursor: pointer; font-weight: 600; }
+	.free button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }
+	@media (max-width: 760px) {
+		.map, .map.two { display: grid; gap: 10px; height: auto; }
+		svg { display: none; }
+		.camp, .links button { position: static; width: auto; transform: none; }
+		.links { display: grid; gap: 8px; }
+		.links button { white-space: normal; text-align: left; }
+		.links .who { position: static; width: auto; height: auto; clip-path: none; font-weight: 600; }
+		.sides { grid-template-columns: 1fr; }
+		thead { display: none; }
+		table, tbody, tfoot, tr, tbody th, tfoot th { display: block; }
+		tr { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+		tbody th, tfoot th { padding: 0 0 6px; border: 0; font-weight: 600; }
+		td { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 0; border: 0; }
+		td::before { content: attr(data-camp); flex: 0 0 9.5rem; }
+		ol li { grid-template-columns: 1fr; gap: 2px; }
+	}
+</style>

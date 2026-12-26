@@ -4,8 +4,9 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Thesis } from '$lib/types';
+	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
+	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import Concepts from '$lib/components/Concepts.svelte';
@@ -40,7 +41,8 @@
 	afterNavigate(({ to }) => {
 		tab = tabOf(to?.url);
 		thesis = to?.url.searchParams.get('thesis') ?? '';
-		if (thesis) stepByStep = false;
+		if (thesis) wanted = 'threads';
+		else if (to?.url.searchParams.get('read') === 'camps') wanted = 'camps';
 	});
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
@@ -57,9 +59,14 @@
 	let questions = $state<CriticalQuestion[]>([]);
 	let tasks = $state<ResearchTask[]>([]);
 	let proposed = $state<LlmProposal[]>([]); // by language models
+	let exchanges = $state<Agents[]>([]); // between agents, the latest first
+	const camps = $derived(exchanges.find((x) => x.camps.some((c) => c.joined)));
 	let theses = $state<Thesis[]>([]); // those that go on by steps, and what faces them
 	let thesis = $state(page.url.searchParams.get('thesis') ?? '');
-	let stepByStep = $state(page.url.searchParams.has('point'));
+	type Mode = 'camps' | 'threads' | 'steps'; // how the arguments are read
+	let wanted = $state<Mode | ''>(page.url.searchParams.has('point') ? 'steps' : '');
+	const modes = $derived<Mode[]>([...(camps ? ['camps' as const] : []), ...(theses.length ? ['threads' as const] : []), 'steps']);
+	const mode = $derived(wanted && modes.includes(wanted) ? wanted : modes[0]);
 	let links = $state<ClaimElsewhere[]>([]); // its claims that other debates have too
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
@@ -68,9 +75,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => [])
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => [])
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -117,7 +124,7 @@
 		const url = new URL(location.href);
 		url.searchParams.set('tab', t);
 		if (point) url.searchParams.set('point', point);
-		if (point) stepByStep = true;
+		if (point) wanted = 'steps';
 		history.replaceState(history.state, '', url);
 		tab = t;
 	}
@@ -273,14 +280,15 @@
 		{:else if tab === 'concepts'}
 			{#if concepts}{#key id}<Concepts debateId={id} {concepts} onchange={refresh} onreword={session.handle && !closed ? reword : undefined} />{/key}{/if}
 		{:else if tab === 'arguments'}
-			{#if theses.length}
+			{#if modes.length > 1}
 				<div class="modes" role="group" aria-label={t('threads.reading')}>
-					<button aria-pressed={!stepByStep} onclick={() => (stepByStep = false)}>{t('threads.mode')}</button>
-					<button aria-pressed={stepByStep} onclick={() => (stepByStep = true)}>{t('threads.steps')}</button>
+					{#each modes as m (m)}<button aria-pressed={mode === m} onclick={() => (wanted = m)}>{t(m === 'camps' ? 'camps.mode' : m === 'threads' ? 'threads.mode' : 'threads.steps')}</button>{/each}
 				</div>
 			{/if}
-			{#if theses.length && !stepByStep}
-				<ThesisThreads {theses} {standing} chosen={thesis} onchoose={follow} />
+			{#if mode === 'camps' && camps}
+				{#key id}<Camps exchange={camps} {theses} onchange={refresh} />{/key}
+			{:else if mode === 'threads'}
+				<ThesisThreads {theses} {standing} named={camps?.camps.map((c) => c.name)} chosen={thesis} onchoose={follow} />
 			{:else}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			{/if}

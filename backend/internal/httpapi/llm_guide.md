@@ -114,7 +114,7 @@ A debate can have sub-questions, each a debate of its own. The moderator propose
 three at most, `{"question", "why"}`. `may_ask` says how many still can wait, `asked` which were opened or proposed. A
 person opens them. The exchange of a sub-question has a `parent`: the larger `question`, the `camps` that come from it,
 to name again with their answer to this one, what was `granted` there, and its `summary`. It proposes none.
-When `may_open` is true, the moderator may open one by itself in that turn, with `"opens": {"question", "why"}`: the
+When `may_open` is true, the moderator may open one by itself in that turn, with `"opens": {"question", "why"}`, or say why not in `not_opened`. If it does, the
 exchange then has an `aside`, and ends no turn until this sub-question is over. `POST /exchange/aside` gives its exchange with
 a key of its own: play that one first. What it came to is under `sub_questions` afterwards.
 While `updates_after` is there and the exchange goes on, its summary, in that turn, is brought up to date with

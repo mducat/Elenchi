@@ -1583,6 +1583,8 @@ export const en = {
 	'subs.waiting': { one: 'The moderator proposes a sub-question to debate.', other: 'The moderator proposes {n} sub-questions to debate.' },
 	'subs.see': 'See and choose',
 	'subs.soon': 'The moderator will propose some with its summary, when the debate ends.',
+	'subs.notOpened': 'The moderator opened no sub-question during this debate.',
+	'subs.notOpenedWhy': 'Its reason: {x}',
 	'subs.none': 'The moderator proposed none. You can ask your own.',
 	'subs.aside': 'The moderator opened a sub-question, which goes on now.',
 	'subs.follow': 'Follow it',

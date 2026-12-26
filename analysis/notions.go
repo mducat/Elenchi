@@ -65,3 +65,55 @@ func sameWord(a, b frame.Word) bool {
 	}
 	return slices.ContainsFunc(a.Lemmas, func(l string) bool { return slices.Contains(b.Lemmas, l) })
 }
+
+// minTold is how many words with a meaning a claim needs before what it leaves out means anything.
+const minTold = 4
+
+// Unlinked tells whether a claim shares no notion at all with the reasons given for it together: no word of the same
+// family, no notion that is a kind or a part of another, no link in the definitions. Something may be left unsaid.
+func (a *Analyzer) Unlinked(reasons []string, claim string) bool {
+	from, to := a.told(strings.Join(reasons, "\n")), a.told(claim)
+	if len(from) < minTold || len(to) < minTold {
+		return false
+	}
+	for _, x := range from {
+		for _, y := range to {
+			if x.Term != "" && y.Term != "" {
+				if slices.Contains(a.graph.Ancestors(x.Term), y.Term) || slices.Contains(a.graph.Ancestors(y.Term), x.Term) {
+					return false
+				}
+				if _, linked := a.graph.Linked(x.Term, y.Term); linked {
+					return false
+				}
+			}
+			if sameWord(x, y) || slices.ContainsFunc(x.Lemmas, func(l string) bool {
+				return slices.ContainsFunc(y.Lemmas, func(m string) bool { return family(l) == family(m) })
+			}) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// told lists the words of a text that carry a meaning, with their base forms even when they name a notion.
+func (a *Analyzer) told(text string) []frame.Word {
+	words := a.parser.Words(text)
+	runes := []rune(text)
+	for i, w := range words {
+		if w.Term != "" {
+			for _, part := range strings.Fields(strings.ToLower(string(runes[w.Start:w.End]))) {
+				for _, r := range a.lexicon.Lookup(part) {
+					words[i].Lemmas = append(words[i].Lemmas, r.Lemma)
+				}
+			}
+		}
+	}
+	return words
+}
+
+// family cuts a word to its start, a rough way to join "ferme", "fermer" and "fermeture".
+func family(lemma string) string {
+	r := []rune(lemma)
+	return string(r[:min(5, len(r))])
+}

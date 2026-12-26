@@ -5,7 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, Thesis } from '$lib/types';
+	import type { ArgumentHint, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
@@ -76,6 +76,7 @@
 	let wanted = $state<Mode | ''>(page.url.searchParams.has('point') ? 'steps' : '');
 	const modes = $derived<Mode[]>([...(camps ? ['camps' as const] : []), ...(theses.length ? ['threads' as const] : []), 'steps']);
 	const mode = $derived(wanted && modes.includes(wanted) ? wanted : modes[0]);
+	let hints = $state<ArgumentHint[]>([]); // what rules notice in its arguments
 	let links = $state<ClaimElsewhere[]>([]); // its claims that other debates have too
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
@@ -96,6 +97,7 @@
 			// It reads other debates: the page does not wait for it.
 			const of = id;
 			api.links(of).then((l) => of === id && (links = l), () => {});
+			api.hints(of).then((l) => of === id && (hints = l), () => {});
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -111,6 +113,7 @@
 	$effect(() => {
 		void id;
 		links = [];
+		hints = [];
 		rewording = false;
 		void i18n.locale; // server-written text (questions, overview) follows the language
 		refresh();
@@ -322,9 +325,9 @@
 			{#if mode === 'camps' && camps}
 				{#key id}<Camps exchange={camps} {theses} onchange={refresh} />{/key}
 			{:else if mode === 'threads'}
-				<ThesisThreads {theses} {standing} named={camps?.camps.map((c) => c.name)} {roots} exchange={exchanges[0]} chosen={thesis} onchoose={follow} />
+				<ThesisThreads {theses} {standing} {hints} named={camps?.camps.map((c) => c.name)} {roots} exchange={exchanges[0]} chosen={thesis} onchoose={follow} />
 			{:else}
-			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
+			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} {hints} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			{/if}
 			<div class="more">
 				{#if building}

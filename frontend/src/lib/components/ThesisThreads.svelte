@@ -6,10 +6,12 @@
 	import StepShift from './StepShift.svelte';
 	import { spaced } from '$lib/prose';
 	import { campOf, colours, groups, rounds, turnAt, turnsAfter, type Group, type Root, type Round } from '$lib/theses';
-	import type { Exchange, FactCheck, Standing, Thesis } from '$lib/types';
+	import type { ArgumentHint, Exchange, FactCheck, Standing, Thesis } from '$lib/types';
 
-	let { theses, standing, checks = [], named, roots, exchange, chosen, onchoose }: {
+	let { theses, standing, checks = [], named, hints = [], roots, exchange, chosen, onchoose }: {
 		theses: Thesis[]; standing: Standing | null; checks?: FactCheck[]; named?: string[];
+		/** What rules notice in the arguments of the debate. */
+		hints?: ArgumentHint[];
 		/** The answers of the debate, with the camps that defend them. */
 		roots: Root[];
 		/** The last exchange between agents. */
@@ -84,6 +86,7 @@
 			{#each shown.about as a (a.claim.id)}
 				{@const answer = roots.find((r) => r.id === a.claim.id)}
 				<p>{answer || by.has(a.claim.id) ? t(a.side === 'FOR' ? 'threads.for' : 'threads.contra') : t('threads.about')}{#if answer?.name}{' '}({answer.name}){/if}{' : '}{#if by.has(a.claim.id)}<button class="inline" onclick={() => choose(a.claim.id)}>{a.claim.text}</button>{:else}<a href="/statements/{a.claim.id}">{a.claim.text}</a>{/if}</p>
+				{#if a.side === 'FOR'}{#each hints.filter((h) => h.conclusion === a.claim.id && h.premises.includes(shown.id)) as h (h.argument + h.kind)}<p>{t(`hint.${h.kind}`)}</p>{/each}{/if}
 			{/each}
 		</div>
 		{#if met.length > 1}

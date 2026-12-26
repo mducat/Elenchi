@@ -211,6 +211,33 @@ author of the rules, after the rules were written; the rules then changed with i
   harden a thesis either.
 - Silence means nothing: in a sample of 37 rewordings with no signal, about ten had moved.
 
+## Contradictions inside a camp: tried, not shown
+
+The idea was to put side by side two things a camp said that contradict each other. On fourteen real debates between
+agents it does not work, so nothing is displayed:
+
+- `Compare` calls 3 of their 1,224 declared objections opposite. It would miss almost every contradiction.
+- Between claims of the same side it found one pair, and that one was wrong.
+- Pairs that share most words while one of them says "ne", "sans" or "aucun" were read too, the 60 closest of six debates:
+  none was a contradiction. A camp mostly takes up what it granted, with a limit.
+
+## What links a reason to its claim
+
+`Unlinked` tells that a claim and its reasons share no notion: no word of the same family, no notion that is a
+kind or a part of the other, no link in the definitions. The debate then asks what links them, under the argument
+(`GET /debates/{id}/argument-hints`). It is a question, and changes no result.
+
+| Arguments of fourteen debates between agents | No notion in common |
+|---|---|
+| The 188 real arguments | 11 (6 %) |
+| The same reasons under another claim of the same debate | 39 (21 %) |
+| The same reasons under a claim of another debate | 107 (57 %) |
+
+- Of the 11, read by the author of the rules, 7 do leave something unsaid. The others need knowledge that the dictionary
+  lacks: forbidding to buy a competitor is antitrust law.
+- **Silence proves nothing**: four reasons in five placed under the wrong claim of their debate go unnoticed.
+- In the two test debates between people, 1 argument of 19 is noticed.
+
 ## Deducing new statements (trial)
 
 `analyze deduce STATEMENTS.json` lists what follows from statements and none of them says. The

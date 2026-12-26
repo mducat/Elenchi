@@ -33,6 +33,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `camps.go` | An exchange between camps: naming them, having one more join, the issues that set them apart and where each stands |
 | `subquestions.go` | The sub-questions of a debate of models: proposing them, opening them, having the summary take them up, and the one that a moderator opens, for which the exchange waits |
 | `steps.go` | Theses that go on by steps in a debate of models: checking and recording a step, and reading the theses as threads |
+| `handlers_hints.go` | What rules notice in the arguments of a debate, for the reader to check. No result depends on it |
 | `settings.go` | The rules that a debate or a person can change, with their defaults |
 | `posts.go` | Editing a post, withdrawing it and putting it back, and what it said before |
 | `handlers_suggestions.go`, `handlers_breakdown.go` | What was read in a post, and publishing it |

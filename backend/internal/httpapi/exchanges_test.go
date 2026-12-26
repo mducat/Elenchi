@@ -44,7 +44,7 @@ func TestNextTurn(t *testing.T) {
 		{"MDEFA", "MODERATOR"},
 		{"de", "FOR"}, // nothing to define is not nothing to say
 	} {
-		next := nextTurn(turns(c.before), forAgainst, 12, false)
+		next := nextTurn(turns(c.before), forAgainst, 12, false, false)
 		got := string(next.Role)
 		if next.Last {
 			got += " last"
@@ -53,6 +53,35 @@ func TestNextTurn(t *testing.T) {
 			t.Errorf("after %q: turn %d of %s, want %s", c.before, next.Number, got, c.want)
 		}
 	}
+}
+
+func TestLastWords(t *testing.T) {
+	turn := func(role string) db.LlmTurn { return db.LlmTurn{Role: role, Written: 1} }
+	var turns []db.LlmTurn
+	play := func(limit int, closed bool, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			next := nextTurn(turns, forAgainst, limit, false, closed)
+			got := string(next.Role)
+			if next.Closing {
+				got += " closing"
+			}
+			if next.Last {
+				got += " last"
+			}
+			if got != w {
+				t.Fatalf("turn %d: %s, want %s", next.Number, got, w)
+			}
+			turns = append(turns, turn(string(next.Role)))
+		}
+	}
+	// The limit comes: nobody could answer a new objection in the last round.
+	play(12, false, "MODERATOR", "FOR", "AGAINST", "FOR", "AGAINST", "MODERATOR", "FOR", "AGAINST", "FOR closing", "AGAINST closing", "MODERATOR last")
+	turns = nil
+	play(4, false, "MODERATOR", "FOR", "AGAINST", "MODERATOR last") // each has to argue first
+	turns = nil
+	play(24, false, "MODERATOR", "FOR", "AGAINST", "FOR", "AGAINST", "MODERATOR")
+	play(24, true, "FOR closing", "AGAINST closing", "MODERATOR last") // the moderator closed it
 }
 
 func TestDefiningTurns(t *testing.T) {
@@ -76,10 +105,10 @@ func TestDefiningTurns(t *testing.T) {
 			t.Errorf("after %v of %d turns: %v", c.turns, c.limit, got)
 		}
 	}
-	if n := nextTurn(of(1), forAgainst, 12, true); n.Role != "AGAINST" || n.Phase != "DEFINE" {
+	if n := nextTurn(of(1), forAgainst, 12, true, false); n.Role != "AGAINST" || n.Phase != "DEFINE" {
 		t.Errorf("while defining: %+v", n)
 	}
-	if n := nextTurn(nil, forAgainst, 12, true); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
+	if n := nextTurn(nil, forAgainst, 12, true, false); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
 		t.Errorf("the opening: %+v", n)
 	}
 }
@@ -94,10 +123,11 @@ type exchangeView struct {
 		Granted    []struct{ Text string }
 	}
 	Next *struct {
-		Number int
-		Role   string
-		Phase  string
-		Last   bool
+		Number  int
+		Role    string
+		Phase   string
+		Last    bool
+		Closing bool
 	}
 	EndReason string `json:"end_reason"`
 	CanStop   bool   `json:"can_stop"`
@@ -210,6 +240,19 @@ func TestExchange(t *testing.T) {
 	say("REASON", thesis, "Children could play outside", "exchange_over")
 	asModel(t, h, key, "GET", "/api/v1/llm/exchange", "", 200, &x) // it can still read how it ended
 
+	// Closed by the moderator, it still leaves each side a last word, then has its summary.
+	_, key = start(d, ben, 12)
+	if x = end(1, `,"done":true`); x.Next == nil || x.Next.Role != "FOR" || !x.Next.Closing {
+		t.Fatalf("once closed: %+v", x)
+	}
+	end(2, "")
+	if x = end(3, ""); x.Next == nil || !x.Next.Last {
+		t.Fatalf("after the last words: %+v", x)
+	}
+	if x = end(4, `,"note":"All in all"`); x.EndReason != "DONE" {
+		t.Errorf("summed up: %+v", x)
+	}
+
 	// Stopping one: who started it, or who runs the debate.
 	x, key = start(d, ben, 6)
 	if x.Answer == nil || x.Answer.ID != thesis {
@@ -226,7 +269,7 @@ func TestExchange(t *testing.T) {
 	}
 	call(t, h, ana, "PUT", "/api/v1/debates/"+d+"/settings", `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","reword":"RUNNERS","repeats":"RULES","llm_gaps":["REASON"],"defining":false}`, 200, nil)
 	var all []exchangeView
-	if call(t, h, "", "GET", exchanges, "", 200, &all); len(all) != 3 || all[0].EndReason != "STOPPED" || all[2].EndReason != "DONE" || len(all[2].Turns) != 6 {
+	if call(t, h, "", "GET", exchanges, "", 200, &all); len(all) != 4 || all[0].EndReason != "STOPPED" || all[3].EndReason != "DONE" || len(all[3].Turns) != 6 {
 		t.Errorf("exchanges: %+v", all)
 	}
 }

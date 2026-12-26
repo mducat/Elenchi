@@ -33,7 +33,12 @@ export const joined = (x: Exchange) => x.camps.filter((c) => c.joined);
 export interface Concession { turn: number; camp: string; kind: 'STEP' | 'CLAIM' | 'HOLDS' | 'CONTESTS'; text: string; why?: string; thesis?: string; step?: number }
 export function concessions(x: Exchange, theses: Thesis[]): Concession[] {
 	const names = new Set(joined(x).map((c) => c.name));
-	const out: Concession[] = x.turns.flatMap((n) => n.granted.map((c) => ({ turn: n.number, camp: n.camp ?? '', kind: 'CLAIM' as const, text: c.text })));
+	// A thesis may have been worded again since it was accepted.
+	const then = (c: { id: string; text: string }, at: string) => {
+		const th = theses.find((o) => o.id === c.id);
+		return th ? (th.steps.findLast((s) => Date.parse(s.created_at) <= Date.parse(at))?.text ?? th.first) : c.text;
+	};
+	const out: Concession[] = x.turns.flatMap((n) => n.granted.map((c) => ({ turn: n.number, camp: n.camp ?? '', kind: 'CLAIM' as const, text: then(c, n.created_at) })));
 	for (const i of x.issues) {
 		for (const name of names) {
 			for (const s of i.stances.filter((s) => s.camp === name).slice(1)) out.push({ turn: s.turn, camp: name, kind: s.holds ? 'HOLDS' : 'CONTESTS', text: i.text, why: s.reason });

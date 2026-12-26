@@ -56,30 +56,38 @@ func sidesOf(x db.LlmExchange, camps []db.LlmCamp) []side {
 
 // nextTurn tells who speaks after some turns, and whether that turn is the last. The moderator
 // speaks first, to give directions. In a debate that defines its concepts first, so do the sides, and these
-// turns count like the others.
-func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining bool) api.LLMNextTurn {
+// turns count like the others. Once the moderator closed the exchange, each side has a last word before the
+// summary, and so do they in the last round that fits.
+func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool) api.LLMNextTurn {
 	next := api.LLMNextTurn{Number: len(turns) + 1, Role: api.RoleModerator, Phase: api.PhaseArgue}
-	since, at := 0, 0 // the moderator spoke, and whose turn it is among the sides
+	since, at, argued := 0, 0, 0 // the moderator spoke, and whose turn it is among the sides, and how often they argued
 	for _, t := range turns {
 		if since++; api.LLMRole(t.Role) == api.RoleModerator {
 			since, at = 0, 0
 		} else {
 			at = slices.Index(sides, sideOf(t)) + 1
+			if !t.Defining {
+				argued++
+			}
 		}
 	}
 	n := len(sides)
 	left, round := limit-len(turns), n == 0 || at%n == 0 // each side speaks as often as the others, then the moderator sums up
 	switch {
 	case len(turns) == 0:
-	case round && since >= roundsPerSummary*n:
+	case closed && since >= n:
+		next.Last = true
+	case !closed && round && since >= roundsPerSummary*n:
 		next.Last = left < n+2 || silent(turns, n)
-	case round && (left < n+1 || silent(turns, n)):
+	case !closed && round && (left < n+1 || silent(turns, n)):
 		next.Last = true
 	default:
 		next.Role = sides[at%n].role
 		if sides[at%n].camp != "" {
 			next.Camp = &sides[at%n].camp
 		}
+		spoken := at % n // in this round, after which no other fits
+		next.Closing = closed || left+spoken < 2*n+1 && argued-spoken >= n && !defining
 	}
 	if defining && next.Role != api.RoleModerator {
 		next.Phase = api.PhaseDefine
@@ -158,7 +166,7 @@ func turnOf(ctx context.Context, q *db.Queries, key db.LlmKey, d db.Debate) (*tu
 		return nil, err
 	}
 	sides := sidesOf(x, camps)
-	next := nextTurn(turns, sides, int(x.MaxTurns), debateSettings(d).Defining)
+	next := nextTurn(turns, sides, int(x.MaxTurns), debateSettings(d).Defining, x.ClosedBy.Valid)
 	written, err := q.CountWrittenSinceTurn(ctx, db.CountWrittenSinceTurnParams{KeyID: key.ID, ExchangeID: x.ID, Role: string(next.Role)})
 	return &turn{x, next, turns, camps, sides, silent(turns, len(sides)), int(written)}, err
 }
@@ -263,8 +271,8 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 				his = append(his, t)
 				granted := []api.ClaimRef{}
 				for _, id := range t.Granted {
-					if _, ok := snap.StatementByID()[id.String()]; ok {
-						granted = append(granted, *claimRef(snap.StatementByID(), id.String()))
+					if now := claimNow(pg.UUID(id), snap); now != "" { // it may have been worded again since
+						granted = append(granted, *claimRef(snap.StatementByID(), now))
 					}
 				}
 				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Granted: granted, CreatedAt: ts(t.CreatedAt)})
@@ -283,7 +291,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			reason := api.LLMExchangeEndReason(x.EndReason.String)
 			v.EndReason = &reason
 		} else {
-			next := nextTurn(his, sidesOf(x, theirs), int(x.MaxTurns), debateSettings(d).Defining)
+			next := nextTurn(his, sidesOf(x, theirs), int(x.MaxTurns), debateSettings(d).Defining, x.ClosedBy.Valid)
 			v.Next, v.CanStop = &next, mayRun
 		}
 		out = append(out, v)
@@ -461,7 +469,14 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		}
 		granted := []uuid.UUID{}
 		if !moderates && req.Body.Granted != nil {
+			snap, err := store.LoadSnapshot(ctx, q, d.ID)
+			if err != nil {
+				return err
+			}
 			for _, id := range *req.Body.Granted {
+				if st, ok := snap.StatementByID()[id.String()]; ok { // what it wrote is known by the first version
+					id = uuid.MustParse(st.CanonicalID)
+				}
 				if !slices.Contains(granted, id) {
 					granted = append(granted, id)
 				}
@@ -521,9 +536,11 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		}
 		reason := api.ExchangeDone
 		switch {
-		case t.next.Last && !t.silent:
+		case t.next.Last && !t.silent && !t.exchange.ClosedBy.Valid:
 			reason = api.ExchangeLimit
-		case t.next.Last, done, nothing:
+		case t.next.Last, nothing:
+		case done:
+			return q.CloseExchange(ctx, db.CloseExchangeParams{ID: t.exchange.ID, ClosedBy: pg.Int4(t.next.Number)})
 		default:
 			return nil
 		}

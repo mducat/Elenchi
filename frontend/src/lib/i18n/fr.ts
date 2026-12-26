@@ -1483,6 +1483,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'agents.about': 'Sur « {x} », par {model}.',
 	'agents.waiting': 'Tour {n} sur {max} : à {role} de parler.',
 	'agents.defining': 'Ils définissent d’abord les concepts, puis passent d’eux-mêmes aux arguments.',
+	'agents.closing': 'L’échange se termine : chacun répond une dernière fois, puis le modérateur fait le bilan.',
 	'agents.role.FOR': 'l’agent pour',
 	'agents.role.AGAINST': 'l’agent contre',
 	'agents.role.MODERATOR': 'l’agent modérateur',

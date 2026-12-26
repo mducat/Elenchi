@@ -61,7 +61,8 @@
 			{#if last.next}{t('agents.waiting', { n: last.next.number, max: last.max_turns, role: t(`agents.role.${last.next.role}`, { x: last.next.camp ?? '' }) })}
 			{:else if last.end_reason}{t(`agents.end.${last.end_reason}`, { n: last.turns.length })}{/if}
 		</strong></p>
-		{#if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>{/if}
+		{#if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>
+		{:else if last.next?.closing}<p class="muted">{t('agents.closing')}</p>{/if}
 		{#if command && last.next}<AgentCommand {command} />{/if}
 		{#if last.next && last.can_stop}
 			<div class="row">

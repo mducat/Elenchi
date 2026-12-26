@@ -136,9 +136,9 @@ elif camp and camp[1] == "Dualistes" and at("Décrire une tempête") != "c999" a
 elif camp and camp[1] == "Matérialistes" and at("Décrire une tempête") == "c999":
     out = {"messages": [{"action": "object", "target": at("Aucune description"), "text": "Décrire une tempête ne mouille personne, et elle reste physique"}], "stances": [stance("p3", True)]}
 elif camp and camp[1] == "Matérialistes" and "p2: Un esprit peut exister sans neurones [" in asked and "un cœur artificiel" not in asked:
-    out = {"messages": [], "granted": [at("Deux systèmes")], "stances": [stance("p2", True, "Rien n’impose les neurones, un cœur artificiel fait bien circuler le sang")]}
+    out = {"messages": [], "granted": [at("Deux systèmes")], "settled": [at("Aucun langage")], "stances": [stance("p2", True, "Rien n’impose les neurones, un cœur artificiel fait bien circuler le sang")]}
 elif camp: out = {"messages": []}
-else: out = {"note": "Les matérialistes doivent une réponse.", "directions": ["La douleur"], "issues": [], "done": False,
+else: out = {"note": "Les matérialistes doivent une réponse.", "directions": ["La douleur"], "issues": [], "done": True,
   "camp": {"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne pense que ce qu’on ressent échappe à la physique sans réalité séparée du corps."} if "Panpsychistes" not in asked else None}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))
 `;
@@ -155,6 +155,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(panel).toContainText('Tour 1 sur 40');
 	const said = await run(command, CAMPS);
 	expect(said).toContain('camp : Fonctionnalistes');
+	expect(said).toMatch(/Tour 11 .*aucune objection n’attend sa réponse.*Tour 12 .*Tout tient à ce qu’on ressent/s); // closed by the moderator: last words, then the summary
 	expect(said).toContain('propose un camp de plus : Panpsychistes');
 	expect(said).toContain('défend désormais : Un esprit peut exister sans neurones');
 	await expect(panel).toContainText('Camps : Dualistes, Matérialistes, Fonctionnalistes.');
@@ -169,7 +170,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	const table = page.getByRole('table');
 	const row = table.getByRole('row', { name: /sans neurones/ });
 	await expect(row).toContainText(/Conteste.*Défend.*a changé d’avis au tour 10.*Défend/s);
-	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*1\s*2\s*0/);
+	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*1\s*3\s*0/);
 	await page.getByRole('slider').fill('4');
 	await expect(row).toContainText(/Conteste.*Conteste.*Défend/s);
 	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*0\s*0\s*0/);
@@ -177,6 +178,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	const given = page.getByRole('region', { name: 'Ce que chaque camp a concédé' });
 	await expect(given.getByRole('listitem').first()).toContainText('Dualistes point accordé : Décrire une chose n’est pas la faire vivre');
 	await expect(given).toContainText('Matérialistes thèse d’un autre camp admise : Deux systèmes');
+	await expect(given).toContainText('Matérialistes thèse d’un autre camp admise : Aucun langage ne dit'); // as a step worded it for them
 	await pair.getByRole('link', { name: 'Lire leurs thèses face à face' }).click();
 	await expect(page.getByRole('region', { name: 'Deux thèses face à face' })).toContainText('Dualistes');
 

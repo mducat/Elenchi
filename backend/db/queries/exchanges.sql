@@ -51,9 +51,13 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::uuid IS NULL THEN NULL ELS
 -- One at a time is proposed.
 DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL;
 
+-- name: CloseExchange :exec
+-- Each side has a last word, then the moderator sums up.
+UPDATE llm_exchange SET closed_by = $2 WHERE id = $1;
+
 -- name: ExtendExchange :exec
--- It goes on again if it was over.
-UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL WHERE id = $1;
+-- It goes on again if it was over, or closing.
+UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL, closed_by = NULL WHERE id = $1;
 
 -- name: ListDebateIssues :many
 SELECT * FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number;

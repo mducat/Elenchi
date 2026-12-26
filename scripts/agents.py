@@ -63,7 +63,8 @@ Write {most} messages at most, each one of these:
   sentence that stands on its own, and never becomes so narrow that nobody would dispute it, nor only says again or denies the answer argued about.
   It does not take for granted what it had to show, nor move to another example to get away from the objection. When the objection
   is plainly wrong, "granted" and "now" are null: do not reword for the sake of it.
-- "object": against a thesis of the other side, unless it is marked "far enough": it was answered enough, take on another.
+- "object": against a thesis of the other side, unless it is marked "far enough": it was answered enough, take on another. What
+  its steps said against your own theses can still be answered, once, with "advance".
 Under "Waiting for you" is what waits for you the most: the objections to your own theses, to answer with "advance",
 then the points of the other side that nobody contested, to answer with "object". {kept} Then come the last
 words of the other side against theses that already went on, under "You can go further": take one up when the
@@ -235,7 +236,8 @@ it to mean. A person takes your words up or not. This is rare: otherwise "wordin
 SUMMARY = """
 You are the MODERATOR, and you take no side. The exchange about {answer} ends now. Tell the people who will
 read it what it came to. They did not follow it: use full sentences in plain words, and never mention ids
-in your sentences. Do not add an argument of your own, and do not say who won.
+in your sentences. Do not add an argument of your own, and do not say who won. But for the conclusion, each text is one
+or two short sentences, 300 characters at most.
 - "agreed": what both sides hold: what one granted to the other (listed under "Granted"), or what each wrote.
   Cite the granted claim, or one claim of each side that says so. When a thesis granted something in one of its
   steps, cite the thesis and the objection. A point that nobody attacked is not an
@@ -378,6 +380,15 @@ def text_of(value, most):
     return " ".join(value.split())[:most] if isinstance(value, str) else ""
 
 
+def whole(value, most):
+    """A text of several sentences, without the last ones if it is too long."""
+    text = text_of(value, 100000)
+    if len(text) <= most:
+        return text
+    ends = [m.end() for m in re.finditer(r"[.!?…][»”\")]*(?= )", text[:most + 1])]
+    return text[:ends[-1]] if ends else text[:most - 1].rsplit(" ", 1)[0] + "…"
+
+
 class Reading:
     """The debate as the agents see it: a tree of claims with short names, and where each point stands.
     A point is a claim that bears on one of the answers. It is worked out once the other side has objected
@@ -406,6 +417,11 @@ class Reading:
         self.steps = {t["objection"]: t for t in debate["steps"]}
         taken = [t["thesis"] for t in debate["steps"]]
         self.far = {t for t in taken if taken.count(t) >= FAR}  # theses that took enough steps
+        self.final = {}  # these theses -> when they had taken them: what answers them after that ends the thread
+        for t in self.far:
+            fifth = [x["words"] for x in debate["steps"] if x["thesis"] == t][FAR - 1]
+            if fifth in self.claims:
+                self.final[t] = moment(self.claims[fifth]["created_at"])
         self.met = set()  # the claims whose objection was answered by a step
         self.open = {}  # objections that no step answered: the claim that objects -> [(objection, its target)]
         self.under = {c: [] for c in self.claims}  # what was said about each claim, and how
@@ -458,10 +474,14 @@ class Reading:
         """Whether another side answered a claim: by a step of what it objects to, by an objection, or by granting it."""
         return claim in self.granted or claim in self.met or any(how == "objects to" and self.role[p] != self.role[claim] for p, how in self.under[claim])
 
+    def ends(self, claim, target):
+        """Whether an objection is the last word on a thesis that took enough steps, which nobody has to answer."""
+        return target in self.final and moment(self.claims[claim]["created_at"]) > self.final[target]
+
     def objections(self, point):
         """The objections that a point has to be replied to, none if it was never contested. None instead of
         a list when it is worked out."""
-        against = [p for p, how in self.under[point] if how == "objects to" and self.role[p] != self.role[point]]
+        against = [p for p, how in self.under[point] if how == "objects to" and self.role[p] != self.role[point] and not self.ends(p, point)]
         if self.between and against:  # each camp that objects waits for a reply
             # What a third camp granted, of the point or of an objection to it, settles nothing between these two.
             by, said = self.granted.get(point, {}), lambda p: moment(self.claims[p]["created_at"])
@@ -472,7 +492,7 @@ class Reading:
 
     def step(self, claim, role):
         """The objection of a claim to a thesis of a side, which the side can answer by a step of this thesis, and the thesis."""
-        return next(((o, t) for o, t in self.open.get(claim, []) if self.role.get(t) == role and t not in self.answers and t not in self.senses), None)
+        return next(((o, t) for o, t in self.open.get(claim, []) if self.role.get(t) == role and t not in self.answers and t not in self.senses and not self.ends(claim, t)), None)
 
     def waiting(self, role):
         """What a side has to answer: the objections to its points, then the points of the other side that
@@ -484,12 +504,14 @@ class Reading:
         return own + theirs + [a for a in self.answers if a != self.answer and not self.under[a]]
 
     def last_words(self, role):
-        """What the other side replied to one, on points that are worked out: the first replies first."""
+        """What the other side replied to one, on points that are worked out: the last steps of a thesis, which can be
+        answered once more, then the first replies."""
         depth = lambda c: 1 + depth(self.above[c][0]) if c in self.above and c not in self.answers else 0
         found = [c for c, (target, how) in self.above.items() if how == "objects to" and self.role[target] == role
-                 and self.role[c] not in (None, role) and c not in self.points and not self.answered(c) and self.part.get(c, c) not in self.far]
+                 and self.role[c] not in (None, role) and c not in self.points and not self.answered(c)
+                 and not self.ends(c, target)]
         waiting = self.waiting(role)
-        return sorted((c for c in found if c not in waiting), key=depth)
+        return sorted((c for c in found if c not in waiting), key=lambda c: (self.part.get(c) not in self.far, depth(c)))
 
     def never_answered(self):
         """The claims that a side had a turn to answer and did not, the points first. An objection is for the side that it is
@@ -502,7 +524,8 @@ class Reading:
             return moment(self.claims[c]["created_at"]) >= (spoke.get(whom, ("", 0.0)) if whom else others(self.role[c]))
 
         argued = {c for a in self.answers for c in self._below(a)}  # and not what the words mean
-        left = [c for c in self.claims if self.role[c] and c in argued and not self.answered(c) and not late(c) and not self._answered_since(c)]
+        left = [c for c in self.claims if self.role[c] and c in argued and not self.answered(c) and not late(c) and not self._answered_since(c)
+                and not (self.above.get(c, (None, ""))[1] == "objects to" and self.ends(c, self.above[c][0]))]
         return sorted(left, key=lambda c: c not in self.points)
 
     def _answered_since(self, claim):
@@ -745,22 +768,22 @@ def summary(out, reading):
     agreed, disputed, unanswered = [], [], []
     for a in items("agreed"):
         by = [long(c) for c in a["by"]] if isinstance(a, dict) and isinstance(a.get("by"), list) else []
-        text = text_of(a.get("text"), 400) if isinstance(a, dict) else ""
+        text = whole(a.get("text"), 450) if isinstance(a, dict) else ""
         if text and (len({reading.role.get(c) for c in by} - {None}) > 1 or any(c in reading.granted for c in by)):
             agreed.append(text)
         else:
             say(f"   écarté (accord que {'deux camps' if reading.between else 'les deux côtés'} n’ont pas écrit) {text}")
     for d in items("disputed"):
-        if isinstance(d, dict) and text_of(d.get("point"), 400):
-            disputed.append(" ".join(x for x in (text_of(d["point"], 400), text_of(d.get("why"), 400)) if x))
+        if isinstance(d, dict) and whole(d.get("point"), 450):
+            disputed.append(" ".join(x for x in (whole(d["point"], 450), whole(d.get("why"), 450)) if x))
     left = reading.never_answered()
     for c in map(long, items("unanswered")):
         if c in left:
             unanswered.append(f"{reading.claims[c]['text']} ({side_of(reading.claims[c])})")
         elif c in reading.claims:
             say(f"   écarté (a reçu une réponse) {reading.claims[c]['text']}")
-    others = [text_of(x, 400) for x in items("answers") if text_of(x, 400)]
-    note = text_of(out.get("conclusion"), 1500)
+    others = [whole(x, 450) for x in items("answers") if whole(x, 450)]
+    note = whole(out.get("conclusion"), 1500)
     for title, found in zip((CAMP_HEADINGS if reading.between else HEADINGS)["fr" if reading.debate["language"].startswith("fr") else "en"], (agreed, disputed, others, unanswered)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
@@ -1032,7 +1055,7 @@ def play(elenchi, agent, exchange):
             f"   → {name} : {step[k]}" for k, name in (("thesis", "sa thèse devient"), ("granted", "accorde")) if code < 400 and k in step]))
     end = {"number": turn["number"]}
     if turn["role"] == "MODERATOR":
-        end["note"], end["done"] = summary(out, reading) if turn["last"] else text_of(out.get("note"), 1000), out.get("done") is True
+        end["note"], end["done"] = summary(out, reading) if turn["last"] else whole(out.get("note"), 1000), out.get("done") is True
         directions = out.get("directions") if isinstance(out.get("directions"), list) else []
         end["directions"] = [d for d in (text_of(d, 150) for d in directions) if d][:6]
         end["wordings"] = wordings(out, reading)

@@ -117,7 +117,7 @@
 	h2 { font-size: 1.45rem; line-height: 1.3; font-weight: 650; text-wrap: pretty; }
 	h2:focus { outline: none; }
 	.hint { max-width: 46rem; margin-top: -16px; }
-	.camp { display: inline-block; padding: 0 .6em; border-radius: 999px; background: var(--camp); color: var(--claim-ink); font-size: .9rem; }
+	.camp { display: inline-block; padding: 2px 10px; border-radius: 12px; line-height: 1.35; text-align: left; background: var(--camp); color: var(--claim-ink); font-size: .9rem; }
 	.camp:empty { display: none; }
 	.camp::first-letter { text-transform: uppercase; }
 	.waits { color: var(--attack); }

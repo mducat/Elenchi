@@ -9,6 +9,7 @@
 	import { colours } from '$lib/theses';
 	import type { Exchange, SubQuestions } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
+	import Prose from './Prose.svelte';
 
 	let { debateId, version, latest, onchange }: { debateId: string; version: number; latest?: Exchange; onchange: () => void } = $props();
 
@@ -92,7 +93,7 @@
 				<ul class="camps">{#each s.camps as c (c.name)}<li style={colour(c.name)}><strong>{c.name}</strong> {c.text}</li>{/each}</ul>
 			{/if}
 			{#if s.summary}
-				<p class="summary"><strong>{t('subs.summary')}</strong> {s.summary}</p>
+				<div class="summary"><strong>{t('subs.summary')}</strong><Prose text={s.summary} /></div>
 			{/if}
 			{#if s.state === 'WAITING'}<p><a class="btn" href="/debates/{s.id}">{t('agents.start')}</a></p>
 			{:else if s.state === 'RUNNING' && command}<AgentCommand {command} />{/if}
@@ -163,8 +164,7 @@
 	.camps { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 8px; padding: 0; list-style: none; }
 	.camps li { padding: 8px 12px; border-radius: 10px; background: var(--camp); color: var(--claim-ink); line-height: 1.4; overflow-wrap: anywhere; }
 	.camps strong { display: block; }
-	.summary { white-space: pre-line; }
-	.summary strong { display: block; }
+	.summary { display: grid; gap: 6px; }
 	.update { display: grid; gap: 8px; justify-items: start; }
 	.row { display: flex; flex-wrap: wrap; gap: 10px; }
 	button, .btn { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }

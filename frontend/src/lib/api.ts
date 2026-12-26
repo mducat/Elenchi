@@ -2,6 +2,7 @@ import { noteBuild, session } from './session.svelte';
 import { i18n, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
+	ArgumentHint,
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
@@ -144,6 +145,8 @@ export const api = {
 	linkConnector: (name: string, key_hash: string) => request<LlmConnector>('POST', '/users/me/llm-connectors', { name, key_hash }),
 	unlinkConnector: (id: string) => request<void>('DELETE', `/users/me/llm-connectors/${id}`),
 	revokeLlmKey: (id: string) => request<void>('DELETE', `/users/me/llm-keys/${id}`),
+	/** In the background: reading a debate does not wait for it. */
+	hints: (id: string) => send<ArgumentHint[]>('GET', `/debates/${id}/argument-hints`),
 	/** Empty while none of the claims of the debate has a step. */
 	theses: (id: string) => request<Thesis[]>('GET', `/debates/${id}/theses`),
 	exchanges: (id: string) => request<Exchange[]>('GET', `/debates/${id}/exchanges`),

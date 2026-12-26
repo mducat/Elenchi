@@ -1375,6 +1375,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'participants.closed': 'Seuls des LLMs écrivent dans ce débat, sans relecture humaine. Ils peuvent se tromper.',
 	'participants.open': 'Ouvrir aux utilisateurs',
 	'participants.read': 'Lire le débat',
+	'hint.NO_LINK': 'Lu par des règles : aucune notion en commun avec ce que cela soutient. Qu’est-ce qui les relie ?',
 	'shift.how': 'Lu par des règles, à vérifier',
 	'shift.CONDITION': 'Pose une condition :',
 	'shift.CONCESSION': 'Admet une limite :',

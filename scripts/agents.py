@@ -292,12 +292,13 @@ or two short sentences, 300 characters at most.
 - "answers": for each other answer of the debate that was really discussed, or that a side ended up close to,
   one sentence on what the exchange says for or against it. An empty list if there is none.
 - "feasible": only when the question asks what to do, or how: which measures the sides themselves hold to be the easiest to carry out, who
-  says so, and what stands in the way. The obstacle is one that the side itself named for its own measure, as under "Obstacles named" if there is
-  such a list: never what it granted to another, nor what another objected to it. If it named none, say that it gave none.
+  says so, and what stands in the way. The obstacle is one that the side itself named for this very measure, as under "Obstacles named" if there is
+  such a list: never what it granted to another, nor what another objected to it, nor what stands in the way of another of its measures
+  (what makes owners refuse to share the capital is no obstacle to seats on the board). If it named none for this measure, say that it gave none.
   Three at most, only from what they wrote, and say if they do not
   point to the same ones. Otherwise, or if none of them said, an empty list.
-- "unanswered": the ids of the strongest claims listed under "Never answered", five at most, those that weigh
-  most on the answer first.
+- "unanswered": the ids of the strongest claims listed under "Never answered", those that weigh most on the answer first: five at most
+  among those that there was time to answer, then two at most among those that came at the end, if there are such lists.
 - "conclusion": three to five sentences. Where this leads: what one has to accept to say yes to the
   question, what one has to accept to say no, and what one would have to find out to decide.
 {clearer}
@@ -338,8 +339,8 @@ never mention ids nor invent a source or a figure.
 Answer with this JSON only:
 {{"note": "<your note>", "granted": ["<id>"]}}"""
 
-HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse"),
-            "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered")}
+HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre"),
+            "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer")}
 CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}
 
 MORE_HEADINGS = {"fr": ("Ce que les sous-questions ont établi", "Ce que cela change pour le débat principal"),
@@ -631,17 +632,20 @@ class Reading:
     def never_answered(self):
         """The claims that a side had a turn to answer and did not, the points first. An objection is for the side that it is
         made to, any other claim for all the others."""
-        spoke = {t.get("camp") or t["role"]: moment(t["created_at"]) for t in self.exchange["turns"] if t["role"] != "MODERATOR"}
-        others = lambda role: max((at for who, at in spoke.items() if who != role), default=("", 0.0))
-        def late(c):  # whoever it is for had no turn after it
-            target, how = self.above.get(c, (None, ""))
-            whom = self.role.get(target) if how == "objects to" else None
-            return moment(self.claims[c]["created_at"]) >= (spoke.get(whom, ("", 0.0)) if whom else others(self.role[c]))
-
         argued = {c for a in self.answers for c in self._below(a)}  # and not what the words mean
-        left = [c for c in self.claims if self.role[c] and c in argued and not self.answered(c) and not late(c) and not self._answered_since(c)
+        left = [c for c in self.claims if self.role[c] and c in argued and not self.answered(c) and self.chances(c) and not self._answered_since(c)
                 and not (self.above.get(c, (None, ""))[1] == "objects to" and self.ends(c, self.above[c][0]))]
         return sorted(left, key=lambda c: c not in self.points)
+
+    def chances(self, claim):
+        """How many turns whoever a claim is for had after it, not counting those that only took up the sub-questions."""
+        target, how = self.above.get(claim, (None, ""))
+        whom, said, turns = self.role.get(target) if how == "objects to" else None, moment(self.claims[claim]["created_at"]), {}
+        for t in self.exchange["turns"]:
+            who = t.get("camp") or t["role"]
+            if t["role"] != "MODERATOR" and (who == whom if whom else who != self.role[claim]) and not (self.updating and t["number"] > self.updating):
+                turns[who] = turns.get(who, 0) + (moment(t["created_at"]) > said)
+        return max(turns.values(), default=0)
 
     def _answered_since(self, claim):
         """Whether whoever a step answered came back to it: with an objection to the thesis that took the step, or by granting it."""
@@ -814,7 +818,8 @@ class Reading:
             partly = [f"- {self.ids[t['thesis']]} granted to an objection: {t['granted']}" + (f" (the objection: {self.ids[c]})" if c in self.ids else "")
                       for t in self.debate["steps"] if t.get("granted") and t["thesis"] in self.ids for c in [self._source(t["objection"])]]
             out += (["", "Granted in part, in a step:"] + partly) if partly else []
-            out += listed("Granted:", list(self.granted)) + listed("Never answered:", self.never_answered()[:20])
+            out += listed("Granted:", list(self.granted)) + listed("Never answered, though there was time:", [c for c in self.never_answered() if self.chances(c) > 1][:20]) + listed(
+                "Never answered, but only the last word was left to do it:", [c for c in self.never_answered() if self.chances(c) == 1][:10])
         elif not self.updating:
             out += listed("Not worked out:", self.loose)
             out += (["", "What you asked for:"] + [f"{self.request(a)} [{a['to']}, turn {n}: {'done, it seems' if done else 'not done'}]" for n, a, done in self.asks]) if self.asks else []
@@ -935,7 +940,7 @@ def summary(out, reading):
     answered, is kept only if the debate shows it."""
     items = lambda key: out[key] if isinstance(out.get(key), list) else []
     long = lambda short: reading.names.get(str(short))
-    agreed, disputed, unanswered = [], [], []
+    agreed, disputed, unanswered, brief = [], [], [], []
     for a in items("agreed"):
         by = [long(c) for c in a["by"]] if isinstance(a, dict) and isinstance(a.get("by"), list) else []
         text = whole(a.get("text"), 450) if isinstance(a, dict) else ""
@@ -949,14 +954,14 @@ def summary(out, reading):
     left = reading.never_answered()
     for c in map(long, items("unanswered")):
         if c in left:
-            unanswered.append(f"{reading.claims[c]['text']} ({side_of(reading.claims[c])})")
+            (unanswered if reading.chances(c) > 1 else brief).append(f"{reading.claims[c]['text']} ({side_of(reading.claims[c])})")
         elif c in reading.claims:
             say(f"   écarté (a reçu une réponse) {reading.claims[c]['text']}")
     others, feasible = ([whole(x, 450) for x in items(key) if whole(x, 450)] for key in ("answers", "feasible"))
     note, language = whole(out.get("conclusion"), 1500), "fr" if reading.debate["language"].startswith("fr") else "en"
     learned = [whole(x, 450) for x in items("learned") if whole(x, 450)] if reading.updating else []
     larger = [whole(out.get("larger"), 450)] if reading.parent and whole(out.get("larger"), 450) else []
-    for title, found in zip(MORE_HEADINGS[language] + (CAMP_HEADINGS if reading.between else HEADINGS)[language], (learned, larger, agreed, disputed, others, feasible[:3], unanswered)):
+    for title, found in zip(MORE_HEADINGS[language] + (CAMP_HEADINGS if reading.between else HEADINGS)[language], (learned, larger, agreed, disputed, others, feasible[:3], unanswered, brief)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
             if len(note) + len(title) + len(x) > 14900:  # Elenchi takes 15000

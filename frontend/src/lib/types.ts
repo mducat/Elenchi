@@ -192,6 +192,16 @@ export interface Exchange {
 	next?: { number: number; role: LlmRole; phase: 'DEFINE' | 'ARGUE'; last: boolean };
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
+/** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
+export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string }
+/** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
+export interface Thesis {
+	id: UUID; text: string; first: string; model?: string; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
+	/** `text`: what the thesis says from there on. */
+	steps: { objection: ThesisObjection; words: ClaimRef; text: string; granted?: string; created_at: string }[];
+	/** Those that wait for an answer. */
+	objections: ThesisObjection[]; created_at: string;
+}
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
 export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }
 export interface VocabularyTerm {

@@ -43,14 +43,24 @@ ROLES = {
 }
 SIDE = """
 {role}
-Your opponent and a neutral moderator read you. A point is worked out once the other side has objected to it
-and its own side has replied. A debate is worth reading when its points are worked out, and when there are
-several of them: not one long quarrel, nor a pile of claims that nobody discusses.
+Your opponent and a neutral moderator read you. Each of you carries theses, which go on as the debate does: when
+the other side objects to one of yours, you answer and your thesis takes a step, worded again if the objection
+taught it something. What you answer is aimed at the thesis that the objection comes from, which goes on in its
+turn. So a reader follows a few theses from what they first said to what they say in the end.
+A point is worked out once the other side has objected to it and its own side has replied. A debate is worth
+reading when its points are worked out, and when there are several of them: not one long quarrel, nor a pile of
+claims that nobody discusses.
 Write {most} messages at most, each one of these:
-- "object": against a claim of the other side. Under "Waiting for you" are those that wait for you the most:
-  the objections to your own points, which you reply to by objecting to them in turn, then the points of the
-  other side that nobody contested. {kept} Then come the last words of the other side, under "You can go
-  further": take one up when the whole question turns on it, and leave the rest.
+- "advance": one of your own theses takes a step. "target" is the objection to it that you answer, "text" says why
+  the objection does not hold, or not entirely. If it is right about something, say what in "granted" and word your
+  thesis again in "now", so that it holds: limit it, or make it clearer. "now" stays the same thesis, in one full
+  sentence that stands on its own, and never becomes so narrow that nobody would dispute it. When the objection
+  is plainly wrong, "granted" and "now" are null: do not reword for the sake of it.
+- "object": against a thesis of the other side.
+Under "Waiting for you" is what waits for you the most: the objections to your own theses, to answer with "advance",
+then the points of the other side that nobody contested, to answer with "object". {kept} Then come the last
+words of the other side against theses that already went on, under "You can go further": take one up when the
+whole question turns on it, and leave the rest.
 - "open": a new point {side} the answer itself, in a direction that the debate has not taken. {opened}
 - "support": a reason or an example for one of your own points, or for another answer of the debate.
 - "reply": the answer to one of the open questions (q1, q2...), when it is a good one.
@@ -58,7 +68,7 @@ Write {most} messages at most, each one of these:
 Each message:
 - is one claim and holds one idea: a single sentence of at most 200 characters that stands on its own and
   that somebody could dispute. No list, no "however", no mention of the debate or of the ids.
-- goes to the heart of what it answers. Do not pick at a detail or at an example when the point stands
+- goes to the heart of what it answers, as it is worded now. Do not pick at a detail or at an example when the point stands
   without it, and do not say again what you said elsewhere.
 - never invents a source, a quotation or a figure.
 - uses each word in one of the senses defined, if any is. If the other side only seems to disagree because
@@ -69,7 +79,8 @@ tells what you both hold. Do not grant what you would only accept under a condit
 Send fewer messages rather than weak ones.{explore}
 
 Answer with this JSON only:
-{{"messages": [{{"action": "object" or "support", "target": "<id of a claim, like c3>", "text": "<the claim>"}},
+{{"messages": [{{"action": "advance", "target": "<id of the objection, like c3>", "text": "<your answer>", "now": "<your thesis from now on>" or null, "granted": "<what is right in it>" or null}},
+  {{"action": "object" or "support", "target": "<id of a claim, like c3>", "text": "<the claim>"}},
   {{"action": "open", "text": "<the claim>"}},
   {{"action": "reply", "target": "<id of a question, like q1>", "text": "<the claim>"}}], "granted": ["<id>"]}}"""
 
@@ -147,7 +158,8 @@ You are the MODERATOR, and you take no side. The exchange about {answer} ends no
 read it what it came to. They did not follow it: use full sentences in plain words, and never mention ids
 in your sentences. Do not add an argument of your own, and do not say who won.
 - "agreed": what both sides hold: what one granted to the other (listed under "Granted"), or what each wrote.
-  Cite the granted claim, or one claim of each side that says so. A point that nobody attacked is not an
+  Cite the granted claim, or one claim of each side that says so. When a thesis granted something in one of its
+  steps, cite the thesis and the objection. A point that nobody attacked is not an
   agreement, nor is one that a side only accepts with an "if". An empty list is a good answer.
 - "disputed": the two to five disagreements that matter most. For each, the point, then why it stays open:
   a principle that they rank differently, a fact that nobody established, a word taken in two senses.
@@ -278,6 +290,10 @@ class Reading:
         self.answers = [a for a in dict.fromkeys([self.answer] + debate["answers"]) if a in self.claims]
         self.granted = {g["id"]: t["role"] for t in exchange["turns"] for g in t["granted"] if g["id"] in self.claims}
         self.senses = {m: c["name"] for c in debate["concepts"] for m in c["meanings"]}
+        self.part = {t["words"]: t["thesis"] for t in debate["steps"]}  # what was said in a step -> its thesis
+        self.steps = {t["objection"]: t for t in debate["steps"]}
+        self.met = set()  # the claims whose objection was answered by a step
+        self.open = {}  # objections that no step answered: the claim that objects -> [(objection, its target)]
         self.under = {c: [] for c in self.claims}  # what was said about each claim, and how
         concludes = {a["id"]: a["conclusion"] for a in debate["arguments"]}
         self.behind = {a["id"]: p for a in debate["arguments"] for p in a["premises"][:1]}
@@ -285,8 +301,12 @@ class Reading:
             for p in a["premises"]:
                 self._link(p, "supports", a["conclusion"])
         for o in debate["objections"]:
-            self._link(o.get("from_claim") or concludes.get(o.get("from_argument")), "objects to",
-                       o.get("against_claim") or concludes.get(o.get("against_argument")))
+            source, target = o.get("from_claim") or concludes.get(o.get("from_argument")), o.get("against_claim") or concludes.get(o.get("against_argument"))
+            self._link(source, "objects to", target)
+            if o["id"] in self.steps:
+                self.met.add(source)
+            else:
+                self.open.setdefault(source, []).append((o["id"], target))
         for q in debate["replies"]:
             self._link(q["claim"], f"answers “{q['question']}” about", self.behind.get(q["argument"]))
         self.above = {}  # the first claim that each bears on
@@ -304,14 +324,18 @@ class Reading:
             self.under[target].append((source, how))
 
     def answered(self, claim):
-        """Whether the other side objected to a claim, or granted it."""
-        return claim in self.granted or any(how == "objects to" and self.role[p] != self.role[claim] for p, how in self.under[claim])
+        """Whether the other side answered a claim: by a step of what it objects to, by an objection, or by granting it."""
+        return claim in self.granted or claim in self.met or any(how == "objects to" and self.role[p] != self.role[claim] for p, how in self.under[claim])
 
     def objections(self, point):
         """The objections that a point has to be replied to, none if it was never contested. None instead of
         a list when it is worked out."""
         against = [p for p, how in self.under[point] if how == "objects to" and self.role[p] != self.role[point]]
         return None if point in self.granted or any(self.answered(p) for p in against) else against
+
+    def step(self, claim, role):
+        """The objection of a claim to a thesis of a side, which the side can answer by a step of this thesis, and the thesis."""
+        return next(((o, t) for o, t in self.open.get(claim, []) if self.role.get(t) == role and t not in self.answers and t not in self.senses), None)
 
     def waiting(self, role):
         """What a side has to answer: the objections to its points, then the points of the other side that
@@ -348,10 +372,12 @@ class Reading:
             about.append(f"a definition of “{self.senses[claim]}”")
         elif claim in self.granted:
             about.append("granted by the other side")
+        elif claim in self.part:
+            about.append(f"said in a step of {self.ids.get(self.part[claim], 'a thesis')}")
         elif claim in self.points:
             left = self.objections(claim)
             about.append("worked out" if left is None else "contested, no reply" if left else "never contested")
-        if claim in self.answers and c.get("former"):
+        if c.get("former"):
             about.append(f"reworded, it said before: “{c['former']}”")
         text = c["text"] if not short or len(c["text"]) <= 80 else c["text"][:70].rsplit(" ", 1)[0] + "…"
         return f"{self.ids[claim]} [{', '.join(about)}]: {text}"
@@ -376,7 +402,8 @@ class Reading:
                     lines[-1] += f" (+{len(below)} below)"
                 return
             for p, how in self.under[claim]:
-                show(p, depth + 1, f"{how} {self.ids[claim]}: ", full)
+                met = " and was answered" if how == "objects to" and p in self.met else ""
+                show(p, depth + 1, f"{how} {self.ids[claim]}{met}: ", full)
 
         for c in first:
             if c not in shown:
@@ -429,6 +456,9 @@ class Reading:
         best = sorted((x for x in found if x[0]), key=lambda x: -x[0])[:10]
         return "\n".join(f"- {self.line(c)}" + (f" ({self.above[c][1]} {self.ids[self.above[c][0]]})" if c in self.above else "") for _, c in best) or "No claim uses these words."
 
+    def _source(self, objection):
+        return next((o.get("from_claim") for o in self.debate["objections"] if o["id"] == objection), None)
+
     def questions(self):
         """Critical questions that nobody answered, one for each argument: the others can wait."""
         lines, about = [], set()
@@ -461,6 +491,9 @@ class Reading:
             out += listed("Waiting for you:", waiting) + listed("You can go further:", further)
             out += (["", "Open questions:"] + questions) if questions else []
         elif turn["last"]:
+            partly = [f"- {self.ids[t['thesis']]} granted to an objection: {t['granted']}" + (f" (the objection: {self.ids[c]})" if c in self.ids else "")
+                      for t in self.debate["steps"] if t.get("granted") and t["thesis"] in self.ids for c in [self._source(t["objection"])]]
+            out += (["", "Granted in part, in a step:"] + partly) if partly else []
             out += listed("Granted:", list(self.granted)) + listed("Never answered:", self.never_answered()[:20])
         elif self.loose:
             out += listed("Not worked out:", self.loose)
@@ -494,7 +527,7 @@ def instructions(reading, more):
         return SIDE.format(role=role, side="for" if turn["role"] == "FOR" else "against", most=MOST, explore=explore,
                            kept=f"Keep at least {kept} of your messages for them, the ones that matter most." if kept else "",
                            opened=f"At most {opened} this time." if opened else "Not this time: there is enough to work out already.",
-                           others="The exchange ends soon: only object or grant, to finish what is started." if reading.closing else
+                           others="The exchange ends soon: only advance, object or grant, to finish what is started." if reading.closing else
                            f"Together, the last three take {MOST - kept} of your messages at most.")
     if not answer:
         return OPENING.format(task=WORD, field='"answer": "<the sentence>", ')
@@ -558,6 +591,15 @@ def proposal(message, reading):
         return {"kind": "MEANING", "concept": text_of(message.get("concept"), 60), "text": text}
     if action == "open":
         return {"kind": "REASON" if reading.exchange["next"]["role"] == "FOR" else "OBJECTION", "target": reading.answer, "text": text}
+    claim = reading.names.get(short)
+    if claim and action in ("advance", "object"):
+        role = reading.exchange["next"]["role"]
+        if step := reading.step(claim, role):  # an objection to an objection is a step of the thesis it was made to
+            now, granted = (text_of(message.get(k), 2000) for k in ("now", "granted"))
+            now = "" if now == reading.claims[step[1]]["text"] else now
+            return {"kind": "REPLY", "target": step[0], "text": text, "step": {k: v for k, v in (("thesis", now), ("granted", granted)) if len(v) >= 3}}
+        # What was said in a step is answered by objecting to its thesis.
+        return {"kind": "OBJECTION", "target": reading.part.get(claim, claim), "text": text}
     if short in reading.names and action in MOVES and (action == "reply") == short.startswith("q"):
         return {"kind": MOVES[action], "target": reading.names[short], "text": text}
     return None
@@ -572,7 +614,7 @@ def chosen(messages, reading):
     for m in messages if isinstance(messages, list) else []:
         p = proposal(m, reading)
         opens = p is not None and p["kind"] in ("REASON", "OBJECTION") and p["target"] == reading.answer
-        other = p is not None and (opens or p["kind"] != "OBJECTION")
+        other = p is not None and (opens or p["kind"] not in ("OBJECTION", "REPLY"))
         if p is None or len(p["text"]) < 3:
             why = "incompréhensible"
         elif len(said) == MOST:
@@ -582,7 +624,7 @@ def chosen(messages, reading):
         elif arguing and other and others == (0 if reading.closing else MOST - kept):
             why = "place gardée pour ce qui attend une réponse"
         elif arguing and not other and p["target"] in targets:
-            why = "deux objections au même texte"
+            why = "deux réponses au même texte"
         else:
             others, opened = others + other, opened + opens
             targets.add(p.get("target"))
@@ -601,18 +643,21 @@ Answer with this JSON only:
 
 
 def shorten(agent, said):
-    """Has the claims that are too long said again. One that stays longer than Elenchi takes is left out:
-    a claim is never cut."""
-    long = [m for m in said if len(m["text"]) > LONG]
+    """Has the claims that are too long said again, and the theses that a step words again. What stays longer than
+    Elenchi takes is left out: a claim is never cut."""
+    long = [(m, "text") for m in said] + [(m["step"], k) for m in said for k in m.get("step", {})]
+    long = [(m, k) for m, k in long if len(m[k]) > LONG]
     if long:
-        out = agent.answer(SHORTEN.format(texts=json.dumps([m["text"] for m in long], ensure_ascii=False, indent=1)))
+        out = agent.answer(SHORTEN.format(texts=json.dumps([m[k] for m, k in long], ensure_ascii=False, indent=1)))
         texts = out.get("texts") if isinstance(out.get("texts"), list) else []
-        for m, text in zip(long, texts if len(texts) == len(long) else []):
-            if 3 <= len(text_of(text, 2000)) < len(m["text"]):
-                m["text"] = text_of(text, 2000)
-    for m in said:
-        if len(m["text"]) > 500:
-            say(f"   écarté (trop long) {m['text']}")
+        for (m, k), text in zip(long, texts if len(texts) == len(long) else []):
+            if 3 <= len(text_of(text, 2000)) < len(m[k]):
+                m[k] = text_of(text, 2000)
+    for m, k in long:
+        if len(m[k]) > 500:
+            say(f"   écarté (trop long) {m[k]}")
+            if k != "text":  # the thesis stays as it was
+                del m[k]
     return [m for m in said if len(m["text"]) <= 500]
 
 
@@ -740,7 +785,12 @@ def play(elenchi, agent, exchange):
         if len(m["text"]) < 3:
             continue
         code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
-        say(f"   {'+' if code < 400 else 'refusé (' + res.get('code', str(code)) + ')'} {m['text']}")
+        step = m.get("step", {})
+        if res.get("code") == "already_there" and "thesis" in step:  # another claim says it: the thesis stays as it was
+            del step["thesis"]
+            code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
+        say("\n".join([f"   {'+' if code < 400 else 'refusé (' + res.get('code', str(code)) + ')'} {m['text']}"] + [
+            f"   → {name} : {step[k]}" for k, name in (("thesis", "sa thèse devient"), ("granted", "accorde")) if code < 400 and k in step]))
     end = {"number": turn["number"]}
     if turn["role"] == "MODERATOR":
         end["note"], end["done"] = summary(out, reading) if turn["last"] else text_of(out.get("note"), 1000), out.get("done") is True

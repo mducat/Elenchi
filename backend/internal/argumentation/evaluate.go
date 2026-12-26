@@ -135,6 +135,9 @@ type Mapping struct {
 func premiseArg(stmt string) string  { return "P:" + stmt }
 func inferenceArg(inf string) string { return "I:" + inf }
 
+// counts tells whether a conflict is an attack: reviewed, and aimed at what a claim still says.
+func counts(c snapshot.Conflict) bool { return c.Status == "VALIDATED" && !c.Answered }
+
 // Build constructs arguments and maps VALIDATED conflicts to attacks.
 //
 // Construction rules (MVP subset of ASPIC+):
@@ -195,7 +198,7 @@ func Build(s *snapshot.Snapshot) *Mapping {
 	}
 
 	for _, c := range s.Conflicts {
-		if c.Status != "VALIDATED" {
+		if !counts(c) {
 			continue
 		}
 		var attackers []string
@@ -431,7 +434,7 @@ func classifyDisagreements(s *snapshot.Snapshot, m *Mapping) []Disagreement {
 	}
 	out := []Disagreement{}
 	for _, c := range s.Conflicts {
-		if c.Status != "VALIDATED" {
+		if !counts(c) {
 			continue
 		}
 		d := Disagreement{ConflictID: c.ID}
@@ -506,6 +509,9 @@ func dimensions(s *snapshot.Snapshot, r *Result) Dimensions {
 		}
 	}
 	for _, c := range s.Conflicts {
+		if c.Answered {
+			continue
+		}
 		switch c.Status {
 		case "VALIDATED":
 			d.ValidatedAttacks++
@@ -533,7 +539,7 @@ func findPivots(ctx context.Context, s *snapshot.Snapshot, m *Mapping, sem Seman
 	left := pivotSearches * b.ExtensionSteps
 	checks, incomplete := 0, false
 	for _, c := range s.Conflicts {
-		if c.Status != "VALIDATED" {
+		if !counts(c) {
 			continue
 		}
 		if checks++; checks > b.PivotChecks {

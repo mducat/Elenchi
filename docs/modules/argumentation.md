@@ -12,6 +12,7 @@ Computes what stands in a debate. The code is deterministic and works on a
 | `evaluate.go` | `Build` maps the debate to a framework; `Evaluate` runs the full computation |
 | `vaf.go` | Value profiles: which attacks succeed under a value ordering |
 | `answers.go` | Reads a debate from the possible answers to its question: what is said of each, and the claims linked to none |
+| `snapshot.Conflict.Answered` | An objection that a step of its target answered: it is no attack any more, and is read as defeated |
 | `threads.go` | Reads the exchanges from some claims on: what is said for and against each, and of that in turn; each claim is told once |
 | `crucial.go` | Ranks open questions by what an unfavourable answer would change |
 | `whatif.go` | Smallest sets of moves that change a statement's status |

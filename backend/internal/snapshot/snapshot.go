@@ -45,6 +45,9 @@ type Conflict struct {
 	TargetStatementID string `json:"target_statement_id,omitempty"`
 	TargetInferenceID string `json:"target_inference_id,omitempty"`
 	Status            string `json:"status"`
+	// Answered by a step of the thesis it aims at: it does not count against what the thesis says since.
+	// Left out otherwise, so that a debate without steps keeps its hash.
+	Answered bool `json:"answered,omitempty"`
 }
 
 type CriticalQuestion struct {

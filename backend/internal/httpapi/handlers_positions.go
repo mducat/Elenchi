@@ -129,7 +129,7 @@ func (s *Server) GetPosition(ctx context.Context, req api.GetPositionRequestObje
 		clashes, out.Oppositions = append(clashes, c), append(out.Oppositions, o)
 	}
 	for _, k := range snap.Conflicts {
-		if !kept(k.Status) {
+		if !kept(k.Status) || k.Answered {
 			continue
 		}
 		from := k.SourceStatementID
@@ -472,7 +472,7 @@ func (s *Server) ListShownSets(ctx context.Context, req api.ListShownSetsRequest
 		}
 	}
 	for _, k := range snap.Conflicts {
-		if !kept(k.Status) || known && userSettings(u).ReviewedOppositions && k.Status == string(db.ReviewStatusPROPOSED) {
+		if !kept(k.Status) || k.Answered || known && userSettings(u).ReviewedOppositions && k.Status == string(db.ReviewStatusPROPOSED) {
 			continue
 		}
 		from := k.SourceStatementID

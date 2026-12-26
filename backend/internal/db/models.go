@@ -1740,6 +1740,18 @@ type Suggestion struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type ThesisStep struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	ConflictID  uuid.UUID          `json:"conflict_id"`
+	WordsID     uuid.UUID          `json:"words_id"`
+	VersionID   uuid.UUID          `json:"version_id"`
+	Granted     pgtype.Text        `json:"granted"`
+	CreatedBy   uuid.UUID          `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type UserSession struct {
 	IDHash     string             `json:"id_hash"`
 	UserID     uuid.UUID          `json:"user_id"`

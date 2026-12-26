@@ -46,6 +46,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `acceptances.svelte.ts`, `components/AcceptButton.svelte` | What the reader accepts: claims, and arguments with their claims |
 | `components/Position.svelte` | On `/accepted`: starting points, oppositions to settle, coherent groups to name and to show |
 | `routes/debates/[id]/positions` | The groups that people show in a debate, against what the reader accepts |
+| `theses.ts`, `components/ThesisThreads.svelte`, `ThesisLanes.svelte` | Theses that go on by steps: one from its start to now in the Arguments tab, two face to face in the graph view. A camp is whoever wrote the thesis, however many there are |
 | `components/Exchange.svelte` | In a debate of models: getting three agents ready, following their turns, stopping them |
 | `routes/settings`, `routes/debates/[id]/settings`, `components/SettingsForm.svelte`, `ChoiceField.svelte` | What somebody changes for themselves, and the rules of a debate |
 | `components/CriticalQuestions.svelte`, `Research.svelte` | The questions each argument leaves open, and what is being looked for to answer them |

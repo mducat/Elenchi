@@ -7,12 +7,13 @@
 	import DebateMap from '$lib/components/DebateMap.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
 	import PointDot from '$lib/components/PointDot.svelte';
+	import ThesisLanes from '$lib/components/ThesisLanes.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import TrustIndicator from '$lib/components/TrustIndicator.svelte';
 	import { i18n, t } from '$lib/i18n.svelte';
 	import { lookName, tint } from '$lib/typeColours.svelte';
 	import { followDebate } from '$lib/live.svelte';
-	import type { Concept, CriticalQuestion, Debate, Graph, GraphNode, Standing, TrustIndicator as Trust } from '$lib/types';
+	import type { Concept, CriticalQuestion, Debate, Graph, GraphNode, Standing, Thesis, TrustIndicator as Trust } from '$lib/types';
 	import { session } from '$lib/session.svelte';
 	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
@@ -20,13 +21,15 @@
 
 	let debate = $state<Debate | null>(null);
 	readOnlyWhen(() => closedBy(debate));
-	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[] }
+	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[]; theses: Thesis[] }
 	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');
+	let wanted = $state(page.url.searchParams.has('threads'));
+	const threads = $derived(wanted && !!shown?.theses.length); // two theses at a time, instead of the map
 
 	const fetchMap = async (): Promise<Loaded> => {
-		const [graph, standing, words] = await Promise.all([api.graph(id), api.standing(id).catch(() => null), api.concepts(id).catch(() => null)]);
-		return { graph, standing, concepts: words?.concepts ?? [] };
+		const [graph, standing, words, theses] = await Promise.all([api.graph(id), api.standing(id).catch(() => null), api.concepts(id).catch(() => null), api.theses(id).catch(() => [])]);
+		return { graph, standing, concepts: words?.concepts ?? [], theses };
 	};
 	$effect(() => {
 		void id;
@@ -251,19 +254,23 @@
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
 		</a>
 		<h1 title={debate?.question}>{debate?.question ?? ''}</h1>
-		<div class="search">
+		{#if !threads}<div class="search">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
 			<input bind:this={searchInput} bind:value={query} placeholder={t('graph.search')} aria-label={t('graph.search')} />
 			{#if query}<button class="clear" aria-label={t('graph.clear')} onclick={() => { query = ''; searchInput?.focus(); }}>×</button>
 			{:else}<kbd title={t('graph.pressSlash')}>/</kbd>{/if}
-		</div>
+		</div>{/if}
 		<div class="filters" role="group" aria-label={t('graph.filters')}>
-			{#each Object.keys(FILTERS) as Filter[] as f}
+			{#if shown?.theses.length}
+				{#each [false, true] as as (as)}<button class:on={threads === as} aria-pressed={threads === as} onclick={() => { wanted = as; look(''); }}>{t(as ? 'threads.mode' : 'threads.map')}</button>{/each}
+				{#if !threads}<span class="rule" aria-hidden="true"></span>{/if}
+			{/if}
+			{#if !threads}{#each Object.keys(FILTERS) as Filter[] as f}
 				<button class:on={filter === f} aria-pressed={filter === f} onclick={() => (filter = f)}>{t(`graph.filter.${f}`)}</button>
-			{/each}
+			{/each}{/if}
 			<span class="found" role="status">{lit ? (matches ? t('graph.matches', { n: matches }) : t('graph.noMatch')) : ''}</span>
 		</div>
-		{#if reading?.theses.length}
+		{#if reading?.theses.length && !threads}
 			<button class="reduce" title={t(reduced ? 'graph.enlargeHint' : 'graph.reduceHint')} onclick={reduce}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d={reduced ? 'M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7' : 'M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7'} /></svg>
 				{t(reduced ? 'graph.enlarge' : 'graph.reduce')}
@@ -276,6 +283,8 @@
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			{#if !reading}
 				{#if !error}<Skeleton variant="nodes" />{/if}
+			{:else if threads}
+				<ThesisLanes theses={shown!.theses} debateId={id} />
 			{:else if !reading.theses.length && !reading.loose.length}
 				<div class="empty">
 					<p>{t('graph.empty')}</p>
@@ -376,6 +385,7 @@
 	.filters { grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.filters button { min-height: 40px; padding: 0 16px; border-radius: 999px; font-size: .95rem; }
 	.filters button.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+	.rule { width: 1px; height: 26px; background: var(--field); }
 	.found { color: var(--ink-3); }
 	.reduce { display: flex; align-items: center; gap: 8px; justify-self: end; min-height: 40px; padding: 0 16px; border-color: var(--ink); border-radius: 999px; font-size: .95rem; white-space: nowrap; }
 	.reduce svg { width: 17px; height: 17px; }

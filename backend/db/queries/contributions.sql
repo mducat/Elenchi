@@ -137,6 +137,7 @@ SELECT x.* FROM (
   UNION ALL SELECT 'REOPENING', c.debate_id, c.reopened_for, c.reopened_at FROM conclusion c WHERE c.reopened_by = sqlc.arg('author')
   UNION ALL SELECT 'WORDING', w.debate_id, concat_ws(E'\n', w.text, w.reason), w.since FROM question_wording w WHERE w.set_by = sqlc.arg('author')
   UNION ALL SELECT 'WORDING', p.debate_id, concat_ws(E'\n', p.text, p.reason), p.created_at FROM wording_proposal p WHERE p.created_by = sqlc.arg('author')
+  UNION ALL SELECT 'GRANTED', g.statement_id, g.granted, g.created_at FROM thesis_step g WHERE g.created_by = sqlc.arg('author') AND g.granted IS NOT NULL
 ) x
 ORDER BY x.written_at;
 

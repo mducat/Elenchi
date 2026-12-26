@@ -132,10 +132,16 @@ func Build(in Input) Summary {
 			c.ArgumentsPending++
 		}
 	}
+	objectionSource := map[string]bool{}
 	attacked := map[string]bool{} // statements or inferences targeted by a live objection
 	var liveConflicts []snapshot.Conflict
 	for _, cf := range s.Conflicts {
 		if cf.Status != "VALIDATED" && cf.Status != "PROPOSED" {
+			continue
+		}
+		c.Objections++
+		if cf.Answered { // no longer disputed
+			objectionSource[cf.SourceStatementID] = true
 			continue
 		}
 		liveConflicts = append(liveConflicts, cf)
@@ -145,12 +151,10 @@ func Build(in Input) Summary {
 		if cf.TargetInferenceID != "" {
 			attacked[cf.TargetInferenceID] = true
 		}
-		c.Objections++
 		if cf.Status == "PROPOSED" {
 			c.ObjectionsPending++
 		}
 	}
-	objectionSource := map[string]bool{}
 	for _, cf := range liveConflicts {
 		if cf.SourceStatementID != "" {
 			objectionSource[cf.SourceStatementID] = true

@@ -43,7 +43,7 @@ const (
 	Holds     MoveState = "HOLDS"
 	Undecided MoveState = "UNDECIDED"
 	Pending   MoveState = "PENDING"  // not reviewed yet: it does not count
-	Defeated  MoveState = "DEFEATED" // answered by an objection that stands
+	Defeated  MoveState = "DEFEATED" // answered by an objection that stands, or by a step of the thesis it aimed at
 )
 
 // Unlinked is a claim that bears on no answer.
@@ -134,7 +134,9 @@ func (r *reading) objection(cf snapshot.Conflict) Move {
 	if from != "" {
 		mv.Claims = []string{from}
 	}
-	if cf.Status == "VALIDATED" {
+	if cf.Answered {
+		mv.State = Defeated
+	} else if cf.Status == "VALIDATED" {
 		mv.State = moveState(r.labels, attackers)
 	}
 	return mv

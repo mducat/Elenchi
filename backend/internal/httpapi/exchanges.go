@@ -73,21 +73,28 @@ func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool
 	}
 	n := len(sides)
 	left, round := limit-len(turns), n == 0 || at%n == 0 // each side speaks as often as the others, then the moderator sums up
+	// Whether only a summary fits after a round, `spoken` turns after the moderator spoke and with `left` to come.
+	ends := func(spoken, left int) bool {
+		if spoken >= roundsPerSummary*n { // the moderator would speak before the next round
+			left--
+		}
+		return left < n+1
+	}
 	switch {
 	case len(turns) == 0:
 	case closed && since >= n:
 		next.Last = true
 	case !closed && round && since >= roundsPerSummary*n:
-		next.Last = left < n+2 || silent(turns, n)
-	case !closed && round && (left < n+1 || silent(turns, n)):
+		next.Last = ends(since, left) || silent(turns, n)
+	case !closed && round && (ends(since, left) || silent(turns, n)):
 		next.Last = true
 	default:
 		next.Role = sides[at%n].role
 		if sides[at%n].camp != "" {
 			next.Camp = &sides[at%n].camp
 		}
-		spoken := at % n // in this round, after which no other fits
-		next.Closing = closed || left+spoken < 2*n+1 && argued-spoken >= n && !defining
+		spoken := at % n // in this round
+		next.Closing = closed || ends(since+n-spoken, left-n+spoken) && argued-spoken >= n && !defining
 	}
 	if defining && next.Role != api.RoleModerator {
 		next.Phase = api.PhaseDefine

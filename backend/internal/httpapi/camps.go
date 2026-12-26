@@ -232,7 +232,8 @@ func longer(limit, over, n int, ended bool) int {
 	if ended { // some rounds, what the moderator says between them, and its summary
 		return over + moreRounds*(n+1) + 2
 	}
-	return limit + (limit-over+n)/(n+1)
+	// At least a round in which it argues, then the last words, what the moderator says between them, and its summary.
+	return max(limit+(limit-over+n)/(n+1), over+2*(n+1)+2)
 }
 
 func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestObject) (api.JoinExchangeResponseObject, error) {

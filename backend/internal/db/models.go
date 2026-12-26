@@ -1500,6 +1500,8 @@ type LlmExchange struct {
 	EndReason   pgtype.Text        `json:"end_reason"`
 	Camps       bool               `json:"camps"`
 	ClosedBy    pgtype.Int4        `json:"closed_by"`
+	KeptTurn    pgtype.Int4        `json:"kept_turn"`
+	KeptBy      pgtype.Text        `json:"kept_by"`
 }
 
 type LlmIssue struct {

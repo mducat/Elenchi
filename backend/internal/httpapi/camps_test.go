@@ -25,20 +25,22 @@ func TestEveryCampHasALastWord(t *testing.T) {
 		for i := range p.camps {
 			sides = append(sides, side{api.RoleCamp, string(rune('A' + i))})
 		}
-		out, limit := "", p.limit
+		out, x := "", db.LlmExchange{MaxTurns: int32(p.limit)}
 		for {
 			if p.joinAfter > 0 && len(turns) == p.joinAfter {
-				limit = longer(limit, len(turns), len(sides), false)
+				was := turnAfter(x, turns, sides, false)
+				x.MaxTurns = int32(longer(int(x.MaxTurns), len(turns), len(sides), false))
+				x.KeptTurn, x.KeptBy = pg.Int4(was.Number), pg.TextPtr(was.Camp)
 				sides = append(sides, side{api.RoleCamp, "Z"})
 			}
-			n := nextTurn(turns, sides, limit, false, false)
+			n := turnAfter(x, turns, sides, false)
 			switch {
-			case n.Last && n.Number > limit, len(turns) > 200:
-				t.Fatalf("%+v: turn %d of %d", p, n.Number, limit)
+			case n.Last && n.Number > int(x.MaxTurns), len(turns) > 200:
+				t.Fatalf("%+v: turn %d of %d", p, n.Number, x.MaxTurns)
 			case n.Last && p.reopens:
 				p.reopens, out = false, ""
 				turns = append(turns, db.LlmTurn{Role: string(n.Role)})
-				limit = longer(limit, len(turns), len(sides), true)
+				x.MaxTurns = int32(longer(int(x.MaxTurns), len(turns), len(sides), true))
 				sides = slices.Insert(sides, 0, side{api.RoleCamp, "Z"})
 				continue
 			case n.Last:
@@ -71,8 +73,11 @@ func TestEveryCampHasALastWord(t *testing.T) {
 			if got, want := play(plan{limit, camps, 0, true}), round+round+"m"+round+"Z"+all; got != want {
 				t.Errorf("%d camps, %d turns, one more once it is over: %s, want %s", camps, limit, got, want)
 			}
-			for after := 1; after < len(got); after++ { // one joins on the way: it argues too, before its last word
+			for after := 1; after <= len(got); after++ { // one joins on the way: it argues too, before its last word
 				joined := play(plan{limit, camps, after, false})
+				if !strings.EqualFold(joined[:after+1], (got + "m")[:after+1]) { // who was writing then
+					t.Errorf("%d camps, %d turns, one more after %d: %s, instead of %s", camps, limit, after, joined, got)
+				}
 				if before, ok := strings.CutSuffix(joined, all+"Z"); !ok || !strings.Contains(before, "z") || before[after:] != strings.ToLower(before[after:]) {
 					t.Errorf("%d camps, %d turns, one more after %d: %s", camps, limit, after, joined)
 				}
@@ -169,6 +174,7 @@ type campsView struct {
 		}
 	}
 	Next *struct {
+		Number     int
 		Role, Camp string
 		Closing    bool
 	}
@@ -410,4 +416,11 @@ func TestProposedCampsWait(t *testing.T) {
 	call(t, h, ana, "POST", exchanges+"/"+x.ID+"/camps", js(map[string]any{"proposed": x.Camps[2].Number}), 200, &made)
 	x = made.Exchange
 	waiting("panpsychistes: La matière porte une forme d’expérience", "Idéalistes: Tout est esprit")
+	if x.Next.Role != "MODERATOR" || x.Next.Number != len(x.Turns)+1 { // it was writing, even with one more camp to hear
+		t.Errorf("the turn in progress went to %+v", x.Next)
+	}
+	end(200, "")
+	if x.Next.Camp != "Dualistes" {
+		t.Errorf("then: %+v", x.Next)
+	}
 }

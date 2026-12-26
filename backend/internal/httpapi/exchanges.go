@@ -105,6 +105,27 @@ func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool
 	return next
 }
 
+// turnAfter is the turn in progress of an exchange. A camp that joined during it does not take it from who writes it,
+// and has yet to speak: that turn ends nothing.
+func turnAfter(x db.LlmExchange, turns []db.LlmTurn, sides []side, defining bool) api.LLMNextTurn {
+	next := nextTurn(turns, sides, int(x.MaxTurns), defining, x.ClosedBy.Valid)
+	if !keptTurn(x, next.Number) {
+		return next
+	}
+	next = api.LLMNextTurn{Number: next.Number, Role: api.RoleModerator, Phase: api.PhaseArgue}
+	if x.KeptBy.Valid {
+		next.Role, next.Camp = api.RoleCamp, &x.KeptBy.String
+		if defining {
+			next.Phase = api.PhaseDefine
+		}
+	}
+	return next
+}
+
+func keptTurn(x db.LlmExchange, turn int) bool {
+	return x.KeptTurn.Valid && int(x.KeptTurn.Int32) == turn
+}
+
 // defined tells whether the sides have said what the concepts mean, and can argue.
 func defined(turns []db.LlmTurn, sides, limit int) bool {
 	turns = slices.DeleteFunc(slices.Clone(turns), func(t db.LlmTurn) bool { return !t.Defining })
@@ -176,7 +197,7 @@ func turnOf(ctx context.Context, q *db.Queries, key db.LlmKey, d db.Debate) (*tu
 		return nil, err
 	}
 	sides := sidesOf(x, camps)
-	next := nextTurn(turns, sides, int(x.MaxTurns), debateSettings(d).Defining, x.ClosedBy.Valid)
+	next := turnAfter(x, turns, sides, debateSettings(d).Defining)
 	written, err := q.CountWrittenSinceTurn(ctx, db.CountWrittenSinceTurnParams{KeyID: key.ID, ExchangeID: x.ID, Role: string(next.Role)})
 	return &turn{x, next, turns, camps, sides, silent(turns, len(sides)), int(written)}, err
 }
@@ -338,7 +359,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			reason := api.LLMExchangeEndReason(x.EndReason.String)
 			v.EndReason = &reason
 		} else {
-			next := nextTurn(his, sidesOf(x, theirs), int(x.MaxTurns), debateSettings(d).Defining, x.ClosedBy.Valid)
+			next := turnAfter(x, his, sidesOf(x, theirs), debateSettings(d).Defining)
 			v.Next, v.CanStop = &next, mayRun
 		}
 		out = append(out, v)
@@ -506,7 +527,7 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 			return errConflict("turn_over", "this is not the turn in progress")
 		}
 		moderates := t.next.Role == api.RoleModerator
-		note, done := pgtype.Text{}, moderates && req.Body.Done != nil && *req.Body.Done
+		note, done := pgtype.Text{}, moderates && req.Body.Done != nil && *req.Body.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
 		if moderates && req.Body.Note != nil {
 			note = pg.Text(strings.TrimSpace(*req.Body.Note))
 		}

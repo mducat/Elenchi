@@ -233,7 +233,7 @@ const takeRun = `-- name: TakeRun :one
 UPDATE llm_exchange SET run_state = 'RUNNING' WHERE id = (
   SELECT x.id FROM llm_exchange x WHERE x.connector_id = $1::uuid AND x.run_state = 'ASKED' AND x.ended_at IS NULL
   ORDER BY x.run_asked_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions
+RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before
 `
 
 // The next exchange that a connector is asked to run, which is then its own.
@@ -259,6 +259,7 @@ func (q *Queries) TakeRun(ctx context.Context, connector uuid.UUID) (LlmExchange
 		&i.RunAskedAt,
 		&i.Halted,
 		&i.OpensQuestions,
+		&i.CheckedBefore,
 	)
 	return i, err
 }

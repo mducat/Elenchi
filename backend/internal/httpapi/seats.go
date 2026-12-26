@@ -292,7 +292,7 @@ func (s *Server) EndPersonTurn(ctx context.Context, req api.EndPersonTurnRequest
 				return err
 			}
 		}
-		return s.endTurn(ctx, q, d, key, v, t, api.EndTurnJSONRequestBody{Number: b.Number, Granted: b.Granted, Stances: b.Stances, Note: b.Note}, pg.UUID(u.ID))
+		return s.endTurn(ctx, q, d, key, v, t, api.EndTurnJSONRequestBody{Number: b.Number, Granted: b.Granted, Stances: b.Stances, Note: b.Note, Facts: b.Facts}, pg.UUID(u.ID))
 	})
 	if err != nil {
 		return nil, err
@@ -354,7 +354,12 @@ func (s *Server) GetPersonTurn(ctx context.Context, req api.GetPersonTurnRequest
 
 	me := sideName(*v.Next)
 	out := api.GetPersonTurn200JSONResponse{Number: v.Next.Number, Side: me, Answer: v.Answer, Asks: []api.LLMAsk{},
-		Objections: []api.PersonObjection{}, Others: []api.PersonThesis{}, Mine: []api.ClaimRef{}}
+		Objections: []api.PersonObjection{}, Others: []api.PersonThesis{}, Mine: []api.ClaimRef{}, Checks: []api.FactCheck{}}
+	for _, c := range v.Checks {
+		if c.Verdict == api.FactContradicted && by(c.Claim.Id) == me && !slices.ContainsFunc(c.Answers, func(a api.FactCheckAnswer) bool { return a.Side != nil && *a.Side == me }) {
+			out.Checks = append(out.Checks, c)
+		}
+	}
 	for _, c := range v.Camps {
 		if c.Joined && c.Name == me {
 			out.Answer = c.Answer

@@ -367,12 +367,17 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
+	checks, checked, err := checksOf(ctx, q, d.ID, snap)
+	if err != nil {
+		return nil, err
+	}
 	u, signedIn := currentUser(ctx)
 	runs := signedIn && (d.CreatedBy == u.ID || isReviewer(u))
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			OpensQuestions: &x.OpensQuestions, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt)}
+			OpensQuestions: &x.OpensQuestions, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked)}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
 			v.UpdatesAfter = &after
@@ -413,6 +418,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			setRun(&v, r)
 		}
 		mayRun := signedIn && (runs || r.UserID == u.ID)
+		v.CanContest = mayRun && !d.ConcludedAt.Valid
 		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && !d.ConcludedAt.Valid && modelsOnly(d) {
 			latest := len(out) == 0
 			v.CanJoin = &latest
@@ -735,6 +741,11 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 		}
 		if int(theirs) != len(granted) {
 			return errBadRequest("not_theirs", "a side only grants what another wrote")
+		}
+	}
+	if !moderates && b.Facts != nil {
+		if err := answerChecks(ctx, q, d, t, *b.Facts, by); err != nil {
+			return err
 		}
 	}
 	if moderates && b.Wordings != nil {

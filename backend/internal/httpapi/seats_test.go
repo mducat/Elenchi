@@ -27,7 +27,13 @@ type seatsView struct {
 	CanDefend bool `json:"can_defend"`
 	Run       *struct{ State string }
 	Camps     []struct{ Name string }
-	Issues    []struct {
+	Checks    []struct {
+		Answers []struct {
+			Side    string
+			Accepts bool
+		}
+	}
+	Issues []struct {
 		ID      string
 		Stances []struct{ Reason string }
 	}
@@ -49,7 +55,8 @@ type turnBrief struct {
 		Claim struct{ ID, Text string }
 		Reply *struct{ Text string }
 	}
-	Mine []struct{ ID, Text string }
+	Mine   []struct{ ID, Text string }
+	Checks []struct{ ID, Finding string }
 }
 
 // A person holds a side against an agent: the agent waits, the person answers what is said against them, then passes
@@ -143,6 +150,8 @@ func TestPersonHoldsASide(t *testing.T) {
 	propose(map[string]any{"kind": "OBJECTION", "target": id["L’air du centre serait plus sain"], "text": "Le vent chasse la pollution", "turn": 3}, 201, "")
 	propose(map[string]any{"kind": "OBJECTION", "target": id["L’air du centre serait plus sain"], "text": "Le chauffage pollue davantage"}, 201, "")
 	propose(map[string]any{"kind": "OBJECTION", "target": answer, "text": "Les commerces perdraient des clients"}, 201, "")
+	wrong := map[string]any{"claim": id["L’air du centre serait plus sain"], "fact": "L’air y est plus sain", "verdict": "CONTRADICTED", "finding": "Il ne l’est pas.", "url": "https://example.org/air"}
+	asModel(t, h, key, "POST", "/api/v1/llm/exchange/checks", js(map[string]any{"before": 3, "checks": []any{wrong}}), 200, nil)
 	end(map[string]any{"granted": []string{id["Les rues seraient plus calmes"]}})
 
 	call(t, h, ana, "GET", at+"/turn", "", 200, &brief)
@@ -154,8 +163,22 @@ func TestPersonHoldsASide(t *testing.T) {
 	step := func(i int, text, now string) map[string]any {
 		return map[string]any{"kind": "REPLY", "target": brief.Objections[i].ID, "text": text, "step": map[string]any{"thesis": now, "granted": "En partie"}}
 	}
-	call(t, h, ana, "POST", at+"/turn", say(step(0, "Pas les jours sans vent", "L’air serait plus sain sans vent"), step(1, "Pas en été", "L’air serait plus sain sans vent, l’été"),
-		map[string]any{"kind": "OBJECTION", "target": brief.Others[0].Claim.ID, "text": "Les piétons achètent davantage"}), 200, &x)
+	if len(brief.Checks) != 1 || brief.Checks[0].Finding != "Il ne l’est pas." {
+		t.Fatalf("what a page contradicts: %+v", brief.Checks)
+	}
+	facts := func(body string) string {
+		return strings.TrimSuffix(body, "}") + `,"facts":` + js([]any{map[string]any{"check": brief.Checks[0].ID, "accepts": false, "text": "Cette page parle d’une autre ville"}}) + "}"
+	}
+	call(t, h, ana, "POST", at+"/turn", facts(say(step(0, "Pas les jours sans vent", "L’air serait plus sain sans vent"), step(1, "Pas en été", "L’air serait plus sain sans vent, l’été"),
+		map[string]any{"kind": "OBJECTION", "target": brief.Others[0].Claim.ID, "text": "Les piétons achètent davantage"})), 200, &x)
+	if a := x.Checks[0].Answers; len(a) != 1 || a[0].Side != "FOR" || a[0].Accepts {
+		t.Errorf("their answer to the check: %+v", a)
+	}
+	var export struct{ Texts []struct{ Kind, Text string } }
+	call(t, h, ana, "GET", "/api/v1/users/me/export", "", 200, &export)
+	if !slices.Contains(export.Texts, struct{ Kind, Text string }{"FACT", "Cette page parle d’une autre ville"}) {
+		t.Errorf("exported: %+v", export.Texts)
+	}
 	var theses []struct {
 		Text   string
 		Person bool

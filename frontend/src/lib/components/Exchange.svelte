@@ -13,7 +13,7 @@
 	import YourTurn from './YourTurn.svelte';
 
 	/** `sub`: the debate is a sub-question of another one. `known`: what the page read, so that nothing moves once it is read again. */
-	let { debateId, version, open, answers, known, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; sub?: boolean } = $props();
+	let { debateId, version, open, answers, known, checks, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; checks: number; sub?: boolean } = $props();
 
 	let all = $state<Exchange[] | null>(untrack(() => (known.length ? known : null)));
 	let error = $state('');
@@ -199,7 +199,7 @@
 			{#if !sub}
 				<label class="wide check"><input type="checkbox" bind:checked={opens} /><span>{t('agents.opens')} <span class="muted">{t('agents.opensHint')}</span></span></label>
 			{/if}
-			<p class="muted wide">{t('agents.cost')}</p>
+			<p class="muted wide">{t('agents.cost')}{' '}{checks ? t('agents.checks', { n: checks }) : t('agents.noChecks')} <a href="/debates/{debateId}/settings">{t('agents.setChecks')}</a></p>
 			<button class="primary" type="submit" disabled={busy}>{t(connector ? 'agents.launch' : 'agents.start')}</button>
 			<p class="muted wide">{#if connector}{t('agents.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
 		</form>

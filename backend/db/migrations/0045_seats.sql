@@ -23,3 +23,6 @@ ALTER TABLE llm_exchange DROP CONSTRAINT llm_exchange_run_state_check,
 -- All that a person says in a turn is published at once: what follows keeps its order.
 ALTER TABLE thesis_step ALTER COLUMN created_at SET DEFAULT clock_timestamp();
 ALTER TABLE llm_turn ALTER COLUMN created_at SET DEFAULT clock_timestamp();
+
+-- The person who answered a check for the side that they held.
+ALTER TABLE fact_check_answer ADD COLUMN author_id uuid REFERENCES app_user(id);

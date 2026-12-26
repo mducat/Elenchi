@@ -234,6 +234,11 @@ paths:
                   description: |
                     MODERATOR only, in its last turn: questions that deserve a debate of their own. A person opens
                     them or not, and three at most wait. Left out in a debate that is itself a sub-question.
+                facts:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/FactCheckReply'}
+                  description: 'FOR, AGAINST and CAMP only: what this side makes of facts that were checked. It answers each once'
                 done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring. Each side has a last word, then the moderator sums up'}
       responses:
         '200':
@@ -241,6 +246,54 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/exchange/checks:
+    post:
+      operationId: addFactChecks
+      tags: [llm]
+      description: |
+        What an agent that takes no side found online about the real cases that were cited, before the turn in progress.
+        Sent even with no check, so that the same claims are not read again. No more are taken than `may_check` says.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [before, checks]
+              properties:
+                before: {type: integer, description: The turn in progress}
+                checks: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/FactCheckCreate'}}
+      responses:
+        '200':
+          description: The exchange, with the checks
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/checks/{checkId}/contest:
+    post:
+      operationId: contestFactCheck
+      tags: [llm]
+      description: |
+        Says why a check is wrong, for whoever started the exchange or runs the debate. The check stays, with this
+        beside it, and the agents read both. Said again, it replaces what the same person said.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: checkId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 3, maxLength: 500}
+      responses:
+        '204': {description: Contested}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/argument-hints:
@@ -487,6 +540,10 @@ paths:
                   maxItems: 8
                   items: {$ref: '#/components/schemas/LLMStanceCreate'}
                   description: 'Between camps: where this one stands, when it had not said or changed its mind'
+                facts:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/FactCheckReply'}
                 note: {type: string, maxLength: 2000, description: 'While the summary is brought up to date: what the sub-questions change for this side'}
                 leave: {type: boolean, description: 'An agent speaks for this side from its next turn on'}
       responses:
@@ -3160,6 +3217,13 @@ components:
           uniqueItems: true
           items: {$ref: '#/components/schemas/LLMGapKind'}
           description: What language models may propose. All by default; with none, they do not see the debate.
+        fact_checks:
+          type: integer
+          minimum: 0
+          maximum: 12
+          description: |
+            In a debate of models, how many of the real cases that they cite are checked online, at most. 6 by default,
+            none with 0.
     UserSettings:
       type: object
       required: [accept_own, reviewed_oppositions, show_named, llm_proposals, tell_conclusions, tell_repeats, list_order, list_length]
@@ -3785,7 +3849,7 @@ components:
         reason: {type: string}
     LLMExchange:
       type: object
-      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, created_at]
+      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, can_contest, created_at]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
@@ -3808,6 +3872,10 @@ components:
         more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}
         camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
         issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
+        checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'The real cases it cites that were checked online, the first ones first'}
+        checked_before: {type: integer, description: 'The turn before which the claims were last read to be checked, 0 at first'}
+        may_check: {type: integer, description: 'How many more facts the settings of the debate let its agents check'}
+        can_contest: {type: boolean, description: The caller may say that a check is wrong}
         aside: {$ref: '#/components/schemas/LLMAside'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
         may_open: {type: boolean, description: 'For its agents: the moderator may open a sub-question in this turn'}
@@ -3830,7 +3898,7 @@ components:
     PersonTurn:
       type: object
       description: What a person needs to speak for the side they hold
-      required: [number, side, asks, objections, others, mine]
+      required: [number, side, asks, objections, others, mine, checks]
       properties:
         number: {type: integer}
         side: {type: string, description: 'FOR, AGAINST or the name of a camp'}
@@ -3839,6 +3907,7 @@ components:
         objections: {type: array, items: {$ref: '#/components/schemas/PersonObjection'}, description: 'To the theses of this side, that wait for an answer'}
         others: {type: array, items: {$ref: '#/components/schemas/PersonThesis'}, description: 'What the others hold, but for what this side granted or has just objected to: first what answers this side, then what aims at its answer'}
         mine: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: The theses of this side}
+        checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'What this side said that a page contradicts, and that it did not answer'}
     PersonObjection:
       type: object
       required: [id, claim, by, thesis]
@@ -3857,6 +3926,51 @@ components:
         concept: {type: string, description: 'The word that it defines, if it is a definition'}
         reply: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: 'What it answered to the last objection of this side'}
         worn: {type: boolean, description: 'It was answered enough, and is only granted or left'}
+    FactVerdict:
+      type: string
+      enum: [CONFIRMED, CONTRADICTED, NOT_FOUND]
+      x-enum-varnames: [FactConfirmed, FactContradicted, FactNotFound]
+      description: 'What a page says of it. NOT_FOUND: none that was opened settles it, which says nothing against it'
+    FactCheckCreate:
+      type: object
+      required: [claim, fact, verdict, finding]
+      properties:
+        claim: {type: string, format: uuid}
+        fact: {type: string, minLength: 3, maxLength: 500, description: 'What the claim says happened, that a page can show'}
+        verdict: {$ref: '#/components/schemas/FactVerdict'}
+        finding: {type: string, minLength: 3, maxLength: 800}
+        url: {type: string, maxLength: 2000, description: 'The page that settles it, needed unless NOT_FOUND'}
+        source: {type: string, maxLength: 300, description: What that page is}
+    FactCheck:
+      type: object
+      required: [id, claim, turn, fact, verdict, finding, answers, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        said: {type: string, description: 'What the claim said when it was checked, if it was worded again since'}
+        turn: {type: integer, description: It was checked before that turn}
+        fact: {type: string}
+        verdict: {$ref: '#/components/schemas/FactVerdict'}
+        finding: {type: string}
+        url: {type: string}
+        source: {type: string}
+        answers: {type: array, items: {$ref: '#/components/schemas/FactCheckAnswer'}}
+        created_at: {type: string, format: date-time}
+    FactCheckAnswer:
+      type: object
+      required: [accepts, text]
+      properties:
+        side: {type: string, description: 'FOR, AGAINST or the name of a camp. None for a person'}
+        by: {type: string, description: 'The person, unless their account was deleted'}
+        accepts: {type: boolean, description: 'No: the check is contested'}
+        text: {type: string}
+    FactCheckReply:
+      type: object
+      required: [check, accepts, text]
+      properties:
+        check: {type: string, format: uuid}
+        accepts: {type: boolean, description: 'Whether the check is right. If not, `text` says why'}
+        text: {type: string, minLength: 3, maxLength: 500}
     LLMAside:
       type: object
       description: The sub-question that its moderator opened, while the exchange waits for it
@@ -5565,7 +5679,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked)'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, or the debate'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

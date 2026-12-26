@@ -27,9 +27,10 @@
 		theses: { text: string; about: string }[];
 		meanings: { concept: string; text: string }[];
 		stances: Record<string, { holds: '' | 'yes' | 'no'; reason: string }>; // by point at stake
+		facts: Record<string, { accepts: '' | 'yes' | 'no'; text: string }>; // by check
 		note: string;
 	}
-	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, note: '' });
+	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, facts: {}, note: '' });
 	let draft = $state<Draft>(empty());
 	const kept = $derived(`elenchi.turn.${x.id}.${next.number}`);
 
@@ -47,6 +48,7 @@
 				from.replies[o.id] ??= { text: '', partly: false, granted: '' };
 				from.wordings[o.thesis.id] ??= o.thesis.text;
 			}
+			for (const c of got.checks) from.facts[c.id] ??= { accepts: '', text: '' };
 			for (const i of x.issues) from.stances[i.id] ??= { holds: '', reason: '' };
 			if (next.phase === 'DEFINE' ? !from.meanings.length : !got.mine.length && !from.theses.length) add(from);
 			whole = got.others.slice(FIRST).some((o) => o.claim.id in from.objections || from.admitted[o.claim.id]);
@@ -96,7 +98,11 @@
 		const s = draft.stances[i.id];
 		return s?.holds && side ? [{ issue: i.id, holds: s.holds === 'yes', reason: s.reason.trim() || undefined }] : [];
 	}));
-	const something = $derived(said.length + granted.length + stances.length > 0 || (updating && !!draft.note.trim()));
+	const facts = $derived(turn?.checks.flatMap((c) => {
+		const f = draft.facts[c.id];
+		return f.accepts && f.text.trim() ? [{ check: c.id, accepts: f.accepts === 'yes', text: f.text.trim() }] : [];
+	}) ?? []);
+	const something = $derived(said.length + granted.length + stances.length + facts.length > 0 || (updating && !!draft.note.trim()));
 	let refused = $state(''); // the message that the server did not take
 
 	async function act(work: () => Promise<unknown>) {
@@ -112,7 +118,7 @@
 		busy = false;
 	}
 	const publish = (leave: boolean) => act(async () => {
-		await api.endPersonTurn(x.debate_id, x.id, { number: next.number, messages: said.map((s) => s.m), granted, stances, note: draft.note.trim() || undefined, leave });
+		await api.endPersonTurn(x.debate_id, x.id, { number: next.number, messages: said.map((s) => s.m), granted, stances, facts, note: draft.note.trim() || undefined, leave });
 		try {
 			localStorage.removeItem(kept);
 		} catch {
@@ -173,6 +179,27 @@
 									<label>{t('turn.now')}<textarea rows="2" minlength="3" maxlength="500" bind:value={draft.wordings[o.thesis.id]}></textarea></label>
 								{/if}
 								{@render no(o.id)}
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			{#if turn.checks.length}
+				<div>
+					<h3 id="checks-h">{t('turn.checks')}</h3>
+					<ul class="list" aria-labelledby="checks-h">
+						{#each turn.checks as c (c.id)}
+							{@const f = draft.facts[c.id]}
+							<li>
+								<p class="muted">{t('turn.toYour')} {@render claim(c.claim)}</p>
+								<p id="check-{c.id}" class="claim">{c.finding}{#if c.url}{' '}<a class="page" href={c.url} target="_blank" rel="noopener noreferrer nofollow">{c.source || new URL(c.url).hostname}</a>{/if}</p>
+								<label>{t('turn.checkIs')}
+									<select aria-describedby="check-{c.id}" bind:value={f.accepts}>
+										<option value="">{t('turn.silent')}</option><option value="yes">{t('turn.checkRight')}</option><option value="no">{t('turn.checkWrong')}</option>
+									</select>
+								</label>
+								{#if f.accepts}<label>{t(f.accepts === 'yes' ? 'turn.checkLeft' : 'turn.checkMisread')}<textarea rows="2" minlength="3" maxlength="500" required bind:value={f.text}></textarea></label>{/if}
 							</li>
 						{/each}
 					</ul>
@@ -293,6 +320,7 @@
 	.list li { display: grid; gap: 10px; justify-items: start; padding: 16px 0; border-top: 1px solid var(--rule); }
 	.claim { font-size: 1.06rem; }
 	.claim a, .muted a { color: inherit; text-decoration: none; }
+	.claim .page { text-decoration: underline; }
 	.claim a:hover, .muted a:hover { text-decoration: underline; }
 	label { display: grid; gap: 4px; width: 100%; }
 	.check { display: flex; gap: 10px; align-items: center; min-height: 32px; }

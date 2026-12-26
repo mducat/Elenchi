@@ -6,10 +6,10 @@
 	import StepShift from './StepShift.svelte';
 	import { spaced } from '$lib/prose';
 	import { campOf, colours, groups, rounds, turnAt, turnsAfter, type Group, type Root, type Round } from '$lib/theses';
-	import type { ArgumentHint, Exchange, Standing, Thesis } from '$lib/types';
+	import type { ArgumentHint, Exchange, FactCheck, Standing, Thesis } from '$lib/types';
 
-	let { theses, standing, named, hints = [], roots, exchange, chosen, onchoose }: {
-		theses: Thesis[]; standing: Standing | null; named?: string[];
+	let { theses, standing, checks = [], named, hints = [], roots, exchange, chosen, onchoose }: {
+		theses: Thesis[]; standing: Standing | null; checks?: FactCheck[]; named?: string[];
 		/** What rules notice in the arguments of the debate. */
 		hints?: ArgumentHint[];
 		/** The answers of the debate, with the camps that defend them. */
@@ -57,6 +57,10 @@
 
 {#snippet who(x: { model?: string; person: boolean })}{#if campOf(x)}<span class="camp" style={colour(x)}>{campOf(x)}</span>{/if}{#if x.person}{' '}<span class="dim">({t('seat.aPerson')})</span>{/if}{/snippet}
 
+{#snippet checked(claim: string)}
+	{#each checks.filter((c) => c.claim.id === claim) as c (c.id)}<p class="fact {c.verdict}"><a href="?tab=overview#fact-{c.id}">{t(`facts.mark.${c.verdict}`)}</a></p>{/each}
+{/snippet}
+
 {#snippet entry({ thesis: x, against }: Group['theses'][number], g: Group)}
 	{@const facing = [...new Set([...x.steps.map((s) => s.objection), ...x.objections].map(campOf))].filter((c) => c)}
 	{@const size = x.steps.length + x.objections.length}
@@ -75,6 +79,7 @@
 		<div class="top" style={colour(shown)}>
 			<p>{t(shown.text === shown.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(shown)}{' · '}<strong class="name">{campOf(shown)}</strong>{#if shown.person}{' '}({t('seat.aPerson')}){/if}{/if}</p>
 			<h2 tabindex="-1">{spaced(shown.text)}</h2>
+			{@render checked(shown.id)}
 			<p>
 				{#if standing?.statuses[shown.id] === 'ACCEPTED' || standing?.statuses[shown.id] === 'REJECTED' || standing?.statuses[shown.id] === 'UNDECIDED'}{t(`threads.holds.${standing.statuses[shown.id] as 'ACCEPTED'}`)}{' · '}{/if}{t('threads.sum', { n: shown.steps.length })}{#if grants}, {t('threads.sumGranted', { n: grants })}{/if}, {shown.objections.length ? t('threads.waits', { n: shown.objections.length }) : t('threads.none')}
 			</p>
@@ -96,7 +101,7 @@
 				<p class="line">{@render who(shown)}{#if turn(shown.created_at)}{' '}<span class="dim">{t('threads.turn', { n: turn(shown.created_at)! })}</span>{/if}</p>
 				<p class="words"><a href="/statements/{shown.id}">{spaced(shown.first)}</a></p>
 				{#each backing(shown.id) as x (x.id)}
-					<div class="reply"><p class="line">{@render who(x)} <span class="dim">{t('threads.backed')}</span></p><p>{spaced(x.first)}</p>{#if more(x)}<button class="inline" onclick={() => choose(x.id)}>{t('threads.follow')}</button>{/if}</div>
+					<div class="reply"><p class="line">{@render who(x)} <span class="dim">{t('threads.backed')}</span></p><p>{spaced(x.first)}</p>{@render checked(x.id)}{#if more(x)}<button class="inline" onclick={() => choose(x.id)}>{t('threads.follow')}</button>{/if}</div>
 				{/each}
 				{#if !every.length}<p class="dim">{t('threads.none')}</p>{/if}
 			</li>
@@ -110,7 +115,8 @@
 							<div>
 								<p class="line">{@render who(r.objection)} <span class="dim">{r.again ? t('threads.again', { n: r.again }) : t('threads.objects')}{#if turn(r.at)}, {t('threads.turn', { n: turn(r.at)! })}{/if}</span></p>
 								<p><a href="/statements/{r.objection.claim.id}">{spaced(r.text)}</a></p>
-								{#if !r.again}{#each backing(r.objection.thesis) as x (x.id)}<p class="reply"><span class="dim">{t('threads.backing')}</span> {spaced(x.first)}</p>{/each}{/if}
+								{@render checked(r.objection.claim.id)}
+								{#if !r.again}{#each backing(r.objection.thesis) as x (x.id)}<p class="reply"><span class="dim">{t('threads.backing')}</span> {spaced(x.first)}</p>{@render checked(x.id)}{/each}{/if}
 								{#if from && more(from)}<button class="inline" onclick={() => choose(from.id)}>{t('threads.follow')}</button>{/if}
 							</div>
 							{#if r.step}
@@ -118,6 +124,7 @@
 									<p class="line">{@render who({ ...shown, person: r.step.person })} <span class="dim">{t('threads.answers')}</span></p>
 									{#if r.step.granted}<p><strong>{t('threads.grants')}</strong> {spaced(r.step.granted)}</p>{/if}
 									<p>{#if r.step.granted}<strong>{t('threads.but')}</strong>{' '}{/if}<a href="/statements/{r.step.words.id}">{spaced(r.step.words.text)}</a></p>
+									{@render checked(r.step.words.id)}
 								</div>
 							{/if}
 						</div>
@@ -163,6 +170,9 @@
 	h2:focus { outline: none; }
 	h3 { font-size: 1.1rem; line-height: 1.35; }
 	h4 { font-size: 1rem; }
+	.fact { font-weight: 600; }
+	.fact.CONFIRMED a { color: var(--ok); }
+	.fact.CONTRADICTED a { color: var(--attack); }
 	.hint { max-width: 46rem; margin-top: 4px; }
 	.camp { display: inline-block; max-width: 100%; padding: 2px 10px; border-radius: 12px; background: var(--camp); color: var(--claim-ink); font-weight: 600; line-height: 1.35; }
 	.camp::first-letter { text-transform: uppercase; }

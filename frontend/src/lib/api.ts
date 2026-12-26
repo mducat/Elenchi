@@ -164,8 +164,9 @@ export const api = {
 	leaveSeat: (id: string, exchange: string, side?: string) => request<Exchange>('DELETE', `/debates/${id}/exchanges/${exchange}/seat${side ? `?side=${encodeURIComponent(side)}` : ''}`),
 	personTurn: (id: string, exchange: string) => request<PersonTurn>('GET', `/debates/${id}/exchanges/${exchange}/turn`),
 	/** All of it is published, or nothing: the error tells which message was refused. */
-	endPersonTurn: (id: string, exchange: string, b: { number: number; messages: TurnMessage[]; granted: string[]; stances: { issue: string; holds: boolean; reason?: string }[]; note?: string; leave: boolean }) =>
+	endPersonTurn: (id: string, exchange: string, b: { number: number; messages: TurnMessage[]; granted: string[]; stances: { issue: string; holds: boolean; reason?: string }[]; facts: { check: string; accepts: boolean; text: string }[]; note?: string; leave: boolean }) =>
 		request<Exchange>('POST', `/debates/${id}/exchanges/${exchange}/turn`, b),
+	contestCheck: (id: string, check: string, text: string) => request<void>('POST', `/debates/${id}/checks/${check}/contest`, { text }),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),
 	subQuestions: (id: string) => request<SubQuestions>('GET', `/debates/${id}/subquestions`),
 	/** Its agents start with startExchange, like those of any debate. */

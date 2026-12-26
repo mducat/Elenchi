@@ -157,6 +157,44 @@ test('a person speaks for a side, and the agents wait for them', async ({ browse
 	await expect(thread.getByRole('listitem').nth(1)).toContainText(/contre objection à la thèse.*pour \(une personne\) réponse/s);
 });
 
+test('a person answers two objections to one thesis, and a check of what they said', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: ['Il faut rendre les trams gratuits'] });
+	const { exchange, secret } = await api(request, ana, 'POST', `/debates/${d.id}/exchanges`, { model: 'Model X', max_turns: 12, defend: 'FOR' });
+	const agent = async (path: string, data: unknown) => {
+		const res = await request.post(`/api/v1/llm${path}`, { headers: { Authorization: `Bearer ${secret}` }, data });
+		expect(res.ok(), await res.text()).toBeTruthy();
+		return res.json();
+	};
+	await agent('/exchange/turns', { number: 1 });
+	await api(request, ana, 'POST', `/debates/${d.id}/exchanges/${exchange.id}/turn`, { number: 2, messages: [{ kind: 'REASON', target: exchange.answer.id, text: 'Tallinn l’a fait en 1990' }] });
+	const read = await (await request.get(`/api/v1/llm/debates/${d.id}`, { headers: { Authorization: `Bearer ${secret}` } })).json();
+	const mine = read.claims.find((c: { text: string }) => c.text.startsWith('Tallinn')).id;
+	for (const text of ['Tallinn est une petite ville', 'Les voitures n’ont pas disparu']) await agent(`/debates/${d.id}/proposals`, { kind: 'OBJECTION', target: mine, text });
+	await agent('/exchange/checks', { before: 3, checks: [{ claim: mine, fact: 'C’était en 1990', verdict: 'CONTRADICTED', finding: 'Ils le sont depuis 2013.', url: 'https://www.tallinn.ee/trams' }] });
+	await agent('/exchange/turns', { number: 3 });
+
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const turn = page.getByRole('region', { name: 'C’est à vous de parler' });
+	const checks = turn.getByRole('list', { name: 'Contredit par une vérification en ligne' });
+	await expect(checks).toContainText('Ils le sont depuis 2013.');
+	await checks.getByLabel('Cette vérification').selectOption('est juste');
+	await checks.getByLabel('Ce qui reste de votre argument sans ce fait').fill('La mesure tient depuis dix ans');
+	const against = turn.getByRole('list', { name: '2 objections auxquelles répondre' }).getByRole('listitem');
+	for (const i of [0, 1]) {
+		await against.nth(i).getByLabel('Votre réponse').fill(`Réponse numéro ${i + 1}`);
+		await against.nth(i).getByLabel('Elle a en partie raison').check();
+	}
+	await against.nth(0).getByLabel('Votre thèse, reformulée').fill('Tallinn l’a fait en 2013');
+	await expect(against.nth(1).getByLabel('Votre thèse, reformulée')).toHaveValue('Tallinn l’a fait en 2013'); // it is one thesis
+	await turn.getByRole('button', { name: 'Publier et passer la main' }).click();
+	await expect(turn).toBeHidden();
+	await expect(page.getByText('La mesure tient depuis dix ans')).toBeVisible();
+	const theses = await api(request, ana, 'GET', `/debates/${d.id}/theses`);
+	expect(theses.map((x: { text: string }) => x.text)).toContain('Tallinn l’a fait en 2013');
+});
+
 // The same for several camps: each opens with a thesis, then answers what it can and moves once.
 const CAMPS = `#!/usr/bin/env python3
 import json, re, sys

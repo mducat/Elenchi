@@ -1503,23 +1503,24 @@ type LlmConnector struct {
 }
 
 type LlmExchange struct {
-	ID           uuid.UUID          `json:"id"`
-	DebateID     uuid.UUID          `json:"debate_id"`
-	KeyID        uuid.UUID          `json:"key_id"`
-	StatementID  uuid.NullUUID      `json:"statement_id"`
-	MaxTurns     int32              `json:"max_turns"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	EndedAt      pgtype.Timestamptz `json:"ended_at"`
-	EndReason    pgtype.Text        `json:"end_reason"`
-	Camps        bool               `json:"camps"`
-	ClosedBy     pgtype.Int4        `json:"closed_by"`
-	KeptTurn     pgtype.Int4        `json:"kept_turn"`
-	KeptBy       pgtype.Text        `json:"kept_by"`
-	UpdatesAfter pgtype.Int4        `json:"updates_after"`
-	ConnectorID  uuid.NullUUID      `json:"connector_id"`
-	RunState     pgtype.Text        `json:"run_state"`
-	RunAskedAt   pgtype.Timestamptz `json:"run_asked_at"`
-	Halted       pgtype.Text        `json:"halted"`
+	ID             uuid.UUID          `json:"id"`
+	DebateID       uuid.UUID          `json:"debate_id"`
+	KeyID          uuid.UUID          `json:"key_id"`
+	StatementID    uuid.NullUUID      `json:"statement_id"`
+	MaxTurns       int32              `json:"max_turns"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	EndedAt        pgtype.Timestamptz `json:"ended_at"`
+	EndReason      pgtype.Text        `json:"end_reason"`
+	Camps          bool               `json:"camps"`
+	ClosedBy       pgtype.Int4        `json:"closed_by"`
+	KeptTurn       pgtype.Int4        `json:"kept_turn"`
+	KeptBy         pgtype.Text        `json:"kept_by"`
+	UpdatesAfter   pgtype.Int4        `json:"updates_after"`
+	ConnectorID    uuid.NullUUID      `json:"connector_id"`
+	RunState       pgtype.Text        `json:"run_state"`
+	RunAskedAt     pgtype.Timestamptz `json:"run_asked_at"`
+	Halted         pgtype.Text        `json:"halted"`
+	OpensQuestions bool               `json:"opens_questions"`
 }
 
 type LlmIssue struct {
@@ -1787,6 +1788,7 @@ type SubQuestion struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	DismissedAt pgtype.Timestamptz `json:"dismissed_at"`
 	OpenedAs    uuid.NullUUID      `json:"opened_as"`
+	ExchangeID  uuid.NullUUID      `json:"exchange_id"`
 }
 
 type Suggestion struct {

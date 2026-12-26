@@ -148,7 +148,7 @@ export const api = {
 	theses: (id: string) => request<Thesis[]>('GET', `/debates/${id}/theses`),
 	exchanges: (id: string) => request<Exchange[]>('GET', `/debates/${id}/exchanges`),
 	/** The secret is given this once. */
-	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number; camps?: boolean }) =>
+	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number; camps?: boolean; opens_questions?: boolean }) =>
 		request<{ exchange: Exchange; secret: string }>('POST', `/debates/${id}/exchanges`, b, false),
 	/** Has the open connector of the reader run it. */
 	runExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/run`),

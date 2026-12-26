@@ -201,12 +201,14 @@ export interface Exchange {
 	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
+	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */
+	aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */
-	opened: { id: UUID; question: string; camps: { name: string; text: string }[]; state: 'WAITING' | 'RUNNING' | 'OVER' | 'STOPPED'; turns: number; max_turns?: number; summary?: string; counted: boolean }[];
+	opened: { id: UUID; question: string; camps: { name: string; text: string }[]; state: 'WAITING' | 'RUNNING' | 'OVER' | 'STOPPED'; turns: number; max_turns?: number; summary?: string; counted: boolean; by_moderator?: boolean; why?: string }[];
 	proposed: { id: UUID; question: string; why?: string }[];
 	/** Those of the first debate that can come. */
 	camps: string[];

@@ -1394,6 +1394,32 @@ type Evaluation struct {
 	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
 }
 
+type FactCheck struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	ExchangeID  uuid.UUID          `json:"exchange_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	CheckedAs   uuid.UUID          `json:"checked_as"`
+	Turn        int32              `json:"turn"`
+	Fact        string             `json:"fact"`
+	Verdict     string             `json:"verdict"`
+	Finding     string             `json:"finding"`
+	SourceUrl   pgtype.Text        `json:"source_url"`
+	SourceTitle pgtype.Text        `json:"source_title"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type FactCheckAnswer struct {
+	ID        uuid.UUID          `json:"id"`
+	CheckID   uuid.UUID          `json:"check_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Side      pgtype.Text        `json:"side"`
+	UserID    uuid.NullUUID      `json:"user_id"`
+	Accepts   bool               `json:"accepts"`
+	Text      string             `json:"text"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type GraphProjection struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	ContentHash string             `json:"content_hash"`
@@ -1521,6 +1547,7 @@ type LlmExchange struct {
 	RunAskedAt     pgtype.Timestamptz `json:"run_asked_at"`
 	Halted         pgtype.Text        `json:"halted"`
 	OpensQuestions bool               `json:"opens_questions"`
+	CheckedBefore  int32              `json:"checked_before"`
 }
 
 type LlmIssue struct {

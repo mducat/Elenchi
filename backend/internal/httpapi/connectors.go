@@ -144,6 +144,10 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 		if err != nil {
 			return err
 		}
+		led, err := q.WaitsFor(ctx, req.ExchangeId)
+		if err != nil {
+			return err
+		}
 		for _, r := range all {
 			x := r.LlmExchange
 			switch {
@@ -153,6 +157,8 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 				return errForbidden("not_yours", "only whoever started this exchange can run it")
 			case x.EndedAt.Valid:
 				return errConflict("exchange_over", "this exchange is over")
+			case led:
+				return errConflict("led", "the larger debate waits for this one, and runs it: run that one")
 			case r.ConnectorOpen && x.RunState.String != string(api.RunHalted):
 				return errConflict("already_running", "this exchange runs already")
 			}

@@ -181,6 +181,26 @@ paths:
               schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/exchange/aside:
+    post:
+      operationId: takeAside
+      tags: [llm]
+      description: |
+        Gives the exchange of the sub-question that this one waits for, with a new key made for it: whoever runs the
+        agents of this one runs it first. No turn ends here until it is over.
+      responses:
+        '200':
+          description: The exchange to run. The secret is given this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange, secret]
+                properties:
+                  exchange: {$ref: '#/components/schemas/LLMExchange'}
+                  secret: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+
   /llm/exchange/turns:
     post:
       operationId: endTurn
@@ -238,6 +258,9 @@ paths:
                     MODERATOR only: clearer words for the question or for an answer of the debate, which a
                     person takes up or not. They replace those that the exchange proposed before.
                   items: {$ref: '#/components/schemas/ProposedWording'}
+                opens:
+                  allOf: [{$ref: '#/components/schemas/SubQuestionCreate'}]
+                  description: 'MODERATOR only, when `may_open` says so: the sub-question that it opens. The exchange waits for it'
                 questions:
                   type: array
                   maxItems: 3
@@ -391,6 +414,7 @@ paths:
                 answer: {type: string, format: uuid, description: 'The possible answer that they argue about: the first by default. The moderator words one when there is none'}
                 max_turns: {type: integer, minimum: 4, maximum: 40}
                 camps: {type: boolean, description: 'Several camps, each defending one possible answer, instead of one agent for and one against. `answer` is then left out'}
+                opens_questions: {type: boolean, description: 'Its moderator may open one sub-question by itself, once in the debate. The exchange waits for what it comes to'}
       responses:
         '201':
           description: Open. The secret is given this once.
@@ -3833,6 +3857,10 @@ components:
         more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}
         camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
         issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
+        aside: {$ref: '#/components/schemas/LLMAside'}
+        led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
+        may_open: {type: boolean, description: 'For its agents: the moderator may open a sub-question in this turn'}
+        opens_questions: {type: boolean, description: Its moderator may open one sub-question by itself}
         updates_after: {type: integer, description: 'Once that many turns were over, its summary was brought up to date with the sub-questions: each side has one turn, then the moderator'}
         parent: {$ref: '#/components/schemas/LLMParent'}
         sub_questions:
@@ -3843,11 +3871,22 @@ components:
         asked: {type: array, items: {type: string}, description: 'For its agents: the sub-questions that were opened or proposed already'}
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
+    LLMAside:
+      type: object
+      description: The sub-question that its moderator opened, while the exchange waits for it
+      required: [debate_id, question, turns, max_turns]
+      properties:
+        debate_id: {type: string, format: uuid}
+        question: {type: string}
+        turns: {type: integer, description: How many are over}
+        max_turns: {type: integer}
     LLMParent:
       type: object
       description: 'For the agents of a sub-question: the debate that it comes from'
-      required: [question, camps, granted]
+      required: [debate_id, question, camps, granted]
       properties:
+        debate_id: {type: string, format: uuid, description: 'To read it whole, as any debate'}
+        exchange: {$ref: '#/components/schemas/LLMExchange'}
         question: {type: string}
         camps: {type: array, items: {$ref: '#/components/schemas/CampAnswer'}, description: 'The camps that are taken up, with their answer there'}
         granted: {type: array, items: {$ref: '#/components/schemas/LLMGrantedBy'}, description: 'What camps granted to others there'}
@@ -3910,6 +3949,8 @@ components:
         max_turns: {type: integer}
         summary: {type: string, description: How the summary of its moderator starts}
         counted: {type: boolean, description: The summary of the first debate took it up}
+        by_moderator: {type: boolean, description: 'The moderator opened it, during the debate'}
+        why: {type: string, description: 'Why the moderator proposed or opened it, if it did'}
     LLMTurn:
       type: object
       required: [number, role, written, directions, asks, granted, created_at]

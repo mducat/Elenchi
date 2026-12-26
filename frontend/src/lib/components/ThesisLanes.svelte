@@ -34,7 +34,7 @@
 
 	function says(x: Thesis, m: Move) {
 		if (!m.n) return { title: t('threads.start'), text: x.first };
-		const step = x.steps[m.n - 1], was = before(x, m.n - 1), n = m.n + 1;
+		const step = x.steps[m.n - 1], was = before(x, m.n - 1), n = m.n;
 		if (step.text === was) return { title: t('threads.unchanged', { n }), text: step.words.text };
 		const added = changes(was, step.text).filter((p) => p.added); // words here and there would say nothing on their own
 		return { title: t('threads.adds', { n }), text: added.length === 1 ? added[0].text.replace(/[,;:]$/, '') : step.text };

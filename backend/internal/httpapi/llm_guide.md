@@ -104,7 +104,7 @@ and their name in `camp`. Each defends its own `answer`, and does not give reaso
 moderator publishes nothing. It ends its first turn with `camps`, two to four (three leave room for one that would be missing) `{"name", "text"}` where `text` is an
 answer of the debate or a new one, and with `issues`: claims that some camps hold and others contest, eight in all.
 Later it can send one more in `camps`, with `why`, when nobody holds a position that the debate leaves open: a person
-has it join or not. A camp ends its turn with `stances`, `{"issue", "holds", "reason"}`, on the issues where it had
+has it join or not, and three at most wait. A camp ends its turn with `stances`, `{"issue", "holds", "reason"}`, on the issues where it had
 not said or changed its mind, and in its `closing` turn also where it still stands, but for another reason or within
 limits that `reason` tells. `granted` and `step` work as above, between any two camps.
 

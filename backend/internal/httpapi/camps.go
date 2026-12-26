@@ -23,11 +23,12 @@ import (
 // proposes one more camp, which joins only if a person wants it to.
 
 const (
-	minCamps   = 2
-	maxCamps   = 4 // from there, nobody follows who answers whom
-	maxIssues  = 8
-	mostTurns  = 80 // of an exchange that camps joined
-	moreRounds = 3  // turns of each camp, once one joined an exchange that was over
+	minCamps    = 2
+	maxCamps    = 4 // from there, nobody follows who answers whom
+	maxProposed = 3 // more, that wait for a person
+	maxIssues   = 8
+	mostTurns   = 80 // of an exchange that camps joined
+	moreRounds  = 3  // turns of each camp, once one joined an exchange that was over
 )
 
 func campsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.LlmCamp, error) {
@@ -135,6 +136,15 @@ func (s *Server) campAnswer(ctx context.Context, q *db.Queries, d db.Debate, tex
 	return st.CanonicalID, err
 }
 
+// dropProposed takes a camp out of those that wait for a person, if it is one of them: it joins, or its words change.
+func dropProposed(ctx context.Context, q *db.Queries, camps []db.LlmCamp, name string) ([]db.LlmCamp, error) {
+	at := slices.IndexFunc(camps, func(c db.LlmCamp) bool { return !c.JoinedAt.Valid && strings.EqualFold(c.Name, campName(name)) })
+	if at < 0 {
+		return camps, nil
+	}
+	return slices.Delete(slices.Clone(camps), at, at+1), q.DropProposedCamp(ctx, db.DropProposedCampParams{ExchangeID: camps[at].ExchangeID, Number: camps[at].Number})
+}
+
 // nameCamps is for the moderator: who debates when it opens, then who is missing.
 func (s *Server) nameCamps(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, t *turn, named []api.LLMCampCreate) error {
 	opens := len(t.turns) == 0
@@ -143,16 +153,18 @@ func (s *Server) nameCamps(ctx context.Context, q *db.Queries, d db.Debate, key 
 		return nil
 	case !opens && (len(named) > 1 || len(t.sides) >= maxCamps):
 		return errConflict("enough_camps", "one camp at a time is proposed, and an exchange has four at most")
-	case !opens:
-		if err := q.DropProposedCamp(ctx, t.exchange.ID); err != nil {
-			return err
-		}
-	case len(named) < minCamps:
+	case opens && len(named) < minCamps:
 		return errBadRequest("too_few_camps", "two camps at least debate")
 	}
-	camps := slices.DeleteFunc(slices.Clone(t.camps), func(c db.LlmCamp) bool { return !c.JoinedAt.Valid })
+	camps := t.camps
 	for _, c := range named {
 		var err error
+		if camps, err = dropProposed(ctx, q, camps, c.Name); err != nil {
+			return err
+		}
+		if !opens && len(camps)-len(t.sides) >= maxProposed {
+			return errConflict("enough_camps", "three camps already wait for a person")
+		}
 		if camps, err = s.addCamp(ctx, q, d, t.exchange, camps, len(t.turns)+1, c, opens, key.UserID, &key); err != nil {
 			return err
 		}
@@ -275,11 +287,8 @@ func (s *Server) JoinExchange(ctx context.Context, req api.JoinExchangeRequestOb
 		if by != nil {
 			actor = by.UserID
 		}
-		if req.Body.Proposed != nil || slices.ContainsFunc(camps, func(o db.LlmCamp) bool { return !o.JoinedAt.Valid && strings.EqualFold(o.Name, campName(c.Name)) }) {
-			if err := q.DropProposedCamp(ctx, x.ID); err != nil {
-				return err
-			}
-			camps = slices.DeleteFunc(camps, func(c db.LlmCamp) bool { return !c.JoinedAt.Valid })
+		if camps, err = dropProposed(ctx, q, camps, c.Name); err != nil {
+			return err
 		}
 		turns, n := len(all[0].Turns), len(sidesOf(x, camps))
 		limit := longer(int(x.MaxTurns), turns, n, x.EndedAt.Valid)

@@ -12,7 +12,8 @@
 	let { exchange: x, theses, onchange }: { exchange: Exchange; theses: Thesis[]; onchange: () => void } = $props();
 
 	const camps = $derived(joined(x));
-	const free = $derived(x.camps.find((c) => !c.joined));
+	// Those that the moderator proposed, as long as there is room for one.
+	const free = $derived(camps.length < 4 ? x.camps.filter((c) => !c.joined) : []);
 	const over = $derived(x.turns.length);
 	let moment = $state<number | null>(null); // a turn, or now
 	const at = $derived(Math.min(moment ?? over, over));
@@ -158,17 +159,19 @@
 		</section>
 	{/if}
 
-	{#if free || x.can_join || command || entered}
+	{#if free.length || x.can_join || command || entered}
 		<section class="card free" aria-labelledby="free-h">
-			<h2 id="free-h">{t(free ? 'camps.free' : 'camps.more')}</h2>
+			<h2 id="free-h">{t(free.length ? 'camps.free' : 'camps.more')}</h2>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			{#if entered}<p role="status">{t(command ? 'camps.enteredAgain' : 'camps.entered', { x: entered })}</p>{/if}
 			{#if command}<AgentCommand {command} />{/if}
-			{#if free}
-				{#if free.why}<p>{free.why}</p>{/if}
-				<p><strong>{free.name}</strong> : {free.text}</p>
-				{#if x.can_join}<button class="primary" disabled={busy} onclick={() => join({ proposed: free.number }, free.name)}>{t('camps.letIn')}</button>{/if}
-			{/if}
+			{#each free as c, i (c.number)}
+				<div class="proposed">
+					{#if c.why}<p>{c.why}</p>{/if}
+					<p id="proposed-{c.number}"><strong>{c.name}</strong> : {c.text}</p>
+					{#if x.can_join}<button class:primary={!i} disabled={busy} aria-describedby="proposed-{c.number}" onclick={() => join({ proposed: c.number }, c.name)}>{t('camps.letIn')}</button>{/if}
+				</div>
+			{/each}
 			{#if x.can_join}
 				{#snippet form()}
 					<form onsubmit={(e) => { e.preventDefault(); join({ camp: { name, text } }, name); }}>
@@ -178,7 +181,7 @@
 					</form>
 				{/snippet}
 				<p class="dim">{t(x.next ? 'camps.cost' : 'camps.costAgain')}</p>
-				{#if free}<details><summary>{t('camps.another')}</summary>{@render form()}</details>{:else}{@render form()}{/if}
+				{#if free.length}<details><summary>{t('camps.another')}</summary>{@render form()}</details>{:else}{@render form()}{/if}
 			{/if}
 		</section>
 	{/if}
@@ -224,6 +227,8 @@
 	ol p { max-width: 46rem; overflow-wrap: anywhere; }
 	.why { display: block; margin-top: 2px; }
 	.free { justify-items: start; }
+	.proposed { display: grid; gap: 10px; justify-items: start; }
+	.proposed + .proposed { padding-top: 14px; border-top: 1px solid var(--rule); width: 100%; }
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; width: 100%; }
 	form label { display: grid; gap: 4px; }
 	form .wide { flex: 1 1 24rem; }

@@ -144,7 +144,7 @@ paths:
                   description: |
                     MODERATOR only, in an exchange between camps. In its first turn, those who debate, two at least.
                     Later, one that is missing, because nobody holds a position that the debate leaves open: a person
-                    has it join or not, and it replaces the one proposed before.
+                    has it join or not. Three at most wait; one with the name of another that waits replaces it.
                   items: {$ref: '#/components/schemas/LLMCampCreate'}
                 issues:
                   type: array

@@ -181,7 +181,7 @@ func (q *Queries) ListDebatePeople(ctx context.Context, debateID uuid.UUID) ([]L
 }
 
 const lockDebate = `-- name: LockDebate :one
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate WHERE id = $1 FOR UPDATE
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
@@ -200,6 +200,9 @@ func (q *Queries) LockDebate(ctx context.Context, id uuid.UUID) (Debate, error) 
 		&i.ConcludedAt,
 		&i.Themes,
 		&i.Settings,
+		&i.ParentID,
+		&i.ParentCamps,
+		&i.CountedAt,
 	)
 	return i, err
 }

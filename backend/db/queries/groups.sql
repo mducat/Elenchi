@@ -31,7 +31,7 @@ SELECT count(*) FROM group_member WHERE group_id = $1 AND role = 'OWNER';
 -- name: ListUserGroups :many
 SELECT g.*, m.role,
        (SELECT count(*) FROM group_member x WHERE x.group_id = g.id)::int AS member_count,
-       (SELECT count(*) FROM debate d WHERE d.group_id = g.id)::int AS debate_count
+       (SELECT count(*) FROM debate d WHERE d.group_id = g.id AND d.parent_id IS NULL)::int AS debate_count
 FROM debate_group g
 JOIN group_member m ON m.group_id = g.id AND m.user_id = $1
 ORDER BY g.name;
@@ -43,12 +43,12 @@ WHERE m.group_id = $1
 ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'MODERATOR' THEN 1 ELSE 2 END, u.handle;
 
 -- name: ListGroupDebates :many
-SELECT * FROM debate WHERE group_id = $1 ORDER BY created_at DESC;
+SELECT * FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY created_at DESC;
 
 -- name: ListVisibleDebates :many
--- Public debates, plus the private debates of groups the viewer belongs to.
+-- Public debates, plus the private debates of groups the viewer belongs to. Sub-questions are read from their debate.
 SELECT d.* FROM debate d
-WHERE (d.visibility = 'PUBLIC'
+WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND (sqlc.narg('before')::timestamptz IS NULL OR d.created_at < sqlc.narg('before'))
   AND (sqlc.narg('theme')::text IS NULL OR sqlc.narg('theme') = ANY (d.themes))
@@ -59,8 +59,8 @@ LIMIT $1;
 -- How many of these debates have each theme.
 SELECT t.theme::text AS theme, count(*) AS debates
 FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
-WHERE d.visibility = 'PUBLIC'
-   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer'))
+WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
 GROUP BY t.theme;
 
 -- name: DebateAccess :one
@@ -92,7 +92,8 @@ JOIN group_member m ON m.group_id = d.group_id AND m.user_id = $1 AND m.role IN 
 SELECT EXISTS (SELECT 1 FROM group_member WHERE user_id = $1 AND role IN ('OWNER', 'MODERATOR'))::bool;
 
 -- name: SetDebateGroup :exec
-UPDATE debate SET group_id = $2, visibility = $3 WHERE id = $1;
+-- Its sub-questions go with it.
+UPDATE debate SET group_id = $2, visibility = $3 WHERE id = $1 OR parent_id = $1;
 
 -- name: SearchDebates :many
 -- Debates whose title or question matches, among those the viewer can see.

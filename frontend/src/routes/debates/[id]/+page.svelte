@@ -21,6 +21,8 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Exchange from '$lib/components/Exchange.svelte';
+	import LargerDebate from '$lib/components/LargerDebate.svelte';
+	import SubQuestions from '$lib/components/SubQuestions.svelte';
 	import LlmProposals from '$lib/components/LlmProposals.svelte';
 	import LikelyRepeats from '$lib/components/LikelyRepeats.svelte';
 	import DeductionPanel from '$lib/components/DeductionPanel.svelte';
@@ -199,21 +201,22 @@
 
 {#if debate}
 	<header class="head">
-		<a class="crumb" href="/">{t('debate.all')}</a>
+		{#if debate.parent}<a class="crumb" href="/debates/{debate.parent.id}">{t('subs.back', { x: debate.parent.title })}</a>
+		{:else}<a class="crumb" href="/">{t('debate.all')}</a>{/if}
 		<QuestionTitle question={debate.question} />
 		{#if wordings}<QuestionWordings {debate} {wordings} {concepts} bind:writing={rewording} onchange={refresh} />{/if}
 		<div class="under">
 			<p class="summary">
-				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong>{' · '}{/if}{debate.title}
-				{#if debate.settings.participants === 'MODELS'} · <span class="whole">{t('participants.among')}</span>{/if}
+				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong>{' · '}{/if}{#if debate.title !== debate.question}{debate.title}{' · '}{/if}
+				{#if debate.settings.participants === 'MODELS'}<span class="whole">{t('participants.among')}</span>{' · '}{/if}
 				{#if debate.group_id}
 					<a class="group-badge" class:private={debate.visibility === 'PRIVATE'} href={`/groups/${debate.group_id}`}
 						title={debate.visibility === 'PRIVATE' ? t('groups.privateHint') : t('groups.publicHint')}>
 						{#if debate.visibility === 'PRIVATE'}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>{/if}
 						{debate.group_name ?? t('groups.group')}{#if debate.visibility === 'PRIVATE'}{' · '}{t('groups.private')}{/if}
-					</a>
+					</a>{' · '}
 				{/if}
-				· <span class="whole">{count('count.arguments', stats.args)}</span> · <span class="whole">{count('count.objections', stats.objections)}</span>
+				<span class="whole">{count('count.arguments', stats.args)}</span> · <span class="whole">{count('count.objections', stats.objections)}</span>
 				{#if liveState.connected}<span class="live" title={t('live.hint')}><span class="dot" aria-hidden="true"></span>{t('live.on')}</span>{/if}
 			</p>
 			<div class="actions">
@@ -262,7 +265,9 @@
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
-				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} />{/key}
+				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} sub={!!debate.parent} />
+					{#if debate.parent}<LargerDebate parent={debate.parent} />
+					{:else}<SubQuestions debateId={id} {version} latest={exchanges[0]} onchange={refresh} />{/if}{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}

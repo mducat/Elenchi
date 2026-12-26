@@ -271,6 +271,11 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 				v.CanSet = v.CanSet || debateAccess{groupRole: r}.groupModerator()
 			}
 		}
+		if d.ParentID.Valid {
+			if p, err := s.readableDebate(ctx, d.ParentID.UUID); err == nil {
+				v.Parent = &api.DebateRef{Id: p.ID, Title: p.Title}
+			}
+		}
 		v.Settings = debateSettings(d)
 		may := func(who api.WhoMay) bool { return v.CanSet || signedIn && who == api.ANYONE }
 		v.CanConclude, v.CanReopen, v.CanChooseThemes, v.CanReword = may(v.Settings.Conclude), may(v.Settings.Reopen), may(v.Settings.Themes), may(v.Settings.Reword)

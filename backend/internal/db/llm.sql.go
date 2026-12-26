@@ -210,7 +210,7 @@ func (q *Queries) ListLLMClaims(ctx context.Context, claims []uuid.UUID) ([]List
 }
 
 const listLLMDebates = `-- name: ListLLMDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate
 WHERE visibility = 'PUBLIC' AND concluded_at IS NULL AND settings->'llm_gaps' IS DISTINCT FROM '[]'::jsonb
   AND settings->>'participants' IS DISTINCT FROM 'PEOPLE'
   AND ($2::timestamptz IS NULL OR created_at < $2)
@@ -246,6 +246,9 @@ func (q *Queries) ListLLMDebates(ctx context.Context, arg ListLLMDebatesParams) 
 			&i.ConcludedAt,
 			&i.Themes,
 			&i.Settings,
+			&i.ParentID,
+			&i.ParentCamps,
+			&i.CountedAt,
 		); err != nil {
 			return nil, err
 		}

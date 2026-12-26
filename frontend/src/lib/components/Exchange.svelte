@@ -2,24 +2,32 @@
 	// Agents that debate in turn, in a debate of language models: getting them ready, following
 	// them, stopping them. They run on the machine of who asked, with the command shown here once.
 	import { agentCommand, commands, MODELS } from '$lib/agents.svelte';
+	import { untrack } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { DebateAnswers, Exchange } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
 
-	let { debateId, version, open, answers }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers'] } = $props();
+	/** `sub`: the debate is a sub-question of another one. */
+	let { debateId, version, open, answers, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; sub?: boolean } = $props();
 
 	let all = $state<Exchange[] | null>(null);
 	let error = $state('');
 	let busy = $state(false);
 	let answer = $state('');
 	let model = $state('sonnet');
-	let turns = $state(24);
-	let camps = $state(false);
+	let turns = $state(untrack(() => (sub ? 16 : 24)));
+	let camps = $state(untrack(() => sub));
 	const last = $derived(all?.[0]);
 	const command = $derived(last ? commands[last.id] : undefined);
-	const notes = $derived(last?.turns.filter((x) => x.note || x.directions.length) ?? []);
+	const moderated = $derived(last?.turns.filter((x) => x.role === 'MODERATOR' && (x.note || x.directions.length)) ?? []);
+	/** The turn of the last summary: another one may be on its way, with the sub-questions. */
+	const summary = $derived(last?.ended_at && last.end_reason !== 'STOPPED' && last.turns.at(-1)?.role === 'MODERATOR' ? last.turns.length : last?.updates_after);
+	const updated = $derived(!!last?.updates_after && last.updates_after !== summary);
+	const latest = $derived(moderated.find((x) => x.number === summary) ?? moderated.at(-1));
+	const earlier = $derived(moderated.filter((x) => x !== latest));
+	const words = $derived(last?.turns.filter((x) => x.role !== 'MODERATOR' && x.note && x.number > (last.updates_after ?? 0)) ?? []); // what the sub-questions change for each side
 	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role, camp: x.camp }))) ?? []);
 	const canStart = $derived(!!session.handle && open && !last?.next && session.stale !== 'api');
 
@@ -62,6 +70,7 @@
 			{:else if last.end_reason}{t(`agents.end.${last.end_reason}`, { n: last.turns.length })}{/if}
 		</strong></p>
 		{#if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>
+		{:else if last.next && last.updates_after}<p class="muted">{t(last.between_camps ? 'agents.updatingCamps' : 'agents.updating')}</p>
 		{:else if last.next?.closing}<p class="muted">{t('agents.closing')}</p>{/if}
 		{#if command && last.next}<AgentCommand {command} />{/if}
 		{#if last.next && last.can_stop}
@@ -70,17 +79,22 @@
 				<button disabled={busy} onclick={() => stop(last)}>{t('agents.stop')}</button>
 			</div>
 		{/if}
-		{#if notes.length}
-			{@const latest = notes.at(-1)!}
+		{#if latest}
 			{@render said([latest])}
+			{#if words.length}
+				<div>
+					<h3 id="words-h">{t('agents.words')}</h3>
+					<dl aria-labelledby="words-h">{#each words as w (w.number)}<dt>{w.camp ?? t(`agents.side.${w.role as 'FOR' | 'AGAINST'}`)}</dt><dd>{w.note}</dd>{/each}</dl>
+				</div>
+			{/if}
 			{#if granted.length}
 				<div>
 					<h3 id="granted-h">{t('agents.granted')}</h3>
 					<ul aria-labelledby="granted-h">{#each granted as g (g)}<li>{t(`agents.grants.${g.role}`, { x: g.camp ?? '' })} <a href="/statements/{g.id}">{g.said ?? g.text}</a></li>{/each}</ul>
 				</div>
 			{/if}
-			{#if notes.length > 1}
-				<details><summary>{t('agents.earlier', { n: notes.length - 1 })}</summary>{@render said(notes.slice(0, -1))}</details>
+			{#if earlier.length}
+				<details><summary>{t('agents.earlier', { n: earlier.length })}</summary>{@render said(earlier)}</details>
 			{/if}
 		{/if}
 	{:else}
@@ -89,7 +103,7 @@
 	{#snippet said(list: Exchange['turns'])}
 		<dl>
 			{#each list as n (n.number)}
-				<dt>{!last?.next && last?.end_reason !== 'STOPPED' && n === last?.turns.at(-1) ? t('agents.summary') : t('agents.note', { n: n.number })}</dt>
+				<dt>{n.number === summary ? t(updated ? 'agents.summaryUpdated' : 'agents.summary') : n.number === last?.updates_after ? t('agents.summaryBefore') : t('agents.note', { n: n.number })}</dt>
 				<dd>
 					{n.note}
 					{#if n.directions.length}<ul aria-label={t('agents.directions')}>{#each n.directions as d}<li>{d}</li>{/each}</ul>{/if}
@@ -101,12 +115,12 @@
 	{#snippet form()}
 		<form onsubmit={(e) => { e.preventDefault(); start(); }}>
 			<label class="wide">{t('agents.format')}
-				<select value={camps ? 'camps' : ''} onchange={(e) => { camps = !!e.currentTarget.value; turns = camps ? 40 : 24; }}>
+				<select value={camps ? 'camps' : ''} onchange={(e) => { camps = !!e.currentTarget.value; turns = sub ? 16 : camps ? 40 : 24; }}>
 					<option value="">{t('agents.twoSides')}</option><option value="camps">{t('agents.manyCamps')}</option>
 				</select>
 			</label>
 			{#if camps}
-				<p class="muted wide">{t(answers.length ? 'agents.campsHint' : 'agents.campsNew')}</p>
+				<p class="muted wide">{t(sub ? 'agents.campsSub' : answers.length ? 'agents.campsHint' : 'agents.campsNew')}</p>
 			{:else if answers.length > 1}
 				<label class="wide">{t('agents.answer')}
 					<select bind:value={answer}>{#each answers as a, i (a.statement_id)}<option value={i ? a.statement_id : ''}>{a.text}</option>{/each}</select>
@@ -118,7 +132,7 @@
 				<select bind:value={model}>{#each MODELS as [name, id] (id)}<option value={id}>{name}</option>{/each}</select>
 			</label>
 			<label>{t('agents.turns')}
-				<select bind:value={turns}>{#each [12, 24, 40] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
+				<select bind:value={turns}>{#each sub ? [12, 16, 24] : [12, 24, 40] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
 			</label>
 			<p class="muted wide">{t('agents.cost')}</p>
 			<button class="primary" type="submit" disabled={busy}>{t('agents.start')}</button>
@@ -134,7 +148,7 @@
 	section { display: grid; gap: 14px; margin: 0 0 20px; }
 	h2, h3, p, dl, dd { margin: 0; }
 	h3 { font-size: 1rem; }
-	h2 { font-size: 1.3rem; }
+	h2 { font-size: 1.3rem; scroll-margin-top: 96px; }
 	.muted { max-width: 46rem; }
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; }
 	details form, details dl { margin-top: 14px; }
@@ -145,6 +159,7 @@
 	button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }
 	dl { display: grid; gap: 4px; max-width: 46rem; }
 	dt { font-weight: 650; }
+	h3 + dl { margin-top: 8px; }
 	ul { margin: 4px 0 0; padding-left: 1.2rem; }
 	dd { margin-bottom: 10px; white-space: pre-line; overflow-wrap: anywhere; }
 </style>

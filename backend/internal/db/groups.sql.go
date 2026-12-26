@@ -42,8 +42,8 @@ func (q *Queries) CountGroupOwners(ctx context.Context, groupID uuid.UUID) (int6
 const countVisibleThemes = `-- name: CountVisibleThemes :many
 SELECT t.theme::text AS theme, count(*) AS debates
 FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
-WHERE d.visibility = 'PUBLIC'
-   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1)
+WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
 GROUP BY t.theme
 `
 
@@ -262,7 +262,7 @@ func (q *Queries) IsGroupModerator(ctx context.Context, userID uuid.UUID) (bool,
 }
 
 const listGroupDebates = `-- name: ListGroupDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings FROM debate WHERE group_id = $1 ORDER BY created_at DESC
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY created_at DESC
 `
 
 func (q *Queries) ListGroupDebates(ctx context.Context, groupID uuid.NullUUID) ([]Debate, error) {
@@ -287,6 +287,9 @@ func (q *Queries) ListGroupDebates(ctx context.Context, groupID uuid.NullUUID) (
 			&i.ConcludedAt,
 			&i.Themes,
 			&i.Settings,
+			&i.ParentID,
+			&i.ParentCamps,
+			&i.CountedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -340,7 +343,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupID uuid.UUID) ([]Li
 const listUserGroups = `-- name: ListUserGroups :many
 SELECT g.id, g.name, g.description, g.invite_code, g.created_by, g.created_at, m.role,
        (SELECT count(*) FROM group_member x WHERE x.group_id = g.id)::int AS member_count,
-       (SELECT count(*) FROM debate d WHERE d.group_id = g.id)::int AS debate_count
+       (SELECT count(*) FROM debate d WHERE d.group_id = g.id AND d.parent_id IS NULL)::int AS debate_count
 FROM debate_group g
 JOIN group_member m ON m.group_id = g.id AND m.user_id = $1
 ORDER BY g.name
@@ -389,8 +392,8 @@ func (q *Queries) ListUserGroups(ctx context.Context, userID uuid.UUID) ([]ListU
 }
 
 const listVisibleDebates = `-- name: ListVisibleDebates :many
-SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings FROM debate d
-WHERE (d.visibility = 'PUBLIC'
+SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate d
+WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND ($3::timestamptz IS NULL OR d.created_at < $3)
   AND ($4::text IS NULL OR $4 = ANY (d.themes))
@@ -405,7 +408,7 @@ type ListVisibleDebatesParams struct {
 	Theme  pgtype.Text        `json:"theme"`
 }
 
-// Public debates, plus the private debates of groups the viewer belongs to.
+// Public debates, plus the private debates of groups the viewer belongs to. Sub-questions are read from their debate.
 func (q *Queries) ListVisibleDebates(ctx context.Context, arg ListVisibleDebatesParams) ([]Debate, error) {
 	rows, err := q.db.Query(ctx, listVisibleDebates,
 		arg.Limit,
@@ -433,6 +436,9 @@ func (q *Queries) ListVisibleDebates(ctx context.Context, arg ListVisibleDebates
 			&i.ConcludedAt,
 			&i.Themes,
 			&i.Settings,
+			&i.ParentID,
+			&i.ParentCamps,
+			&i.CountedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -485,7 +491,7 @@ func (q *Queries) RotateGroupInvite(ctx context.Context, arg RotateGroupInvitePa
 }
 
 const searchDebates = `-- name: SearchDebates :many
-SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings,
+SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at,
        GREATEST(similarity(d.title, $1::text), similarity(d.question, $1::text))::float8 AS score
 FROM debate d
 WHERE (d.visibility = 'PUBLIC'
@@ -536,6 +542,9 @@ func (q *Queries) SearchDebates(ctx context.Context, arg SearchDebatesParams) ([
 			&i.Debate.ConcludedAt,
 			&i.Debate.Themes,
 			&i.Debate.Settings,
+			&i.Debate.ParentID,
+			&i.Debate.ParentCamps,
+			&i.Debate.CountedAt,
 			&i.Score,
 		); err != nil {
 			return nil, err
@@ -549,7 +558,7 @@ func (q *Queries) SearchDebates(ctx context.Context, arg SearchDebatesParams) ([
 }
 
 const setDebateGroup = `-- name: SetDebateGroup :exec
-UPDATE debate SET group_id = $2, visibility = $3 WHERE id = $1
+UPDATE debate SET group_id = $2, visibility = $3 WHERE id = $1 OR parent_id = $1
 `
 
 type SetDebateGroupParams struct {
@@ -558,6 +567,7 @@ type SetDebateGroupParams struct {
 	Visibility string        `json:"visibility"`
 }
 
+// Its sub-questions go with it.
 func (q *Queries) SetDebateGroup(ctx context.Context, arg SetDebateGroupParams) error {
 	_, err := q.db.Exec(ctx, setDebateGroup, arg.ID, arg.GroupID, arg.Visibility)
 	return err

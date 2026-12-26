@@ -159,7 +159,7 @@ func (s *Server) ListDebateStatements(ctx context.Context, req api.ListDebateSta
 	for i, r := range rows {
 		ids[i] = r.ID
 	}
-	hidden := s.hiddenSet(ctx, "statement", ids)
+	hidden := s.hiddenSet(ctx, s.Store.Q, "statement", ids)
 	out := make([]api.Statement, 0, len(rows))
 	for _, r := range rows {
 		if hidden[r.ID] {

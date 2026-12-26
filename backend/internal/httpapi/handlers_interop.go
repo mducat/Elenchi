@@ -43,7 +43,7 @@ func (s *Server) ExportDebate(ctx context.Context, req api.ExportDebateRequestOb
 	if err != nil {
 		return nil, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, s.Store.Q, snap)
 	lang := i18n.FromContext(ctx)
 	format := "aif"
 	if req.Params.Format != nil {

@@ -91,7 +91,7 @@ func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
 }
 
 const addTurn = `-- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp, granted_as) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type AddTurnParams struct {
@@ -105,6 +105,7 @@ type AddTurnParams struct {
 	Directions []string    `json:"directions"`
 	Granted    []uuid.UUID `json:"granted"`
 	Camp       pgtype.Text `json:"camp"`
+	GrantedAs  []uuid.UUID `json:"granted_as"`
 }
 
 func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
@@ -119,6 +120,7 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 		arg.Directions,
 		arg.Granted,
 		arg.Camp,
+		arg.GrantedAs,
 	)
 	return err
 }
@@ -380,7 +382,7 @@ func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -404,6 +406,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Directions,
 			&i.Granted,
 			&i.Camp,
+			&i.GrantedAs,
 		); err != nil {
 			return nil, err
 		}

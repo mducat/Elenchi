@@ -27,7 +27,7 @@ func isAdmin(u db.AppUser) bool { return u.Role == db.UserRoleADMIN }
 
 // canReview reports whether u may review under the configured policy, and if not, why
 // (in the request language).
-func (s *Server) canReview(ctx context.Context, u db.AppUser) (bool, string, error) {
+func (s *Server) canReview(ctx context.Context, q *db.Queries, u db.AppUser) (bool, string, error) {
 	if isReviewer(u) {
 		return true, "", nil
 	}
@@ -46,7 +46,7 @@ func (s *Server) canReview(ctx context.Context, u db.AppUser) (bool, string, err
 			}
 			return false, fmt.Sprintf("accounts can review once they are %s old (%d more day(s))", humanDays(s.Cfg.ReviewMinAccountAge, fr), days), nil
 		}
-		n, err := s.Store.Q.CountUserStatements(ctx, pg.UUID(u.ID))
+		n, err := q.CountUserStatements(ctx, pg.UUID(u.ID))
 		if err != nil {
 			return false, "", err
 		}
@@ -69,11 +69,11 @@ func humanDays(d time.Duration, fr bool) string {
 }
 
 // checkReview refuses self-review and reviews the policy does not allow.
-func (s *Server) checkReview(ctx context.Context, u db.AppUser, createdBy uuid.NullUUID) error {
+func (s *Server) checkReview(ctx context.Context, q *db.Queries, u db.AppUser, createdBy uuid.NullUUID) error {
 	if createdBy.Valid && createdBy.UUID == u.ID {
 		return errForbidden("self_review", "another participant must review this proposal")
 	}
-	ok, why, err := s.canReview(ctx, u)
+	ok, why, err := s.canReview(ctx, q, u)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (s *Server) promoteBootstrapAdmin(ctx context.Context, u db.AppUser) db.App
 // userView is the User sent to the interface, with what the policies let them do.
 func (s *Server) userView(ctx context.Context, u db.AppUser) api.User {
 	out := toUser(u)
-	ok, why, err := s.canReview(ctx, u)
+	ok, why, err := s.canReview(ctx, s.Store.Q, u)
 	caps := api.Capabilities{Review: ok && err == nil, Moderate: isModerator(u), Admin: isAdmin(u)}
 	scope := api.CapabilitiesModerateScope("none")
 	if isModerator(u) {

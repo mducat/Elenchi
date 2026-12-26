@@ -25,7 +25,7 @@ func (s *Server) ListSuggestions(ctx context.Context, req api.ListSuggestionsReq
 	// They quote the post: nobody reads them once it is gone, and few when it is hidden.
 	u, ok := currentUser(ctx)
 	theirs := ok && (c.AuthorID == u.ID || isReviewer(u))
-	if c.WithdrawnAt.Valid || c.RedactedAt.Valid || !theirs && s.hiddenSet(ctx, "contribution", []uuid.UUID{c.ID})[c.ID] {
+	if c.WithdrawnAt.Valid || c.RedactedAt.Valid || !theirs && s.hiddenSet(ctx, s.Store.Q, "contribution", []uuid.UUID{c.ID})[c.ID] {
 		return api.ListSuggestions200JSONResponse{}, nil
 	}
 	rows, err := s.Store.Q.ListSuggestionsByContribution(ctx, c.ID)

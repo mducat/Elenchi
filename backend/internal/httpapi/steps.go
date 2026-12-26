@@ -119,7 +119,7 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 	if err != nil {
 		return nil, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, s.Store.Q, snap)
 	made, err := stepsOf(ctx, s.Store.Q, d.ID, snap)
 	if err != nil || len(made.rows) == 0 {
 		return out, err
@@ -141,7 +141,7 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 	if err != nil {
 		return nil, err
 	}
-	hidden := s.hiddenSet(ctx, "statement", append(versions, firsts...))
+	hidden := s.hiddenSet(ctx, s.Store.Q, "statement", append(versions, firsts...))
 	atFirst := map[uuid.UUID]string{}
 	for _, w := range words {
 		if atFirst[w.ID] = w.Text; hidden[w.ID] {

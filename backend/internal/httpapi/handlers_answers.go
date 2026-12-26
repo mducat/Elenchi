@@ -73,7 +73,7 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 	if err != nil {
 		return nil, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, s.Store.Q, snap)
 	written, err := s.Store.Q.ListDebateAuthorship(ctx, d.ID)
 	if err != nil {
 		return nil, err

@@ -224,7 +224,7 @@ func (s *Server) ListLikelyRepeats(ctx context.Context, req api.ListLikelyRepeat
 	for _, st := range x.claims {
 		ids = append(ids, st.ID)
 	}
-	hidden := s.hiddenSet(ctx, "statement", ids)
+	hidden := s.hiddenSet(ctx, s.Store.Q, "statement", ids)
 	var heads []uuid.UUID
 	for _, c := range x.order {
 		if x.here(c) == c && !hidden[x.claims[c].ID] {
@@ -297,7 +297,7 @@ func (s *Server) CompareClaims(ctx context.Context, req api.CompareClaimsRequest
 				refused = true
 			}
 		}
-		can, why, err := s.canReview(ctx, u)
+		can, why, err := s.canReview(ctx, s.Store.Q, u)
 		if err != nil {
 			return err
 		}
@@ -375,7 +375,7 @@ func (s *Server) ReviewRepeat(ctx context.Context, req api.ReviewRepeatRequestOb
 		if err != nil {
 			return err
 		}
-		if err := s.checkReview(ctx, u, r.CreatedBy); err != nil {
+		if err := s.checkReview(ctx, s.Store.Q, u, r.CreatedBy); err != nil {
 			return err
 		}
 		again := r.ReviewStatus == db.ReviewStatusVALIDATED && r.Outdated
@@ -437,7 +437,7 @@ func (s *Server) SeparateClaims(ctx context.Context, req api.SeparateClaimsReque
 			event = events.RepeatWithdrawn
 		case db.ReviewStatusVALIDATED:
 			if !slices.Contains([]uuid.NullUUID{r.CreatedBy, r.DecidedBy, x.authors[r.FromClaim], x.authors[r.ToClaim]}, me) {
-				if can, why, err := s.canReview(ctx, u); err != nil {
+				if can, why, err := s.canReview(ctx, s.Store.Q, u); err != nil {
 					return err
 				} else if !can {
 					return errForbidden("review_not_allowed", why)

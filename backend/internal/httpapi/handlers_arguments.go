@@ -139,7 +139,7 @@ func (s *Server) SetPremiseScheme(ctx context.Context, req api.SetPremiseSchemeR
 			return err
 		}
 		if inf.CreatedBy != pg.UUID(u.ID) {
-			if ok, why, err := s.canReview(ctx, u); err != nil {
+			if ok, why, err := s.canReview(ctx, q, u); err != nil {
 				return err
 			} else if !ok {
 				return errForbidden("review_not_allowed", why)
@@ -421,7 +421,7 @@ func (s *Server) AssessAnswer(ctx context.Context, req api.AssessAnswerRequestOb
 		if cq.AnsweredBy.Valid && cq.AnsweredBy.UUID == u.ID {
 			return errForbidden("self_assessment", "another participant must judge your answer")
 		}
-		if ok, why, err := s.canReview(ctx, u); err != nil {
+		if ok, why, err := s.canReview(ctx, q, u); err != nil {
 			return err
 		} else if !ok {
 			return errForbidden("review_not_allowed", why)

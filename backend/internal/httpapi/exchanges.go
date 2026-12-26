@@ -232,6 +232,26 @@ func inRole(ctx context.Context, model, role, camp string) string {
 	return model + " (" + name[0] + ")"
 }
 
+// wordsThen gives what the claims granted in some turns said at that time, by version.
+func (s *Server) wordsThen(ctx context.Context, q *db.Queries, turns []db.LlmTurn) (map[uuid.UUID]string, error) {
+	var ids []uuid.UUID
+	for _, t := range turns {
+		ids = append(ids, t.GrantedAs...)
+	}
+	out := map[uuid.UUID]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	words, err := q.ListStatementWords(ctx, ids)
+	hidden := s.hiddenSet(ctx, q, "statement", ids)
+	for _, w := range words {
+		if out[w.ID] = w.Text; hidden[w.ID] {
+			out[w.ID] = hiddenText(ctx)
+		}
+	}
+	return out, err
+}
+
 // exchangesOf reads the exchanges of a debate, the latest first.
 func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([]api.LLMExchange, error) {
 	out := []api.LLMExchange{}
@@ -255,9 +275,13 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, q, snap)
+	then, err := s.wordsThen(ctx, q, turns)
+	if err != nil {
+		return nil, err
+	}
 	u, signedIn := currentUser(ctx)
-	runs := s.debateView(ctx, d).CanSet
+	runs := signedIn && (d.CreatedBy == u.ID || isReviewer(u))
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
@@ -269,10 +293,14 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		for _, t := range turns {
 			if t.ExchangeID == x.ID {
 				his = append(his, t)
-				granted := []api.ClaimRef{}
-				for _, id := range t.Granted {
-					if now := claimNow(pg.UUID(id), snap); now != "" { // it may have been worded again since
-						granted = append(granted, *claimRef(snap.StatementByID(), now))
+				granted := []api.LLMGranted{}
+				for i, id := range t.Granted {
+					if now := claimRef(snap.StatementByID(), claimNow(pg.UUID(id), snap)); now != nil {
+						g := api.LLMGranted{Id: now.Id, Text: now.Text}
+						if said := then[t.GrantedAs[i]]; said != now.Text { // it was worded again since
+							g.Said = &said
+						}
+						granted = append(granted, g)
 					}
 				}
 				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Granted: granted, CreatedAt: ts(t.CreatedAt)})
@@ -467,7 +495,7 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		if moderates && req.Body.Directions != nil {
 			directions = *req.Body.Directions
 		}
-		granted := []uuid.UUID{}
+		granted, grantedAs := []uuid.UUID{}, []uuid.UUID{} // the first version of each claim, and what it says now
 		if !moderates && req.Body.Granted != nil {
 			snap, err := store.LoadSnapshot(ctx, q, d.ID)
 			if err != nil {
@@ -478,7 +506,11 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 					id = uuid.MustParse(st.CanonicalID)
 				}
 				if !slices.Contains(granted, id) {
-					granted = append(granted, id)
+					as := id
+					if now := claimNow(pg.UUID(id), snap); now != "" {
+						as = uuid.MustParse(now)
+					}
+					granted, grantedAs = append(granted, id), append(grantedAs, as)
 				}
 			}
 			theirs, err := q.CountWrittenByOthers(ctx, db.CountWrittenByOthersParams{KeyID: key.ID, Role: string(t.next.Role), Camp: t.camp(), Claims: granted})
@@ -522,7 +554,7 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
 			Role: string(t.next.Role), Camp: t.camp(), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
 		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
-			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp}); err != nil {
+			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs}); err != nil {
 			return err
 		}
 		if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {

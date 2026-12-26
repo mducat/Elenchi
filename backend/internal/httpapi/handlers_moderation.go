@@ -32,12 +32,13 @@ func hiddenText(ctx context.Context) string {
 }
 
 // hiddenSet returns which of ids are currently hidden (typ: statement | contribution).
-func (s *Server) hiddenSet(ctx context.Context, typ string, ids []uuid.UUID) map[uuid.UUID]bool {
+// Within a transaction, q has to be its own: with another connection, enough of them at once wait for each other for ever.
+func (s *Server) hiddenSet(ctx context.Context, q *db.Queries, typ string, ids []uuid.UUID) map[uuid.UUID]bool {
 	out := map[uuid.UUID]bool{}
 	if len(ids) == 0 {
 		return out
 	}
-	rows, err := s.Store.Q.ListHidden(ctx, db.ListHiddenParams{TargetType: typ, Ids: ids})
+	rows, err := q.ListHidden(ctx, db.ListHiddenParams{TargetType: typ, Ids: ids})
 	if err != nil {
 		s.Log.Error("hidden lookup", "err", err)
 		return out
@@ -49,25 +50,25 @@ func (s *Server) hiddenSet(ctx context.Context, typ string, ids []uuid.UUID) map
 }
 
 func (s *Server) maskStatement(ctx context.Context, id uuid.UUID, text string) string {
-	if s.hiddenSet(ctx, "statement", []uuid.UUID{id})[id] {
+	if s.hiddenSet(ctx, s.Store.Q, "statement", []uuid.UUID{id})[id] {
 		return hiddenText(ctx)
 	}
 	return text
 }
 
 func (s *Server) maskContribution(ctx context.Context, c db.Contribution) string {
-	return postText(ctx, c.Text, s.hiddenSet(ctx, "contribution", []uuid.UUID{c.ID})[c.ID], c.WithdrawnAt, c.RedactedAt)
+	return postText(ctx, c.Text, s.hiddenSet(ctx, s.Store.Q, "contribution", []uuid.UUID{c.ID})[c.ID], c.WithdrawnAt, c.RedactedAt)
 }
 
 // maskSnapshot hides masked statement texts in a snapshot used for display (summary).
-func (s *Server) maskSnapshot(ctx context.Context, snap *snapshot.Snapshot) {
+func (s *Server) maskSnapshot(ctx context.Context, q *db.Queries, snap *snapshot.Snapshot) {
 	ids := make([]uuid.UUID, 0, len(snap.Statements))
 	for _, st := range snap.Statements {
 		if id, err := uuid.Parse(st.ID); err == nil {
 			ids = append(ids, id)
 		}
 	}
-	hidden := s.hiddenSet(ctx, "statement", ids)
+	hidden := s.hiddenSet(ctx, q, "statement", ids)
 	for i, st := range snap.Statements {
 		if id, err := uuid.Parse(st.ID); err == nil && hidden[id] {
 			snap.Statements[i].Text = hiddenText(ctx)
@@ -93,14 +94,14 @@ func (s *Server) resolveTarget(ctx context.Context, q *db.Queries, typ string, i
 			return t, err
 		}
 		t.text, t.author, t.debateID = c.Text, pg.UUID(c.AuthorID), pg.UUID(c.DebateID)
-		t.hidden = s.hiddenSet(ctx, "contribution", []uuid.UUID{id})[id]
+		t.hidden = s.hiddenSet(ctx, q, "contribution", []uuid.UUID{id})[id]
 	case "statement":
 		st, err := q.GetStatement(ctx, id)
 		if err != nil {
 			return t, err
 		}
 		t.text, t.author = st.Text, st.CreatedBy
-		t.hidden = s.hiddenSet(ctx, "statement", []uuid.UUID{id})[id]
+		t.hidden = s.hiddenSet(ctx, q, "statement", []uuid.UUID{id})[id]
 		if ds, err := q.ListStatementDebates(ctx, []uuid.UUID{id}); err == nil && len(ds) > 0 {
 			t.debateID = pg.UUID(ds[0])
 		}
@@ -120,7 +121,7 @@ func (s *Server) resolveTarget(ctx context.Context, q *db.Queries, typ string, i
 			t.text = strings.TrimSpace(t.text + " — " + c.Rationale.String)
 		}
 	case "claim_set":
-		t.hidden = s.hiddenSet(ctx, "claim_set", []uuid.UUID{id})[id]
+		t.hidden = s.hiddenSet(ctx, q, "claim_set", []uuid.UUID{id})[id]
 		c, err := q.GetShownClaimSet(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) { // private again, or deleted: the report can still be closed
 			t.text = "—"
@@ -156,7 +157,7 @@ func (s *Server) ListModerationReports(ctx context.Context, req api.ListModerati
 	}
 	out := make([]api.ModerationReportView, 0, len(rows))
 	for _, r := range rows {
-		if !s.covers(ctx, scope, r.TargetType, r.TargetID) {
+		if !s.covers(ctx, s.Store.Q, scope, r.TargetType, r.TargetID) {
 			continue // another group's business
 		}
 		v := api.ModerationReportView{Id: r.ID, TargetType: r.TargetType, TargetId: r.TargetID, Reason: r.Reason,
@@ -220,7 +221,7 @@ func (s *Server) ActOnReport(ctx context.Context, req api.ActOnReportRequestObje
 		if !ok {
 			return errUnprocessable("invalid_action", action+" does not apply to a "+rep.TargetType)
 		}
-		if !s.covers(ctx, scope, rep.TargetType, rep.TargetID) {
+		if !s.covers(ctx, q, scope, rep.TargetType, rep.TargetID) {
 			return errNotFound("report")
 		}
 		if !scope.platform && !groupModeratorActions[action] {
@@ -342,7 +343,7 @@ func (s *Server) DecideAppeal(ctx context.Context, req api.DecideAppealRequestOb
 		if err != nil {
 			return err
 		}
-		if !s.covers(ctx, scope, a.TargetType, a.TargetID) {
+		if !s.covers(ctx, q, scope, a.TargetType, a.TargetID) {
 			return errNotFound("moderation action")
 		}
 		if a.ModeratorID == mod.ID || (a.AffectedUser.Valid && a.AffectedUser.UUID == mod.ID) {
@@ -391,7 +392,7 @@ func (s *Server) ListModerationActions(ctx context.Context, req api.ListModerati
 	}
 	out := make([]api.ModerationAction, 0, len(rows))
 	for _, r := range rows {
-		if !s.covers(ctx, scope, r.TargetType, r.TargetID) {
+		if !s.covers(ctx, s.Store.Q, scope, r.TargetType, r.TargetID) {
 			continue
 		}
 		v := toActionView(db.ModerationAction{ID: r.ID, ReportID: r.ReportID, ModeratorID: r.ModeratorID, Action: r.Action,
@@ -412,7 +413,7 @@ func (s *Server) GetModerationAction(ctx context.Context, req api.GetModerationA
 		return nil, err
 	}
 	if !a.AffectedUser.Valid || a.AffectedUser.UUID != u.ID {
-		if _, scope, err := s.moderationScope(ctx); err != nil || !s.covers(ctx, scope, a.TargetType, a.TargetID) {
+		if _, scope, err := s.moderationScope(ctx); err != nil || !s.covers(ctx, s.Store.Q, scope, a.TargetType, a.TargetID) {
 			return nil, errNotFound("moderation action")
 		}
 	}

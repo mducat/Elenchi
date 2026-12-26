@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 
+	"elenchi/db/migrations"
 	api "elenchi/internal/apigen"
 	"elenchi/internal/auth"
 	"elenchi/internal/config"
@@ -77,7 +78,7 @@ func (s *Server) Router() (http.Handler, error) {
 	})
 
 	r.Route("/api/v1", func(v1 chi.Router) {
-		v1.Use(i18n.Middleware)
+		v1.Use(built, i18n.Middleware)
 		v1.Use(s.authenticate)
 		v1.Use(s.csrf)
 		v1.Use(limiter.Middleware(func(r *http.Request) string {
@@ -135,6 +136,15 @@ func firstLine(s string) string {
 		s = s[:300]
 	}
 	return s
+}
+
+// built tells the site how old this build is (see migrations.Latest).
+func built(next http.Handler) http.Handler {
+	latest := migrations.Latest()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Elenchi-Build", latest)
+		next.ServeHTTP(w, r)
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {

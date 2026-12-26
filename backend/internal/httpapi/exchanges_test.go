@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"elenchi/internal/db"
 )
@@ -120,7 +123,7 @@ type exchangeView struct {
 		Role, Note string
 		Written    int
 		Directions []string
-		Granted    []struct{ Text string }
+		Granted    []struct{ Text, Said string }
 	}
 	Next *struct {
 		Number  int
@@ -330,4 +333,30 @@ func TestExchangeDefinesFirst(t *testing.T) {
 		t.Fatalf("once both have defined: %+v", x.Next)
 	}
 	say(map[string]string{"kind": "REASON", "target": thesis, "text": "Sans loi le plus fort décide"}, 201)
+}
+
+// More requests at once than connections to the database: each has to manage with one.
+func TestExchangesStartedAtOnce(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	debates := make([]idOnly, 40)
+	for i := range debates {
+		call(t, h, ana, "POST", "/api/v1/debates", fmt.Sprintf(`{"title":"Debate %d","question":"Should we %s?","kind":"DELIBERATION","language":"en","participants":"MODELS","answers":["We should do it"]}`, i, uuid.NewString()), 201, &debates[i])
+	}
+	done := make(chan int, len(debates))
+	for i, who := range handles(strings.Split(strings.Repeat("u", len(debates)), "")...) {
+		go func() {
+			done <- do(h, req{method: "POST", path: "/api/v1/debates/" + debates[i].ID + "/exchanges", header: map[string]string{"X-Elenchi-User": who, "Content-Type": "application/json"}, body: `{"model":"M","max_turns":12}`}).Code
+		}()
+	}
+	for range debates {
+		select {
+		case code := <-done:
+			if code != 201 {
+				t.Errorf("started: %d", code)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatal("they wait for each other")
+		}
+	}
 }

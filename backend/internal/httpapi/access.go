@@ -177,14 +177,14 @@ func (s *Server) moderationScope(ctx context.Context) (db.AppUser, modScope, err
 }
 
 // covers reports whether the scope includes a report target.
-func (s *Server) covers(ctx context.Context, sc modScope, targetType string, id uuid.UUID) bool {
+func (s *Server) covers(ctx context.Context, q *db.Queries, sc modScope, targetType string, id uuid.UUID) bool {
 	if sc.platform {
 		return true
 	}
 	if targetType == "user" {
 		return false
 	}
-	debates, err := s.Store.Q.DebatesOfObject(ctx, db.DebatesOfObjectParams{Kind: targetType, ID: id})
+	debates, err := q.DebatesOfObject(ctx, db.DebatesOfObjectParams{Kind: targetType, ID: id})
 	if err != nil {
 		return false
 	}

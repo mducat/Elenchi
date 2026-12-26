@@ -132,11 +132,15 @@ elif camp and OPENS[camp[1]][0] not in asked and "aucun langage ne dit" not in a
 elif camp and camp[1] == "Dualistes" and at("Décrire une tempête") != "c999" and at("La tempête") == "c999":
     out = {"messages": [{"action": "advance", "target": at("Décrire une tempête"), "text": "La tempête s’explique par ses gouttes, la sensation par rien de connu",
       "now": "Aucun langage ne dit ce que cela fait de voir du rouge, même celui qui décrit tout le cerveau", "granted": "Décrire une chose n’est pas la faire vivre"}],
-      "stances": [stance("p3", True, "Le corps agit sur l’esprit sans être l’esprit"), stance("p1", True)]}
+      "stances": [stance("p3", True, "Le corps agit sur l’esprit sans être l’esprit"), stance("p1", True, "Du moins pour les couleurs")]}
 elif camp and camp[1] == "Matérialistes" and at("Décrire une tempête") == "c999":
     out = {"messages": [{"action": "object", "target": at("Aucune description"), "text": "Décrire une tempête ne mouille personne, et elle reste physique"}], "stances": [stance("p3", True)]}
 elif camp and camp[1] == "Matérialistes" and "p2: Un esprit peut exister sans neurones [" in asked and "un cœur artificiel" not in asked:
     out = {"messages": [], "granted": [at("Deux systèmes")], "settled": [at("Aucun langage")], "stances": [stance("p2", True, "Rien n’impose les neurones, un cœur artificiel fait bien circuler le sang")]}
+elif camp and camp[1] == "Dualistes" and "What you granted:" in asked:
+    out = {"messages": [], "stances": [stance("p1", True, "Seulement pour ce qu’on ressent, pas pour ce qu’on fait")]}
+elif camp and camp[1] == "Fonctionnalistes" and "granted by Matérialistes" in asked and "granted by Fonctionnalistes" not in asked:
+    out = {"messages": [], "granted": [at("Aucun langage")]}
 elif camp: out = {"messages": []}
 else: out = {"note": "Les matérialistes doivent une réponse.", "directions": ["La douleur"], "issues": [], "done": True,
   "camp": {"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne pense que ce qu’on ressent échappe à la physique sans réalité séparée du corps."} if "Panpsychistes" not in asked else None}

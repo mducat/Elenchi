@@ -199,7 +199,7 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 	if err != nil {
 		return nil, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, s.Store.Q, snap)
 	concepts, err := conceptsOf(ctx, s.Store.Q, d.ID, snap)
 	if err != nil {
 		return nil, err
@@ -239,7 +239,7 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 	}
 	reviews := false
 	if signedIn {
-		if reviews, _, err = s.canReview(ctx, u); err != nil {
+		if reviews, _, err = s.canReview(ctx, s.Store.Q, u); err != nil {
 			return nil, err
 		}
 	}
@@ -750,7 +750,7 @@ func (s *Server) SetConceptUse(ctx context.Context, req api.SetConceptUseRequest
 			if x.ConceptID != c.ID || x.StatementID != first || x.CreatedBy == pg.UUID(u.ID) || st.CreatedBy == pg.UUID(u.ID) {
 				continue
 			}
-			if ok, _, err := s.canReview(ctx, u); err != nil {
+			if ok, _, err := s.canReview(ctx, q, u); err != nil {
 				return err
 			} else if !ok {
 				return errForbidden("not_author", "somebody said it already: the author of the claim or a reviewer can change it")

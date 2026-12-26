@@ -90,7 +90,10 @@ type campsView struct {
 			Holds        bool
 		}
 	}
-	Next     *struct{ Role, Camp string }
+	Next *struct {
+		Role, Camp string
+		Closing    bool
+	}
 	MaxTurns int  `json:"max_turns"`
 	CanJoin  bool `json:"can_join"`
 }
@@ -192,11 +195,11 @@ func TestCamps(t *testing.T) {
 	if s := x.Issues[1].Stances; len(x.Issues[0].Stances) != 2 || len(s) != 2 || s[1].Turn != 4 || !s[1].Holds || s[1].Reason == "" {
 		t.Errorf("stances: %+v", x.Issues)
 	}
-	if g := x.Turns[2].Granted; len(g) != 1 || g[0].Text != red+", même au savant qui le connaît" {
+	if g := x.Turns[2].Granted; len(g) != 1 || g[0].Text != red+", même au savant qui le connaît" || g[0].Said != red {
 		t.Errorf("granted, then worded again: %+v", g)
 	}
 	end(map[string]any{"granted": []string{claim(red + ", même au savant qui le connaît")}}, 200, "")
-	if g := x.Turns[4].Granted; len(g) != 1 {
+	if g := x.Turns[4].Granted; len(g) != 1 || g[0].Said != "" {
 		t.Errorf("a thesis worded again is granted: %+v", g)
 	}
 
@@ -240,14 +243,23 @@ func TestCamps(t *testing.T) {
 		t.Errorf("a model is said to have written what a person did: %s", got)
 	}
 	refused(t, h, refusedCase{ana, "POST", join, `{"camp":{"name":"Idéalistes","text":"Tout est esprit"}}`, 403, "cannot_join"})
+	closing := 0
 	for i := len(x.Turns); x.Next != nil; i++ {
 		if i > 40 {
 			t.Fatal("it never ends")
 		}
-		if x.Next.Role == "CAMP" && len(x.Turns) < 12 {
+		if x.Next.Role == "CAMP" && len(x.Turns) < 15 {
 			say(map[string]any{"kind": "REASON", "target": x.Camps[3].Answer.ID, "text": fmt.Sprintf("Raison %d", i)}, map[bool]string{false: "not_your_role"}[x.Next.Camp == "Illusionnistes"])
 		}
-		end(map[string]any{}, 200, "")
+		rest := map[string]any{"done": true} // from the moderator
+		if x.Next.Camp == "Dualistes" {      // still held, more narrowly: only its last word says so
+			rest["stances"] = []any{map[string]any{"issue": senses, "holds": true, "reason": "Pour la douleur seulement"}}
+			closing += map[bool]int{true: 1}[x.Next.Closing]
+		}
+		end(rest, 200, "")
+	}
+	if s := x.Issues[0].Stances; closing != 1 || len(s) != 3 || s[2].Reason != "Pour la douleur seulement" || !s[2].Holds {
+		t.Errorf("a last word: %d, %+v", closing, s)
 	}
 	if x.EndReason != "DONE" {
 		t.Errorf("ended: %+v", x.EndReason)

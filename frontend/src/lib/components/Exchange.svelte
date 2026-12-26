@@ -76,7 +76,7 @@
 			{#if granted.length}
 				<div>
 					<h3 id="granted-h">{t('agents.granted')}</h3>
-					<ul aria-labelledby="granted-h">{#each granted as g (g.id)}<li>{t(`agents.grants.${g.role}`, { x: g.camp ?? '' })} <a href="/statements/{g.id}">{g.text}</a></li>{/each}</ul>
+					<ul aria-labelledby="granted-h">{#each granted as g (g)}<li>{t(`agents.grants.${g.role}`, { x: g.camp ?? '' })} <a href="/statements/{g.id}">{g.said ?? g.text}</a></li>{/each}</ul>
 				</div>
 			{/if}
 			{#if notes.length > 1}

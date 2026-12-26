@@ -196,7 +196,7 @@ func (s *Server) ListContributionVersions(ctx context.Context, req api.ListContr
 	if err != nil {
 		return nil, err
 	}
-	hidden := viewerID(ctx) != pg.UUID(c.AuthorID) && s.hiddenSet(ctx, "contribution", []uuid.UUID{c.ID})[c.ID]
+	hidden := viewerID(ctx) != pg.UUID(c.AuthorID) && s.hiddenSet(ctx, s.Store.Q, "contribution", []uuid.UUID{c.ID})[c.ID]
 	for _, r := range rows {
 		if hidden {
 			r.Text = hiddenText(ctx)

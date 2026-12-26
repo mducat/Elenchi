@@ -5,11 +5,14 @@ import type { Exchange, Thesis } from './types';
 
 type Issue = Exchange['issues'][number];
 
-/** Where a camp stood after a turn, with the turn at which it changed its mind, if it did. None when it had not said. */
+/** The stances of a camp that are a change of mind, and not the same one for another reason. */
+const turned = (said: Issue['stances']) => said.filter((s, i) => i && s.holds !== said[i - 1].holds);
+
+/** Where a camp stood after a turn, with the turn at which it changed its mind, or only made it more precise, if it did. None when it had not said. */
 export function stand(issue: Issue, camp: string, turn: number) {
 	const said = issue.stances.filter((s) => s.camp === camp && s.turn <= turn);
 	const now = said.at(-1);
-	return now && { holds: now.holds, reason: now.reason, changed: said.length > 1 ? now.turn : undefined };
+	return now && { holds: now.holds, reason: now.reason, changed: turned(said).at(-1)?.turn, precised: said.length > 1 && said.at(-2)!.holds === now.holds ? now.turn : undefined };
 }
 
 /** Two camps, with what both hold or contest, and what one holds and the other contests. */
@@ -33,15 +36,10 @@ export const joined = (x: Exchange) => x.camps.filter((c) => c.joined);
 export interface Concession { turn: number; camp: string; kind: 'STEP' | 'CLAIM' | 'HOLDS' | 'CONTESTS'; text: string; why?: string; thesis?: string; step?: number }
 export function concessions(x: Exchange, theses: Thesis[]): Concession[] {
 	const names = new Set(joined(x).map((c) => c.name));
-	// A thesis may have been worded again since it was accepted.
-	const then = (c: { id: string; text: string }, at: string) => {
-		const th = theses.find((o) => o.id === c.id);
-		return th ? (th.steps.findLast((s) => Date.parse(s.created_at) <= Date.parse(at))?.text ?? th.first) : c.text;
-	};
-	const out: Concession[] = x.turns.flatMap((n) => n.granted.map((c) => ({ turn: n.number, camp: n.camp ?? '', kind: 'CLAIM' as const, text: then(c, n.created_at) })));
+	const out: Concession[] = x.turns.flatMap((n) => n.granted.map((c) => ({ turn: n.number, camp: n.camp ?? '', kind: 'CLAIM' as const, text: c.said ?? c.text })));
 	for (const i of x.issues) {
 		for (const name of names) {
-			for (const s of i.stances.filter((s) => s.camp === name).slice(1)) out.push({ turn: s.turn, camp: name, kind: s.holds ? 'HOLDS' : 'CONTESTS', text: i.text, why: s.reason });
+			for (const s of turned(i.stances.filter((s) => s.camp === name))) out.push({ turn: s.turn, camp: name, kind: s.holds ? 'HOLDS' : 'CONTESTS', text: i.text, why: s.reason });
 		}
 	}
 	for (const th of theses) {

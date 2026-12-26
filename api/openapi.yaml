@@ -127,7 +127,7 @@ paths:
               required: [number]
               properties:
                 number: {type: integer, description: 'The turn that ends, so that sending this twice ends one turn'}
-                note: {type: string, maxLength: 6000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
+                note: {type: string, maxLength: 15000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
                 directions:
                   type: array
                   maxItems: 6
@@ -155,7 +155,9 @@ paths:
                   type: array
                   maxItems: 8
                   items: {$ref: '#/components/schemas/LLMStanceCreate'}
-                  description: 'CAMP only: where it stands on some issues, when it had not said or changed its mind'
+                  description: |
+                    CAMP only: where it stands on some issues, when it had not said or changed its mind. In its last
+                    turn (`closing`), also what it holds more precisely than it said, with another `reason`.
                 wordings:
                   type: array
                   maxItems: 2
@@ -3424,9 +3426,16 @@ components:
         camp: {type: string, description: 'Its name, for CAMP'}
         written: {type: integer, description: Claims published}
         directions: {type: array, items: {type: string}, description: 'What the moderator asked the two others to explore from there on, if this is its turn'}
-        granted: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: 'What this side granted to the other, if it is its turn'}
+        granted: {type: array, items: {$ref: '#/components/schemas/LLMGranted'}, description: 'What this side granted to the other, if it is its turn'}
         note: {type: string}
         created_at: {type: string, format: date-time}
+    LLMGranted:
+      type: object
+      required: [id, text]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        said: {type: string, description: 'What the claim said when it was granted, if it was worded again since: only that was granted'}
     LLMNextTurn:
       type: object
       required: [number, role, phase, last, closing]

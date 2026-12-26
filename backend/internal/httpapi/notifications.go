@@ -72,7 +72,7 @@ func (s *Server) ListNotifications(ctx context.Context, _ api.ListNotificationsR
 		}
 		out.Items = append(out.Items, item)
 	}
-	if ok, _, err := s.canReview(ctx, u); err == nil && ok {
+	if ok, _, err := s.canReview(ctx, s.Store.Q, u); err == nil && ok {
 		debates, err := q.ListReviewableDebates(ctx, u.ID)
 		if err != nil {
 			return nil, err

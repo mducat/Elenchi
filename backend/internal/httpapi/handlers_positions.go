@@ -240,7 +240,7 @@ func (s *Server) claimSets(ctx context.Context, u db.AppUser) ([]api.ClaimSet, e
 	for _, r := range rows {
 		ids = append(ids, r.ClaimID)
 	}
-	hidden := s.hiddenSet(ctx, "statement", ids)
+	hidden := s.hiddenSet(ctx, s.Store.Q, "statement", ids)
 	visible := map[uuid.UUID]bool{}
 	out := []api.ClaimSet{}
 	for _, r := range rows {
@@ -414,7 +414,7 @@ func (s *Server) shownSets(ctx context.Context, debate uuid.UUID) ([]shownSet, e
 	for _, r := range rows {
 		ids = append(ids, r.ClaimID)
 	}
-	hidden := s.hiddenSet(ctx, "statement", ids)
+	hidden := s.hiddenSet(ctx, s.Store.Q, "statement", ids)
 	var out []shownSet
 	for _, r := range rows {
 		if !words.Same(r.Text, r.AcceptedText) {

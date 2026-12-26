@@ -240,7 +240,7 @@ func (s *Server) repliedTo(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]
 	for _, r := range rows {
 		posts, claims = append(posts, r.ReplyToID.UUID), append(claims, r.StatementID.UUID)
 	}
-	hiddenPosts, hiddenClaims := s.hiddenSet(ctx, "contribution", posts), s.hiddenSet(ctx, "statement", claims)
+	hiddenPosts, hiddenClaims := s.hiddenSet(ctx, s.Store.Q, "contribution", posts), s.hiddenSet(ctx, s.Store.Q, "statement", claims)
 	for _, r := range rows {
 		to := &api.RepliedTo{ContributionId: pg.UUIDOrNil(r.ReplyToID)}
 		if r.ReplyToID.Valid {
@@ -371,7 +371,7 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 	for i, r := range rows {
 		cids[i] = r.ID
 	}
-	hiddenPosts := s.hiddenSet(ctx, "contribution", cids)
+	hiddenPosts := s.hiddenSet(ctx, s.Store.Q, "contribution", cids)
 	for _, r := range rows {
 		c := db.Contribution{ID: r.ID, DebateID: r.DebateID, AuthorID: r.AuthorID, Language: r.Language,
 			Text:       postText(ctx, r.Text, hiddenPosts[r.ID], r.WithdrawnAt, r.RedactedAt),
@@ -547,7 +547,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		return nil, err
 	}
 	before := map[uuid.UUID]string{}
-	hiddenOld := s.hiddenSet(ctx, "statement", olds)
+	hiddenOld := s.hiddenSet(ctx, s.Store.Q, "statement", olds)
 	for _, st := range old {
 		if !hiddenOld[st.ID] {
 			before[st.ID] = st.Text
@@ -575,7 +575,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	if err != nil {
 		return nil, err
 	}
-	hiddenStmts := s.hiddenSet(ctx, "statement", sids)
+	hiddenStmts := s.hiddenSet(ctx, s.Store.Q, "statement", sids)
 	// What was withdrawn is told apart: a claim takes with it the links it has a part in.
 	gone := map[string]bool{}
 	claims := map[string]api.ClaimRef{} // and arguments, by what they conclude
@@ -741,7 +741,7 @@ func (s *Server) GetDebateSummary(ctx context.Context, req api.GetDebateSummaryR
 	if err != nil {
 		return nil, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, s.Store.Q, snap)
 	g, err := argumentation.Evaluate(ctx, snap, argumentation.SemGrounded, argumentation.Profile{}, argumentation.DefaultBudget())
 	if err != nil {
 		return nil, err

@@ -256,7 +256,7 @@ func (s *Server) openingsNow(ctx context.Context, q *db.Queries, d db.Debate) (*
 	if err != nil {
 		return nil, openings{}, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, q, snap)
 	o, err := openingsOf(ctx, q, d, snap)
 	return snap, o, err
 }

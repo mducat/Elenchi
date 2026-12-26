@@ -247,7 +247,7 @@ func (s *Server) synthesisView(ctx context.Context, d db.Debate, read synthesize
 	}
 
 	claims, questions := read.Named()
-	s.maskSnapshot(ctx, read.from)
+	s.maskSnapshot(ctx, s.Store.Q, read.from)
 	statements, at := read.from.StatementByID(), map[uuid.UUID]int{}
 	var ids []uuid.UUID
 	for i, id := range claims {

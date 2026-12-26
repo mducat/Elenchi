@@ -100,7 +100,7 @@ func (s *Server) acceptedBy(ctx context.Context, u db.AppUser) ([]api.AcceptedIn
 	for _, c := range claims {
 		versions = append(versions, c.ID, c.FormerID)
 	}
-	hidden := s.hiddenSet(ctx, "statement", versions)
+	hidden := s.hiddenSet(ctx, s.Store.Q, "statement", versions)
 	claim := func(id, canonical uuid.UUID, text string, status db.EditorialStatus, former uuid.UUID, formerText string) api.AcceptedClaim {
 		c := api.AcceptedClaim{Id: id, CanonicalId: canonical, Text: text, Withdrawn: status == db.EditorialStatusRETRACTED}
 		if hidden[id] {

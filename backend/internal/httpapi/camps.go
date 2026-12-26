@@ -195,18 +195,18 @@ func takeStances(ctx context.Context, q *db.Queries, d db.Debate, t *turn, stanc
 		if at < 0 || slices.ContainsFunc(stances[:n], func(o api.LLMStanceCreate) bool { return o.Issue == st.Issue }) {
 			return errBadRequest("not_an_issue", "say once where you stand on an issue of the exchange")
 		}
-		same := false
+		reason := ""
+		if st.Reason != nil {
+			reason = strings.TrimSpace(*st.Reason)
+		}
+		same := false // but its last word can say how it holds what it still does
 		for _, was := range all[t.exchange.ID][at].Stances {
 			if was.Camp == *t.next.Camp {
-				same = was.Holds == st.Holds
+				same = was.Holds == st.Holds && !(t.next.Closing && reason != "" && (was.Reason == nil || reason != *was.Reason))
 			}
 		}
 		if same {
 			continue
-		}
-		reason := ""
-		if st.Reason != nil {
-			reason = strings.TrimSpace(*st.Reason)
 		}
 		if err := q.AddStance(ctx, db.AddStanceParams{IssueID: st.Issue, Camp: *t.next.Camp, Turn: int32(t.next.Number), Holds: st.Holds, Reason: pg.Text(reason)}); err != nil {
 			return err

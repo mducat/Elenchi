@@ -129,7 +129,7 @@ func (s *Server) formerWords(ctx context.Context, snap *snapshot.Snapshot) (map[
 	for _, r := range rows {
 		ids = append(ids, r.FormerID)
 	}
-	hidden, out := s.hiddenSet(ctx, "statement", ids), map[string]*string{}
+	hidden, out := s.hiddenSet(ctx, s.Store.Q, "statement", ids), map[string]*string{}
 	for _, r := range rows {
 		if !hidden[r.ID] && !hidden[r.FormerID] {
 			out[r.ID.String()] = &r.Text
@@ -143,7 +143,7 @@ func (s *Server) readWordings(ctx context.Context, d db.Debate) (api.DebateWordi
 	if err != nil {
 		return api.DebateWordings{}, err
 	}
-	s.maskSnapshot(ctx, snap)
+	s.maskSnapshot(ctx, s.Store.Q, snap)
 	return s.wordingsOf(ctx, s.Store.Q, d, snap)
 }
 

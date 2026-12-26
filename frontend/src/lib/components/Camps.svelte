@@ -132,7 +132,7 @@
 							{#each camps as c (c.number)}
 								{@const now = stand(i, c.name, at)}
 								<td data-camp={c.name} class:holds={now?.holds} style={colour(c.name)}>
-									{#if now}<span class="mark">{t(now.holds ? 'camps.holds' : 'camps.contests')}</span>{#if now.changed}<span class="dim">{t('camps.changed', { n: now.changed })}</span>{/if}
+									{#if now}<span class="mark">{t(now.holds ? 'camps.holds' : 'camps.contests')}</span>{#if now.changed}<span class="dim">{t('camps.changed', { n: now.changed })}</span>{/if}{#if now.precised}<details><summary class="dim">{t('camps.precised', { n: now.precised })}</summary>{now.reason}</details>{/if}
 									{:else}<span class="dim">{t('camps.silent')}</span>{/if}
 								</td>
 							{/each}

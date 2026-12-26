@@ -50,7 +50,7 @@ func (p proposal) settle(ctx context.Context, q *db.Queries) error {
 }
 
 func (s *Server) review(ctx context.Context, q *db.Queries, u db.AppUser, p proposal, d api.ReviewDecision) error {
-	if err := s.checkReview(ctx, u, p.author); err != nil {
+	if err := s.checkReview(ctx, q, u, p.author); err != nil {
 		return err
 	}
 	past, err := q.ListReviews(ctx, p.id)

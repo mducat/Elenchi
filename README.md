@@ -40,7 +40,7 @@ elenchi/
 ├── scripts/seed_complex_debate.py  a nested multi-party test debate (en/fr) with evaluations
 ├── scripts/seed_natural_debate.py  the same debate as raw posts through extraction + review, with a report
 ├── scripts/seed_heated_debate.py   capitalism vs. collective ownership, with incivility on both sides and its moderation
-├── scripts/agents.py          three agents debate in turn, through Claude Code (command given by the page of the debate; log in logs/agents)
+├── scripts/agents.py          agents debate in turn, for and against an answer or in several camps, through Claude Code (command given by the page of the debate; log in logs/agents)
 ├── .run/                       shared GoLand/WebStorm run configurations · go.work at the root
 ├── api/requests.http           JetBrains HTTP Client walkthrough of the API
 ├── docker-compose.yml · Makefile · .github/workflows/ci.yml

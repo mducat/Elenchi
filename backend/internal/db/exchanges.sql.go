@@ -12,8 +12,86 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addCamp = `-- name: AddCamp :exec
+INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END)
+`
+
+type AddCampParams struct {
+	ExchangeID  uuid.UUID     `json:"exchange_id"`
+	DebateID    uuid.UUID     `json:"debate_id"`
+	Number      int32         `json:"number"`
+	Name        string        `json:"name"`
+	StatementID uuid.NullUUID `json:"statement_id"`
+	Text        string        `json:"text"`
+	Why         pgtype.Text   `json:"why"`
+	AfterTurn   int32         `json:"after_turn"`
+}
+
+func (q *Queries) AddCamp(ctx context.Context, arg AddCampParams) error {
+	_, err := q.db.Exec(ctx, addCamp,
+		arg.ExchangeID,
+		arg.DebateID,
+		arg.Number,
+		arg.Name,
+		arg.StatementID,
+		arg.Text,
+		arg.Why,
+		arg.AfterTurn,
+	)
+	return err
+}
+
+const addIssue = `-- name: AddIssue :exec
+INSERT INTO llm_issue (id, exchange_id, debate_id, number, text, turn) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type AddIssueParams struct {
+	ID         uuid.UUID `json:"id"`
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	DebateID   uuid.UUID `json:"debate_id"`
+	Number     int32     `json:"number"`
+	Text       string    `json:"text"`
+	Turn       int32     `json:"turn"`
+}
+
+func (q *Queries) AddIssue(ctx context.Context, arg AddIssueParams) error {
+	_, err := q.db.Exec(ctx, addIssue,
+		arg.ID,
+		arg.ExchangeID,
+		arg.DebateID,
+		arg.Number,
+		arg.Text,
+		arg.Turn,
+	)
+	return err
+}
+
+const addStance = `-- name: AddStance :exec
+INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5)
+`
+
+type AddStanceParams struct {
+	IssueID uuid.UUID   `json:"issue_id"`
+	Camp    string      `json:"camp"`
+	Turn    int32       `json:"turn"`
+	Holds   bool        `json:"holds"`
+	Reason  pgtype.Text `json:"reason"`
+}
+
+func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
+	_, err := q.db.Exec(ctx, addStance,
+		arg.IssueID,
+		arg.Camp,
+		arg.Turn,
+		arg.Holds,
+		arg.Reason,
+	)
+	return err
+}
+
 const addTurn = `-- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type AddTurnParams struct {
@@ -26,6 +104,7 @@ type AddTurnParams struct {
 	Defining   bool        `json:"defining"`
 	Directions []string    `json:"directions"`
 	Granted    []uuid.UUID `json:"granted"`
+	Camp       pgtype.Text `json:"camp"`
 }
 
 func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
@@ -39,23 +118,31 @@ func (q *Queries) AddTurn(ctx context.Context, arg AddTurnParams) error {
 		arg.Defining,
 		arg.Directions,
 		arg.Granted,
+		arg.Camp,
 	)
 	return err
 }
 
-const countWrittenAs = `-- name: CountWrittenAs :one
-SELECT count(DISTINCT statement_id) FROM llm_proposal WHERE key_id = $1 AND role = $2 AND statement_id = ANY($3::uuid[])
+const countWrittenByOthers = `-- name: CountWrittenByOthers :one
+SELECT count(DISTINCT statement_id) FROM llm_proposal
+WHERE key_id = $1 AND role <> 'MODERATOR' AND (role, camp) IS DISTINCT FROM ($2::text, $3::text) AND statement_id = ANY($4::uuid[])
 `
 
-type CountWrittenAsParams struct {
+type CountWrittenByOthersParams struct {
 	KeyID  uuid.UUID   `json:"key_id"`
-	Role   pgtype.Text `json:"role"`
+	Role   string      `json:"role"`
+	Camp   pgtype.Text `json:"camp"`
 	Claims []uuid.UUID `json:"claims"`
 }
 
-// How many of some claims were published with a key in a given role.
-func (q *Queries) CountWrittenAs(ctx context.Context, arg CountWrittenAsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countWrittenAs, arg.KeyID, arg.Role, arg.Claims)
+// How many of some claims were published with a key by the others than a given role, or a given camp.
+func (q *Queries) CountWrittenByOthers(ctx context.Context, arg CountWrittenByOthersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countWrittenByOthers,
+		arg.KeyID,
+		arg.Role,
+		arg.Camp,
+		arg.Claims,
+	)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -63,24 +150,25 @@ func (q *Queries) CountWrittenAs(ctx context.Context, arg CountWrittenAsParams) 
 
 const countWrittenSinceTurn = `-- name: CountWrittenSinceTurn :one
 SELECT count(*) FROM llm_proposal p
-WHERE p.key_id = $1 AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity')
+WHERE p.key_id = $1 AND p.role = $3::text AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity')
 `
 
 type CountWrittenSinceTurnParams struct {
 	KeyID      uuid.UUID `json:"key_id"`
 	ExchangeID uuid.UUID `json:"exchange_id"`
+	Role       string    `json:"role"`
 }
 
-// What the agent whose turn it is has published.
+// What the agent whose turn it is has published, without the answer of a camp that joined meanwhile.
 func (q *Queries) CountWrittenSinceTurn(ctx context.Context, arg CountWrittenSinceTurnParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countWrittenSinceTurn, arg.KeyID, arg.ExchangeID)
+	row := q.db.QueryRow(ctx, countWrittenSinceTurn, arg.KeyID, arg.ExchangeID, arg.Role)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createExchange = `-- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns) VALUES ($1, $2, $3, $4, $5) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps
 `
 
 type CreateExchangeParams struct {
@@ -89,6 +177,7 @@ type CreateExchangeParams struct {
 	KeyID       uuid.UUID     `json:"key_id"`
 	StatementID uuid.NullUUID `json:"statement_id"`
 	MaxTurns    int32         `json:"max_turns"`
+	Camps       bool          `json:"camps"`
 }
 
 func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) (LlmExchange, error) {
@@ -98,6 +187,7 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		arg.KeyID,
 		arg.StatementID,
 		arg.MaxTurns,
+		arg.Camps,
 	)
 	var i LlmExchange
 	err := row.Scan(
@@ -109,8 +199,19 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		&i.CreatedAt,
 		&i.EndedAt,
 		&i.EndReason,
+		&i.Camps,
 	)
 	return i, err
+}
+
+const dropProposedCamp = `-- name: DropProposedCamp :exec
+DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL
+`
+
+// One at a time is proposed.
+func (q *Queries) DropProposedCamp(ctx context.Context, exchangeID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, dropProposedCamp, exchangeID)
+	return err
 }
 
 const endExchange = `-- name: EndExchange :execrows
@@ -131,7 +232,7 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 }
 
 const exchangeOfKey = `-- name: ExchangeOfKey :one
-SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason FROM llm_exchange WHERE key_id = $1
+SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps FROM llm_exchange WHERE key_id = $1
 `
 
 func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchange, error) {
@@ -146,12 +247,123 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 		&i.CreatedAt,
 		&i.EndedAt,
 		&i.EndReason,
+		&i.Camps,
 	)
 	return i, err
 }
 
+const extendExchange = `-- name: ExtendExchange :exec
+UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL WHERE id = $1
+`
+
+type ExtendExchangeParams struct {
+	ID       uuid.UUID `json:"id"`
+	MaxTurns int32     `json:"max_turns"`
+}
+
+// It goes on again if it was over.
+func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) error {
+	_, err := q.db.Exec(ctx, extendExchange, arg.ID, arg.MaxTurns)
+	return err
+}
+
+const listDebateCamps = `-- name: ListDebateCamps :many
+SELECT exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at FROM llm_camp WHERE debate_id = $1 ORDER BY exchange_id, number
+`
+
+func (q *Queries) ListDebateCamps(ctx context.Context, debateID uuid.UUID) ([]LlmCamp, error) {
+	rows, err := q.db.Query(ctx, listDebateCamps, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LlmCamp{}
+	for rows.Next() {
+		var i LlmCamp
+		if err := rows.Scan(
+			&i.ExchangeID,
+			&i.DebateID,
+			&i.Number,
+			&i.Name,
+			&i.StatementID,
+			&i.Text,
+			&i.Why,
+			&i.AfterTurn,
+			&i.JoinedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDebateIssues = `-- name: ListDebateIssues :many
+SELECT id, exchange_id, debate_id, number, text, turn FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number
+`
+
+func (q *Queries) ListDebateIssues(ctx context.Context, debateID uuid.UUID) ([]LlmIssue, error) {
+	rows, err := q.db.Query(ctx, listDebateIssues, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LlmIssue{}
+	for rows.Next() {
+		var i LlmIssue
+		if err := rows.Scan(
+			&i.ID,
+			&i.ExchangeID,
+			&i.DebateID,
+			&i.Number,
+			&i.Text,
+			&i.Turn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDebateStances = `-- name: ListDebateStances :many
+SELECT s.issue_id, s.camp, s.turn, s.holds, s.reason FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp
+`
+
+func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]LlmStance, error) {
+	rows, err := q.db.Query(ctx, listDebateStances, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LlmStance{}
+	for rows.Next() {
+		var i LlmStance
+		if err := rows.Scan(
+			&i.IssueID,
+			&i.Camp,
+			&i.Turn,
+			&i.Holds,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -174,6 +386,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Defining,
 			&i.Directions,
 			&i.Granted,
+			&i.Camp,
 		); err != nil {
 			return nil, err
 		}
@@ -186,7 +399,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 }
 
 const listExchanges = `-- name: ListExchanges :many
-SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
+SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at
 FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id
 WHERE x.debate_id = $1
 ORDER BY x.created_at DESC, x.id
@@ -219,6 +432,7 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 			&i.LlmExchange.CreatedAt,
 			&i.LlmExchange.EndedAt,
 			&i.LlmExchange.EndReason,
+			&i.LlmExchange.Camps,
 			&i.Model,
 			&i.UserID,
 			&i.Handle,

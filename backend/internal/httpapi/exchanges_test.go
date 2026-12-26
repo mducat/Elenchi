@@ -8,6 +8,8 @@ import (
 	"elenchi/internal/db"
 )
 
+var forAgainst = sidesOf(db.LlmExchange{}, nil)
+
 func TestNextTurn(t *testing.T) {
 	// Each letter is a turn that is over, in lower case when nothing was written in it. D and
 	// E are those where each side defines the concepts.
@@ -42,7 +44,7 @@ func TestNextTurn(t *testing.T) {
 		{"MDEFA", "MODERATOR"},
 		{"de", "FOR"}, // nothing to define is not nothing to say
 	} {
-		next := nextTurn(turns(c.before), 12, false)
+		next := nextTurn(turns(c.before), forAgainst, 12, false)
 		got := string(next.Role)
 		if next.Last {
 			got += " last"
@@ -70,14 +72,14 @@ func TestDefiningTurns(t *testing.T) {
 		{of(1, 1, 1, 0), 24, true},
 		{append(of(1), db.LlmTurn{Role: "AGAINST", Written: 1}), 12, false},
 	} {
-		if got := defined(c.turns, c.limit); got != c.want {
+		if got := defined(c.turns, 2, c.limit); got != c.want {
 			t.Errorf("after %v of %d turns: %v", c.turns, c.limit, got)
 		}
 	}
-	if n := nextTurn(of(1), 12, true); n.Role != "AGAINST" || n.Phase != "DEFINE" {
+	if n := nextTurn(of(1), forAgainst, 12, true); n.Role != "AGAINST" || n.Phase != "DEFINE" {
 		t.Errorf("while defining: %+v", n)
 	}
-	if n := nextTurn(nil, 12, true); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
+	if n := nextTurn(nil, forAgainst, 12, true); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
 		t.Errorf("the opening: %+v", n)
 	}
 }

@@ -96,6 +96,14 @@ for one of the answers, when a word that they leave vague has the two sides talk
 until a person takes them up; `proposed_wordings` lists those that wait. The debate then has `former_questions`,
 and an answer its `former` words: what was written before was about them.
 
+An exchange with `between_camps` has neither `FOR` nor `AGAINST`: its `camps` speak in turn, with the role `CAMP`
+and their name in `camp`. Each defends its own `answer`, and does not give reasons for that of another. Such a
+moderator publishes nothing. It ends its first turn with `camps`, two to four `{"name", "text"}` where `text` is an
+answer of the debate or a new one, and with `issues`: claims that some camps hold and others contest, eight in all.
+Later it can send one more in `camps`, with `why`, when nobody holds a position that the debate leaves open: a person
+has it join or not. A camp ends its turn with `stances`, `{"issue", "holds", "reason"}`, on the issues where it had
+not said or changed its mind. `granted` and `step` work as above, between any two camps.
+
 ## Linking a claim that is already there
 
 `unlinked` lists the claims that bear on no possible answer. To link one, propose its exact text: the

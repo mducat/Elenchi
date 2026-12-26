@@ -9,6 +9,10 @@ ORDER BY created_at;
 -- name: RevokeLLMKey :execrows
 UPDATE llm_key SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL;
 
+-- name: RenewLLMKey :exec
+-- The former secret opens nothing any more.
+UPDATE llm_key SET key_hash = $2 WHERE id = $1;
+
 -- name: UseLLMKey :one
 -- The key and who answers for it.
 UPDATE llm_key k SET last_used_at = now() FROM app_user u
@@ -25,8 +29,8 @@ ORDER BY created_at DESC
 LIMIT $1;
 
 -- name: CreateLLMProposal :one
-INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO llm_proposal (id, debate_id, key_id, gap, target_id, text, note, concept, role, camp)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 RETURNING *;
 
 -- name: ListLLMProposals :many
@@ -49,7 +53,7 @@ INSERT INTO llm_proposal_refusal (proposal_id, user_id) VALUES ($1, $2) ON CONFL
 -- name: ListLLMClaims :many
 -- The claims that a model wrote, by the first version of each. One that somebody had already made
 -- when its proposal was added is not among them.
-SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role
+SELECT DISTINCT ON (s.id) s.id AS canonical_id, k.model, p.role, p.camp
 FROM llm_proposal p JOIN llm_key k ON k.id = p.key_id JOIN statement s ON s.id = p.statement_id
 WHERE s.canonical_id = ANY(sqlc.arg('claims')::uuid[]) AND s.created_at >= p.accepted_at
 ORDER BY s.id, p.accepted_at;

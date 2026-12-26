@@ -143,8 +143,11 @@ export const api = {
 	theses: (id: string) => request<Thesis[]>('GET', `/debates/${id}/theses`),
 	exchanges: (id: string) => request<Exchange[]>('GET', `/debates/${id}/exchanges`),
 	/** The secret is given this once. */
-	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number }) =>
+	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number; camps?: boolean }) =>
 		request<{ exchange: Exchange; secret: string }>('POST', `/debates/${id}/exchanges`, b, false),
+	/** The secret comes when the exchange was over: it goes on with that one. */
+	joinExchange: (id: string, exchange: string, b: { proposed: number } | { camp: { name: string; text: string } }) =>
+		request<{ exchange: Exchange; secret?: string }>('POST', `/debates/${id}/exchanges/${exchange}/camps`, b, false),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),
 	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),
 	reviewDeduction: (id: string, b: { key: string; accept: boolean; text?: string }) =>

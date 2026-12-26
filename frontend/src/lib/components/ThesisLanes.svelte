@@ -5,12 +5,16 @@
 	import { before, campOf, changes, colours, movesOf, pairs, type Move, type Pair } from '$lib/theses';
 	import type { Thesis } from '$lib/types';
 
-	let { theses, debateId }: { theses: Thesis[]; debateId: string } = $props();
+	let { theses, debateId, named = [], between = '' }: { theses: Thesis[]; debateId: string; named?: string[]; between?: string } = $props();
 
 	const STEP = 118, WIDE = 200, END = 280, LEFT = 20; // between two steps, of a step, of the end
 	const TOP = 214, LOW = 326; // where the lines of the two theses run
-	const all = $derived(pairs(theses));
-	const colour = $derived(colours(theses));
+	const every = $derived(pairs(theses));
+	const camps = (p: Pair) => p.map(campOf).sort((a, b) => named.indexOf(a) - named.indexOf(b) || a.localeCompare(b)).join(' / ');
+	const met = $derived([...new Set(every.map(camps))].sort());
+	let two = $derived(between); // only the theses of these two camps
+	const all = $derived(met.includes(two) ? every.filter((p) => camps(p) === two) : every);
+	const colour = $derived(colours(theses, named));
 	const key = (p: Pair) => p[0].id + p[1].id;
 	let chosen = $state('');
 	const shown = $derived(all.find((p) => key(p) === chosen) ?? all[0]);
@@ -43,6 +47,12 @@
 	<div class="lanes">
 		<h2>{t('threads.pairs')}</h2>
 		<p class="dim">{t('threads.pairsHint')}</p>
+		{#if met.length > 1}
+			<div class="between" role="group" aria-label={t('camps.two')}>
+				{#each ['', ...met] as m (m)}<button aria-pressed={m === (met.includes(two) ? two : '')} onclick={() => (two = m)}>{m || t('camps.every')}</button>{/each}
+			</div>
+			{#if two && !met.includes(two)}<p class="dim">{t('camps.apartYet', { x: two })}</p>{/if}
+		{/if}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div class="scroll" tabindex="0" role="region" aria-label={t('threads.pairs')}>
 			<div class="field" style="width: {end + END + LEFT}px">
@@ -56,9 +66,9 @@
 					{/each}
 					{#each moves as m, i (i)}
 						{#if m.to !== undefined && m.to >= 0}
-							{@const x = places[i] + 30} {@const met = answered(m, i)}
+							{@const x = places[i] + 30} {@const done = answered(m, i)}
 							{@const to = Math.min(x, places[m.to] + WIDE - 24)}
-							<path class="aim" class:waits={!met} d={m.lane ? `M${x} ${LOW - 4}L${to} ${TOP + 8}` : `M${x} ${TOP + 4}L${to} ${LOW - 8}`} marker-end="url(#{met ? 'met' : 'waits'})" />
+							<path class="aim" class:waits={!done} d={m.lane ? `M${x} ${LOW - 4}L${to} ${TOP + 8}` : `M${x} ${TOP + 4}L${to} ${LOW - 8}`} marker-end="url(#{done ? 'met' : 'waits'})" />
 						{/if}
 					{/each}
 				</svg>
@@ -71,7 +81,7 @@
 				{/each}
 				{#each shown as x, lane (x.id)}
 					<a class="box end" class:low={lane} style="{colour(x)}; left: {end}px; width: {END}px" href={link(x)}>
-						<span>{t(x.text === x.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(x)} ({campOf(x)}){/if}</span>
+						<span>{t(x.text === x.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(x)}{' '}({campOf(x)}){/if}</span>
 						<strong>{x.text}</strong>
 						{#if x.objections.length}<span>{t('threads.waits', { n: x.objections.length })}</span>{/if}
 					</a>
@@ -102,6 +112,8 @@
 	h3 { margin-top: 8px; font-size: 1rem; }
 	.dim { max-width: 56rem; color: var(--ink-3); }
 	.none { padding: 24px; }
+	.between { display: flex; flex-wrap: wrap; gap: 8px; }
+	.between button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
 	.scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 12px; }
 	.field { position: relative; height: 540px; }
 	svg { position: absolute; inset: 0; }

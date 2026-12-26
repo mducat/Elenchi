@@ -1476,6 +1476,18 @@ type Job struct {
 	TraceID     pgtype.Text        `json:"trace_id"`
 }
 
+type LlmCamp struct {
+	ExchangeID  uuid.UUID          `json:"exchange_id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	Number      int32              `json:"number"`
+	Name        string             `json:"name"`
+	StatementID uuid.NullUUID      `json:"statement_id"`
+	Text        string             `json:"text"`
+	Why         pgtype.Text        `json:"why"`
+	AfterTurn   int32              `json:"after_turn"`
+	JoinedAt    pgtype.Timestamptz `json:"joined_at"`
+}
+
 type LlmExchange struct {
 	ID          uuid.UUID          `json:"id"`
 	DebateID    uuid.UUID          `json:"debate_id"`
@@ -1485,6 +1497,16 @@ type LlmExchange struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	EndedAt     pgtype.Timestamptz `json:"ended_at"`
 	EndReason   pgtype.Text        `json:"end_reason"`
+	Camps       bool               `json:"camps"`
+}
+
+type LlmIssue struct {
+	ID         uuid.UUID `json:"id"`
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	DebateID   uuid.UUID `json:"debate_id"`
+	Number     int32     `json:"number"`
+	Text       string    `json:"text"`
+	Turn       int32     `json:"turn"`
 }
 
 type LlmKey struct {
@@ -1511,11 +1533,20 @@ type LlmProposal struct {
 	StatementID uuid.NullUUID      `json:"statement_id"`
 	Role        pgtype.Text        `json:"role"`
 	Concept     pgtype.Text        `json:"concept"`
+	Camp        pgtype.Text        `json:"camp"`
 }
 
 type LlmProposalRefusal struct {
 	ProposalID uuid.UUID `json:"proposal_id"`
 	UserID     uuid.UUID `json:"user_id"`
+}
+
+type LlmStance struct {
+	IssueID uuid.UUID   `json:"issue_id"`
+	Camp    string      `json:"camp"`
+	Turn    int32       `json:"turn"`
+	Holds   bool        `json:"holds"`
+	Reason  pgtype.Text `json:"reason"`
 }
 
 type LlmTurn struct {
@@ -1529,6 +1560,7 @@ type LlmTurn struct {
 	Defining   bool               `json:"defining"`
 	Directions []string           `json:"directions"`
 	Granted    []uuid.UUID        `json:"granted"`
+	Camp       pgtype.Text        `json:"camp"`
 }
 
 type ModerationAction struct {

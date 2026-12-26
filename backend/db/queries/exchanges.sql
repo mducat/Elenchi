@@ -1,5 +1,5 @@
 -- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns) VALUES ($1, $2, $3, $4, $5) RETURNING *;
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
 
 -- name: ListExchanges :many
 -- Those of a debate, the latest first, with who answers for them.
@@ -18,16 +18,17 @@ SELECT * FROM llm_exchange WHERE key_id = $1;
 UPDATE llm_exchange SET statement_id = $2 WHERE id = $1;
 
 -- name: AddTurn :exec
-INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: CountWrittenSinceTurn :one
--- What the agent whose turn it is has published.
+-- What the agent whose turn it is has published, without the answer of a camp that joined meanwhile.
 SELECT count(*) FROM llm_proposal p
-WHERE p.key_id = $1 AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity');
+WHERE p.key_id = $1 AND p.role = sqlc.arg('role')::text AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity');
 
--- name: CountWrittenAs :one
--- How many of some claims were published with a key in a given role.
-SELECT count(DISTINCT statement_id) FROM llm_proposal WHERE key_id = $1 AND role = $2 AND statement_id = ANY(sqlc.arg(claims)::uuid[]);
+-- name: CountWrittenByOthers :one
+-- How many of some claims were published with a key by the others than a given role, or a given camp.
+SELECT count(DISTINCT statement_id) FROM llm_proposal
+WHERE key_id = $1 AND role <> 'MODERATOR' AND (role, camp) IS DISTINCT FROM (sqlc.arg(role)::text, sqlc.narg(camp)::text) AND statement_id = ANY(sqlc.arg(claims)::uuid[]);
 
 -- name: EndExchange :execrows
 UPDATE llm_exchange SET ended_at = now(), end_reason = $2 WHERE id = $1 AND ended_at IS NULL;
@@ -38,3 +39,30 @@ UPDATE llm_exchange SET ended_at = now(), end_reason = 'STOPPED' WHERE debate_id
 -- name: StopExchangesByUser :exec
 UPDATE llm_exchange SET ended_at = now(), end_reason = 'STOPPED'
 WHERE ended_at IS NULL AND key_id IN (SELECT k.id FROM llm_key k WHERE k.user_id = $1);
+
+-- name: ListDebateCamps :many
+SELECT * FROM llm_camp WHERE debate_id = $1 ORDER BY exchange_id, number;
+
+-- name: AddCamp :exec
+INSERT INTO llm_camp (exchange_id, debate_id, number, name, statement_id, text, why, after_turn, joined_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END);
+
+-- name: DropProposedCamp :exec
+-- One at a time is proposed.
+DELETE FROM llm_camp WHERE exchange_id = $1 AND joined_at IS NULL;
+
+-- name: ExtendExchange :exec
+-- It goes on again if it was over.
+UPDATE llm_exchange SET max_turns = $2, ended_at = NULL, end_reason = NULL WHERE id = $1;
+
+-- name: ListDebateIssues :many
+SELECT * FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number;
+
+-- name: AddIssue :exec
+INSERT INTO llm_issue (id, exchange_id, debate_id, number, text, turn) VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: ListDebateStances :many
+SELECT s.* FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp;
+
+-- name: AddStance :exec
+INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5);

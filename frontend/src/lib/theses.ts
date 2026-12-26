@@ -82,9 +82,9 @@ export function movesOf(pair: Pair): Move[] {
 
 /** Who wrote a thesis, as a reader names them: the role of an agent, or the model. */
 export const campOf = (x: { model?: string }) => x.model?.match(/\(([^()]*)\)$/)?.[1] ?? x.model ?? '';
-/** One colour for each camp, in the order they came. */
-export function colours(theses: Thesis[]): (x: { model?: string }) => string {
-	const camps = [...new Set(theses.map(campOf))];
+/** One colour for each camp, in the order they are named, then came. */
+export function colours(theses: Thesis[], named: string[] = []): (x: { model?: string }) => string {
+	const camps = [...new Set([...named, ...theses.map(campOf)])];
 	const tints = ['--claim-1', '--claim-3', '--claim-2', '--claim-0'];
 	return (x) => `--camp: var(${tints[Math.max(0, camps.indexOf(campOf(x))) % tints.length]})`;
 }

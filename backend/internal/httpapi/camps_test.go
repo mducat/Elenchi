@@ -1,0 +1,249 @@
+package httpapi
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	api "elenchi/internal/apigen"
+	"elenchi/internal/db"
+	"elenchi/internal/pg"
+)
+
+func TestNextTurnOfCamps(t *testing.T) {
+	// Each letter is the camp whose turn is over, in lower case when it wrote nothing. M is the moderator.
+	next := func(before, camps string, limit int) string {
+		var turns []db.LlmTurn
+		for _, r := range before {
+			v := db.LlmTurn{Role: "CAMP", Camp: pg.Text(strings.ToUpper(string(r))), Written: 1}
+			if v.Camp.String == "M" {
+				v = db.LlmTurn{Role: "MODERATOR"}
+			} else if strings.ToLower(string(r)) == string(r) {
+				v.Written = 0
+			}
+			turns = append(turns, v)
+		}
+		var sides []side
+		for _, c := range camps {
+			sides = append(sides, side{api.RoleCamp, string(c)})
+		}
+		n := nextTurn(turns, sides, limit, false)
+		got := "M"
+		if n.Camp != nil {
+			got = *n.Camp
+		}
+		if n.Last {
+			got += " last"
+		}
+		return got
+	}
+	for _, c := range []struct {
+		before, camps string
+		limit         int
+		want          string
+	}{
+		{"", "", 24, "M"},
+		{"M", "ABC", 24, "A"},
+		{"MAB", "ABC", 24, "C"},
+		{"MABC", "ABC", 24, "A"},
+		{"MABCABC", "ABC", 24, "M"}, // each has spoken twice
+		{"MABCABCM", "ABC", 24, "A"},
+		{"MABC", "ABCD", 24, "D"}, // one joins at the end of a round, or during one
+		{"MAB", "ABCD", 24, "C"},
+		{"MABCabc", "ABC", 24, "M last"},
+		{"MABCaBc", "ABC", 24, "M"},
+		{"MABCABCMABC", "ABC", 14, "M last"}, // three more turns and a summary would not fit
+		{"MABCABCMABC", "ABC", 15, "A"},
+	} {
+		if got := next(c.before, c.camps, c.limit); got != c.want {
+			t.Errorf("after %q of %d turns, with %s: %s, want %s", c.before, c.limit, c.camps, got, c.want)
+		}
+	}
+	// One that was over goes on for three rounds, and ends with a summary.
+	before, limit := "MABCABCM", longer(8, 8, 3, true)
+	for len(before) < limit {
+		before += next(before, "ABCD", limit)[:1]
+	}
+	if before != "MABCABCMABCDABCDMABCDM" || next(before[:limit-1], "ABCD", limit) != "M last" {
+		t.Errorf("goes on as %s, over %d turns", before, limit)
+	}
+	if n := longer(24, 12, 3, false); n != 27 { // 12 turns were left to three camps
+		t.Errorf("while it runs: %d turns", n)
+	}
+}
+
+type campsView struct {
+	exchangeView
+	Camps []struct {
+		Number    int
+		Name      string
+		Text, Why string
+		Joined    bool
+		AfterTurn int `json:"after_turn"`
+		Answer    *struct{ ID, Text string }
+	}
+	Issues []struct {
+		ID, Text string
+		Stances  []struct {
+			Camp, Reason string
+			Turn         int
+			Holds        bool
+		}
+	}
+	Next     *struct{ Role, Camp string }
+	MaxTurns int  `json:"max_turns"`
+	CanJoin  bool `json:"can_join"`
+}
+
+func TestCamps(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	h := devServer(t)
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Esprit", "question": "L’esprit est-il autre chose que le cerveau ?", "kind": "DELIBERATION", "language": "fr",
+		"participants": "MODELS", "answers": []string{"L’esprit est distinct du corps"}}), 201, &d)
+	var made struct {
+		Exchange campsView
+		Secret   string
+	}
+	exchanges := "/api/v1/debates/" + d.ID + "/exchanges"
+	call(t, h, ana, "POST", exchanges, `{"model":"Model X","max_turns":12,"camps":true}`, 201, &made)
+	x, key := made.Exchange, made.Secret
+	if x.Next.Role != "MODERATOR" || len(x.Camps) != 0 || x.Answer != nil || x.CanJoin {
+		t.Fatalf("started: %+v", x)
+	}
+	join := exchanges + "/" + x.ID + "/camps"
+
+	say := func(m map[string]any, want string) {
+		t.Helper()
+		code := map[string]int{"": 201, "not_your_role": 403, "not_yours": 403}[want]
+		if got := asModel(t, h, key, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(m), code, nil); got != want {
+			t.Errorf("%v: %q, want %q", m, got, want)
+		}
+	}
+	end := func(rest map[string]any, code int, want string) {
+		t.Helper()
+		rest["number"] = len(x.Turns) + 1
+		into := &campsView{}
+		if got := asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", js(rest), code, into); got != want {
+			t.Errorf("ending with %v: %q, want %q", rest, got, want)
+		}
+		if code == 200 {
+			x = *into
+		}
+	}
+	id := func(text string) string {
+		t.Helper()
+		var read struct {
+			Claims []struct{ ID, Text, Model string }
+		}
+		asModel(t, h, key, "GET", "/api/v1/llm/debates/"+d.ID, "", 200, &read)
+		for _, c := range read.Claims {
+			if c.Text == text {
+				return c.ID + " " + c.Model
+			}
+		}
+		t.Fatalf("nobody says %q", text)
+		return ""
+	}
+	claim := func(text string) string { return strings.Fields(id(text))[0] }
+
+	say(map[string]any{"kind": "ANSWER", "text": "L’esprit est une illusion"}, "not_your_role") // it names a camp for that
+	dualists := map[string]any{"name": "Dualistes", "text": "L’esprit est distinct du corps"}
+	end(map[string]any{"camps": []any{dualists}}, 400, "too_few_camps")
+	end(map[string]any{"camps": []any{dualists, map[string]any{"name": "dualistes ", "text": "Autre chose"}}}, 409, "camp_there")
+	end(map[string]any{"camps": []any{dualists, map[string]any{"name": "Autres", "text": "L’esprit est distinct du corps"}}}, 409, "answer_taken")
+	end(map[string]any{"note": "Qu’est-ce que sentir ?", "issues": []string{"Ce qu’on ressent échappe à la physique", "Une machine peut penser", "Une machine peut penser"},
+		"camps": []any{dualists, map[string]any{"name": "Matérialistes (stricts)", "text": "L’esprit n’est que l’activité du cerveau"}}}, 200, "")
+	if len(x.Camps) != 2 || x.Camps[1].Name != "Matérialistes stricts" || !x.Camps[1].Joined || x.Camps[1].Answer == nil || len(x.Issues) != 2 || x.Next.Camp != "Dualistes" {
+		t.Fatalf("after the opening: %+v", x)
+	}
+	if got := id("L’esprit n’est que l’activité du cerveau"); !strings.HasSuffix(got, "(modérateur)") {
+		t.Errorf("who worded the answer: %s", got)
+	}
+	mine, theirs := x.Camps[0].Answer.ID, x.Camps[1].Answer.ID
+	say(map[string]any{"kind": "OBJECTION", "target": mine, "text": "Rien ne montre un esprit sans corps"}, "not_your_role")
+	say(map[string]any{"kind": "REASON", "target": theirs, "text": "Une lésion change la personne"}, "not_your_role")
+	red := "Aucune description du cerveau ne dit ce que cela fait de voir du rouge"
+	say(map[string]any{"kind": "REASON", "target": mine, "text": red}, "")
+	senses, machines := x.Issues[0].ID, x.Issues[1].ID
+	end(map[string]any{"stances": []any{map[string]any{"issue": d.ID, "holds": true}}}, 400, "not_an_issue")
+	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": false}}, "issues": []string{"Autre"}}, 200, "")
+	if x.Next.Camp != "Matérialistes stricts" || len(x.Issues) != 2 || len(x.Issues[0].Stances) != 1 {
+		t.Fatalf("after the first camp: %+v", x)
+	}
+	if got := id(red); !strings.HasSuffix(got, "Model X (Dualistes)") {
+		t.Errorf("who wrote it: %s", got)
+	}
+	say(map[string]any{"kind": "OBJECTION", "target": claim(red), "text": "Une description n’a pas à faire vivre ce qu’elle décrit"}, "")
+	end(map[string]any{"granted": []string{claim("Une description n’a pas à faire vivre ce qu’elle décrit")}}, 400, "not_theirs")
+	end(map[string]any{"granted": []string{claim(red)}, "stances": []any{map[string]any{"issue": senses, "holds": false}}}, 200, "")
+
+	// A camp carries its own theses on, and changes its mind.
+	var read struct {
+		Objections []struct {
+			ID   string
+			From string `json:"from_claim"`
+		}
+	}
+	asModel(t, h, key, "GET", "/api/v1/llm/debates/"+d.ID, "", 200, &read)
+	say(map[string]any{"kind": "REPLY", "target": read.Objections[0].ID, "text": "Il manque alors quelque chose à la description", "step": map[string]any{"granted": "Décrire n’est pas vivre"}}, "")
+	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": true, "reason": "Penser n’est pas sentir"}}}, 200, "")
+	if s := x.Issues[1].Stances; len(x.Issues[0].Stances) != 2 || len(s) != 2 || s[1].Turn != 4 || !s[1].Holds || s[1].Reason == "" {
+		t.Errorf("stances: %+v", x.Issues)
+	}
+	end(map[string]any{}, 200, "")
+
+	// The moderator proposes a camp that is missing; a person has it join.
+	missing := map[string]any{"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne le défend"}
+	end(map[string]any{"camps": []any{missing, dualists}}, 409, "enough_camps")
+	end(map[string]any{"camps": []any{missing}}, 200, "")
+	if len(x.Camps) != 3 || x.Camps[2].Joined || x.Camps[2].AfterTurn != 6 || x.Next.Camp != "Dualistes" {
+		t.Fatalf("proposed: %+v", x)
+	}
+	refused(t, h, refusedCase{ben, "POST", join, `{"proposed":3}`, 403, "cannot_join"})
+	refused(t, h, refusedCase{ana, "POST", join, `{}`, 400, "which_camp"})
+	refused(t, h, refusedCase{ana, "POST", join, `{"proposed":2}`, 409, "camp_gone"})
+	type entry struct {
+		Exchange campsView
+		Secret   string
+	}
+	var joined entry
+	call(t, h, ana, "POST", join, `{"proposed":3}`, 200, &joined)
+	if c := joined.Exchange.Camps[2]; !c.Joined || c.Answer == nil || joined.Exchange.MaxTurns != 14 || joined.Secret != "" {
+		t.Fatalf("joined: %+v", joined)
+	}
+	for _, camp := range []string{"Matérialistes stricts", "Panpsychistes"} {
+		if end(map[string]any{}, 200, ""); x.Next.Camp != camp {
+			t.Fatalf("whose turn: %+v, want %s", x.Next, camp)
+		}
+	}
+	if x.Turns[6].Written != 0 {
+		t.Error("the answer of the camp that joined counts as written by another")
+	}
+
+	// One that is over goes on when a person names another camp, with a new secret.
+	call(t, h, ana, "POST", exchanges+"/"+x.ID+"/stop", "", 204, nil)
+	joined = entry{}
+	call(t, h, ana, "POST", join, `{"camp":{"name":"Illusionnistes","text":"L’esprit est une illusion"}}`, 200, &joined)
+	if x = joined.Exchange; x.EndReason != "" || x.Next == nil || len(x.Camps) != 4 || joined.Secret == "" || joined.Secret == key || x.CanJoin {
+		t.Fatalf("goes on: %+v", joined)
+	}
+	key = joined.Secret
+	if got := id("L’esprit est une illusion"); strings.Contains(got, "Model") {
+		t.Errorf("a model is said to have written what a person did: %s", got)
+	}
+	refused(t, h, refusedCase{ana, "POST", join, `{"camp":{"name":"Idéalistes","text":"Tout est esprit"}}`, 403, "cannot_join"})
+	for i := len(x.Turns); x.Next != nil; i++ {
+		if i > 40 {
+			t.Fatal("it never ends")
+		}
+		if x.Next.Role == "CAMP" && len(x.Turns) < 12 {
+			say(map[string]any{"kind": "REASON", "target": x.Camps[3].Answer.ID, "text": fmt.Sprintf("Raison %d", i)}, map[bool]string{false: "not_your_role"}[x.Next.Camp == "Illusionnistes"])
+		}
+		end(map[string]any{}, 200, "")
+	}
+	if x.EndReason != "DONE" {
+		t.Errorf("ended: %+v", x.EndReason)
+	}
+}

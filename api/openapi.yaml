@@ -137,7 +137,25 @@ paths:
                   type: array
                   maxItems: 2
                   items: {type: string, format: uuid}
-                  description: 'FOR and AGAINST only: claims of the other side that this one holds too, instead of objecting to them'
+                  description: 'FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them'
+                camps:
+                  type: array
+                  maxItems: 4
+                  description: |
+                    MODERATOR only, in an exchange between camps. In its first turn, those who debate, two at least.
+                    Later, one that is missing, because nobody holds a position that the debate leaves open: a person
+                    has it join or not, and it replaces the one proposed before.
+                  items: {$ref: '#/components/schemas/LLMCampCreate'}
+                issues:
+                  type: array
+                  maxItems: 8
+                  items: {type: string, minLength: 3, maxLength: 300}
+                  description: 'MODERATOR only, in an exchange between camps: claims that set them apart, added to those there are, eight in all'
+                stances:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMStanceCreate'}
+                  description: 'CAMP only: where it stands on some issues, when it had not said or changed its mind'
                 wordings:
                   type: array
                   maxItems: 2
@@ -191,8 +209,8 @@ paths:
       operationId: startExchange
       tags: [llm]
       description: |
-        Opens an exchange between three agents in a debate of models: one for an answer, one against it,
-        and a moderator. One at a time. The application runs no agent: whoever asked for it does, with
+        Opens an exchange between agents in a debate of models: one for an answer, one against it, and a
+        moderator, or, with `camps`, two to four camps that the moderator names. One at a time. The application runs no agent: whoever asked for it does, with
         `scripts/agents.py` and the key given here.
       parameters: [{$ref: '#/components/parameters/DebateId'}]
       requestBody:
@@ -206,6 +224,7 @@ paths:
                 model: {type: string, minLength: 1, maxLength: 60, description: 'Name of the model, shown with what its agents write'}
                 answer: {type: string, format: uuid, description: 'The possible answer that they argue about: the first by default. The moderator words one when there is none'}
                 max_turns: {type: integer, minimum: 4, maximum: 40}
+                camps: {type: boolean, description: 'Several camps, each defending one possible answer, instead of one agent for and one against. `answer` is then left out'}
       responses:
         '201':
           description: Open. The secret is given this once.
@@ -229,6 +248,39 @@ paths:
         - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         '204': {description: Its agents cannot write any more}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/exchanges/{exchangeId}/camps:
+    post:
+      operationId: joinExchange
+      tags: [llm]
+      description: |
+        Has a camp join an exchange between camps: the one that its moderator proposed, or another. For whoever
+        may stop it, up to four camps. The exchange is made longer, so that the others speak as much as planned.
+        One that is over goes on again, with a new secret.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                proposed: {type: integer, description: 'Number of the camp that the moderator proposed. Otherwise, send `camp`'}
+                camp: {$ref: '#/components/schemas/LLMCampCreate'}
+      responses:
+        '200':
+          description: It takes part
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange]
+                properties:
+                  exchange: {$ref: '#/components/schemas/LLMExchange'}
+                  secret: {type: string, description: 'Only when the exchange was over. Given this once'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/llm-proposals:
@@ -3290,15 +3342,60 @@ components:
         granted: {type: string, description: What the objection was right about}
     LLMRole:
       type: string
-      enum: [FOR, AGAINST, MODERATOR]
-      x-enum-varnames: [RoleFor, RoleAgainst, RoleModerator]
+      enum: [FOR, AGAINST, MODERATOR, CAMP]
+      x-enum-varnames: [RoleFor, RoleAgainst, RoleModerator, RoleCamp]
       description: |
         FOR defends the answer that the exchange is about; AGAINST attacks it, whatever other answer that
         helps; MODERATOR takes no side: it opens the exchange, words the answer when there is none and can add others, lists the directions to explore, asks the two others for what
-        is missing, and says when to stop. It does not conclude the debate.
+        is missing, and says when to stop. It does not conclude the debate. CAMP defends its own answer in an
+        exchange between camps, which has neither FOR nor AGAINST.
+    LLMCampCreate:
+      type: object
+      required: [name, text]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 40, description: 'How a reader calls those who think so, like "Dualists"'}
+        text: {type: string, minLength: 3, maxLength: 500, description: 'The answer it defends: that of the debate with these words, or a new one'}
+        why: {type: string, maxLength: 500, description: What the debate leaves open without it}
+    LLMCamp:
+      type: object
+      required: [number, name, text, joined, after_turn]
+      properties:
+        number: {type: integer}
+        name: {type: string}
+        answer: {$ref: '#/components/schemas/ClaimRef'}
+        text: {type: string, description: 'Its answer as it stands, or how the moderator words it'}
+        why: {type: string}
+        joined: {type: boolean, description: 'No: the moderator proposes it, a person decides'}
+        after_turn: {type: integer, description: How many turns were over when it was proposed or joined}
+    LLMStanceCreate:
+      type: object
+      required: [issue, holds]
+      properties:
+        issue: {type: string, format: uuid}
+        holds: {type: boolean}
+        reason: {type: string, maxLength: 500}
+    LLMIssue:
+      type: object
+      required: [id, text, turn, stances]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        turn: {type: integer, description: When the moderator raised it}
+        stances:
+          type: array
+          description: Every one that the camps took, in order. The last one of a camp is where it stands
+          items: {$ref: '#/components/schemas/LLMStance'}
+    LLMStance:
+      type: object
+      required: [camp, turn, holds]
+      properties:
+        camp: {type: string}
+        turn: {type: integer}
+        holds: {type: boolean}
+        reason: {type: string}
     LLMExchange:
       type: object
-      required: [id, debate_id, model, max_turns, turns, can_stop, created_at]
+      required: [id, debate_id, model, max_turns, turns, can_stop, between_camps, camps, issues, created_at]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
@@ -3312,6 +3409,10 @@ components:
         next: {$ref: '#/components/schemas/LLMNextTurn'}
         end_reason: {type: string, enum: [DONE, LIMIT, STOPPED], x-enum-varnames: [ExchangeDone, ExchangeLimit, ExchangeStopped], description: 'None while it goes on. DONE: the moderator closed it, or nobody had anything to add'}
         can_stop: {type: boolean, description: The caller may stop it}
+        between_camps: {type: boolean}
+        can_join: {type: boolean, description: The caller may have another camp join}
+        camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
+        issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
     LLMTurn:
@@ -3320,6 +3421,7 @@ components:
       properties:
         number: {type: integer}
         role: {$ref: '#/components/schemas/LLMRole'}
+        camp: {type: string, description: 'Its name, for CAMP'}
         written: {type: integer, description: Claims published}
         directions: {type: array, items: {type: string}, description: 'What the moderator asked the two others to explore from there on, if this is its turn'}
         granted: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: 'What this side granted to the other, if it is its turn'}
@@ -3331,6 +3433,7 @@ components:
       properties:
         number: {type: integer}
         role: {$ref: '#/components/schemas/LLMRole'}
+        camp: {type: string, description: 'Its name, for CAMP'}
         phase:
           type: string
           enum: [DEFINE, ARGUE]

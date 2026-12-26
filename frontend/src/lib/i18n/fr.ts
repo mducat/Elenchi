@@ -1456,8 +1456,15 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'camps.nameExample': 'Par exemple : Panpsychistes',
 	'camps.text': 'La réponse qu’il défend',
 	'camps.add': 'Ajouter ce camp',
-	'camps.cost': 'Le camp parlera à son tour, et l’échange sera allongé pour que les autres gardent leur temps de parole.',
-	'camps.costAgain': 'L’échange est terminé : il reprendra pour trois passages de chaque camp et un nouveau bilan.',
+	'camps.cost': {
+		one: 'Le camp parlera à son tour, et l’échange sera allongé de {n} tour pour que les autres gardent leur temps de parole.',
+		other: 'Le camp parlera à son tour, et l’échange sera allongé de {n} tours pour que les autres gardent leur temps de parole.',
+	},
+	'camps.early': 'Plus il entre tôt, plus il a le temps de défendre ses thèses et de recevoir des objections.',
+	'camps.costAgain': {
+		one: 'L’échange est terminé : il reprendra pour {n} tour, où le nouveau camp parlera en premier, avec un nouveau bilan.',
+		other: 'L’échange est terminé : il reprendra pour {n} tours, où le nouveau camp parlera en premier, avec un nouveau bilan.',
+	},
 	'camps.entered': 'Nouveau camp : {x}. Il parlera à son tour, sans rien relancer.',
 	'camps.enteredAgain': 'Nouveau camp : {x}. L’échange reprend avec la commande ci-dessous, qui remplace la précédente.',
 	'camps.every': 'Tous les camps',

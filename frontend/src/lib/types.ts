@@ -190,9 +190,9 @@ export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
 	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; directions: string[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
 	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean };
-	between_camps: boolean; can_join?: boolean;
+	between_camps: boolean; can_join?: boolean; more_turns?: number;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
-	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number }[];
+	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
 	/** What sets the camps apart. `stances`: every one that they took, in order. */
 	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;

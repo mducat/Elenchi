@@ -1458,8 +1458,15 @@ export const en = {
 	'camps.nameExample': 'For example: Panpsychists',
 	'camps.text': 'The answer it defends',
 	'camps.add': 'Add this camp',
-	'camps.cost': 'The camp speaks when its turn comes, and the exchange gets longer so that the others keep their speaking time.',
-	'camps.costAgain': 'The exchange is over: it goes on for three turns of each camp and a new summary.',
+	'camps.cost': {
+		one: 'The camp speaks when its turn comes, and the exchange gets {n} turn longer so that the others keep their speaking time.',
+		other: 'The camp speaks when its turn comes, and the exchange gets {n} turns longer so that the others keep their speaking time.',
+	},
+	'camps.early': 'The earlier it joins, the more time it has to defend its theses and to be objected to.',
+	'camps.costAgain': {
+		one: 'The exchange is over: it goes on for {n} turn, in which the new camp speaks first, with a new summary.',
+		other: 'The exchange is over: it goes on for {n} turns, in which the new camp speaks first, with a new summary.',
+	},
 	'camps.entered': 'New camp: {x}. It speaks when its turn comes, with nothing to start again.',
 	'camps.enteredAgain': 'New camp: {x}. The exchange goes on with the command below, which replaces the former one.',
 	'camps.every': 'All camps',

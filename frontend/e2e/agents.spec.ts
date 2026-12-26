@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -46,6 +46,11 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	const args = command.split(' ').slice(1);
 	const { stdout } = await promisify(execFile)('python3', [...args, '--claude', claude], { cwd: '..' });
 	expect(stdout).toContain('Échange terminé');
+	const log = readFileSync(stdout.match(/Journal : (.*)/)![1], 'utf8');
+	expect(log).toContain('## Tour 11 sur 24 : Modérateur');
+	expect(log).toContain('You are AGAINST'); // what it was asked, and what it answered
+	expect(log).toContain('+ Les commerces perdraient des clients');
+	expect(log).not.toContain(args.at(-1)); // the key
 
 	await expect(panel).toContainText('Terminé après 11 tours : plus rien à ajouter.');
 	expect(stdout).toContain('écarté (place gardée pour ce qui attend une réponse) Objection 0');

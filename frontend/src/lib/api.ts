@@ -158,6 +158,7 @@ export const api = {
 	/** The secret comes when the exchange was over: it goes on with that one. */
 	joinExchange: (id: string, exchange: string, b: { proposed: number } | { camp: { name: string; text: string } }) =>
 		request<{ exchange: Exchange; secret?: string }>('POST', `/debates/${id}/exchanges/${exchange}/camps`, b, false),
+	contestCheck: (id: string, check: string, text: string) => request<void>('POST', `/debates/${id}/checks/${check}/contest`, { text }),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),
 	subQuestions: (id: string) => request<SubQuestions>('GET', `/debates/${id}/subquestions`),
 	/** Its agents start with startExchange, like those of any debate. */

@@ -72,6 +72,10 @@
 				{/each}
 			</fieldset>
 			{#if !rules.llm_gaps.length && debate.visibility === 'PUBLIC'}<p>{t('rules.llm.none')}</p>{/if}
+			{#if rules.participants === 'MODELS'}
+				<ChoiceField legend={t('rules.checks')} hint={t('rules.checks.hint')} bind:value={rules.fact_checks}
+					options={[0, 3, 6, 12].map((n) => ({ value: n, label: n ? t('rules.checks.most', { n }) : t('rules.checks.none') }))} />
+			{/if}
 		</section>{/if}
 	</SettingsForm>
 {:else if error}

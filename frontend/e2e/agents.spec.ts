@@ -81,22 +81,24 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 
 	// The thesis that took a step, from its start to now, then face to face with the one it answered.
 	await page.goto(`/debates/${d.id}?tab=arguments`);
-	await page.getByRole('button', { name: /plus sain les jours sans vent.*2 étapes, aucune objection sans réponse/s }).click();
+	await page.getByRole('button', { name: /plus sain les jours sans vent.*1 échange$/s }).click();
 	const thread = page.getByRole('tabpanel');
-	await expect(thread).toContainText('Au départ, elle disait');
-	await expect(thread.locator('ins')).toHaveText('les jours sans vent');
-	await expect(thread).toContainText('Accorde : Le vent chasse une part de la pollution');
-	await expect(thread).toContainText('A reçu une réponse à l’étape 2');
-	await thread.getByRole('button', { name: 'Suivre la thèse d’en face' }).click();
-	await expect(thread.getByRole('heading', { level: 2 })).toHaveText('Le vent chasse déjà la pollution');
-	await expect(thread).toContainText('Attend une réponse');
+	await expect(thread.getByRole('listitem').first()).toContainText(/Au départ\s*pour tour \d+\s*L’air du centre serait plus sain/);
+	const round = thread.getByRole('listitem').nth(1);
+	await expect(round).toContainText(/Échange 1\s*contre objection à la thèse, tour \d+/);
+	await expect(round).toContainText(/pour réponse\s*Accordé\s:\sLe vent chasse une part de la pollution/);
+	await expect(round.locator('ins')).toHaveText('les jours sans vent');
+	await expect(round).toContainText('La thèse change');
+	await expect(thread.getByRole('listitem')).toHaveCount(2);
+	await thread.getByRole('button', { name: 'Tous les fils' }).click();
+	await expect(thread.getByRole('button', { name: /plus sain les jours sans vent/ })).toBeFocused();
 	await thread.getByRole('button', { name: 'Pas à pas' }).click();
-	await expect(thread).not.toContainText('Attend une réponse');
+	await expect(thread).not.toContainText('Les thèses, fil par fil');
 	await page.goto(`/debates/${d.id}/graph`);
 	await page.getByRole('button', { name: 'En fils' }).click();
 	const lanes = page.getByRole('region', { name: 'Deux thèses face à face' });
 	await expect(lanes.getByRole('link')).toHaveCount(5);
-	await expect(lanes).toContainText('Étape 2, reformulée');
+	await expect(lanes).toContainText('Échange 1, thèse reformulée');
 
 	await page.goto(`/debates/${d.id}`);
 	await panel.getByText('Relancer des agents').click();

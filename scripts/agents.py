@@ -32,7 +32,9 @@ OPENED = 2  # new points of a side in a turn
 LOOSE = 6  # points that still wait for an objection or a reply, from where nobody opens another
 ANSWERS = 2  # that the moderator can add to the debate
 WHOLE = 8000  # characters of a debate that an agent reads at once, instead of an outline
-LOOKS = 5  # at the debate, in a turn
+LOOKS = 3  # at the debate, in a turn
+LOOK = 12000  # characters that a look gives
+LONG = 260  # characters of a claim, from where it is made shorter: agents are asked for 200
 SYSTEM = "You take part in a written debate. You answer with one JSON object and nothing else."
 
 ROLES = {
@@ -72,15 +74,15 @@ Answer with this JSON only:
   {{"action": "reply", "target": "<id of a question, like q1>", "text": "<the claim>"}}], "granted": ["<id>"]}}"""
 
 EXPLORE = """
-The outline cuts most claims short. What waits for you is given in full, so read only what you need more of:
-the tool "read" gives claims in full with the branch around them, "search" finds the claims that use some
-words, which tells whether a point was already made. One or two calls are mostly enough, {looks} at most."""
+The outline has in full the branches where something waits for you, so you can answer without reading more. The
+others are cut: the tool "read" gives them in full, "search" finds the claims that use some words, which tells
+whether a point was already made. Do not ask for what is in the outline. {looks} calls at most, often none."""
 
 DEFINE = """
 {role}
 But nobody argues yet: the debate first says what its words mean. Your opponent and a neutral moderator
 read you. Take the one or two words that the question turns on, such as "freedom" or "right" (not the
-words that everybody takes alike), and write one to three messages, the most useful first:
+words that everybody takes alike), or that the answer argued about adds to it, and write one to three messages, the most useful first:
 - Define a word in the sense that your side relies on and that you can honestly defend. A definition is
   one full sentence of at most 200 characters ("To be free is to..."), true to how people use the word,
   and it does not already contain the answer to the question.
@@ -107,7 +109,9 @@ Answer with this JSON only:
 {{{field}"note": "<one or two sentences to the two others: what is at stake>", "directions": ["<direction>", ...]}}"""
 WORD = """No answer to its question is listed
 yet: word the one that the two others will argue about, one for it and one against it. Take the answer
-that the question suggests, as one full sentence of at most 200 characters that somebody could dispute."""
+that the question suggests, as one full sentence of at most 200 characters that somebody could dispute.
+Keep to the words of the question: add no condition nor qualifier that it does not have, such as "when it is
+necessary" or "reasonably". The two others would argue about that word instead of the question."""
 
 MODERATE = """
 You are the MODERATOR, and you take no side. The two others argue about {answer}. A point is worked out once
@@ -330,7 +334,8 @@ class Reading:
         for t in self.exchange["turns"]:
             spoke[t["role"]] = max(spoke.get(t["role"], ("", 0.0)), moment(t["created_at"]))
         other = {"FOR": "AGAINST", "AGAINST": "FOR"}
-        left = [c for c, v in self.claims.items() if self.role[c] and c not in self.senses and not self.answered(c)
+        argued = {c for a in self.answers for c in self._below(a)}  # and not what the words mean
+        left = [c for c, v in self.claims.items() if self.role[c] and c in argued and not self.answered(c)
                 and moment(v["created_at"]) < spoke.get(other[self.role[c]], ("", 0.0))]
         return sorted(left, key=lambda c: c not in self.points)
 
@@ -351,26 +356,27 @@ class Reading:
         text = c["text"] if not short or len(c["text"]) <= 80 else c["text"][:70].rsplit(" ", 1)[0] + "…"
         return f"{self.ids[claim]} [{', '.join(about)}]: {text}"
 
-    def tree(self, first, short=False, deepest=99):
+    def tree(self, first, short=False, deepest=99, focus=()):
         """Some claims with what bears on each below it. In short, most are cut and what is worked out is
-        folded."""
+        folded, but for the points in focus."""
         lines, shown = [], set()
 
-        def show(claim, depth=0, link=""):
+        def show(claim, depth=0, link="", full=False):
             if claim in shown:
                 lines.append("  " * depth + f"- {link}{self.ids[claim]} (see above)")
                 return
             shown.add(claim)
-            cut = short and claim not in self.answers and claim not in self.points and claim not in self.senses
+            full = full or claim in focus
+            cut = short and not full and claim not in self.answers and claim not in self.points and claim not in self.senses
             lines.append("  " * depth + f"- {link}{self.line(claim, cut)}")
-            if short and claim in self.points and claim not in self.loose or depth == deepest:
+            if short and not full and claim in self.points and claim not in self.loose or depth == deepest:
                 below = self._below(claim)
                 shown.update(below)
                 if below:
                     lines[-1] += f" (+{len(below)} below)"
                 return
             for p, how in self.under[claim]:
-                show(p, depth + 1, f"{how} {self.ids[claim]}: ")
+                show(p, depth + 1, f"{how} {self.ids[claim]}: ", full)
 
         for c in first:
             if c not in shown:
@@ -386,20 +392,35 @@ class Reading:
                     todo.append(p)
         return found
 
-    def whole(self, short=False):
+    def point_of(self, claim):
+        """The point whose branch a claim is in, or the claim itself if it is in none."""
+        seen = set()
+        while claim in self.above and claim not in self.points and claim not in seen:
+            seen.add(claim)
+            claim = self.above[claim][0]
+        return claim
+
+    def whole(self, short=False, focus=()):
         first = self.answers + list(self.senses) + [c for c in self.claims if c not in self.above] + list(self.claims)
-        return self.tree([c for c in dict.fromkeys(first) if c in self.claims], short) or "(nothing yet)"
+        return self.tree([c for c in dict.fromkeys(first) if c in self.claims], short, focus=focus) or "(nothing yet)"
 
     def read(self, shorts):
         """Some claims, each with what it bears on and the branch below it."""
-        out = []
+        out, left = [], []
         for claim in [self.names[s] for s in shorts if s in self.names][:8]:
             path, at = [], claim
             while at in self.above and len(path) < 20:
                 at, how = self.above[at]
                 path.append(f"{how} {self.line(at)}")
-            out.append("\n".join([self.tree([claim], deepest=4)] + [f"  {'which' if n else 'It'} {p}" for n, p in enumerate(path)]))
-        return "\n\n".join(out)[:8000] or "No claim has these ids."
+            branch = "\n".join([self.tree([claim], deepest=4)] + [f"  {'which' if n else 'It'} {p}" for n, p in enumerate(path)])
+            if len(branch) > LOOK:
+                kept = branch[:LOOK].rsplit("\n", 1)[0]
+                branch = f"{kept}\n(cut here, {branch[len(kept):].count(chr(10))} more lines: read a claim further down)"
+            if out and sum(map(len, out)) + len(branch) > LOOK:
+                left.append(self.ids[claim])
+            else:
+                out.append(branch)
+        return "\n\n".join(out + [f"Too long to give at once, ask for them again if you need them: {', '.join(left)}."] * bool(left)) or "No claim has these ids."
 
     def search(self, words):
         """The claims that use the most of some words."""
@@ -429,13 +450,15 @@ class Reading:
             out += [f"Clearer words that already wait for a person, for {self.ids.get(w.get('answer'), 'the question')}: “{w['text']}”" for w in self.debate["proposed_wordings"]]
         full = self.whole()
         short = arguing and not turn["last"] and len(full) > WHOLE
+        waiting = self.waiting(turn["role"])[:8] if sides and arguing else []
+        further = self.last_words(turn["role"])[:3] if sides and arguing and not self.closing else []
+        focus = {self.point_of(c) for c in waiting + further} if sides else set(self.loose)
         out += ["", "Outline of the debate, where most claims are cut and the points that are worked out are folded:" if short
-                else "What was said, each claim with what bears on it below it:", self.whole(short=True) if short else full]
+                else "What was said, each claim with what bears on it below it:", self.whole(True, focus) if short else full]
         listed = lambda title, claims: ["", title] + [f"- {self.line(c)}{about(c)}" for c in claims] if claims else []
         if sides and arguing:
             questions = [] if self.closing else self.questions()
-            out += listed("Waiting for you:", self.waiting(turn["role"])[:8])
-            out += [] if self.closing else listed("You can go further:", self.last_words(turn["role"])[:6])
+            out += listed("Waiting for you:", waiting) + listed("You can go further:", further)
             out += (["", "Open questions:"] + questions) if questions else []
         elif turn["last"]:
             out += listed("Granted:", list(self.granted)) + listed("Never answered:", self.never_answered()[:20])
@@ -530,7 +553,7 @@ def proposal(message, reading):
     """What an agent wants to say, as Elenchi takes it. None when it makes no sense."""
     if not isinstance(message, dict):
         return None
-    action, short, text = message.get("action"), str(message.get("target")), text_of(message.get("text"), 500)
+    action, short, text = message.get("action"), str(message.get("target")), text_of(message.get("text"), 2000)
     if action == "define":
         return {"kind": "MEANING", "concept": text_of(message.get("concept"), 60), "text": text}
     if action == "open":
@@ -567,6 +590,30 @@ def chosen(messages, reading):
             continue
         say(f"   écarté ({why}) {p['text'] if p else m}")
     return said
+
+
+SHORTEN = """Each of these texts is too long. Say each again as a single sentence of at most 200 characters, in
+the same language, that keeps its main idea and leaves the rest out.
+{texts}
+
+Answer with this JSON only:
+{{"texts": ["<the first, shorter>", ...]}}"""
+
+
+def shorten(agent, said):
+    """Has the claims that are too long said again. One that stays longer than Elenchi takes is left out:
+    a claim is never cut."""
+    long = [m for m in said if len(m["text"]) > LONG]
+    if long:
+        out = agent.answer(SHORTEN.format(texts=json.dumps([m["text"] for m in long], ensure_ascii=False, indent=1)))
+        texts = out.get("texts") if isinstance(out.get("texts"), list) else []
+        for m, text in zip(long, texts if len(texts) == len(long) else []):
+            if 3 <= len(text_of(text, 2000)) < len(m["text"]):
+                m["text"] = text_of(text, 2000)
+    for m in said:
+        if len(m["text"]) > 500:
+            say(f"   écarté (trop long) {m['text']}")
+    return [m for m in said if len(m["text"]) <= 500]
 
 
 TOOLS = [
@@ -688,8 +735,8 @@ def play(elenchi, agent, exchange):
     if turn["role"] != "MODERATOR":
         said = chosen(out.get("messages"), reading)
     else:
-        said = [{"kind": "ANSWER", "text": text_of(out.get("answer"), 500)}] if not exchange.get("answer") or reading.can_add_answer() and not turn["last"] else []
-    for m in said:
+        said = [{"kind": "ANSWER", "text": text_of(out.get("answer"), 2000)}] if not exchange.get("answer") or reading.can_add_answer() and not turn["last"] else []
+    for m in shorten(agent, said):
         if len(m["text"]) < 3:
             continue
         code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)

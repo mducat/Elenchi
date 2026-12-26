@@ -1,5 +1,5 @@
 -- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
 
 -- name: ListExchanges :many
 -- Those of a debate, the latest first, with who answers for them.
@@ -35,7 +35,10 @@ WHERE key_id = $1 AND role <> 'MODERATOR' AND (role, camp) IS DISTINCT FROM (sql
 UPDATE llm_exchange SET ended_at = now(), end_reason = $2 WHERE id = $1 AND ended_at IS NULL;
 
 -- name: StopDebateExchanges :exec
-UPDATE llm_exchange SET ended_at = now(), end_reason = 'STOPPED' WHERE debate_id = $1 AND ended_at IS NULL;
+-- With the one of the sub-question that it waits for, which runs with it.
+UPDATE llm_exchange x SET ended_at = now(), end_reason = 'STOPPED' WHERE x.ended_at IS NULL AND (x.debate_id = $1
+  OR x.id IN (SELECT q.exchange_id FROM sub_question q WHERE q.debate_id = $1)
+    AND EXISTS (SELECT 1 FROM llm_exchange m WHERE m.debate_id = $1 AND m.ended_at IS NULL));
 
 -- name: StopExchangesByUser :exec
 UPDATE llm_exchange SET ended_at = now(), end_reason = 'STOPPED'

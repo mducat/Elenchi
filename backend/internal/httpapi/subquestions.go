@@ -2,10 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/auth"
@@ -14,12 +17,16 @@ import (
 )
 
 // A debate of models can open sub-questions. Each is a debate of its own, with its camps, its agents and its
-// summary, and is read from the one that it comes from. The moderator only proposes them: a person opens them, and
-// asks for the summary of the first debate to take up what they came to. A sub-question has none of its own.
+// summary, and is read from the one that it comes from. The moderator proposes them: a person opens them, and
+// asks for the summary of the first debate to take up what they came to. If who started the exchange let it, the
+// moderator also opens one by itself, once in the debate: the exchange waits for it, whoever runs its agents runs
+// those of the sub-question first, and what it came to is there for the turns that follow. A sub-question has none
+// of its own.
 
 const (
 	maxQuestions  = 3   // proposed, that wait for a person
 	mostWithWords = 200 // turns of an exchange, once its summary was brought up to date
+	asideTurns    = 16  // of the sub-question that a moderator opens
 )
 
 // summaryOf gives the last summary of an exchange, and the number of its turn, or "" while there is none.
@@ -83,9 +90,10 @@ func (s *Server) subDebatesOf(ctx context.Context, q *db.Queries, d db.Debate, l
 				if v.summary, _ = summaryOf(x); v.summary != "" {
 					v.state = api.SubOver
 				}
-				v.counted = c.CountedAt.Valid && !x.EndedAt.After(c.CountedAt.Time) && latest != nil && slices.ContainsFunc(latest.Turns, func(t api.LLMTurn) bool {
-					return t.Role == api.RoleModerator && t.CreatedAt.After(c.CountedAt.Time)
-				})
+				if latest != nil && c.CountedAt.Valid && !x.EndedAt.After(c.CountedAt.Time) {
+					_, summed := summaryOf(*latest)
+					v.counted = summed > 0 && latest.Turns[summed-1].CreatedAt.After(c.CountedAt.Time)
+				}
 			}
 		}
 		out = append(out, v)
@@ -111,14 +119,14 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 		if err != nil {
 			return err
 		}
-		v := api.LLMParent{Question: p.Question, Camps: []api.CampAnswer{}, Granted: []api.LLMGrantedBy{}}
+		v := api.LLMParent{DebateId: p.ID, Question: p.Question, Camps: []api.CampAnswer{}, Granted: []api.LLMGrantedBy{}}
 		if len(all) > 0 {
 			for _, c := range campAnswers(all[0]) {
 				if slices.Contains(d.ParentCamps, c.Name) {
 					v.Camps = append(v.Camps, c)
 				}
 			}
-			v.Granted = grantedIn(all[0])
+			v.Granted, v.Exchange = grantedIn(all[0]), &all[0]
 			if text, _ := summaryOf(all[0]); text != "" {
 				v.Summary = &text
 			}
@@ -142,8 +150,9 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 	if err != nil {
 		return err
 	}
-	room := maxQuestions
+	room, once := maxQuestions, false
 	for _, p := range proposed {
+		once = once || p.ExchangeID.Valid
 		if !slices.Contains(asked, p.Question) {
 			asked = append(asked, p.Question)
 		}
@@ -151,8 +160,113 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 			room--
 		}
 	}
-	x.SubQuestions, x.Asked, x.MayAsk = &taken, &asked, &room
+	opens := !once && mayOpenAside(*x)
+	x.SubQuestions, x.Asked, x.MayAsk, x.MayOpen = &taken, &asked, &room, &opens
 	return nil
+}
+
+// mayOpenAside tells whether the turn in progress is one in which a moderator can open a sub-question, if it did not yet:
+// the sides have said something, and each still has two turns before the summary to make use of the answer.
+func mayOpenAside(x api.LLMExchange) bool {
+	sides := 2
+	if x.BetweenCamps {
+		sides = len(campAnswers(x))
+	}
+	n := x.Next
+	return x.OpensQuestions != nil && *x.OpensQuestions && n != nil && x.UpdatesAfter == nil && len(x.Turns) > 0 &&
+		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue && x.MaxTurns-n.Number > 2*sides
+}
+
+// setAside tells what an exchange in progress waits for, or that another waits for it and runs it.
+func setAside(ctx context.Context, q *db.Queries, d db.Debate, x db.LlmExchange, v *api.LLMExchange) error {
+	if d.ParentID.Valid {
+		led, err := q.WaitsFor(ctx, x.ID)
+		if led {
+			v.Led, v.CanRun, v.Run = &led, nil, nil
+		}
+		return err
+	}
+	a, err := q.AsideOf(ctx, d.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	v.Aside = &api.LLMAside{DebateId: a.DebateID, Question: a.Question, Turns: int(a.Turns), MaxTurns: int(a.MaxTurns)}
+	return err
+}
+
+// openAside opens the sub-question that the moderator of an exchange chose, with every camp, and gets its agents ready.
+// It is false when that question was asked before.
+func (s *Server) openAside(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, asked api.SubQuestionCreate) (bool, error) {
+	known, _, err := knownQuestions(ctx, q, d)
+	if err != nil {
+		return false, err
+	}
+	question := strings.Join(strings.Fields(asked.Question), " ")
+	if len([]rune(question)) < 3 || slices.Contains(known, strings.ToLower(question)) {
+		return false, nil
+	}
+	camps := []string{}
+	for _, c := range campAnswers(x) {
+		camps = append(camps, c.Name)
+	}
+	made, err := openSubDebate(ctx, q, d, key.UserID, question, camps)
+	if err != nil {
+		return false, err
+	}
+	k, err := q.CreateLLMKey(ctx, db.CreateLLMKeyParams{ID: uuid.New(), UserID: key.UserID, Model: key.Model, KeyHash: auth.HashToken(auth.RandomToken())}) // see TakeAside
+	if err != nil {
+		return false, err
+	}
+	run, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: made.ID, KeyID: k.ID, MaxTurns: asideTurns, Camps: true})
+	if err != nil {
+		return false, err
+	}
+	return true, q.OpenedByModerator(ctx, db.OpenedByModeratorParams{ID: uuid.New(), DebateID: d.ID, Question: question, Why: reasonOf(asked),
+		OpenedAs: pg.UUID(made.ID), ExchangeID: pg.UUID(run.ID)})
+}
+
+func reasonOf(q api.SubQuestionCreate) pgtype.Text {
+	if q.Why == nil {
+		return pgtype.Text{}
+	}
+	return pg.Text(strings.TrimSpace(*q.Why))
+}
+
+func (s *Server) TakeAside(ctx context.Context, _ api.TakeAsideRequestObject) (api.TakeAsideResponseObject, error) {
+	x, err := s.myExchange(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := api.TakeAside200JSONResponse{Secret: llmKeyPrefix + auth.RandomToken()}
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		if _, err := q.LockDebate(ctx, x.DebateId); err != nil {
+			return err
+		}
+		a, err := q.AsideOf(ctx, x.DebateId)
+		if errors.Is(err, pgx.ErrNoRows) || x.EndedAt != nil {
+			return errConflict("no_aside", "this exchange waits for no sub-question")
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: a.KeyID, KeyHash: auth.HashToken(out.Secret)}); err != nil {
+			return err
+		}
+		d, err := q.GetDebate(ctx, a.DebateID)
+		if err != nil {
+			return err
+		}
+		all, err := s.exchangesOf(ctx, q, d)
+		if err != nil {
+			return err
+		}
+		out.Exchange = all[slices.IndexFunc(all, func(v api.LLMExchange) bool { return v.Id == a.ExchangeID })]
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // grantedIn lists what was granted in an exchange, each point once, with everyone who granted it.
@@ -175,21 +289,17 @@ func grantedIn(x api.LLMExchange) []api.LLMGrantedBy {
 
 func waits(p db.SubQuestion) bool { return !p.DismissedAt.Valid && !p.OpenedAs.Valid }
 
-// proposeSubQuestions keeps those that are new, while there is room: the summary that they come with is not refused
-// for them.
-func proposeSubQuestions(ctx context.Context, q *db.Queries, d db.Debate, asked []api.SubQuestionCreate) error {
-	if d.ParentID.Valid || len(asked) == 0 {
-		return nil
-	}
+// knownQuestions lists what a debate and its sub-questions ask, in lower case, and how many more can wait for a person.
+func knownQuestions(ctx context.Context, q *db.Queries, d db.Debate) (known []string, room int, err error) {
 	before, err := q.ListSubQuestions(ctx, d.ID)
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
 	opened, err := q.ListSubDebates(ctx, pg.UUID(d.ID))
 	if err != nil {
-		return err
+		return nil, 0, err
 	}
-	known, room := []string{strings.ToLower(d.Question)}, maxQuestions
+	known, room = []string{strings.ToLower(d.Question)}, maxQuestions
 	for _, p := range before {
 		if known = append(known, strings.ToLower(p.Question)); waits(p) {
 			room--
@@ -198,15 +308,25 @@ func proposeSubQuestions(ctx context.Context, q *db.Queries, d db.Debate, asked 
 	for _, c := range opened {
 		known = append(known, strings.ToLower(c.Question))
 	}
+	return known, room, nil
+}
+
+// proposeSubQuestions keeps those that are new, while there is room: the summary that they come with is not refused
+// for them.
+func proposeSubQuestions(ctx context.Context, q *db.Queries, d db.Debate, asked []api.SubQuestionCreate) error {
+	if d.ParentID.Valid || len(asked) == 0 {
+		return nil
+	}
+	known, room, err := knownQuestions(ctx, q, d)
+	if err != nil {
+		return err
+	}
 	for _, a := range asked {
-		text, why := strings.Join(strings.Fields(a.Question), " "), ""
-		if a.Why != nil {
-			why = strings.TrimSpace(*a.Why)
-		}
+		text := strings.Join(strings.Fields(a.Question), " ")
 		if room <= 0 || len([]rune(text)) < 3 || slices.Contains(known, strings.ToLower(text)) {
 			continue
 		}
-		if err := q.ProposeSubQuestion(ctx, db.ProposeSubQuestionParams{ID: uuid.New(), DebateID: d.ID, Question: text, Why: pg.Text(why)}); err != nil {
+		if err := q.ProposeSubQuestion(ctx, db.ProposeSubQuestionParams{ID: uuid.New(), DebateID: d.ID, Question: text, Why: reasonOf(a)}); err != nil {
 			return err
 		}
 		known, room = append(known, strings.ToLower(text)), room-1
@@ -277,8 +397,17 @@ func (s *Server) ListSubQuestions(ctx context.Context, req api.ListSubQuestionsR
 			out.Camps = append(out.Camps, c.Name)
 		}
 	}
+	proposed, err := s.Store.Q.ListSubQuestions(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	from := map[uuid.UUID]db.SubQuestion{}
+	for _, p := range proposed {
+		from[p.OpenedAs.UUID] = p
+	}
 	for _, v := range f.subs {
-		item := api.SubQuestion{Id: v.debate.ID, Question: v.debate.Question, Camps: []api.CampAnswer{}, State: v.state, Counted: v.counted}
+		p := from[v.debate.ID]
+		item := api.SubQuestion{ByModerator: &p.ExchangeID.Valid, Why: pg.StrPtr(p.Why), Id: v.debate.ID, Question: v.debate.Question, Camps: []api.CampAnswer{}, State: v.state, Counted: v.counted}
 		if v.exchange != nil {
 			item.Camps, item.Turns, item.MaxTurns = campAnswers(*v.exchange), len(v.exchange.Turns), &v.exchange.MaxTurns
 		}
@@ -287,10 +416,6 @@ func (s *Server) ListSubQuestions(ctx context.Context, req api.ListSubQuestionsR
 			item.Summary = &first
 		}
 		out.Opened = append(out.Opened, item)
-	}
-	proposed, err := s.Store.Q.ListSubQuestions(ctx, d.ID)
-	if err != nil {
-		return nil, err
 	}
 	for _, p := range proposed {
 		if waits(p) {
@@ -302,6 +427,22 @@ func (s *Server) ListSubQuestions(ctx context.Context, req api.ListSubQuestionsR
 
 func errCannotOpen() error {
 	return errForbidden("cannot_open", "whoever started the latest exchange, or runs the debate, opens its sub-questions, while only models write there. A sub-question has none")
+}
+
+// openSubDebate makes the debate of a sub-question, to which some camps of the first one come.
+func openSubDebate(ctx context.Context, q *db.Queries, d db.Debate, by uuid.UUID, question string, camps []string) (db.Debate, error) {
+	title := []rune(question)
+	if len(title) > 200 {
+		title = append(title[:199], '…')
+	}
+	settings := debateSettings(d)
+	settings.Defining = false
+	made, err := newDebate(ctx, q, db.CreateDebateParams{ID: uuid.New(), Title: string(title), Question: question, Kind: d.Kind,
+		Language: d.Language, Visibility: d.Visibility, CreatedBy: by, GroupID: d.GroupID, Themes: d.Themes}, settings)
+	if err != nil {
+		return made, err
+	}
+	return q.SetDebateParent(ctx, db.SetDebateParentParams{ID: made.ID, ParentID: pg.UUID(d.ID), ParentCamps: camps})
 }
 
 func (s *Server) OpenSubQuestion(ctx context.Context, req api.OpenSubQuestionRequestObject) (api.OpenSubQuestionResponseObject, error) {
@@ -343,17 +484,7 @@ func (s *Server) OpenSubQuestion(ctx context.Context, req api.OpenSubQuestionReq
 		if len(camps) == 1 {
 			return errBadRequest("too_few_camps", "two camps at least debate")
 		}
-		title := []rune(question)
-		if len(title) > 200 {
-			title = append(title[:199], '…')
-		}
-		settings := debateSettings(d)
-		settings.Defining = false
-		if made, err = newDebate(ctx, q, db.CreateDebateParams{ID: uuid.New(), Title: string(title), Question: question, Kind: d.Kind,
-			Language: d.Language, Visibility: d.Visibility, CreatedBy: u.ID, GroupID: d.GroupID, Themes: d.Themes}, settings); err != nil {
-			return err
-		}
-		if made, err = q.SetDebateParent(ctx, db.SetDebateParentParams{ID: made.ID, ParentID: pg.UUID(d.ID), ParentCamps: camps}); err != nil {
+		if made, err = openSubDebate(ctx, q, d, u.ID, question, camps); err != nil {
 			return err
 		}
 		if req.Body.Proposed == nil {

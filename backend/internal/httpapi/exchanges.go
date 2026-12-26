@@ -362,7 +362,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			Turns: []api.LLMTurn{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			OpensQuestions: &x.OpensQuestions, Turns: []api.LLMTurn{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
 			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked)}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
@@ -420,6 +420,9 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		} else {
 			next := turnAfter(x, his, sidesOf(x, theirs), debateSettings(d).Defining)
 			v.Next, v.CanStop = &next, mayRun
+			if err := setAside(ctx, q, d, x, &v); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, v)
 	}
@@ -489,7 +492,8 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 		if err != nil {
 			return err
 		}
-		if _, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between}); err != nil {
+		opens := req.Body.OpensQuestions != nil && *req.Body.OpensQuestions && !d.ParentID.Valid
+		if _, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens}); err != nil {
 			return err
 		}
 		all, err := s.exchangesOf(ctx, q, d)
@@ -525,7 +529,7 @@ func (s *Server) StopExchange(ctx context.Context, req api.StopExchangeRequestOb
 		if !all[at].CanStop {
 			return nil, errForbidden("cannot_stop", "only whoever started this exchange or runs the debate can stop it")
 		}
-		if _, err := s.Store.Q.EndExchange(ctx, db.EndExchangeParams{ID: req.ExchangeId, EndReason: pg.Text(string(api.ExchangeStopped))}); err != nil {
+		if err := s.Store.Q.StopDebateExchanges(ctx, d.ID); err != nil { // only the latest one goes on
 			return nil, err
 		}
 	}
@@ -584,6 +588,9 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		}
 		if req.Body.Number != t.next.Number {
 			return errConflict("turn_over", "this is not the turn in progress")
+		}
+		if x.Aside != nil {
+			return errConflict("waits", "the exchange waits for a sub-question: take it aside first")
 		}
 		moderates := t.next.Role == api.RoleModerator
 		note, done := pgtype.Text{}, moderates && req.Body.Done != nil && *req.Body.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
@@ -685,6 +692,12 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		if t.exchange.Camps {
 			nothing = len(t.turns) == 0 && (req.Body.Camps == nil || len(*req.Body.Camps) < minCamps)
 		}
+		if req.Body.Opens != nil && x.MayOpen != nil && *x.MayOpen {
+			opened, err := s.openAside(ctx, q, d, key, x, *req.Body.Opens)
+			if opened || err != nil { // it goes on, also if the moderator meant to end it
+				return err
+			}
+		}
 		reason := api.ExchangeDone
 		switch {
 		case t.next.Last && !t.silent && !t.exchange.ClosedBy.Valid:
@@ -695,8 +708,10 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		default:
 			return nil
 		}
-		_, err = q.EndExchange(ctx, db.EndExchangeParams{ID: t.exchange.ID, EndReason: pg.Text(string(reason))})
-		return err
+		if _, err = q.EndExchange(ctx, db.EndExchangeParams{ID: t.exchange.ID, EndReason: pg.Text(string(reason))}); err != nil || x.Led == nil {
+			return err
+		}
+		return q.CountSubQuestions(ctx, []uuid.UUID{d.ID}) // the one that waits for it takes it up
 	})
 	if err != nil {
 		return nil, err

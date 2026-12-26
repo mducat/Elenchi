@@ -21,6 +21,7 @@
 	let model = $state('sonnet');
 	let turns = $state(untrack(() => (sub ? 16 : 24)));
 	let camps = $state(untrack(() => sub));
+	let opens = $state(true);
 	const last = $derived(all?.[0]);
 	const command = $derived(last ? commands[last.id] : undefined);
 	const moderated = $derived(last?.turns.filter((x) => x.role === 'MODERATOR' && (x.note || x.directions.length)) ?? []);
@@ -65,7 +66,7 @@
 	});
 	const start = () => act(async () => {
 		const name = MODELS.find(([, id]) => id === model)![0];
-		const made = await api.startExchange(debateId, { model: name, answer: camps ? undefined : answer || undefined, max_turns: turns, camps });
+		const made = await api.startExchange(debateId, { model: name, answer: camps ? undefined : answer || undefined, max_turns: turns, camps, opens_questions: opens && !sub });
 		await launch(made.exchange, made.secret);
 	});
 	const run = (x: Exchange) => act(async () => {
@@ -86,10 +87,13 @@
 		{#if last.answer}<p class="muted">{t('agents.about', { x: last.answer.text, model: last.model })}</p>
 		{:else if last.camps?.length}<p class="muted">{t('agents.camps', { x: last.camps.filter((c) => c.joined).map((c) => c.name).join(', '), model: last.model })} <a href="/debates/{debateId}?tab=arguments&read=camps">{t('agents.seeCamps')}</a></p>{/if}
 		<p role="status"><strong>
-			{#if last.next}{t('agents.waiting', { n: last.next.number, max: last.max_turns, role: t(`agents.role.${last.next.role}`, { x: last.next.camp ?? '' }) })}
+			{#if last.aside}{t('agents.aside', { n: last.aside.turns + 1, max: last.aside.max_turns })}
+			{:else if last.next}{t('agents.waiting', { n: last.next.number, max: last.max_turns, role: t(`agents.role.${last.next.role}`, { x: last.next.camp ?? '' }) })}
 			{:else if last.end_reason}{t(`agents.end.${last.end_reason}`, { n: last.turns.length })}{/if}
 		</strong></p>
-		{#if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>
+		{#if last.aside}<p><a href="/debates/{last.aside.debate_id}">{last.aside.question}</a></p><p class="muted">{t('agents.asideHint')}</p>
+		{:else if last.led}<p class="muted">{t('agents.led')}</p>
+		{:else if last.next?.phase === 'DEFINE'}<p class="muted">{t('agents.defining')}</p>
 		{:else if last.next && last.updates_after}<p class="muted">{t(last.between_camps ? 'agents.updatingCamps' : 'agents.updating')}</p>
 		{:else if last.next?.closing}<p class="muted">{t('agents.closing')}</p>{/if}
 		{#if last.next && last.run}
@@ -97,7 +101,7 @@
 			<p class="muted">{t(r.state === 'HALTED' ? 'agents.run.HALTED' : r.open ? `agents.run.${r.state}` : 'agents.run.closed', { x: r.connector })}{#if r.reason}{' '}{t('agents.run.reason', { x: r.reason })}{/if}</p>
 		{:else if command && last.next}<AgentCommand {command} />{/if}
 		{#if last.next && last.can_stop}
-			{#if !command && !last.run && !(last.can_run && connector)}<p class="muted">{t('agents.lost')}</p>{/if}
+			{#if !command && !last.run && !last.led && !(last.can_run && connector)}<p class="muted">{t('agents.lost')}</p>{/if}
 			{#if last.can_run && !connector && linked.list}<p class="muted">{t('agents.reopen')} <a href="/llm">{t('agents.openIt')}</a></p>{/if}
 			<div class="row">
 				{#if last.can_run && connector}<button class="primary" disabled={busy} onclick={() => run(last)}>{t(last.turns.length || last.run ? 'agents.resume' : 'agents.run', { x: connector.name })}</button>{/if}
@@ -159,6 +163,9 @@
 			<label>{t('agents.turns')}
 				<select bind:value={turns}>{#each sub ? [12, 16, 24] : [12, 24, 40] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
 			</label>
+			{#if !sub}
+				<label class="wide check"><input type="checkbox" bind:checked={opens} /><span>{t('agents.opens')} <span class="muted">{t('agents.opensHint')}</span></span></label>
+			{/if}
 			<p class="muted wide">{t('agents.cost')}{' '}{checks ? t('agents.checks', { n: checks }) : t('agents.noChecks')} <a href="/debates/{debateId}/settings">{t('agents.setChecks')}</a></p>
 			<button class="primary" type="submit" disabled={busy}>{t(connector ? 'agents.launch' : 'agents.start')}</button>
 			<p class="muted wide">{#if connector}{t('agents.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
@@ -181,6 +188,8 @@
 	summary { cursor: pointer; font-weight: 600; }
 	form .wide { flex: 1 0 100%; max-width: 100%; }
 	label { display: grid; gap: 4px; }
+	.check { display: flex; align-items: start; gap: 10px; }
+	.check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; }
 	select { min-height: 44px; max-width: 100%; }
 	button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }
 	dl { display: grid; gap: 4px; max-width: 46rem; }

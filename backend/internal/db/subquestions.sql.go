@@ -12,6 +12,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const asideOf = `-- name: AsideOf :one
+SELECT d.id AS debate_id, d.question, x.id AS exchange_id, x.key_id, x.max_turns, (SELECT count(*) FROM llm_turn t WHERE t.exchange_id = x.id) AS turns
+FROM sub_question q JOIN debate d ON d.id = q.opened_as JOIN llm_exchange x ON x.id = q.exchange_id
+WHERE q.debate_id = $1 AND x.ended_at IS NULL
+`
+
+type AsideOfRow struct {
+	DebateID   uuid.UUID `json:"debate_id"`
+	Question   string    `json:"question"`
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	KeyID      uuid.UUID `json:"key_id"`
+	MaxTurns   int32     `json:"max_turns"`
+	Turns      int64     `json:"turns"`
+}
+
+// The sub-question that the exchange in progress in a debate waits for, with its own exchange.
+func (q *Queries) AsideOf(ctx context.Context, debateID uuid.UUID) (AsideOfRow, error) {
+	row := q.db.QueryRow(ctx, asideOf, debateID)
+	var i AsideOfRow
+	err := row.Scan(
+		&i.DebateID,
+		&i.Question,
+		&i.ExchangeID,
+		&i.KeyID,
+		&i.MaxTurns,
+		&i.Turns,
+	)
+	return i, err
+}
+
 const countSubQuestions = `-- name: CountSubQuestions :exec
 UPDATE debate SET counted_at = clock_timestamp() WHERE id = ANY($1::uuid[])
 `
@@ -80,7 +110,7 @@ func (q *Queries) ListSubDebates(ctx context.Context, parentID uuid.NullUUID) ([
 }
 
 const listSubQuestions = `-- name: ListSubQuestions :many
-SELECT id, debate_id, question, why, created_at, dismissed_at, opened_as FROM sub_question WHERE debate_id = $1 ORDER BY created_at, id
+SELECT id, debate_id, question, why, created_at, dismissed_at, opened_as, exchange_id FROM sub_question WHERE debate_id = $1 ORDER BY created_at, id
 `
 
 // All that were proposed in a debate, opened, dismissed or waiting.
@@ -101,6 +131,7 @@ func (q *Queries) ListSubQuestions(ctx context.Context, debateID uuid.UUID) ([]S
 			&i.CreatedAt,
 			&i.DismissedAt,
 			&i.OpenedAs,
+			&i.ExchangeID,
 		); err != nil {
 			return nil, err
 		}
@@ -128,6 +159,31 @@ func (q *Queries) OpenSubQuestion(ctx context.Context, arg OpenSubQuestionParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const openedByModerator = `-- name: OpenedByModerator :exec
+INSERT INTO sub_question (id, debate_id, question, why, opened_as, exchange_id) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type OpenedByModeratorParams struct {
+	ID         uuid.UUID     `json:"id"`
+	DebateID   uuid.UUID     `json:"debate_id"`
+	Question   string        `json:"question"`
+	Why        pgtype.Text   `json:"why"`
+	OpenedAs   uuid.NullUUID `json:"opened_as"`
+	ExchangeID uuid.NullUUID `json:"exchange_id"`
+}
+
+func (q *Queries) OpenedByModerator(ctx context.Context, arg OpenedByModeratorParams) error {
+	_, err := q.db.Exec(ctx, openedByModerator,
+		arg.ID,
+		arg.DebateID,
+		arg.Question,
+		arg.Why,
+		arg.OpenedAs,
+		arg.ExchangeID,
+	)
+	return err
 }
 
 const proposeSubQuestion = `-- name: ProposeSubQuestion :exec
@@ -200,4 +256,16 @@ type UpdateExchangeSummaryParams struct {
 func (q *Queries) UpdateExchangeSummary(ctx context.Context, arg UpdateExchangeSummaryParams) error {
 	_, err := q.db.Exec(ctx, updateExchangeSummary, arg.ID, arg.MaxTurns, arg.UpdatesAfter)
 	return err
+}
+
+const waitsFor = `-- name: WaitsFor :one
+SELECT EXISTS (SELECT 1 FROM sub_question q JOIN llm_exchange m ON m.debate_id = q.debate_id AND m.ended_at IS NULL WHERE q.exchange_id = $1::uuid)
+`
+
+// Whether the exchange in progress in another debate waits for this one, and runs it.
+func (q *Queries) WaitsFor(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, waitsFor, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

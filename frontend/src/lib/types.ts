@@ -39,6 +39,8 @@ export interface DebateSettings {
 	/** Of its question. */
 	reword: WhoMay;
 	repeats: 'RULES' | 'TWO' | 'ONE'; llm_gaps: (typeof LLM_GAPS)[number][];
+	/** Among models only: how many of the real cases that they cite are looked up online, at most. */
+	fact_checks: number;
 }
 /** How the question of a debate was worded, oldest first, and what is proposed for it or for an answer. */
 export interface DebateWordings {
@@ -186,6 +188,13 @@ export interface LlmProposal {
 	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
+export const FACT_VERDICTS = ['CONTRADICTED', 'CONFIRMED', 'NOT_FOUND'] as const;
+/** What a page says of something that a claim holds to have happened. `said`: the claim then, if it was worded again since. */
+export interface FactCheck {
+	id: UUID; claim: ClaimRef; said?: string; turn: number; fact: string; verdict: (typeof FACT_VERDICTS)[number]; finding: string; url?: string; source?: string;
+	/** `side`: FOR, AGAINST or a camp. A person otherwise. */
+	answers: { side?: string; by?: string; accepts: boolean; text: string }[]; created_at: string;
+}
 /** Agents that debate in turn, run by scripts/agents.py: for and against an answer, or several camps. */
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
@@ -199,6 +208,8 @@ export interface Exchange {
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
 	/** What sets the camps apart. `stances`: every one that they took, in order. */
 	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
+	/** The real cases that were looked up online. `can_contest`: the reader may say that one is wrong. */
+	checks: FactCheck[]; can_contest: boolean;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;

@@ -29,6 +29,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
 | `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges that they start from the site: linking one, asking it for a run, and what it is told |
+| `fact_checks.go` | The real cases that agents cite, checked online between two turns by one more agent of `scripts/agents.py`: what it found with its page, how many a debate can have (`fact_checks` in its settings, 0 for none), and what the sides, or who runs the debate, make of it. A check changes no computation |
 | `camps.go` | An exchange between camps: naming them, having one more join, the issues that set them apart and where each stands |
 | `subquestions.go` | The sub-questions of a debate of models: proposing them, opening them, having the summary take them up |
 | `steps.go` | Theses that go on by steps in a debate of models: checking and recording a step, and reading the theses as threads |

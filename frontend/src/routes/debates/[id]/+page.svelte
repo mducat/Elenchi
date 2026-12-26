@@ -22,6 +22,7 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Exchange from '$lib/components/Exchange.svelte';
+	import FactChecks from '$lib/components/FactChecks.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
 	import SubQuestions from '$lib/components/SubQuestions.svelte';
 	import LlmProposals from '$lib/components/LlmProposals.svelte';
@@ -279,7 +280,8 @@
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
-				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} sub={!!debate.parent} />
+				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} sub={!!debate.parent} />
+					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
 					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}{/key}
 			{/if}
@@ -307,7 +309,7 @@
 			{#if mode === 'camps' && camps}
 				{#key id}<Camps exchange={camps} {theses} onchange={refresh} />{/key}
 			{:else if mode === 'threads'}
-				<ThesisThreads {theses} {standing} named={camps?.camps.map((c) => c.name)} chosen={thesis} onchoose={follow} />
+				<ThesisThreads checks={exchanges.flatMap((x) => x.checks)} {theses} {standing} named={camps?.camps.map((c) => c.name)} chosen={thesis} onchoose={follow} />
 			{:else}
 			{#key id}<ArgumentSteps debateId={id} {reading} {standing} {links} questions={wordings?.question} onquestions={() => go('questions')} onchange={refresh} />{/key}
 			{/if}

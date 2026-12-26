@@ -4,9 +4,9 @@
 	import { onMount, tick } from 'svelte';
 	import { t } from '$lib/i18n.svelte';
 	import { before, campOf, changes, colours, families } from '$lib/theses';
-	import type { Standing, Thesis, ThesisObjection } from '$lib/types';
+	import type { FactCheck, Standing, Thesis, ThesisObjection } from '$lib/types';
 
-	let { theses, standing, named, chosen, onchoose }: { theses: Thesis[]; standing: Standing | null; named?: string[]; chosen: string; onchoose: (id: string) => void } = $props();
+	let { theses, standing, checks = [], named, chosen, onchoose }: { theses: Thesis[]; standing: Standing | null; checks?: FactCheck[]; named?: string[]; chosen: string; onchoose: (id: string) => void } = $props();
 
 	const colour = $derived(colours(theses, named));
 	const by = $derived(new Map(theses.map((x) => [x.id, x])));
@@ -35,6 +35,10 @@
 	}
 </script>
 
+{#snippet checked(claim: string)}
+	{#each checks.filter((c) => c.claim.id === claim) as c (c.id)}<p class="fact {c.verdict}"><a href="?tab=overview#fact-{c.id}">{t(`facts.mark.${c.verdict}`)}</a></p>{/each}
+{/snippet}
+
 {#snippet entry(x: Thesis)}
 	<button class="entry" style={colour(x)} onclick={() => choose(x.id)}>
 		<span class="camp">{campOf(x)}</span>
@@ -47,6 +51,7 @@
 	<div class="against" class:waits>
 		<p class="dim">{o.step ? t('threads.objectionAt', { n: o.step + 1 }) : t('threads.objection')}</p>
 		<p><a href="/statements/{o.claim.id}">{o.step ? o.claim.text : (by.get(o.thesis)?.first ?? o.claim.text)}</a></p>
+		{@render checked(o.claim.id)}
 		{#if by.has(o.thesis)}<button class="follow" onclick={() => choose(o.thesis)}>{t('threads.follow')}</button>{/if}
 	</div>
 	<p class="after" class:waits>{after}</p>
@@ -59,6 +64,7 @@
 			<div class="now">
 				<p class="dim">{t(shown.text === shown.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(shown)}{' '}<span class="camp">{campOf(shown)}</span>{/if}</p>
 				<h2 tabindex="-1">{shown.text}</h2>
+				{@render checked(shown.id)}
 				<p class="state" class:waits={shown.objections.length}>
 					{#if standing?.statuses[shown.id] === 'ACCEPTED' || standing?.statuses[shown.id] === 'REJECTED' || standing?.statuses[shown.id] === 'UNDECIDED'}{t(`threads.holds.${standing.statuses[shown.id] as 'ACCEPTED'}`)},{' '}{/if}{shown.objections.length ? t('threads.waits', { n: shown.objections.length }) : t('threads.none')}
 				</p>
@@ -82,6 +88,7 @@
 						{#if r.parts}<p class="thesis">{#each r.parts as p, i (i)}{#if i}{' '}{/if}{#if p.added}<ins>{p.text}</ins>{:else}{p.text}{/if}{/each}</p>{/if}
 						{#if r.step}
 							<p><span class="dim">{t('threads.words')}</span> <a href="/statements/{r.step.words.id}">{r.step.words.text}</a></p>
+							{@render checked(r.step.words.id)}
 							{#if r.step.granted}<p><span class="dim">{t('threads.grants')}</span> {r.step.granted}</p>{/if}
 						{/if}
 					</div>
@@ -116,6 +123,9 @@
 	.dim { color: var(--ink-3); }
 	h2 { font-size: 1.45rem; line-height: 1.3; font-weight: 650; text-wrap: pretty; }
 	h2:focus { outline: none; }
+	.fact a { color: var(--ink-3); font-weight: 600; }
+	.fact.CONFIRMED a { color: var(--ok); }
+	.fact.CONTRADICTED a { color: var(--attack); }
 	.hint { max-width: 46rem; margin-top: -16px; }
 	.camp { display: inline-block; padding: 2px 10px; border-radius: 12px; line-height: 1.35; text-align: left; background: var(--camp); color: var(--claim-ink); font-size: .9rem; }
 	.camp:empty { display: none; }

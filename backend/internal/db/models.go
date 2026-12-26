@@ -1394,6 +1394,32 @@ type Evaluation struct {
 	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
 }
 
+type FactCheck struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	ExchangeID  uuid.UUID          `json:"exchange_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	CheckedAs   uuid.UUID          `json:"checked_as"`
+	Turn        int32              `json:"turn"`
+	Fact        string             `json:"fact"`
+	Verdict     string             `json:"verdict"`
+	Finding     string             `json:"finding"`
+	SourceUrl   pgtype.Text        `json:"source_url"`
+	SourceTitle pgtype.Text        `json:"source_title"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type FactCheckAnswer struct {
+	ID        uuid.UUID          `json:"id"`
+	CheckID   uuid.UUID          `json:"check_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Side      pgtype.Text        `json:"side"`
+	UserID    uuid.NullUUID      `json:"user_id"`
+	Accepts   bool               `json:"accepts"`
+	Text      string             `json:"text"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type GraphProjection struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	ContentHash string             `json:"content_hash"`
@@ -1503,23 +1529,24 @@ type LlmConnector struct {
 }
 
 type LlmExchange struct {
-	ID           uuid.UUID          `json:"id"`
-	DebateID     uuid.UUID          `json:"debate_id"`
-	KeyID        uuid.UUID          `json:"key_id"`
-	StatementID  uuid.NullUUID      `json:"statement_id"`
-	MaxTurns     int32              `json:"max_turns"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	EndedAt      pgtype.Timestamptz `json:"ended_at"`
-	EndReason    pgtype.Text        `json:"end_reason"`
-	Camps        bool               `json:"camps"`
-	ClosedBy     pgtype.Int4        `json:"closed_by"`
-	KeptTurn     pgtype.Int4        `json:"kept_turn"`
-	KeptBy       pgtype.Text        `json:"kept_by"`
-	UpdatesAfter pgtype.Int4        `json:"updates_after"`
-	ConnectorID  uuid.NullUUID      `json:"connector_id"`
-	RunState     pgtype.Text        `json:"run_state"`
-	RunAskedAt   pgtype.Timestamptz `json:"run_asked_at"`
-	Halted       pgtype.Text        `json:"halted"`
+	ID            uuid.UUID          `json:"id"`
+	DebateID      uuid.UUID          `json:"debate_id"`
+	KeyID         uuid.UUID          `json:"key_id"`
+	StatementID   uuid.NullUUID      `json:"statement_id"`
+	MaxTurns      int32              `json:"max_turns"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	EndedAt       pgtype.Timestamptz `json:"ended_at"`
+	EndReason     pgtype.Text        `json:"end_reason"`
+	Camps         bool               `json:"camps"`
+	ClosedBy      pgtype.Int4        `json:"closed_by"`
+	KeptTurn      pgtype.Int4        `json:"kept_turn"`
+	KeptBy        pgtype.Text        `json:"kept_by"`
+	UpdatesAfter  pgtype.Int4        `json:"updates_after"`
+	ConnectorID   uuid.NullUUID      `json:"connector_id"`
+	RunState      pgtype.Text        `json:"run_state"`
+	RunAskedAt    pgtype.Timestamptz `json:"run_asked_at"`
+	Halted        pgtype.Text        `json:"halted"`
+	CheckedBefore int32              `json:"checked_before"`
 }
 
 type LlmIssue struct {

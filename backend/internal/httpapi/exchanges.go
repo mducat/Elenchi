@@ -353,12 +353,17 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
+	checks, checked, err := checksOf(ctx, q, d.ID, snap)
+	if err != nil {
+		return nil, err
+	}
 	u, signedIn := currentUser(ctx)
 	runs := signedIn && (d.CreatedBy == u.ID || isReviewer(u))
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			Turns: []api.LLMTurn{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt)}
+			Turns: []api.LLMTurn{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked)}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
 			v.UpdatesAfter = &after
@@ -395,6 +400,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			setRun(&v, r)
 		}
 		mayRun := signedIn && (runs || r.UserID == u.ID)
+		v.CanContest = mayRun && !d.ConcludedAt.Valid
 		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && !d.ConcludedAt.Valid && modelsOnly(d) {
 			latest := len(out) == 0
 			v.CanJoin = &latest
@@ -627,6 +633,11 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 			}
 			if int(theirs) != len(granted) {
 				return errBadRequest("not_theirs", "a side only grants what another wrote")
+			}
+		}
+		if !moderates && req.Body.Facts != nil {
+			if err := answerChecks(ctx, q, d, t, *req.Body.Facts); err != nil {
+				return err
 			}
 		}
 		if moderates && req.Body.Wordings != nil {

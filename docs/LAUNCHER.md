@@ -26,3 +26,15 @@ Good to know:
 - A part started elsewhere (GoLand, a terminal) shows a blue dot; the launcher never stops it.
   The worker has no port, so one started elsewhere cannot be detected.
 - Closing the window stops the frontend, API and worker, and asks about the database. Docker Desktop stays open.
+
+## Rebuilding from a command
+
+`python scripts/rebuild.py api worker` (or only one of them) does what *Recompiler* does, through
+the open launcher, and prints the log. It is there for Claude, when it works on this machine: the
+window shows that Claude asked, and when.
+
+- It refuses while agents debate (`scripts/agents.py`), before compiling and again before swapping.
+- It only rebuilds a part that runs in the launcher, or that failed there. It never starts one that
+  was stopped, and never touches one started elsewhere.
+- The launcher listens on `127.0.0.1` only, with a key that changes each time it opens, kept in
+  `logs/launcher.json` (ignored by Git).

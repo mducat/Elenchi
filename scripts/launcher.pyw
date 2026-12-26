@@ -5,10 +5,12 @@ Double-click Elenchi.cmd at the repository root. See docs/LAUNCHER.md.
 """
 import collections
 import ctypes
+import hmac
 import json
 import os
 import queue
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -26,6 +28,7 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND, ANALYSIS, FRONTEND = ROOT / "backend", ROOT / "analysis", ROOT / "frontend"
 BIN = BACKEND / "bin"
+CALL = ROOT / "logs/launcher.json"  # how scripts/rebuild.py reaches this window
 
 NO_WINDOW = 0x08000000
 NEW_GROUP = 0x00000200
@@ -191,9 +194,25 @@ def newest_backend_source():
             if Path(folder) != BACKEND:
                 latest = max(latest, mtime(folder))  # catches deleted files
             for f in files:
-                if f.endswith((".go", ".sql", ".json", ".tsv", ".gz", ".mod", ".sum", ".yaml")) and not f.endswith("_test.go"):
+                if f.endswith((".go", ".sql", ".json", ".tsv", ".gz", ".mod", ".sum", ".yaml", ".md", ".txt")) and not f.endswith("_test.go"):
                     latest = max(latest, mtime(os.path.join(folder, f)))
     return latest
+
+
+def refuse_during_agents():
+    """Agents that debate (scripts/agents.py) stop on an error when the API goes away."""
+    look = ("@(Get-CimInstance Win32_Process -ErrorAction Stop -Filter "
+            "\"Name LIKE 'py%' AND CommandLine LIKE '%agents.py%'\").Count")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", look], capture_output=True,
+                             creationflags=NO_WINDOW, timeout=30)
+        count = int(out.stdout) if out.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        count = None
+    if count is None:
+        raise Failure("Impossible de savoir si un échange d'agents tourne : rien n'a été changé")
+    if count:
+        raise Failure("Un échange d'agents tourne : attends sa fin")
 
 
 # ---------------------------------------------------------------- tools
@@ -258,12 +277,16 @@ class Service:
     def __init__(self, stack):
         self.stack = stack
         self.state, self.detail = STOPPED, ""
+        self.asked = ""  # who asked for the last operation, when it was not the person at the window
+        self.listener = None  # also gets the log, for whoever asked
         self.log = collections.deque(maxlen=3000)
         self.lock = threading.RLock()  # one operation at a time per service
 
     # -- reporting
     def say(self, text):
         self.log.append(text)
+        if self.listener:
+            self.listener(text)
         self.stack.events.put((self.key, text))
 
     def set(self, state, detail=""):
@@ -281,10 +304,11 @@ class Service:
             raise Failure(f"{fail} (voir le journal)")
 
     # -- what the window calls, always from a background thread
-    def do(self, action):
+    def do(self, action, *args, asked=""):
         with self.lock:
+            self.asked = asked
             try:
-                getattr(self, action)()
+                getattr(self, action)(*args)
                 return True
             except Failure as e:
                 self.fail(str(e))
@@ -555,10 +579,12 @@ class GoProgram(Program):
         if self.stale():
             self.install(self.compile())
 
-    def rebuild(self):
+    def rebuild(self, check=lambda: None):
         if not self.owned() and self.answering():
             raise Failure("Lancé hors du lanceur : arrête-le là-bas d'abord")
+        check()
         fresh = self.compile()
+        check()  # compiling takes a while
         self.migrate(fresh)  # before stopping: if it fails, the running version stays up
         self.migrated = True
         self.stop()
@@ -688,6 +714,85 @@ class Stack:
             time.sleep(2)
 
 
+# ---------------------------------------------------------------- local command
+
+class Remote:
+    """Lets Claude, working on this machine, rebuild the API and the worker: scripts/rebuild.py.
+
+    It listens on the loopback address only, and wants the key written in logs/launcher.json, new each
+    time: a web page can send bytes to a local port, but cannot read that file. It can rebuild what runs
+    here and nothing else: it neither stops a part for good nor starts one that was stopped."""
+
+    def __init__(self, stack):
+        self.stack, self.key, self.busy = stack, secrets.token_hex(32), threading.Lock()
+        self.socket = socket.create_server(("127.0.0.1", 0))
+        CALL.parent.mkdir(exist_ok=True)
+        CALL.write_text(json.dumps({"port": self.socket.getsockname()[1], "key": self.key}), "utf-8")
+        threading.Thread(target=self._listen, daemon=True).start()
+
+    def close(self):
+        self.socket.close()
+        CALL.unlink(missing_ok=True)
+
+    def _listen(self):
+        while True:
+            try:
+                conn, _ = self.socket.accept()
+            except OSError:
+                return  # closed
+            threading.Thread(target=self._answer, args=(conn,), daemon=True).start()
+
+    def _answer(self, conn):
+        with conn:
+            try:
+                conn.settimeout(5)
+                ask = json.loads(conn.makefile("rb").readline(4096))
+                if not hmac.compare_digest(str(ask["key"]).encode(), self.key.encode()):
+                    return
+                wanted = [s for s in (self.stack.api, self.stack.worker) if s.key in ask["rebuild"]]
+            except (OSError, ValueError, KeyError, TypeError):
+                return
+            log = []
+            try:
+                self.rebuild(wanted, log.append)
+                ok = True
+            except Failure as e:
+                ok = False
+                log.append(f"✗ {e}")
+            try:
+                conn.settimeout(30)
+                conn.sendall(json.dumps({"ok": ok, "log": log}).encode() + b"\n")
+            except OSError:
+                pass  # nobody waits for the answer any more
+
+    def _runs(self, s):
+        if self.stack.closing or s.state not in (RUNNING, ERROR):
+            raise Failure(f"{s.name} : {LABELS[s.state].lower()}. Seul ce qui tourne dans le lanceur peut être recompilé d'ici")
+
+    def rebuild(self, services, tell):
+        if not services:
+            raise Failure("Rien à recompiler : api ou worker")
+        if not self.busy.acquire(blocking=False):
+            raise Failure("Une recompilation est déjà en cours")
+        try:
+            for s in services:
+                self._runs(s)
+            refuse_during_agents()
+            asked = f"recompilation demandée par Claude à {time.strftime('%H:%M')}"
+            for s in services:  # the API first: it is the one that the site needs
+                with s.lock:
+                    self._runs(s)  # it can have been stopped from the window meanwhile
+                    s.listener = lambda text, name=s.name: tell(f"[{name}] {text}")
+                    try:
+                        s.say("› " + asked)
+                        if not s.do("rebuild", refuse_during_agents, asked=asked):
+                            raise Failure(f"{s.name} : la recompilation a échoué" + (", la version d'avant tourne toujours" if s.alive() else ""))
+                    finally:
+                        s.listener = None
+        finally:
+            self.busy.release()
+
+
 # ---------------------------------------------------------------- window
 
 BG, CARD, TEXT, MUTED, LINE = "#f4f5f7", "#ffffff", "#1c2330", "#667085", "#e2e5ea"
@@ -736,6 +841,8 @@ class Row:
         parts = [s.detail if state in (BUSY, ERROR, EXTERNAL) and s.detail else LABELS[state]]
         if state == RUNNING and s.detail:
             parts.append(s.detail)
+        if s.asked:
+            parts.append(s.asked)
         if hint:
             parts.append(hint)
         warn = hint or state == ERROR or s.detail.startswith("⚠")
@@ -796,6 +903,11 @@ class App:
 
         self.history = collections.deque(maxlen=5000)  # (key, line), for the "Tout" view
         self.layout = None
+        try:
+            self.remote = Remote(self.stack)
+        except OSError as e:  # the window is useful without it
+            self.remote = None
+            self.stack.api.say(f"✗ scripts/rebuild.py ne marchera pas : {e}")
         threading.Thread(target=self.stack.watch, daemon=True).start()
         self.tick()
 
@@ -832,6 +944,8 @@ class App:
             containers = answer
         self.root.title("Elenchi : arrêt…")
         self.stack.closing = True
+        if self.remote:
+            self.remote.close()
 
         def work():
             if not busy:  # otherwise the job object ends what is left

@@ -527,6 +527,16 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 			return err
 		}
 		o.gaps = leftToModels(d, o.gaps)
+		if _, there := snap.StatementByID()[target.UUID.String()]; target.Valid && !there {
+			// It may be read before a step worded it again, in the same turn for instance: what bears on it still does.
+			if st, err := q.GetStatement(ctx, target.UUID); err == nil {
+				if now := claimNow(st.CanonicalID, snap); now != "" {
+					target = pg.UUID(uuid.MustParse(now))
+				}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		claim, err := claimWorded(ctx, q, snap, d, text)
 		if err != nil {
 			return err

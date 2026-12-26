@@ -12,7 +12,8 @@ import json, re, sys
 asked = sys.stdin.read()
 thesis = re.search(r"(c\\d+) \\[[^\\]]*the answer argued about", asked)
 said = lambda text, *more: {"messages": [{"action": "open", "text": text}, {"action": "support", "target": "c999", "text": "Nowhere"}, *more]}
-if "debate that starts" in asked: out = {"answer": "Il faut fermer le centre aux voitures", "note": "Qui perd, qui gagne ?", "directions": ["La santé", "Les commerces"]}
+if "is too long" in asked: out = {"texts": ["L’air du centre serait plus sain"]}
+elif "debate that starts" in asked: out = {"answer": "Il faut fermer le centre aux voitures", "note": "Qui perd, qui gagne ?", "directions": ["La santé", "Les commerces"]}
 elif "what its words mean" in asked:
     known = re.search(r"(c\\d+) \\[[^\\]]*a definition of", asked)
     out = {"messages": [{"action": "define", "concept": "Centre", "text": "Un centre est un lieu où l’on se rencontre" if not known else "Un centre est un lieu où l’on travaille"}]
@@ -22,7 +23,7 @@ elif "ends now" in asked:
     air, shops = c["L’air du centre serait plus sain"], c["Les commerces perdraient des clients"]
     out = {"conclusion": "Tout dépend des commerces.", "agreed": [{"text": "Le centre compte pour tous.", "by": [air, shops]}, {"text": "La voiture est finie.", "by": [air]}],
            "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "unanswered": [air, shops, thesis[1]]}
-elif "You are FOR" in asked: out = said("L’air du centre serait plus sain") if "plus sain" not in asked else {"messages": [], "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
+elif "You are FOR" in asked: out = said("L’air du centre serait plus sain, " * 10) if "plus sain" not in asked else {"messages": [], "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
 elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
     *({"action": "object", "target": thesis[1], "text": f"Objection {i}"} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
 else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "answer": "Il faut un péage urbain", "done": False}

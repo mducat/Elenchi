@@ -45,6 +45,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0038` | Whether a camp joined an exchange that was over, which goes on for it |
 | `0039` | The turn that stays with who writes it when a camp joins |
 | `0040` | What the moderator of an exchange asks of one side |
+| `0041` | The sub-questions of a debate: those opened, which are debates with a `parent_id`, those proposed, and when a summary took them up |
 | `0042` | The connectors linked to accounts, and where an exchange was asked to run |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not

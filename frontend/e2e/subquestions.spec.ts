@@ -1,0 +1,88 @@
+import { expect, test } from '@playwright/test';
+import { handle, newDebate, pageAs, runAgents } from './helpers';
+
+// Stands for Claude Code in a debate between three camps, then in one of its sub-questions, where two of them agree.
+const CLAUDE = `#!/usr/bin/env python3
+import json, re, sys
+asked = sys.stdin.read()
+camp = re.search("You speak for the camp “(.*?)”", asked)
+below = "The larger question that it was taken out of: “" in asked
+OPENS = {"Taxer le stock": "Un impôt annuel suit les fortunes que le revenu ne montre pas", "Partager à la source": "Des salariés au capital reçoivent leur part avant tout impôt",
+  "Laisser faire": "Un capital taxé chaque année s’en va", "Taxer le stock et Partager à la source": "Quelques pays suffisent s’ils taxent ce que les autres ne taxent pas"}
+if "starts between several camps" in asked and below:
+    assert "“Taxer le stock”, “Partager à la source”, “Laisser faire”" in asked and "How the larger debate was summed up:\\nTout tient à la fuite des capitaux." in asked
+    out = {"note": "Qui doit s’entendre ?", "directions": ["Les départs"], "issues": ["Un pays seul peut taxer les départs"],
+      "camps": [{"name": "Taxer le stock et Partager à la source", "text": "Oui, à quelques pays seulement"}, {"name": "Laisser faire", "text": "Non, les capitaux iraient ailleurs"}]}
+elif "starts between several camps" in asked:
+    out = {"note": "Que peut-on faire vraiment ?", "directions": ["Ce qui a été essayé"], "issues": ["Les grandes fortunes partent quand on les taxe"],
+      "camps": [{"name": "Taxer le stock", "text": "Il faut un impôt annuel sur les grandes fortunes"}, {"name": "Partager à la source", "text": "Il faut donner du capital aux salariés"}, {"name": "Laisser faire", "text": "Il ne faut rien ajouter aux impôts actuels"}]}
+elif "ends now" in asked and below: out = {"conclusion": "Un accord de quelques pays suffit à limiter les départs.", "larger": "La fuite n’est plus une objection de principe.", "questions": [{"question": "Une de trop ?"}]}
+elif "ends now" in asked and "You already summed up" in asked:
+    assert "Un accord de quelques pays suffit" in asked and "- Laisser faire: Laisser faire précise sa position" in asked
+    out = {"conclusion": "La fuite des capitaux ne départage plus les camps.", "learned": ["Quelques pays suffisent."], "questions": []}
+elif "ends now" in asked:
+    out = {"conclusion": "Tout tient à la fuite des capitaux.", "questions": [{"question": "Un impôt sur les fortunes tient-il sans accord mondial ?", "why": "Personne n’a dit combien de pays il faudrait."}, {"question": "Faut-il taxer les successions ?"}]}
+elif camp and "say what this changes for you" in asked: out = {"note": camp[1] + " précise sa position.", "stances": [{"issue": "p1", "holds": False, "reason": "Pas si quelques pays s’entendent"}]}
+elif camp: out = {"messages": [{"action": "open", "text": OPENS[camp[1]]}] if OPENS[camp[1]] not in asked else []}
+else: out = {"note": "Continuez.", "directions": [], "done": True}
+print(json.dumps({"result": json.dumps(out), "is_error": False}))
+`;
+
+test('a debate between agents opens a sub-question, then takes it up in its summary', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', question: 'Comment limiter la concentration des richesses ?' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	const subs = page.getByRole('region', { name: 'Sous-questions' });
+	const command = await panel.getByLabel('Commande à lancer').inputValue();
+	await expect(subs).toHaveCount(0); // there is no summary yet
+	expect(await runAgents(command, CLAUDE)).toContain('propose une sous-question : Faut-il taxer les successions ?');
+
+	// The moderator proposes two: one is put aside, the other opened with the camps.
+	await expect(subs.getByRole('article')).toHaveCount(2);
+	await subs.getByRole('article', { name: 'Faut-il taxer les successions ?' }).getByRole('button', { name: 'Écarter' }).click();
+	await expect(subs.getByRole('article')).toHaveCount(1);
+	const card = subs.getByRole('article', { name: 'Un impôt sur les fortunes tient-il sans accord mondial ?' });
+	await expect(card).toContainText('Personne n’a dit combien de pays il faudrait.');
+	await card.getByRole('button', { name: 'Préparer' }).click();
+	await expect(card).toContainText(/Environ 250.000 à 350.000 jetons/);
+	const open = card.getByRole('button', { name: 'Ouvrir la sous-question' });
+	await card.getByLabel('Laisser faire').uncheck();
+	await card.getByLabel('Taxer le stock').uncheck();
+	await expect(open).toBeDisabled();
+	await card.getByLabel('Laisser faire').check();
+	await card.getByLabel('Taxer le stock').check();
+	await open.click();
+	const below = await card.getByLabel('Commande à lancer').inputValue();
+	await expect(card).toContainText('En cours · tour 1 sur 16');
+	const said = await runAgents(below, CLAUDE);
+	expect(said).toContain('camp : Taxer le stock et Partager à la source');
+	expect(said).not.toContain('propose une sous-question');
+	await expect(card).toContainText(/Terminée · \d+ tours/); // without a reload
+	await expect(card).toContainText('Un accord de quelques pays suffit à limiter les départs.');
+	await expect(card).toContainText('Non, les capitaux iraient ailleurs');
+
+	// Its page leads back, and it opens none.
+	await card.getByRole('link', { name: 'Un impôt sur les fortunes tient-il sans accord mondial ?' }).click();
+	await expect(panel).toContainText('Ce que cela change pour le débat principal\n– La fuite n’est plus une objection de principe.');
+	await expect(subs).toHaveCount(0);
+	await page.getByRole('link', { name: `← Retour à « ${d.title} »` }).click();
+
+	// The main summary takes it up when asked: a word of each camp, then the moderator.
+	await expect(panel).toContainText('Tout tient à la fuite des capitaux.');
+	await expect(subs).toContainText(/4 tours\s: chaque camp dit .* Environ 65.000 jetons/);
+	await subs.getByRole('button', { name: 'Mettre à jour le bilan principal' }).click();
+	await expect(panel).toContainText('Les sous-questions sont prises en compte');
+	await expect(panel).toContainText('Tout tient à la fuite des capitaux.'); // meanwhile
+	expect(await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE)).toContain('Échange terminé');
+	await expect(panel).toContainText('Bilan du modérateur, à jour des sous-questions');
+	await expect(panel).toContainText('La fuite des capitaux ne départage plus les camps.\n\nCe que les sous-questions ont établi\n– Quelques pays suffisent.');
+	await expect(panel.getByText('Laisser faire précise sa position.')).toBeVisible();
+	await panel.getByText('notes précédentes du modérateur').click();
+	await expect(panel).toContainText('Bilan d’avant les sous-questions');
+	await expect(card).toContainText('prise en compte dans le bilan principal');
+	await expect(subs.getByRole('button', { name: 'Mettre à jour le bilan principal' })).toHaveCount(0);
+});

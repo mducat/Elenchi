@@ -1,10 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { chmodSync, cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
-import { api, handle, newDebate, pageAs } from './helpers';
+import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
 // Stands for Claude Code: it reads the instructions of each role, and answers like a model would.
 const CLAUDE = `#!/usr/bin/env python3
@@ -35,14 +34,6 @@ else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"],
 print(json.dumps({"result": "Voici :\\n" + json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
 
-/** Runs the command that a page gives, with a program that stands for Claude Code. Gives what it prints. */
-async function run(command: string, program: string) {
-	const claude = join(mkdtempSync(join(tmpdir(), 'claude-')), 'claude');
-	writeFileSync(claude, program);
-	chmodSync(claude, 0o755);
-	return (await promisify(execFile)('python3', [...command.split(' ').slice(1), '--claude', claude], { cwd: '..' })).stdout;
-}
-
 test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', defining: true });
@@ -55,7 +46,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await expect(panel).toContainText('Tour 1 sur 24 : à l’agent modérateur de parler.');
 
 	const args = command.split(' ').slice(1);
-	const stdout = await run(command, CLAUDE);
+	const stdout = await runAgents(command, CLAUDE);
 	expect(stdout).toContain('Échange terminé');
 	const log = readFileSync(stdout.match(/Journal : (.*)/)![1], 'utf8');
 	expect(log).toContain('## Tour 14 sur 24 : Modérateur');
@@ -161,7 +152,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const command = await panel.getByLabel('Commande à lancer').inputValue();
 	await expect(panel).toContainText('Tour 1 sur 40');
-	const said = await run(command, CAMPS);
+	const said = await runAgents(command, CAMPS);
 	expect(said).toContain('camp : Fonctionnalistes');
 	expect(said).toMatch(/Tour 11 .*aucune objection n’attend sa réponse.*Tour 12 .*Tout tient à ce qu’on ressent/s); // closed by the moderator: last words, then the summary
 	expect(said).toContain('propose un camp de plus : Panpsychistes');
@@ -198,7 +189,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await free.getByRole('button', { name: 'Confier ce camp à un agent' }).click();
 	const again = await page.getByLabel('Commande à lancer').inputValue();
 	expect(again).not.toBe(command);
-	expect(await run(again, CAMPS)).toMatch(/Tour 13 sur 30 : Panpsychistes\s+\+ Rien ne naît de ce qui n’en contient aucune trace/); // it speaks first
+	expect(await runAgents(again, CAMPS)).toMatch(/Tour 13 sur 30 : Panpsychistes\s+\+ Rien ne naît de ce qui n’en contient aucune trace/); // it speaks first
 	await page.reload();
 	await expect(table.getByRole('columnheader')).toHaveText(['Point en jeu', 'Dualistes', 'Matérialistes', 'Fonctionnalistes', 'Panpsychistes']);
 	await expect(pairs.getByRole('button')).toHaveCount(6);

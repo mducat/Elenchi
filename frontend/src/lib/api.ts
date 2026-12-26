@@ -7,7 +7,7 @@ import type {
 	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmConnector, LlmKey, LlmProposal, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { Participants } from './types';
 import type { Theme } from './themes';
@@ -156,6 +156,12 @@ export const api = {
 	joinExchange: (id: string, exchange: string, b: { proposed: number } | { camp: { name: string; text: string } }) =>
 		request<{ exchange: Exchange; secret?: string }>('POST', `/debates/${id}/exchanges/${exchange}/camps`, b, false),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),
+	subQuestions: (id: string) => request<SubQuestions>('GET', `/debates/${id}/subquestions`),
+	/** Its agents start with startExchange, like those of any debate. */
+	openSubQuestion: (id: string, b: { question: string; proposed?: string; camps?: string[] }) => request<Debate>('POST', `/debates/${id}/subquestions`, b),
+	dismissSubQuestion: (id: string, question: string) => request<void>('POST', `/debates/${id}/subquestions/${question}/dismiss`),
+	/** The exchange goes on, with that secret, until its summary took up the sub-questions. */
+	updateSummary: (id: string, exchange: string) => request<{ exchange: Exchange; secret: string }>('POST', `/debates/${id}/exchanges/${exchange}/update`, undefined, false),
 	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),
 	reviewDeduction: (id: string, b: { key: string; accept: boolean; text?: string }) =>
 		request<{ statement_id?: string; inference_id?: string }>('POST', `/debates/${id}/deductions/review`, b),

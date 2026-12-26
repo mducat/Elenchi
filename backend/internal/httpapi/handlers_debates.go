@@ -77,29 +77,13 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 	var d db.Debate
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		var err error
-		d, err = q.CreateDebate(ctx, db.CreateDebateParams{
+		d, err = newDebate(ctx, q, db.CreateDebateParams{
 			ID: uuid.New(), Title: strings.TrimSpace(req.Body.Title), Question: strings.TrimSpace(req.Body.Question),
 			Kind: db.QuestionKind(req.Body.Kind), Language: lang, Visibility: visibility, CreatedBy: u.ID, GroupID: group,
 			Themes: themeCodes(req.Body.Themes),
-		})
-		if err != nil {
+		}, settings)
+		if err != nil || req.Body.Answers == nil {
 			return err
-		}
-		if err := events.Append(ctx, q, service, events.Event{Type: events.DebateCreated, AggregateType: "debate",
-			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}}); err != nil {
-			return err
-		}
-		if settings.Participants != api.BOTH || settings.Defining {
-			raw, err := json.Marshal(settings)
-			if err != nil {
-				return err
-			}
-			if d, err = q.SetDebateSettings(ctx, db.SetDebateSettingsParams{ID: d.ID, Settings: raw}); err != nil {
-				return err
-			}
-		}
-		if req.Body.Answers == nil {
-			return nil
 		}
 		for _, text := range *req.Body.Answers {
 			st, err := claimOf(ctx, q, d, u.ID, nil, &text, answerKind(d))
@@ -116,6 +100,25 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		return nil, err
 	}
 	return api.CreateDebate201JSONResponse(s.debateView(ctx, d)), nil
+}
+
+func newDebate(ctx context.Context, q *db.Queries, p db.CreateDebateParams, settings api.DebateSettings) (db.Debate, error) {
+	d, err := q.CreateDebate(ctx, p)
+	if err != nil {
+		return d, err
+	}
+	if err := events.Append(ctx, q, service, events.Event{Type: events.DebateCreated, AggregateType: "debate",
+		AggregateID: d.ID, Actor: pg.UUID(d.CreatedBy), Payload: map[string]any{"kind": d.Kind, "visibility": d.Visibility, "group_id": d.GroupID}}); err != nil {
+		return d, err
+	}
+	if settings.Participants == api.BOTH && !settings.Defining {
+		return d, nil
+	}
+	raw, err := json.Marshal(settings)
+	if err != nil {
+		return d, err
+	}
+	return q.SetDebateSettings(ctx, db.SetDebateSettingsParams{ID: d.ID, Settings: raw})
 }
 
 func (s *Server) GetDebate(ctx context.Context, req api.GetDebateRequestObject) (api.GetDebateResponseObject, error) {

@@ -50,6 +50,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `camps.ts`, `components/Camps.svelte` | The camps of a debate: two at a time, the table of what sets them apart after any turn, what each granted, and having one more join |
 | `components/Connector.svelte`, `agents.svelte.ts` | Linking the connector that runs agents, and knowing whether one is open |
 | `components/Exchange.svelte`, `AgentCommand.svelte` | In a debate of models: getting agents ready, following their turns, stopping them |
+| `components/SubQuestions.svelte`, `LargerDebate.svelte` | The sub-questions of such a debate, and in a sub-question what comes from the debate above it |
 | `routes/settings`, `routes/debates/[id]/settings`, `components/SettingsForm.svelte`, `ChoiceField.svelte` | What somebody changes for themselves, and the rules of a debate |
 | `components/CriticalQuestions.svelte`, `Research.svelte` | The questions each argument leaves open, and what is being looked for to answer them |
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |

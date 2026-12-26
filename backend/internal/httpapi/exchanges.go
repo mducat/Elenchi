@@ -359,6 +359,10 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
 			Turns: []api.LLMTurn{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt)}
+		if x.UpdatesAfter.Valid {
+			after := int(x.UpdatesAfter.Int32)
+			v.UpdatesAfter = &after
+		}
 		if !r.OwnerDeletedAt.Valid {
 			v.By = &r.Handle
 		}
@@ -546,7 +550,7 @@ func (s *Server) myExchange(ctx context.Context) (api.LLMExchange, error) {
 		return api.LLMExchange{}, err
 	}
 	at := slices.IndexFunc(all, func(v api.LLMExchange) bool { return v.Id == x.ID })
-	return all[at], nil
+	return all[at], s.withSubQuestions(ctx, d, &all[at])
 }
 
 func (s *Server) GetMyExchange(ctx context.Context, _ api.GetMyExchangeRequestObject) (api.GetMyExchangeResponseObject, error) {
@@ -577,8 +581,13 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		}
 		moderates := t.next.Role == api.RoleModerator
 		note, done := pgtype.Text{}, moderates && req.Body.Done != nil && *req.Body.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
-		if moderates && req.Body.Note != nil {
+		if (moderates || t.exchange.UpdatesAfter.Valid) && req.Body.Note != nil {
 			note = pg.Text(strings.TrimSpace(*req.Body.Note))
+		}
+		if moderates && t.next.Last && req.Body.Questions != nil {
+			if err := proposeSubQuestions(ctx, q, d, *req.Body.Questions); err != nil {
+				return err
+			}
 		}
 		directions := []string{}
 		if moderates && req.Body.Directions != nil {

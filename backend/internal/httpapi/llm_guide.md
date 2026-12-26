@@ -110,6 +110,13 @@ has it join or not, and three at most wait. A camp ends its turn with `stances`,
 not said or changed its mind, and in its `closing` turn also where it still stands, but for another reason or within
 limits that `reason` tells. `granted` and `step` work as above, between any two camps.
 
+A debate can have sub-questions, each a debate of its own. The moderator proposes some with its summary: `questions`,
+three at most, `{"question", "why"}`. `may_ask` says how many still can wait, `asked` which were opened or proposed. A
+person opens them. The exchange of a sub-question has a `parent`: the larger `question`, the `camps` that come from it,
+to name again with their answer to this one, what was `granted` there, and its `summary`. It proposes none.
+While `updates_after` is there and the exchange goes on, its summary, in that turn, is brought up to date with
+`sub_questions`: each side ends one turn with a `note` that says what they change for it, then the moderator sums up again.
+
 ## Linking a claim that is already there
 
 `unlinked` lists the claims that bear on no possible answer. To link one, propose its exact text: the

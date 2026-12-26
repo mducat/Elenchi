@@ -161,7 +161,7 @@ paths:
               required: [number]
               properties:
                 number: {type: integer, description: 'The turn that ends, so that sending this twice ends one turn'}
-                note: {type: string, maxLength: 15000, description: 'MODERATOR only: what it asks of the two others, or its summary'}
+                note: {type: string, maxLength: 15000, description: 'What the MODERATOR asks of the two others, or its summary. From a side, only while the summary is brought up to date: what the sub-questions change for it'}
                 directions:
                   type: array
                   maxItems: 6
@@ -204,6 +204,13 @@ paths:
                     MODERATOR only: clearer words for the question or for an answer of the debate, which a
                     person takes up or not. They replace those that the exchange proposed before.
                   items: {$ref: '#/components/schemas/ProposedWording'}
+                questions:
+                  type: array
+                  maxItems: 3
+                  items: {$ref: '#/components/schemas/SubQuestionCreate'}
+                  description: |
+                    MODERATOR only, in its last turn: questions that deserve a debate of their own. A person opens
+                    them or not, and three at most wait. Left out in a debate that is itself a sub-question.
                 done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring. Each side has a last word, then the moderator sums up'}
       responses:
         '200':
@@ -337,6 +344,84 @@ paths:
                 properties:
                   exchange: {$ref: '#/components/schemas/LLMExchange'}
                   secret: {type: string, description: 'Only when the exchange was over. Given this once'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/exchanges/{exchangeId}/update:
+    post:
+      operationId: updateSummary
+      tags: [llm]
+      description: |
+        Has the latest exchange, once over, take up what the sub-questions came to since its summary: each side says in
+        one turn what they change for it, then the moderator sums up again. For whoever may stop it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: It goes on. The secret is given this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange, secret]
+                properties:
+                  exchange: {$ref: '#/components/schemas/LLMExchange'}
+                  secret: {type: string}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/subquestions:
+    get:
+      operationId: listSubQuestions
+      tags: [llm]
+      description: The sub-questions of a debate of models, those opened and those that its moderator proposes.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The sub-questions, oldest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SubQuestions'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: openSubQuestion
+      tags: [llm]
+      description: |
+        Opens a sub-question: a debate of models of its own, attached to this one, in which the camps chosen answer
+        it. Its agents start like those of any debate. A sub-question has none of its own.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string, minLength: 3, maxLength: 1000}
+                proposed: {type: string, format: uuid, description: 'The one proposed that this opens, maybe in other words'}
+                camps:
+                  type: array
+                  maxItems: 4
+                  items: {type: string, maxLength: 80}
+                  description: 'Names of the camps of this debate that take part, two at least. Without them, the moderator names camps'
+      responses:
+        '201':
+          description: Open
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/subquestions/{questionId}/dismiss:
+    post:
+      operationId: dismissSubQuestion
+      tags: [llm]
+      description: Puts aside a sub-question that the moderator proposed. It is not proposed again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: questionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Put aside}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/llm-proposals:
@@ -2950,6 +3035,7 @@ components:
         group_id: {type: string, format: uuid, description: The group that runs (and moderates) the debate}
         group_name: {type: string}
         my_group_role: {type: string, description: The viewer's role in that group, when a member}
+        parent: {$ref: '#/components/schemas/DebateRef', description: 'The debate that this one is a sub-question of'}
         concluded_at: {type: string, format: date-time, description: 'Since when nothing changes in the debate, until somebody reopens it'}
         can_conclude: {type: boolean, description: The viewer may conclude the debate}
         can_reopen: {type: boolean, description: The viewer may reopen it once it is concluded}
@@ -3482,7 +3568,7 @@ components:
       type: object
       required: [name, text]
       properties:
-        name: {type: string, minLength: 2, maxLength: 40, description: 'How a reader calls those who think so, like "Dualists"'}
+        name: {type: string, minLength: 2, maxLength: 80, description: 'How a reader calls those who think so, like "Dualists"'}
         text: {type: string, minLength: 3, maxLength: 500, description: 'The answer it defends: that of the debate with these words, or a new one'}
         why: {type: string, maxLength: 500, description: What the debate leaves open without it}
     LLMCamp:
@@ -3546,8 +3632,83 @@ components:
         more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}
         camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
         issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
+        updates_after: {type: integer, description: 'Once that many turns were over, its summary was brought up to date with the sub-questions: each side has one turn, then the moderator'}
+        parent: {$ref: '#/components/schemas/LLMParent'}
+        sub_questions:
+          type: array
+          items: {$ref: '#/components/schemas/LLMSubQuestion'}
+          description: 'For its agents: the sub-questions that the exchange takes up'
+        may_ask: {type: integer, description: 'For its agents: how many sub-questions the moderator can propose when it sums up'}
+        asked: {type: array, items: {type: string}, description: 'For its agents: the sub-questions that were opened or proposed already'}
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
+    LLMParent:
+      type: object
+      description: 'For the agents of a sub-question: the debate that it comes from'
+      required: [question, camps, granted]
+      properties:
+        question: {type: string}
+        camps: {type: array, items: {$ref: '#/components/schemas/CampAnswer'}, description: 'The camps that are taken up, with their answer there'}
+        granted: {type: array, items: {$ref: '#/components/schemas/LLMGrantedBy'}, description: 'What camps granted to others there'}
+        summary: {type: string, description: The last summary of its moderator}
+    LLMGrantedBy:
+      type: object
+      required: [text, by]
+      properties:
+        text: {type: string}
+        by: {type: array, items: {type: string}, description: 'Who granted it: camps, FOR or AGAINST'}
+    LLMSubQuestion:
+      type: object
+      required: [question, camps, summary]
+      properties:
+        question: {type: string}
+        camps: {type: array, items: {$ref: '#/components/schemas/CampAnswer'}}
+        summary: {type: string}
+    CampAnswer:
+      type: object
+      required: [name, text]
+      properties:
+        name: {type: string}
+        text: {type: string}
+    SubQuestionCreate:
+      type: object
+      required: [question]
+      properties:
+        question: {type: string, minLength: 3, maxLength: 300}
+        why: {type: string, maxLength: 500, description: What the debate leaves open without it}
+    SubQuestions:
+      type: object
+      required: [opened, proposed, camps, can_open, can_update]
+      properties:
+        opened: {type: array, items: {$ref: '#/components/schemas/SubQuestion'}}
+        proposed: {type: array, items: {$ref: '#/components/schemas/ProposedSubQuestion'}, description: 'By the moderator. A person opens them or not'}
+        camps: {type: array, items: {type: string}, description: 'The camps that a sub-question can take up'}
+        can_open: {type: boolean, description: 'The caller may open one, or put aside one proposed'}
+        can_update: {type: boolean, description: 'The caller may have the summary take up those that ended since'}
+        update_turns: {type: integer, description: 'With can_update: how many turns that takes'}
+    ProposedSubQuestion:
+      type: object
+      required: [id, question]
+      properties:
+        id: {type: string, format: uuid}
+        question: {type: string}
+        why: {type: string}
+    SubQuestion:
+      type: object
+      required: [id, question, camps, state, turns, counted]
+      properties:
+        id: {type: string, format: uuid, description: The debate}
+        question: {type: string}
+        camps: {type: array, items: {$ref: '#/components/schemas/CampAnswer'}}
+        state:
+          type: string
+          enum: [WAITING, RUNNING, OVER, STOPPED]
+          x-enum-varnames: [SubWaiting, SubRunning, SubOver, SubStopped]
+          description: 'WAITING: no agent was got ready yet. STOPPED: before a summary'
+        turns: {type: integer, description: How many are over}
+        max_turns: {type: integer}
+        summary: {type: string, description: How the summary of its moderator starts}
+        counted: {type: boolean, description: The summary of the first debate took it up}
     LLMTurn:
       type: object
       required: [number, role, written, directions, asks, granted, created_at]

@@ -177,6 +177,7 @@ type campsView struct {
 		Number     int
 		Role, Camp string
 		Closing    bool
+		Last       bool
 	}
 	MaxTurns int  `json:"max_turns"`
 	CanJoin  bool `json:"can_join"`

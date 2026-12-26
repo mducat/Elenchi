@@ -20,6 +20,8 @@ export interface Debate {
 	/** What the reader may do in it; `can_set`: change its settings. */
 	can_conclude: boolean; can_reopen: boolean; can_choose_themes: boolean; can_reword: boolean; can_set: boolean;
 	settings: DebateSettings;
+	/** The debate that this one is a sub-question of. */
+	parent?: DebateRef;
 }
 
 /** RUNNERS: whoever opened the debate, the reviewers and the moderators of its group. */
@@ -197,7 +199,18 @@ export interface Exchange {
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
 	/** What sets the camps apart. `stances`: every one that they took, in order. */
 	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
+	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
+	updates_after?: number;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
+}
+/** The debates that were opened from a debate between agents, and those that its moderator proposes. */
+export interface SubQuestions {
+	/** `counted`: the summary of the first debate took it up. */
+	opened: { id: UUID; question: string; camps: { name: string; text: string }[]; state: 'WAITING' | 'RUNNING' | 'OVER' | 'STOPPED'; turns: number; max_turns?: number; summary?: string; counted: boolean }[];
+	proposed: { id: UUID; question: string; why?: string }[];
+	/** Those of the first debate that can come. */
+	camps: string[];
+	can_open: boolean; can_update: boolean; update_turns?: number;
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
 export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string }

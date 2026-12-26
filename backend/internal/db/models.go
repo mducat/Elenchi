@@ -1319,6 +1319,9 @@ type Debate struct {
 	ConcludedAt pgtype.Timestamptz `json:"concluded_at"`
 	Themes      []string           `json:"themes"`
 	Settings    json.RawMessage    `json:"settings"`
+	ParentID    uuid.NullUUID      `json:"parent_id"`
+	ParentCamps []string           `json:"parent_camps"`
+	CountedAt   pgtype.Timestamptz `json:"counted_at"`
 }
 
 type DebateAnswer struct {
@@ -1500,22 +1503,23 @@ type LlmConnector struct {
 }
 
 type LlmExchange struct {
-	ID          uuid.UUID          `json:"id"`
-	DebateID    uuid.UUID          `json:"debate_id"`
-	KeyID       uuid.UUID          `json:"key_id"`
-	StatementID uuid.NullUUID      `json:"statement_id"`
-	MaxTurns    int32              `json:"max_turns"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	EndedAt     pgtype.Timestamptz `json:"ended_at"`
-	EndReason   pgtype.Text        `json:"end_reason"`
-	Camps       bool               `json:"camps"`
-	ClosedBy    pgtype.Int4        `json:"closed_by"`
-	KeptTurn    pgtype.Int4        `json:"kept_turn"`
-	KeptBy      pgtype.Text        `json:"kept_by"`
-	ConnectorID uuid.NullUUID      `json:"connector_id"`
-	RunState    pgtype.Text        `json:"run_state"`
-	RunAskedAt  pgtype.Timestamptz `json:"run_asked_at"`
-	Halted      pgtype.Text        `json:"halted"`
+	ID           uuid.UUID          `json:"id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	KeyID        uuid.UUID          `json:"key_id"`
+	StatementID  uuid.NullUUID      `json:"statement_id"`
+	MaxTurns     int32              `json:"max_turns"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	EndedAt      pgtype.Timestamptz `json:"ended_at"`
+	EndReason    pgtype.Text        `json:"end_reason"`
+	Camps        bool               `json:"camps"`
+	ClosedBy     pgtype.Int4        `json:"closed_by"`
+	KeptTurn     pgtype.Int4        `json:"kept_turn"`
+	KeptBy       pgtype.Text        `json:"kept_by"`
+	UpdatesAfter pgtype.Int4        `json:"updates_after"`
+	ConnectorID  uuid.NullUUID      `json:"connector_id"`
+	RunState     pgtype.Text        `json:"run_state"`
+	RunAskedAt   pgtype.Timestamptz `json:"run_asked_at"`
+	Halted       pgtype.Text        `json:"halted"`
 }
 
 type LlmIssue struct {
@@ -1773,6 +1777,16 @@ type StatementSource struct {
 	IndependenceGroup pgtype.Text        `json:"independence_group"`
 	CreatedBy         uuid.NullUUID      `json:"created_by"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+}
+
+type SubQuestion struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	Question    string             `json:"question"`
+	Why         pgtype.Text        `json:"why"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	DismissedAt pgtype.Timestamptz `json:"dismissed_at"`
+	OpenedAs    uuid.NullUUID      `json:"opened_as"`
 }
 
 type Suggestion struct {

@@ -1,3 +1,8 @@
+import { execFile } from 'node:child_process';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 
 export const ADMIN = process.env.E2E_ADMIN ?? 'e2eadmin';
@@ -37,4 +42,12 @@ export async function newDebate(request: APIRequestContext, who: string, extra: 
 		title, question: `${title} — should we?`, kind: 'DELIBERATION', language: 'en', ...extra
 	});
 	return d;
+}
+
+/** Runs the command that a page gives, with a program that stands for Claude Code. Gives what it prints. */
+export async function runAgents(command: string, program: string) {
+	const claude = join(mkdtempSync(join(tmpdir(), 'claude-')), 'claude');
+	writeFileSync(claude, program);
+	chmodSync(claude, 0o755);
+	return (await promisify(execFile)('python3', [...command.split(' ').slice(1), '--claude', claude], { cwd: '..' })).stdout;
 }

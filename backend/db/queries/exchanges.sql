@@ -59,7 +59,7 @@ UPDATE llm_exchange SET closed_by = $2 WHERE id = $1;
 -- name: ExtendExchange :exec
 -- It goes on again if it was over, or closing. The turn in progress, if any, stays the one of who writes it.
 -- Where it ran is forgotten if it was over: somebody has to run it again.
-UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL,
+UPDATE llm_exchange SET max_turns = $2, kept_turn = $3, kept_by = $4, ended_at = NULL, end_reason = NULL, closed_by = NULL, updates_after = NULL,
   connector_id = CASE WHEN ended_at IS NULL THEN connector_id END, run_state = CASE WHEN ended_at IS NULL THEN run_state END
 WHERE id = $1;
 

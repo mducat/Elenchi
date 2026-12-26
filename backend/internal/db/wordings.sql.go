@@ -300,7 +300,7 @@ func (q *Queries) ProposeWording(ctx context.Context, arg ProposeWordingParams) 
 }
 
 const setDebateQuestion = `-- name: SetDebateQuestion :one
-UPDATE debate SET question = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings
+UPDATE debate SET question = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at
 `
 
 type SetDebateQuestionParams struct {
@@ -324,6 +324,9 @@ func (q *Queries) SetDebateQuestion(ctx context.Context, arg SetDebateQuestionPa
 		&i.ConcludedAt,
 		&i.Themes,
 		&i.Settings,
+		&i.ParentID,
+		&i.ParentCamps,
+		&i.CountedAt,
 	)
 	return i, err
 }

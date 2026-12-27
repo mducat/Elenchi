@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -454,11 +455,16 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 			out.Arguments = append(out.Arguments, a)
 		}
 	}
+	types, err := s.typesOf(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range snap.Conflicts {
 		if kept(c.Status) {
 			out.Objections = append(out.Objections, api.LLMObjection{Id: uuid.MustParse(c.ID), Reviewed: c.Status == "VALIDATED",
 				FromClaim: idOrNil(c.SourceStatementID), FromArgument: idOrNil(c.SourceInferenceID),
-				AgainstClaim: idOrNil(c.TargetStatementID), AgainstArgument: idOrNil(c.TargetInferenceID)})
+				AgainstClaim: idOrNil(c.TargetStatementID), AgainstArgument: idOrNil(c.TargetInferenceID),
+				ObjectionType: typeOrNil(c.Type), Limit: types[c.ID].disputed(), TypeDecided: onlyTrue(types[c.ID].decided())})
 		}
 	}
 	out.Replies = append(out.Replies, o.replies...)
@@ -548,6 +554,14 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	if b.Assumes != nil {
 		if assumes = strings.TrimSpace(*b.Assumes); len([]rune(assumes)) < minProposal || b.Kind != api.LLMGapKindREASON || !among {
 			return p, errBadRequest("reason_assumes", "only a REASON, in a debate of models, tells what it takes for granted")
+		}
+	}
+	if b.ObjectionType != nil {
+		if !among || b.Kind != api.LLMGapKindOBJECTION && b.Kind != api.LLMGapKindREPLY {
+			return p, errBadRequest("objection_has_type", "only an OBJECTION or a REPLY, in a debate of models, has a type")
+		}
+		if err := knownType(*b.ObjectionType); err != nil {
+			return p, err
 		}
 	}
 	facts, err := startingFacts(ctx, q, d, b.Facts)
@@ -684,6 +698,12 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	}
 	if assumes != "" {
 		if err := assume(ctx, q, d, u, p, st, *link.InferenceId, assumes); err != nil {
+			return p, err
+		}
+	}
+	if b.ObjectionType != nil && link.ConflictId != nil {
+		if err := q.SayObjectionType(ctx, db.SayObjectionTypeParams{ID: uuid.New(), ConflictID: *link.ConflictId, SaidBy: string(api.SaidByAUTHOR),
+			Type: string(*b.ObjectionType), Side: pg.Text(cmp.Or(turn.camp().String, turn.stored().String)), CreatedBy: pg.UUID(u.ID)}); err != nil {
 			return p, err
 		}
 	}

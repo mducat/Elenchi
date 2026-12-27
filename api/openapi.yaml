@@ -342,6 +342,13 @@ paths:
                   maxItems: 8
                   items: {$ref: '#/components/schemas/FactCheckReply'}
                   description: 'FOR, AGAINST and CAMP only: what this side makes of facts that were checked. It answers each once'
+                objection_types:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMObjectionTypeCreate'}
+                  description: |
+                    From a side: the objections to its own claims that it holds to be only a LIMIT, which it recognises in `reason`.
+                    From the MODERATOR: its decision on those that a side disputes so.
                 exclusions:
                   type: array
                   maxItems: 15
@@ -3048,6 +3055,24 @@ paths:
               schema: {$ref: '#/components/schemas/Conflict'}
         default: {$ref: '#/components/responses/Error'}
 
+  /conflicts/{conflictId}/type:
+    post:
+      operationId: sayObjectionType
+      tags: [conflicts]
+      description: |
+        Says what an objection does. Its author can always, but for making it stronger again once it was decided. Whoever wrote the
+        target can only say, once, that it is a LIMIT, and recognise it in `reason`: this changes nothing until the author agrees or
+        somebody else who can review decides.
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ObjectionTypeCreate'}
+      responses:
+        '204': {description: Said}
+        default: {$ref: '#/components/responses/Error'}
+
   /conflicts/{conflictId}/appeal:
     post:
       operationId: appealConflict
@@ -4944,6 +4969,9 @@ components:
         against_claim: {type: string, format: uuid}
         against_argument: {type: string, format: uuid}
         reviewed: {type: boolean}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        limit: {type: string, description: 'What whoever wrote the target recognises as a limit, while nobody decided whether the objection is only that'}
+        type_decided: {type: boolean, description: 'Somebody else than the two parties decided its type, which its target can no longer dispute'}
     LLMDebateList:
       type: object
       required: [items]
@@ -5034,6 +5062,7 @@ components:
         words: {$ref: '#/components/schemas/ClaimRef'}
         text: {type: string, description: What the thesis says from there on}
         person: {type: boolean, description: A person took it}
+        reply_type: {allOf: [{$ref: '#/components/schemas/ObjectionType'}], description: What the reply does to the objection}
         granted: {type: string, description: What the objection was right about}
         shifts:
           type: array
@@ -5065,6 +5094,7 @@ components:
         thesis: {type: string, format: uuid, description: 'The thesis that it comes from: the claim itself, or the one that the claim is a step of'}
         step: {type: integer, description: 'Which step of that thesis it is, from 1; none when it is how the thesis started'}
         model: {type: string}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
     LLMConcept:
       type: object
       required: [id, name, meanings]
@@ -5118,6 +5148,7 @@ components:
             With a REASON, in a debate of models: one claim that this reason takes for granted, without which it would not back its
             target. It becomes a second premise, that others can object to: once it is refuted, the reason no longer counts.
         step: {$ref: '#/components/schemas/LLMStepCreate'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
         turn: {type: integer, description: 'In an exchange, the number of the turn that this is written for: refused once it is over'}
         quotes:
           type: array
@@ -5593,6 +5624,7 @@ components:
         by: {type: string, description: 'FOR, AGAINST or the name of a camp'}
         thesis: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: The thesis of this side that it aims at}
         concept: {type: string, description: 'The word that `thesis` defines, if it is a definition: answered without a `step`'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
     PersonThesis:
       type: object
       required: [claim, by, worn]
@@ -6312,6 +6344,7 @@ components:
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
         author: {type: string}
         state: {$ref: '#/components/schemas/MoveState'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
     NewPrediction:
       type: object
       required: [past, measure, unit, margin, due, void_if]
@@ -6749,14 +6782,51 @@ components:
         from: {type: string, format: uuid}
         to: {type: string, format: uuid}
         assumed: {type: boolean, description: The argument takes it for granted (REASON only)}
+        limits: {type: boolean, description: 'The objection leaves its target standing, with a limit: it says no more, or what replies to it only limits it'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
     AnswerStanding:
       type: string
       enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]
       description: UNARGUED has no reviewed argument and no objection that holds
     MoveState:
       type: string
-      enum: [HOLDS, UNDECIDED, PENDING, DEFEATED]
-      description: PENDING awaits review and does not count yet
+      enum: [HOLDS, LIMITS, UNDECIDED, PENDING, DEFEATED]
+      description: PENDING awaits review and does not count yet. LIMITS is an objection that leaves its target standing, with a limit
+    ObjectionType:
+      type: string
+      enum: [CONTRADICTION, DOUBT, LIMIT]
+      x-enum-varnames: [ObjectionCONTRADICTION, ObjectionDOUBT, ObjectionLIMIT]
+      description: |
+        What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+        shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+    ObjectionTypeSaid:
+      type: object
+      description: What somebody said that an objection does
+      required: [said_by, type, created_at]
+      properties:
+        said_by:
+          type: string
+          enum: [AUTHOR, TARGET, ARBITER]
+          x-enum-varnames: [SaidByAUTHOR, SaidByTARGET, SaidByARBITER]
+          description: Whoever objects, whoever wrote the target, or a third party who decides between them
+        type: {$ref: '#/components/schemas/ObjectionType'}
+        reason: {type: string, description: 'The limit that TARGET recognises, or why ARBITER decided so'}
+        side: {type: string, description: 'In an exchange between agents: a role, or the name of a camp'}
+        by: {type: string, description: Handle of the person}
+        created_at: {type: string, format: date-time}
+    ObjectionTypeCreate:
+      type: object
+      required: [type]
+      properties:
+        type: {$ref: '#/components/schemas/ObjectionType'}
+        reason: {type: string, maxLength: 500, description: 'Needed from anybody but the author of the objection, 10 characters at least'}
+    LLMObjectionTypeCreate:
+      type: object
+      required: [objection, type, reason]
+      properties:
+        objection: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/ObjectionType'}
+        reason: {type: string, minLength: 3, maxLength: 500}
     ClaimRef:
       type: object
       required: [id, text]
@@ -7361,6 +7431,7 @@ components:
         target_statement_id: {type: string, format: uuid}
         target_inference_id: {type: string, format: uuid}
         rationale: {type: string, maxLength: 2000}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
         critical_question_id: {type: string, format: uuid}
 
     CriticalQuestion:
@@ -7499,7 +7570,7 @@ components:
       type: object
       required: [tone, segments]
       properties:
-        tone: {type: string, enum: [neutral, stands, fails, undecided, agreed, disputed, pending, missing]}
+        tone: {type: string, enum: [neutral, stands, fails, undecided, agreed, disputed, limit, pending, missing]}
         segments:
           type: array
           items: {$ref: '#/components/schemas/SummarySegment'}
@@ -7507,7 +7578,7 @@ components:
       type: object
       required: [key, title, items, more]
       properties:
-        key: {type: string, enum: [claims, agreed, disputed, missing]}
+        key: {type: string, enum: [claims, agreed, disputed, limits, missing]}
         title: {type: string}
         items:
           type: array
@@ -7628,6 +7699,7 @@ components:
           description: REPLY answers a question asked about the reasoning; CONCEDED grants its point
         id: {type: string, format: uuid, description: 'Of the argument, the objection or the question'}
         state: {$ref: '#/components/schemas/MoveState'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
         nature:
           type: string
           enum: [EMPIRICAL, INFERENTIAL, AXIOLOGICAL, DEFINITIONAL]
@@ -7688,6 +7760,8 @@ components:
         created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE), or said that two claims are the same (DUPLICATE_OF)'}
         former: {type: string, description: 'What the target said when this was written, if it was reworded since (HAS_CONCLUSION and objections)'}
         rationale: {type: string, description: 'Why it is an objection, in the words of its author (objections only)'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        types: {type: array, description: 'What was said of its type, oldest first (objections only). TARGET disputes it until ARBITER decides', items: {$ref: '#/components/schemas/ObjectionTypeSaid'}}
         reviews:
           type: array
           description: 'The decisions on the objection, oldest first, or the last one on two claims being the same'

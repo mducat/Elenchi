@@ -66,6 +66,17 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		return nil, err
 	}
 
+	said, err := q.ListObjectionTypes(ctx, debateID)
+	if err != nil {
+		return nil, err
+	}
+	types := map[uuid.UUID]string{}
+	for _, t := range said {
+		if t.ObjectionType.SaidBy != "TARGET" { // disputed only, until somebody else decides
+			types[t.ObjectionType.ConflictID] = t.ObjectionType.Type
+		}
+	}
+
 	// Collect every referenced statement id and resolve to current versions.
 	var refs []uuid.UUID
 	for _, i := range infs {
@@ -194,7 +205,7 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		}
 	}
 	for _, c := range confs {
-		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind), Answered: slices.Contains(steps, c.ID)}
+		sc := snapshot.Conflict{ID: c.ID.String(), Kind: string(c.Kind), Answered: slices.Contains(steps, c.ID), Type: types[c.ID]}
 		if c.SourceInferenceID.Valid {
 			sc.SourceInferenceID = c.SourceInferenceID.UUID.String()
 		}

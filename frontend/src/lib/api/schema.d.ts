@@ -2446,6 +2446,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conflicts/{conflictId}/type": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Says what an objection does. Its author can always, but for making it stronger again once it was decided. Whoever wrote the
+         *     target can only say, once, that it is a LIMIT, and recognise it in `reason`: this changes nothing until the author agrees or
+         *     somebody else who can review decides.
+         */
+        post: operations["sayObjectionType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conflicts/{conflictId}/appeal": {
         parameters: {
             query?: never;
@@ -4163,6 +4184,11 @@ export interface components {
             /** Format: uuid */
             against_argument?: string;
             reviewed: boolean;
+            objection_type?: components["schemas"]["ObjectionType"];
+            /** @description What whoever wrote the target recognises as a limit, while nobody decided whether the objection is only that */
+            limit?: string;
+            /** @description Somebody else than the two parties decided its type, which its target can no longer dispute */
+            type_decided?: boolean;
         };
         LLMDebateList: {
             items: components["schemas"]["LLMDebateItem"][];
@@ -4232,6 +4258,8 @@ export interface components {
             text: string;
             /** @description A person took it */
             person: boolean;
+            /** @description What the reply does to the objection */
+            reply_type?: components["schemas"]["ObjectionType"];
             /** @description What the objection was right about */
             granted?: string;
             /** @description How the thesis moved from its last wording, by the words that show it. A reading to check, in a French debate only; none when the words do not tell */
@@ -4280,6 +4308,7 @@ export interface components {
             /** @description Which step of that thesis it is, from 1; none when it is how the thesis started */
             step?: number;
             model?: string;
+            objection_type?: components["schemas"]["ObjectionType"];
         };
         LLMConcept: {
             /** Format: uuid */
@@ -4344,6 +4373,7 @@ export interface components {
              */
             assumes?: string;
             step?: components["schemas"]["LLMStepCreate"];
+            objection_type?: components["schemas"]["ObjectionType"];
             /** @description In an exchange, the number of the turn that this is written for: refused once it is over */
             turn?: number;
             /** @description In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word */
@@ -4881,6 +4911,7 @@ export interface components {
             thesis: components["schemas"]["ClaimRef"];
             /** @description The word that `thesis` defines, if it is a definition: answered without a `step` */
             concept?: string;
+            objection_type?: components["schemas"]["ObjectionType"];
         };
         PersonThesis: {
             claim: components["schemas"]["ClaimRef"];
@@ -5671,6 +5702,7 @@ export interface components {
             claims: components["schemas"]["ClaimRef"][];
             author?: string;
             state: components["schemas"]["MoveState"];
+            objection_type?: components["schemas"]["ObjectionType"];
         };
         NewPrediction: {
             /** @description Its date is over: every forecast gives the day and the page where it was published. Never changes */
@@ -6140,6 +6172,9 @@ export interface components {
             to: string;
             /** @description The argument takes it for granted (REASON only) */
             assumed?: boolean;
+            /** @description The objection leaves its target standing, with a limit: it says no more, or what replies to it only limits it */
+            limits?: boolean;
+            objection_type?: components["schemas"]["ObjectionType"];
         };
         /**
          * @description UNARGUED has no reviewed argument and no objection that holds
@@ -6147,10 +6182,44 @@ export interface components {
          */
         AnswerStanding: "UNARGUED" | "ACCEPTED" | "REJECTED" | "UNDECIDED";
         /**
-         * @description PENDING awaits review and does not count yet
+         * @description PENDING awaits review and does not count yet. LIMITS is an objection that leaves its target standing, with a limit
          * @enum {string}
          */
-        MoveState: "HOLDS" | "UNDECIDED" | "PENDING" | "DEFEATED";
+        MoveState: "HOLDS" | "LIMITS" | "UNDECIDED" | "PENDING" | "DEFEATED";
+        /**
+         * @description What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+         *     shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+         * @enum {string}
+         */
+        ObjectionType: "CONTRADICTION" | "DOUBT" | "LIMIT";
+        /** @description What somebody said that an objection does */
+        ObjectionTypeSaid: {
+            /**
+             * @description Whoever objects, whoever wrote the target, or a third party who decides between them
+             * @enum {string}
+             */
+            said_by: "AUTHOR" | "TARGET" | "ARBITER";
+            type: components["schemas"]["ObjectionType"];
+            /** @description The limit that TARGET recognises, or why ARBITER decided so */
+            reason?: string;
+            /** @description In an exchange between agents: a role, or the name of a camp */
+            side?: string;
+            /** @description Handle of the person */
+            by?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ObjectionTypeCreate: {
+            type: components["schemas"]["ObjectionType"];
+            /** @description Needed from anybody but the author of the objection, 10 characters at least */
+            reason?: string;
+        };
+        LLMObjectionTypeCreate: {
+            /** Format: uuid */
+            objection: string;
+            type: components["schemas"]["ObjectionType"];
+            reason: string;
+        };
         ClaimRef: {
             /** Format: uuid */
             id: string;
@@ -6803,6 +6872,7 @@ export interface components {
             /** Format: uuid */
             target_inference_id?: string;
             rationale?: string;
+            objection_type?: components["schemas"]["ObjectionType"];
             /** Format: uuid */
             critical_question_id?: string;
         };
@@ -6951,12 +7021,12 @@ export interface components {
         };
         SummaryItem: {
             /** @enum {string} */
-            tone: "neutral" | "stands" | "fails" | "undecided" | "agreed" | "disputed" | "pending" | "missing";
+            tone: "neutral" | "stands" | "fails" | "undecided" | "agreed" | "disputed" | "limit" | "pending" | "missing";
             segments: components["schemas"]["SummarySegment"][];
         };
         SummarySection: {
             /** @enum {string} */
-            key: "claims" | "agreed" | "disputed" | "missing";
+            key: "claims" | "agreed" | "disputed" | "limits" | "missing";
             title: string;
             items: components["schemas"]["SummaryItem"][];
             /** @description Items omitted for brevity */
@@ -7067,6 +7137,7 @@ export interface components {
              */
             id: string;
             state: components["schemas"]["MoveState"];
+            objection_type?: components["schemas"]["ObjectionType"];
             /**
              * @description What an objection is about: facts, reasoning, values or the meaning of words
              * @enum {string}
@@ -7146,6 +7217,9 @@ export interface components {
             former?: string;
             /** @description Why it is an objection, in the words of its author (objections only) */
             rationale?: string;
+            objection_type?: components["schemas"]["ObjectionType"];
+            /** @description What was said of its type, oldest first (objections only). TARGET disputes it until ARBITER decides */
+            types?: components["schemas"]["ObjectionTypeSaid"][];
             /** @description The decisions on the objection, oldest first, or the last one on two claims being the same */
             reviews?: components["schemas"]["Review"][];
         };
@@ -8170,6 +8244,11 @@ export interface operations {
                     questions?: components["schemas"]["SubQuestionCreate"][];
                     /** @description FOR, AGAINST and CAMP only: what this side makes of facts that were checked. It answers each once */
                     facts?: components["schemas"]["FactCheckReply"][];
+                    /**
+                     * @description From a side: the objections to its own claims that it holds to be only a LIMIT, which it recognises in `reason`.
+                     *     From the MODERATOR: its decision on those that a side disputes so.
+                     */
+                    objection_types?: components["schemas"]["LLMObjectionTypeCreate"][];
                     /** @description MODERATOR only, in its last turn: whether two answers of the debate can both be right. The last word on a pair replaces the former one */
                     exclusions?: components["schemas"]["LLMAnswerRelation"][];
                     /** @description MODERATOR only: the exchange has nothing more to bring. Each side has a last word, then the moderator sums up */
@@ -11961,6 +12040,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Conflict"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sayObjectionType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conflictId: components["parameters"]["ConflictId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObjectionTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description Said */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

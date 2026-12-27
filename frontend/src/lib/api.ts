@@ -8,7 +8,7 @@ import type {
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebateSupport, DebateCalculation, CalcModel, CalcChange, CalcVerdict, NewCalcCritique, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition, ObjectionType
 } from './types';
 import type { PageReading, PageWatches } from './types';
 import type { DebatePredictions, NewForecast, NewPrediction, PredictionOutcome, PredictionReading } from './types';
@@ -307,9 +307,11 @@ export const api = {
 	/** A refusal says why. */
 	reviewInference: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Inference>('POST', `/inferences/${id}/review`, { decision, reason }),
 	setPremiseScheme: (inference: string, statement: string, scheme: string) => request<void>('POST', `/inferences/${inference}/premises/${statement}`, { scheme }),
-	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string }) =>
+	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string; objection_type?: ObjectionType }) =>
 		request<Conflict>('POST', '/conflicts', b),
 	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, reason }),
+	/** What an objection does. `reason`: needed from anybody but its author. */
+	sayObjectionType: (id: string, type: ObjectionType, reason?: string) => request<void>('POST', `/conflicts/${id}/type`, { type, reason }),
 	/** For the author of a refused argument or objection: asks for somebody else's opinion. */
 	contestReview: (kind: 'inferences' | 'conflicts', id: string, text: string) => request<void>('POST', `/${kind}/${id}/appeal`, { text }),
 	/** For its author: takes a post, a claim, an argument or an objection out of the debate. */

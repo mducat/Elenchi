@@ -103,6 +103,22 @@ paths:
         default: {$ref: '#/components/responses/Error'}
 
   /llm/connector:
+    get:
+      operationId: getConnector
+      tags: [llm]
+      description: What the connector that the key is of has in hand, so that nobody closes it at a bad time.
+      responses:
+        '200':
+          description: How many exchanges, comparisons and resolutions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [running, waiting]
+                properties:
+                  running: {type: integer, description: It runs them or is about to}
+                  waiting: {type: integer, description: It goes on with them once a person has written their turn}
+        default: {$ref: '#/components/responses/Error'}
     post:
       operationId: useConnector
       tags: [llm]

@@ -4710,12 +4710,43 @@ components:
         proposal: {type: integer, minimum: 1}
         measure: {type: integer, minimum: 1, description: 'Which one of the proposal, from 1'}
         text: {type: string, minLength: 3, maxLength: 400, description: Why it is not recommended as it is}
+    ResolutionGoal:
+      type: object
+      required: [goal, start]
+      properties:
+        goal: {type: string, minLength: 3, maxLength: 300, description: 'What is aimed for, with a figure and a date'}
+        start: {type: string, minLength: 3, maxLength: 400, description: 'The same thing as it is today, or that nobody found it'}
+    ResolutionAction:
+      type: object
+      required: [when, who, what]
+      properties:
+        when: {type: string, minLength: 1, maxLength: 100}
+        who: {type: string, minLength: 1, maxLength: 150}
+        what: {type: string, minLength: 2, maxLength: 400}
+    ResolutionCost:
+      type: object
+      required: [estimate, basis]
+      properties:
+        estimate: {type: string, minLength: 3, maxLength: 700}
+        basis: {type: string, minLength: 3, maxLength: 700, description: 'How it was worked out, and what it leaves out'}
+    ResolutionPlan:
+      type: object
+      description: What somebody needs to act on a recommendation. None for a question that is not about what to do
+      required: [goals, steps, priorities]
+      properties:
+        start: {type: string, minLength: 3, maxLength: 800, description: Where things stand}
+        goals: {type: array, maxItems: 4, items: {$ref: '#/components/schemas/ResolutionGoal'}}
+        steps: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionAction'}, description: In the order in which they are done}
+        cost: {$ref: '#/components/schemas/ResolutionCost'}
+        priorities: {type: array, maxItems: 5, items: {type: string, minLength: 3, maxLength: 300}, description: 'What to keep first if money or time is short, in order'}
     ResolutionConclusion:
       type: object
       description: 'Either one proposal, or a choice between several when it hangs on what matters most. An objection that is not in `answered` still stands'
       required: [text, confidence, because, changes, answered]
       properties:
-        text: {type: string, minLength: 3, maxLength: 1200}
+        text: {type: string, minLength: 3, maxLength: 1500}
+        plan: {$ref: '#/components/schemas/ResolutionPlan'}
+        sources: {type: array, maxItems: 30, items: {$ref: '#/components/schemas/SourcedFact'}, description: 'The pages that its texts cite, as [1] for the first'}
         proposal: {type: integer, minimum: 1}
         choices: {type: array, minItems: 2, maxItems: 3, items: {$ref: '#/components/schemas/ResolutionChoice'}}
         confidence: {type: string, enum: [LOW, MEDIUM, HIGH], x-enum-varnames: [ConfidenceLow, ConfidenceMedium, ConfidenceHigh], description: Never HIGH for a proposal that a side refuses}
@@ -4730,6 +4761,7 @@ components:
       properties:
         pivots: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/ResolutionPivot'}}
         findings: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/ResolutionFinding'}}
+        situation: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/SourcedFact'}, description: 'Where things stand today, looked up with the findings'}
         proposal: {$ref: '#/components/schemas/ResolutionProposal'}
         judgements: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionJudgement'}}
         conclusion: {$ref: '#/components/schemas/ResolutionConclusion'}
@@ -4885,6 +4917,13 @@ components:
         finding: {type: string, minLength: 3, maxLength: 800}
         url: {type: string, maxLength: 2000, description: 'The page that settles it, needed unless NOT_FOUND'}
         source: {type: string, maxLength: 300, description: What that page is}
+    SourcedFact:
+      type: object
+      required: [text, url]
+      properties:
+        text: {type: string, minLength: 3, maxLength: 800, description: 'What the page says, with its date and what it counts'}
+        url: {type: string, maxLength: 2000}
+        source: {type: string, maxLength: 300, description: Who publishes the page and its title}
     FactCheck:
       type: object
       required: [id, claim, turn, fact, verdict, finding, answers, created_at]

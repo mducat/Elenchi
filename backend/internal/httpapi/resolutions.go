@@ -41,7 +41,6 @@ type resolutionSteps struct {
 	rows      []db.ResolutionStep
 	said      []api.ResolutionContent
 	count     map[api.ResolutionStepKind]int
-	facts     int                            // that would change the mind of a side
 	proposals map[int]api.ResolutionProposal // by the place of their side, from 1
 }
 
@@ -57,13 +56,6 @@ func readResolution(r db.DebateResolution, rows []db.ResolutionStep) (resolution
 		}
 		out.rows, out.said = append(out.rows, row), append(out.said, c)
 		out.count[api.ResolutionStepKind(row.Kind)]++
-		if c.Pivots != nil {
-			for _, p := range *c.Pivots {
-				if p.Kind == api.PivotFact {
-					out.facts++
-				}
-			}
-		}
 		if c.Proposal != nil {
 			out.proposals[slices.Index(r.Sides, row.Side.String)+1] = *c.Proposal
 		}
@@ -85,7 +77,7 @@ func (s resolutionSteps) next(r db.DebateResolution) *api.ResolutionNext {
 	switch {
 	case s.count[api.StepPivot] < sides:
 		return of(api.StepPivot)
-	case r.LooksUp && s.facts > 0 && s.count[api.StepFacts] == 0:
+	case r.LooksUp && s.count[api.StepFacts] == 0 && s.count[api.StepProposal] == 0: // with where things stand, even if no fact would change a mind
 		n.Kind = api.StepFacts
 	case s.count[api.StepProposal] < sides:
 		return of(api.StepProposal)
@@ -107,7 +99,7 @@ func (s resolutionSteps) turns(r db.DebateResolution) int {
 	if r.EndedAt.Valid {
 		return len(s.rows)
 	}
-	return resolutionTurns(len(r.Sides), r.LooksUp && (s.facts > 0 || s.count[api.StepPivot] < len(r.Sides)))
+	return resolutionTurns(len(r.Sides), r.LooksUp && (s.count[api.StepFacts] > 0 || s.count[api.StepProposal] == 0))
 }
 
 func errContent(what string) error { return errBadRequest("invalid_content", what) }
@@ -115,12 +107,15 @@ func errContent(what string) error { return errBadRequest("invalid_content", wha
 // check refuses what the turn in progress does not call for, or what is missing in it. Nothing at all passes the turn,
 // but for the conclusion, and for the last proposal when there is none.
 func (s resolutionSteps) check(r db.DebateResolution, n api.ResolutionNext, c api.ResolutionContent) error {
-	given := map[api.ResolutionStepKind]bool{api.StepPivot: c.Pivots != nil, api.StepFacts: c.Findings != nil,
+	given := map[api.ResolutionStepKind]bool{api.StepPivot: c.Pivots != nil, api.StepFacts: c.Findings != nil || c.Situation != nil,
 		api.StepProposal: c.Proposal != nil, api.StepTrial: c.Judgements != nil, api.StepConclusion: c.Conclusion != nil}
 	for kind, is := range given {
 		if is && kind != n.Kind {
 			return errContent("this turn is a " + string(n.Kind))
 		}
+	}
+	if c.Situation != nil && !pages(*c.Situation) || c.Conclusion != nil && c.Conclusion.Sources != nil && !pages(*c.Conclusion.Sources) {
+		return errBadRequest("not_a_page", "what a page says comes with the address of a public page")
 	}
 	switch {
 	case c.Findings != nil:
@@ -173,6 +168,10 @@ func (s resolutionSteps) check(r db.DebateResolution, n api.ResolutionNext, c ap
 		return errConflict("no_proposal", "nobody proposed anything yet: a proposal is needed to go on")
 	}
 	return nil
+}
+
+func pages(facts []api.SourcedFact) bool {
+	return !slices.ContainsFunc(facts, func(f api.SourcedFact) bool { return !pageURL(f.Url) })
 }
 
 func (s resolutionSteps) checkConclusion(c api.ResolutionConclusion) error {

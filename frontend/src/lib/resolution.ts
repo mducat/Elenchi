@@ -29,7 +29,7 @@ export function readResolution({ sides, steps }: Resolution) {
 		return finding ? [{ ...w, finding }] : [];
 	});
 	return {
-		conclusion, pivots, proposals, weighed,
+		conclusion, pivots, proposals, weighed, situation: steps.flatMap((s) => s.content.situation ?? []),
 		recommended: chosen.map((n) => proposals.find((p) => p.number === n)!).filter(Boolean),
 		others: proposals.filter((p) => !chosen.includes(p.number))
 	};

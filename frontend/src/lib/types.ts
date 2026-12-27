@@ -276,6 +276,7 @@ export interface ResolutionContent {
 	pivots?: ResolutionPivot[];
 	/** `pivot`: which one of that side, from 1. SHOWN: a page shows what would change its mind. */
 	findings?: { side: string; pivot: number; verdict: 'SHOWN' | 'REFUTED' | 'NOT_FOUND'; finding: string; url?: string; source?: string }[];
+	situation?: SourcedFact[];
 	proposal?: ResolutionProposal; judgements?: ResolutionJudgement[]; conclusion?: ResolutionConclusion;
 }
 export interface ResolutionPivot { point: string; kind: 'FACT' | 'VALUE'; change: string }
@@ -287,6 +288,11 @@ export interface ResolutionConclusion {
 	text: string; proposal?: number; choices?: { value: string; proposal: number; why: string }[]; confidence: 'LOW' | 'MEDIUM' | 'HIGH'; because: string;
 	changes: string[]; answered: { proposal: number; side: string; text: string }[];
 	weighed?: { side: string; pivot: number; text: string }[]; left_out?: { proposal: number; measure: number; text: string }[];
+	plan?: ResolutionPlan; sources?: SourcedFact[]; // its texts cite the first as [1]
+}
+export interface SourcedFact { text: string; url: string; source?: string }
+export interface ResolutionPlan {
+	start?: string; goals: { goal: string; start: string }[]; steps: { when: string; who: string; what: string }[]; cost?: { estimate: string; basis: string }; priorities: string[];
 }
 export type ResolutionStepKind = 'PIVOT' | 'FACTS' | 'PROPOSAL' | 'TRIAL' | 'CONCLUSION';
 /** Agents that look for a way out of a debate that is over. `sides`: FOR and AGAINST, or the names of the camps. `mine`: the reader

@@ -79,6 +79,10 @@ func (s *Server) authenticateLLM(w http.ResponseWriter, r *http.Request, next ht
 		mapError(s.Log, w, r, errForbidden("comparison_key", "this key was made to compare two debates, and opens "+comparisonRoute+" only"))
 		return
 	}
+	if row.Resolves && r.URL.Path != resolutionRoute && !(r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, llmRoutes+"debates/")) {
+		mapError(s.Log, w, r, errForbidden("resolution_key", "this key was made to look for a way out of a debate: it opens "+resolutionRoute+", and reads debates"))
+		return
+	}
 	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), llmCtx, row.LlmKey)))
 }
 

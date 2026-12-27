@@ -115,7 +115,7 @@ paths:
               type: object
               properties:
                 opened: {type: boolean, description: 'It just opened: what waited for it, or was running, does not go on by itself'}
-                running: {type: string, format: uuid, description: The exchange or the comparison that it runs}
+                running: {type: string, format: uuid, description: 'The exchange, the comparison or the resolution that it runs'}
                 failed:
                   type: object
                   description: The exchange that it ran stopped before the end
@@ -166,6 +166,35 @@ paths:
                 matches: {type: array, maxItems: 300, items: {$ref: '#/components/schemas/ComparisonMatchCreate'}}
       responses:
         '204': {description: Shown to whoever reads the two debates}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/resolution:
+    get:
+      operationId: getMyResolution
+      tags: [llm]
+      description: The resolution that the key was made for, and whose turn it is. Besides, that key only reads debates.
+      responses:
+        '200':
+          description: The resolution, with the exchange that it starts from
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMResolution'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: endResolutionTurn
+      tags: [llm]
+      description: Gives what the agent whose turn it is says, which ends the turn. Nothing changes in the debate.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResolutionTurn'}
+      responses:
+        '200':
+          description: The resolution after this turn
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMResolution'}
         default: {$ref: '#/components/responses/Error'}
 
   /llm/exchange:
@@ -366,6 +395,89 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/ThesisThread'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/resolutions:
+    get:
+      operationId: getResolution
+      tags: [llm]
+      description: What agents came to when they looked for a way out of a debate between them, and the search in progress
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The last one that is over, and the one in progress
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResolutionView'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: startResolution
+      tags: [llm]
+      description: |
+        Prepares agents that look for a way out of the last exchange of a debate of models, once it is over, with a key
+        made for it. For whoever started that exchange or runs the debate. They run outside, and change nothing in the debate.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [model]
+              properties:
+                model: {type: string, minLength: 1, maxLength: 100, description: Public name of the model}
+                defend: {type: string, maxLength: 100, description: 'The side that the caller speaks for themselves: FOR, AGAINST or the name of a camp'}
+      responses:
+        '201':
+          description: Ready to run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, secret]
+                properties:
+                  id: {type: string, format: uuid}
+                  secret: {type: string, description: 'Its key, given this once'}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/resolutions/{resolutionId}/run:
+    post:
+      operationId: runResolution
+      tags: [llm]
+      description: Has the open connector of the caller run a resolution that they started
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/ResolutionId'}]
+      responses:
+        '204': {description: Asked}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/resolutions/{resolutionId}/stop:
+    post:
+      operationId: stopResolution
+      tags: [llm]
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/ResolutionId'}]
+      responses:
+        '204': {description: 'Stopped, or over already'}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/resolutions/{resolutionId}/turn:
+    post:
+      operationId: endPersonResolutionTurn
+      tags: [llm]
+      description: What the person who speaks for a side says when its turn comes. Nothing at all passes the turn.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/ResolutionId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResolutionTurn'}
+      responses:
+        '204': {description: Published}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/resolutions/{resolutionId}/seat:
+    delete:
+      operationId: leaveResolution
+      tags: [llm]
+      description: Gives the side that a person speaks for back to an agent
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/ResolutionId'}]
+      responses:
+        '204': {description: An agent speaks for it}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/comparisons:
@@ -3174,6 +3286,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ResolutionId:
+      name: resolutionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     ContributionId:
       name: contributionId
       in: path
@@ -3671,7 +3788,7 @@ components:
       type: object
       required: [exchange, model, secret]
       properties:
-        exchange: {type: string, format: uuid, description: 'Or a comparison: its key tells'}
+        exchange: {type: string, format: uuid, description: 'Or a comparison, or a resolution: its key tells'}
         model: {type: string}
         secret: {type: string, description: 'Key of the exchange, given this once'}
     LLMConnector:
@@ -4050,6 +4167,147 @@ components:
         debates: {type: array, items: {$ref: '#/components/schemas/ComparedDebate'}}
         found: {$ref: '#/components/schemas/Comparison'}
         waiting: {$ref: '#/components/schemas/Comparison'}
+    ResolutionStepKind:
+      type: string
+      enum: [PIVOT, FACTS, PROPOSAL, TRIAL, CONCLUSION]
+      x-enum-varnames: [StepPivot, StepFacts, StepProposal, StepTrial, StepConclusion]
+      description: 'PIVOT: what would change the mind of a side. FACTS: such facts are looked up online. PROPOSAL: what the others could accept, by the agent of a side that leaves it. TRIAL: a side judges every proposal. CONCLUSION: what an agent that takes no side recommends'
+    ResolutionPivot:
+      type: object
+      required: [point, kind, change]
+      properties:
+        point: {type: string, minLength: 3, maxLength: 300, description: What the side holds and others contest}
+        kind: {type: string, enum: [FACT, VALUE], x-enum-varnames: [PivotFact, PivotValue], description: 'Whether something that can be found out settles it, or a choice of what matters most'}
+        change: {type: string, minLength: 3, maxLength: 500, description: What would make the side change its mind}
+    ResolutionFinding:
+      type: object
+      required: [side, pivot, verdict, finding]
+      properties:
+        side: {type: string, maxLength: 100}
+        pivot: {type: integer, minimum: 1, description: 'Which one of that side, from 1'}
+        verdict: {type: string, enum: [SHOWN, REFUTED, NOT_FOUND], x-enum-varnames: [FindingShown, FindingRefuted, FindingNotFound], description: 'SHOWN: a page shows what would change the mind of the side. REFUTED: it shows the contrary'}
+        finding: {type: string, minLength: 3, maxLength: 800}
+        url: {type: string, maxLength: 2000}
+        source: {type: string, maxLength: 300}
+    ResolutionLoss:
+      type: object
+      required: [side, text]
+      properties:
+        side: {type: string, maxLength: 100}
+        text: {type: string, minLength: 3, maxLength: 300}
+    ResolutionProposal:
+      type: object
+      required: [title, text, measures, conditions, losses, fails_if]
+      properties:
+        title: {type: string, minLength: 3, maxLength: 120}
+        text: {type: string, minLength: 3, maxLength: 600, description: The answer that it gives to the question}
+        measures: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 3, maxLength: 300}, description: 'What is done, or held, point by point'}
+        conditions: {type: array, maxItems: 4, items: {type: string, minLength: 3, maxLength: 300}, description: Without which it does not hold}
+        losses: {type: array, minItems: 2, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionLoss'}, description: 'What each side gives up, every one of them once'}
+        fails_if: {type: string, minLength: 3, maxLength: 400, description: What would show that it was wrong}
+    ResolutionVerdict:
+      type: string
+      enum: [ACCEPT, CONDITION, REFUSE]
+      x-enum-varnames: [VerdictAccept, VerdictCondition, VerdictRefuse]
+    ResolutionJudgement:
+      type: object
+      required: [proposal, verdict]
+      properties:
+        proposal: {type: integer, minimum: 1, description: 'Place of its side in `sides`, from 1'}
+        verdict: {$ref: '#/components/schemas/ResolutionVerdict'}
+        text: {type: string, maxLength: 500, description: 'The condition, or the strongest objection. Needed unless it accepts'}
+    ResolutionChoice:
+      type: object
+      required: [value, proposal, why]
+      properties:
+        value: {type: string, minLength: 3, maxLength: 200, description: What somebody cares about most}
+        proposal: {type: integer, minimum: 1}
+        why: {type: string, minLength: 3, maxLength: 400}
+    ResolutionAnswered:
+      type: object
+      required: [proposal, side, text]
+      properties:
+        proposal: {type: integer, minimum: 1}
+        side: {type: string, maxLength: 100, description: Who made the objection}
+        text: {type: string, minLength: 3, maxLength: 400, description: Why it does not stand}
+    ResolutionConclusion:
+      type: object
+      description: 'Either one proposal, or a choice between several when it hangs on what matters most. An objection that is not in `answered` still stands'
+      required: [text, confidence, because, changes, answered]
+      properties:
+        text: {type: string, minLength: 3, maxLength: 1200}
+        proposal: {type: integer, minimum: 1}
+        choices: {type: array, minItems: 2, maxItems: 3, items: {$ref: '#/components/schemas/ResolutionChoice'}}
+        confidence: {type: string, enum: [LOW, MEDIUM, HIGH], x-enum-varnames: [ConfidenceLow, ConfidenceMedium, ConfidenceHigh], description: Never HIGH for a proposal that a side refuses}
+        because: {type: string, minLength: 3, maxLength: 500, description: Why this confidence}
+        changes: {type: array, minItems: 1, maxItems: 4, items: {type: string, minLength: 3, maxLength: 400}, description: What would change the recommendation}
+        answered: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/ResolutionAnswered'}}
+    ResolutionContent:
+      type: object
+      description: 'What was said in a turn: only what its kind calls for, or nothing when it was passed'
+      properties:
+        pivots: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/ResolutionPivot'}}
+        findings: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/ResolutionFinding'}}
+        proposal: {$ref: '#/components/schemas/ResolutionProposal'}
+        judgements: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionJudgement'}}
+        conclusion: {$ref: '#/components/schemas/ResolutionConclusion'}
+    ResolutionTurn:
+      type: object
+      required: [number, content]
+      properties:
+        number: {type: integer, minimum: 1, description: The turn that it ends}
+        content: {$ref: '#/components/schemas/ResolutionContent'}
+    ResolutionStep:
+      type: object
+      required: [number, kind, person, content]
+      properties:
+        number: {type: integer}
+        kind: {$ref: '#/components/schemas/ResolutionStepKind'}
+        side: {type: string, description: 'FOR, AGAINST or the name of a camp. None for the agents that take no side'}
+        person: {type: boolean, description: A person spoke instead of an agent}
+        content: {$ref: '#/components/schemas/ResolutionContent'}
+    ResolutionNext:
+      type: object
+      required: [number, kind, person]
+      properties:
+        number: {type: integer}
+        kind: {$ref: '#/components/schemas/ResolutionStepKind'}
+        side: {type: string}
+        person: {type: boolean, description: It waits for the person who speaks for that side}
+    Resolution:
+      type: object
+      required: [id, exchange_id, model, sides, max_turns, steps, outdated, mine, can_stop, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        exchange_id: {type: string, format: uuid}
+        model: {type: string}
+        by: {type: string, description: Who started it}
+        sides: {type: array, items: {type: string}, description: 'FOR and AGAINST, or the names of the camps'}
+        held_side: {type: string, description: The one that a person speaks for}
+        mine: {type: boolean, description: That person is the caller}
+        max_turns: {type: integer}
+        steps: {type: array, items: {$ref: '#/components/schemas/ResolutionStep'}}
+        next: {$ref: '#/components/schemas/ResolutionNext'}
+        outdated: {type: boolean, description: The agents debated again since}
+        can_stop: {type: boolean}
+        can_run: {type: boolean, description: The caller can have their connector run it}
+        run: {$ref: '#/components/schemas/LLMRun'}
+        created_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time}
+    ResolutionView:
+      type: object
+      required: [can_start, turns]
+      properties:
+        found: {$ref: '#/components/schemas/Resolution'}
+        waiting: {$ref: '#/components/schemas/Resolution'}
+        can_start: {type: boolean, description: The caller can start one now}
+        turns: {type: integer, description: 'That one would take, at most. 0 when there is nothing to start from'}
+    LLMResolution:
+      type: object
+      required: [resolution, exchange]
+      properties:
+        resolution: {$ref: '#/components/schemas/Resolution'}
+        exchange: {$ref: '#/components/schemas/LLMExchange'}
     LLMExchange:
       type: object
       required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, can_contest, created_at]

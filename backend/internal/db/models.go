@@ -1375,6 +1375,24 @@ type DebateGroup struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type DebateResolution struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	ExchangeID  uuid.UUID          `json:"exchange_id"`
+	KeyID       uuid.UUID          `json:"key_id"`
+	Sides       []string           `json:"sides"`
+	LooksUp     bool               `json:"looks_up"`
+	HeldSide    pgtype.Text        `json:"held_side"`
+	HolderID    uuid.NullUUID      `json:"holder_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	EndedAt     pgtype.Timestamptz `json:"ended_at"`
+	EndReason   pgtype.Text        `json:"end_reason"`
+	ConnectorID uuid.NullUUID      `json:"connector_id"`
+	RunState    pgtype.Text        `json:"run_state"`
+	RunAskedAt  pgtype.Timestamptz `json:"run_asked_at"`
+	Halted      pgtype.Text        `json:"halted"`
+}
+
 type DebateStatement struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	StatementID uuid.UUID          `json:"statement_id"`
@@ -1760,6 +1778,17 @@ type ResearchTask struct {
 	CreatedBy       uuid.UUID          `json:"created_by"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ResolutionStep struct {
+	ResolutionID uuid.UUID          `json:"resolution_id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	Number       int32              `json:"number"`
+	Kind         string             `json:"kind"`
+	Side         pgtype.Text        `json:"side"`
+	Content      json.RawMessage    `json:"content"`
+	AuthorID     uuid.NullUUID      `json:"author_id"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
 type Review struct {

@@ -39,14 +39,20 @@ UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now() WHERE id = $1 
 
 -- name: KeepRun :exec
 -- They did so fast that its agents never left.
-UPDATE llm_exchange SET run_state = 'RUNNING'
-WHERE id = $1 AND connector_id = sqlc.arg('connector')::uuid AND run_state = 'ASKED' AND ended_at IS NULL;
+WITH resolved AS (
+  UPDATE debate_resolution r SET run_state = 'RUNNING'
+  WHERE r.id = $1 AND r.connector_id = sqlc.arg('connector')::uuid AND r.run_state = 'ASKED' AND r.ended_at IS NULL)
+UPDATE llm_exchange x SET run_state = 'RUNNING'
+WHERE x.id = $1 AND x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'ASKED' AND x.ended_at IS NULL;
 
 -- name: HaltRun :exec
--- An exchange, or a comparison.
+-- An exchange, a comparison or a resolution.
 WITH compared AS (
   UPDATE debate_comparison c SET run_state = 'HALTED', halted = sqlc.narg('reason')
-  WHERE c.id = $1 AND c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL)
+  WHERE c.id = $1 AND c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL),
+resolved AS (
+  UPDATE debate_resolution r SET run_state = 'HALTED', halted = sqlc.narg('reason')
+  WHERE r.id = $1 AND r.connector_id = sqlc.arg('connector')::uuid AND r.run_state = 'RUNNING' AND r.ended_at IS NULL)
 UPDATE llm_exchange x SET run_state = 'HALTED', halted = sqlc.narg('reason')
 WHERE x.id = $1 AND x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL;
 
@@ -55,7 +61,11 @@ WHERE x.id = $1 AND x.connector_id = sqlc.arg('connector')::uuid AND x.run_state
 WITH compared AS (
   UPDATE debate_comparison c SET run_state = 'HALTED', halted = NULL
   WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.ended_at IS NULL AND c.id IS DISTINCT FROM sqlc.narg('running')::uuid
-    AND (c.run_state = 'RUNNING' OR c.run_state = 'ASKED' AND sqlc.arg('waiting')::bool))
+    AND (c.run_state = 'RUNNING' OR c.run_state = 'ASKED' AND sqlc.arg('waiting')::bool)),
+resolved AS (
+  UPDATE debate_resolution r SET run_state = 'HALTED', halted = NULL
+  WHERE r.connector_id = sqlc.arg('connector')::uuid AND r.ended_at IS NULL AND r.id IS DISTINCT FROM sqlc.narg('running')::uuid
+    AND (r.run_state = 'RUNNING' OR r.run_state = 'ASKED' AND sqlc.arg('waiting')::bool))
 UPDATE llm_exchange x SET run_state = 'HALTED', halted = NULL
 WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.ended_at IS NULL AND x.id IS DISTINCT FROM sqlc.narg('running')::uuid
   AND (x.run_state = 'RUNNING' OR x.run_state = 'ASKED' AND sqlc.arg('waiting')::bool);
@@ -64,7 +74,8 @@ WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.ended_at IS NULL AND x.
 UPDATE llm_connector SET name = '', revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1;
 
 -- name: EraseHaltsByUser :exec
-WITH compared AS (UPDATE debate_comparison d SET halted = NULL WHERE d.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1))
+WITH compared AS (UPDATE debate_comparison d SET halted = NULL WHERE d.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1)),
+resolved AS (UPDATE debate_resolution r SET halted = NULL WHERE r.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1))
 UPDATE llm_exchange x SET halted = NULL WHERE x.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1);
 
 -- name: GetLLMKey :one
@@ -74,8 +85,11 @@ SELECT * FROM llm_key WHERE id = $1;
 -- The secrets that a connector was given for what goes on open nothing any more.
 UPDATE llm_key SET key_hash = encode(sha256(gen_random_uuid()::text::bytea), 'hex')
 WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND x.ended_at IS NULL
-  UNION ALL SELECT c.key_id FROM debate_comparison c WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL);
+  UNION ALL SELECT c.key_id FROM debate_comparison c WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL
+  UNION ALL SELECT r.key_id FROM debate_resolution r WHERE r.connector_id = sqlc.arg('connector')::uuid AND r.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND r.ended_at IS NULL);
 
 -- name: HaltPausedRuns :exec
 -- Those that would come back to a connector once a person has spoken.
-UPDATE llm_exchange SET run_state = 'HALTED' WHERE connector_id = sqlc.arg('connector')::uuid AND run_state = 'WAITING' AND ended_at IS NULL;
+WITH resolved AS (
+  UPDATE debate_resolution r SET run_state = 'HALTED' WHERE r.connector_id = sqlc.arg('connector')::uuid AND r.run_state = 'WAITING' AND r.ended_at IS NULL)
+UPDATE llm_exchange x SET run_state = 'HALTED' WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'WAITING' AND x.ended_at IS NULL;

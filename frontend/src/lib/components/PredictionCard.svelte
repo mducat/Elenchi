@@ -49,6 +49,11 @@
 			error = errorMessage(e);
 		}
 	}
+	async function askPage(e: Event & { currentTarget: HTMLInputElement }) {
+		const box = e.currentTarget;
+		await act(() => api.openPredictionPage(debateId, p.id, box.checked));
+		box.checked = p.opens_page; // as it is, if it was refused
+	}
 	const take = (what: () => Promise<void>) => act(async () => { await what(); return api.predictions(debateId); });
 </script>
 
@@ -141,6 +146,16 @@
 			</dl>
 		</details>
 
+		{#if p.page && !p.result}
+			<h3>{t('pred.page')}</h3>
+			<p>{t(p.page.trouble ? `pred.page.${p.page.trouble}` : p.page.passage ? 'pred.page.found' : 'pred.page.there', { d: day(p.page.read_at) })} <a href={p.page.url} target="_blank" rel="noopener noreferrer nofollow">{t('calc.openPage')}</a></p>
+			{#if p.page.passage}<blockquote>{p.page.passage}</blockquote><p class="soft">{t('pred.page.check')}</p>{/if}
+		{/if}
+		{#if p.can_open_page && !p.page}
+			<label class="check"><input type="checkbox" checked={p.opens_page} onchange={askPage} /><span>{t('pred.openPage')}<br /><span class="soft">{t('pred.openPageHint')}</span></span></label>
+		{:else if p.can_open_page && p.opens_page}<p class="soft">{t('pred.opensSoon')}</p>
+		{:else if p.can_open_page}<button class="link" onclick={() => act(() => api.openPredictionPage(debateId, p.id, true))}>{t('pred.openAgain')}</button>{/if}
+
 		{#if before.length}
 			<h3>{t('pred.remarks')}</h3>
 			<ul class="remarks">{#each before as o (o.id)}{@render remark(o)}{/each}</ul>
@@ -206,6 +221,8 @@
 	.remarks li { padding: 12px 0; border-top: 1px solid var(--rule); }
 	.remarks p { margin: 0 0 6px; }
 	.reply { margin: 10px 0; padding-left: 14px; border-left: 3px solid var(--field); }
+	blockquote { margin: 8px 0; padding-left: 14px; border-left: 3px solid var(--field); }
+	.check { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; margin: 8px 0; }
 	.needs { margin-bottom: 16px; list-style: disc; padding-left: 20px; }
 	.needs li { padding: 3px 0; }
 	summary { padding: 12px 0; cursor: pointer; font-weight: 600; }

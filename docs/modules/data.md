@@ -66,6 +66,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0070` | What somebody answered to find where they stand in a debate, which nobody else reads |
 | `0071` | What becomes of a fact found online: the claims said to use it or not, the day when it can change, what somebody decided, and who follows a debate |
 | `0072` | What each objection does (a contradiction, a doubt or a limit), as said by its author, disputed by whoever wrote the target and decided by a third party. The last word of the author or of the third party counts. None for older objections |
+| `0074` | Who asked that the page of a prediction be opened on its date, and when it was |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.
@@ -74,7 +75,7 @@ edit). `internal/store` adds transactions and snapshot loading.
 
 - `queue`: jobs are leased with `SKIP LOCKED`, retried with backoff, then marked `DEAD`.
   Enqueue inside the transaction that creates the work. Kinds: `extraction`, `evaluation`,
-  and `reading`, which opens again one page that a debate cites (`internal/recheck`).
+  and `reading`, which opens one page that a debate cites or where a prediction is read (`internal/recheck`).
 - `events`: append-only log, protected by a trigger. Identifiers and enums only, no text.
 - `live`: triggers announce debate changes, and the API relays them to browsers.
 - `store/graphproj.go`: optional AGE copy of the graph, off by default and rebuildable.

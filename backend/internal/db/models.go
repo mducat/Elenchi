@@ -1995,6 +1995,8 @@ type Prediction struct {
 	SettledBy   uuid.NullUUID      `json:"settled_by"`
 	SettledWhy  pgtype.Text        `json:"settled_why"`
 	SettledAt   pgtype.Timestamptz `json:"settled_at"`
+	OpenFor     uuid.NullUUID      `json:"open_for"`
+	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
 }
 
 type PredictionForecast struct {

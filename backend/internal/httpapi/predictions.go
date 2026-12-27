@@ -33,6 +33,7 @@ type prediction struct {
 	db.ListPredictionsRow
 	forecasts  []db.ListForecastsRow
 	objections []db.ListPredictionObjectionsRow
+	page       *db.PageReading // what the worker found last on its page, if it opened it
 }
 
 func predictionsOf(ctx context.Context, q *db.Queries, debate uuid.UUID) ([]prediction, error) {
@@ -45,9 +46,20 @@ func predictionsOf(ctx context.Context, q *db.Queries, debate uuid.UUID) ([]pred
 		return nil, err
 	}
 	objections, err := q.ListPredictionObjections(ctx, debate)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.Prediction.ID
+	}
+	pages, err := q.ListPageReadings(ctx, ids)
 	out := make([]prediction, len(rows))
 	for i, r := range rows {
 		out[i].ListPredictionsRow = r
+		if at := slices.IndexFunc(pages, func(p db.ListPageReadingsRow) bool { return p.PageReading.WatchID == r.Prediction.ID }); at >= 0 { // the latest first
+			out[i].page = &pages[at].PageReading
+		}
 		for _, f := range forecasts {
 			if f.PredictionForecast.PredictionID == r.Prediction.ID {
 				out[i].forecasts = append(out[i].forecasts, f)
@@ -60,6 +72,17 @@ func predictionsOf(ctx context.Context, q *db.Queries, debate uuid.UUID) ([]pred
 		}
 	}
 	return out, err
+}
+
+// wrongForecast tells what is missing in a forecast, whoever makes it.
+func wrongForecast(f db.SetForecastParams) error {
+	switch {
+	case f.Side == "" || !enough(f.Why.String):
+		return errBadRequest("text_required", "say which side forecasts this, and why")
+	case !f.Low.Valid && !f.High.Valid || f.Low.Valid && f.High.Valid && f.Low.Float64 > f.High.Float64:
+		return errBadRequest("threshold_required", "say what the figure will be at least, at most, or both in order")
+	}
+	return nil
 }
 
 // today is the day it is, in UTC like every date here.
@@ -145,12 +168,14 @@ type predictionRights struct {
 	calculationRights
 	signedIn bool
 	wrote    bool // they can write there but for a conclusion
+	opens    bool // the server can open the pages of the debate
 }
 
 func (s *Server) predictionRights(ctx context.Context, d db.Debate) predictionRights {
 	_, in := currentUser(ctx)
 	r := predictionRights{calculationRights: s.calculationRights(ctx, d), signedIn: in}
 	r.wrote = in && (r.runs || !modelsOnly(d))
+	r.opens = s.Pages != nil && d.Visibility == "PUBLIC"
 	return r
 }
 
@@ -173,6 +198,13 @@ func (r predictionRights) reads(p prediction) bool {
 		(!of.Outcome.Valid || r.runs || r.owns(of.ResultBy.UUID, of.ResultModel))
 }
 
+// asksPage tells whether they can have its page opened when its date comes.
+func (r predictionRights) asksPage(p prediction) bool {
+	of := p.Prediction
+	return r.runs && r.opens && of.SealedAt.Valid && !of.Past && !of.Outcome.Valid &&
+		(p.page == nil || time.Since(p.page.ReadAt.Time) > time.Hour) // the worker reads no page twice within the hour
+}
+
 func (r predictionRights) settles(p prediction) bool {
 	return r.runs && p.Prediction.Outcome.Valid && !p.Prediction.SettledAt.Valid && !time.Now().Before(p.contestableUntil(r.user))
 }
@@ -190,7 +222,15 @@ func (p prediction) view(may predictionRights) (api.Prediction, error) {
 		Due: *dateOf(of.Due), VoidIf: of.VoidIf, Author: shownHandle(p.Handle), Model: pg.StrPtr(of.Model), CreatedAt: ts(of.CreatedAt), SealedAt: pg.TimePtr(of.SealedAt),
 		Needs: []api.PredictionNeed{}, Separates: p.separates(), Forecasts: []api.Forecast{}, Objections: []api.PredictionObjection{},
 		CanChange: may.changes(p), CanForecast: may.writes && !of.SealedAt.Valid, CanObject: may.objects(p), CanSeal: may.on && may.runs && !of.SealedAt.Valid,
-		CanRead: may.reads(p), CanSettle: may.settles(p)}
+		CanRead: may.reads(p), CanSettle: may.settles(p),
+		OpensPage: of.OpenFor.Valid && !of.OpenedAt.Valid, CanOpenPage: may.asksPage(p)}
+	if r := p.page; r != nil {
+		out.Page = &api.PredictionPage{ReadAt: ts(r.ReadAt), Url: r.Url, Passage: pg.StrPtr(r.Passage)}
+		if r.Trouble.Valid {
+			trouble := api.PredictionPageTrouble(r.Trouble.String)
+			out.Page.Trouble = &trouble
+		}
+	}
 	if !of.SealedAt.Valid {
 		out.Needs = p.needs()
 	}
@@ -420,11 +460,8 @@ func (s *Server) SetForecast(ctx context.Context, req api.SetForecastRequestObje
 	if f.SaidUrl, err = pageOf(b.SaidUrl); err != nil {
 		return nil, err
 	}
-	switch {
-	case f.Side == "" || !enough(b.Why):
-		return nil, errBadRequest("text_required", "say which side forecasts this, and why")
-	case b.Low == nil && b.High == nil || b.Low != nil && b.High != nil && *b.Low > *b.High:
-		return nil, errBadRequest("threshold_required", "say what the figure will be at least, at most, or both in order")
+	if err := wrongForecast(f); err != nil {
+		return nil, err
 	}
 	out, err := s.onPredictions(ctx, req.DebateId, &req.PredictionId, func(q *db.Queries, p prediction, may predictionRights) error {
 		if p.Prediction.SealedAt.Valid {
@@ -551,6 +588,27 @@ func (s *Server) SealPrediction(ctx context.Context, req api.SealPredictionReque
 		return q.SealPrediction(ctx, p.Prediction.ID)
 	})
 	return api.SealPrediction200JSONResponse{PredictionsJSONResponse: out}, err
+}
+
+func (s *Server) OpenPredictionPage(ctx context.Context, req api.OpenPredictionPageRequestObject) (api.OpenPredictionPageResponseObject, error) {
+	out, err := s.onPredictions(ctx, req.DebateId, &req.PredictionId, func(q *db.Queries, p prediction, may predictionRights) error {
+		of := db.OpenPredictionPageParams{ID: p.Prediction.ID}
+		switch {
+		case !may.runs:
+			return errNotRunner()
+		case !req.Body.On:
+			return q.OpenPredictionPage(ctx, of)
+		case s.Pages == nil:
+			return errPagesOff()
+		case !may.opens:
+			return errPrivatePages()
+		case !may.asksPage(p):
+			return errConflict("nothing_awaited", "a page is opened for a prediction that is sealed, to come, and whose figure nobody gave")
+		}
+		of.OpenFor = pg.UUID(may.user)
+		return q.OpenPredictionPage(ctx, of)
+	})
+	return api.OpenPredictionPage200JSONResponse{PredictionsJSONResponse: out}, err
 }
 
 func (s *Server) SetPredictionResult(ctx context.Context, req api.SetPredictionResultRequestObject) (api.SetPredictionResultResponseObject, error) {

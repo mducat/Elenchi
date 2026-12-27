@@ -234,7 +234,7 @@ func TestConcludedDebateStays(t *testing.T) {
 		dismissIntegritySignal deleteMe deleteDocument letAgentsRead reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
 		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks addSituation writeMyCalculation readForAgent calculateForAgent takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings
 		readPagesAgain addPageReading setFactUse ruleOnFact followPages openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain
-		addPrediction changePrediction deletePrediction setForecast deleteForecast explainForecast objectToPrediction replyToPredictionObjection sealPrediction setPredictionResult settlePrediction`)
+		addPrediction changePrediction deletePrediction setForecast deleteForecast explainForecast objectToPrediction replyToPredictionObjection sealPrediction openPredictionPage setPredictionResult settlePrediction`)
 	spec, err := api.GetSwagger()
 	if err != nil {
 		t.Fatal(err)

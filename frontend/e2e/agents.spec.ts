@@ -390,16 +390,18 @@ debate = {"question": "Q", "language": "fr", "claims": [claim("a", "modérateur"
   "arguments": [{"id": "1", "premises": ["t"], "conclusion": "a"}, {"id": "2", "premises": ["u"], "conclusion": "b"}],
   **{k: [] for k in ("concepts", "steps", "objections", "replies", "gaps", "former_questions", "proposed_wordings")}}
 camps = [{"number": n, "name": name, "text": "", "answer": {"id": id}, "joined": True, "after_turn": 1, "reopens": False} for n, name, id in ((1, "A", "a"), (2, "B", "b"))]
-def published(*asks):
+THESES = [("a", "For the answer", None), ("t", "For the thesis", None)]
+def published(*asks, texts=THESES):
     exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12, "next": {"number": 10, "role": "CAMP", "camp": "A", "phase": "ARGUE", "last": False, "closing": False},
       "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A"), turn(3, "CAMP", "B"), turn(9, "MODERATOR", asks=[{"to": "A", "text": "Do", **about} for about in asks])]}
     reading = agents.Reading(debate, exchange)
-    return [m["text"] for m in agents.chosen([{"action": "support", "target": reading.ids["a"], "text": "For the answer"}, {"action": "support", "target": reading.ids["t"], "text": "For the thesis"}], reading)]
-said = [published(), published({"claim": {"id": "a"}}), published({"claim": {"id": "t"}}), published({}), published({"claim": {"id": "u"}})]
+    return [m["text"] for m in agents.chosen([{"action": "support", "target": reading.ids[on], "text": text, "gives": gives} for on, text, gives in texts], reading)]
+said = [published(), published({"claim": {"id": "a"}}), published({"claim": {"id": "t"}}), published({}), published({"claim": {"id": "u"}}),
+  published({}, texts=[*THESES, ("t", "An obstacle", "obstacle"), ("t", "A case", "case")])]
 sys.stderr.write(json.dumps(said))
 `;
 
 test('what the moderator asks of a camp has its place when there is none left', () => {
 	const { stderr } = spawnSync('python3', ['-c', ASKED], { cwd: '..', encoding: 'utf8' });
-	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], []]);
+	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], [], ['An obstacle', 'A case', 'For the answer']]); // the first case and obstacle have their own place
 });

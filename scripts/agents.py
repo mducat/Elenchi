@@ -54,6 +54,7 @@ DOCUMENT = 20_000_000  # bytes of a PDF that is read for this agent, whose tools
 PASSAGES, PASSAGE = 4, 1200  # what it is shown of such documents for each fact: how many passages, and their characters
 ORIGIN = 6000  # characters of the larger debate, that the agents of a sub-question have before their eyes
 SETTLED_THERE = 12  # points granted in the larger debate, that the agents of a sub-question are told
+SUMMED = 5000  # the most characters of the summary of a sub-question that the debate above it reads at each turn
 PAUSE = 5  # seconds between two looks at whether a person has written
 LONG = 260  # characters of a claim, from where it is made shorter: agents are asked for 200
 SYSTEM = "You take part in a written debate. You answer with one JSON object and nothing else."
@@ -246,9 +247,11 @@ LAST_CHANCE = """
 This is the last turn in which one can be opened: if you already see the question that you would propose first in your summary, it belongs here."""
 TAKEN = """
 A sub-question was debated apart meanwhile: what it came to is under "What the sub-questions came to". Use it: say what it changes for
-the claims here, take back what it weakened, and do not argue again about what it settled."""
+the claims here, take back what it weakened, and do not argue again about what it settled. When a point that camps granted there, or
+a real case given there, bears on what you write about, name it in your text: the readers of this debate did not see it."""
 LEARNED = """
-- "learned": for each question under "What the sub-questions came to", one or two sentences on what it came to and what this changed here."""
+- "learned": for each question under "What the sub-questions came to", one or two sentences on what it came to, with what
+  several camps granted there, and what this changed here."""
 KNOWN = """The debate already lists possible
 answers: take those that can face each other, with their exact words, before you word others."""
 MISSING_CAMP = """
@@ -582,11 +585,12 @@ class Reading:
     A point is a claim that bears on one of the answers. It is worked out once the other side has objected
     to it and its own side has replied, or once the other side has granted it."""
 
-    def __init__(self, debate, exchange, given=None, origin=None, letter="c"):
+    def __init__(self, debate, exchange, given=None, origin=None, letter="c", below=None):
         self.debate, self.exchange = debate, exchange
         # The larger debate that this one is a sub-question of, to read only.
         self.origin = Reading(**origin, letter="o") if origin else None
         self.given = given or {}  # (who, "case" or "obstacle") -> the first that it gave, as far as this program saw
+        self.below = below or {}  # a sub-question -> what was given there, in the same way
         self.claims = {c["id"]: c for c in debate["claims"]}
         self.ids = {c: f"{letter}{n}" for n, c in enumerate(self.claims, 1)}
         self.names = {short: long for long, short in self.ids.items()}
@@ -999,7 +1003,14 @@ class Reading:
         for n, q in enumerate(self.exchange.get("sub_questions") or []):
             out += ["", "What the sub-questions came to:"] if not n else []
             out += [f"- “{q['question']}” " + " ".join(f"[{c['name']}: {c['text']}]" for c in q["camps"]),
-                    q["summary"] if self.updating else q["summary"].strip().split("\n\n")[0]]
+                    q["summary"] if self.updating else beginning(q["summary"], SUMMED)]
+            if q.get("granted"):  # those that the most camps granted first
+                out += ["Granted there:"] + [f"- {g['text']} (by {', '.join(g['by'])})" for g in sorted(q["granted"], key=lambda g: -len(g["by"]))[:SETTLED_THERE]]
+            for what, title in GIVES.items():
+                gave = [f"- {who}: {text}" for (who, kind), text in self.below.get(q["question"], {}).items() if kind == what]
+                out += [f"There, {title[0].lower()}{title[1:]}"] + gave if gave else []
+            if q.get("checks"):
+                out += ["Facts checked online there:"] + [f"- “{c['fact']}” {c['verdict'].lower().replace('_', ' ')}. {c['finding']}" for c in q["checks"][-SETTLED_THERE:]]
         return out + [""] * bool(self.exchange.get("sub_questions"))
 
     def outline(self):
@@ -1222,6 +1233,14 @@ def cites(text):
     return bool(re.search(r"\d", text)) or any(w not in ("État", "États", "Etat", "Etats", "State", "States", "Dieu", "God") for w in inside)
 
 
+def beginning(text, most):
+    """The first parts of a summary, whole ones, that hold in so many characters. The first is always there."""
+    parts = text.strip().split("\n\n")
+    while len(parts) > 1 and len("\n\n".join(parts)) > most:
+        parts.pop()
+    return "\n\n".join(parts)
+
+
 def same_page(url):
     """An address, so that two of the same page are equal."""
     return re.sub(r"^https?://(www\.)?", "", url.split("#")[0]).rstrip("/").lower()
@@ -1391,7 +1410,7 @@ def chosen(messages, reading):
             if first:
                 given.add(gives)
                 p["gives"] = gives
-            if answers != "":
+            if answers != "" and not first:  # let in as a first case or obstacle, it leaves the place of the answer to the next one
                 asked.remove(answers)
             if not owed:
                 others, opened = others + other, opened + opens
@@ -1484,7 +1503,7 @@ def read_json(text):
 class Agent:
     def __init__(self, program, model):
         self.program, self.model, self.system = shutil.which(program), model, SYSTEM
-        self.given = {}  # by each side: see Reading
+        self.given, self.below = {}, {}  # by each side, here and in the sub-questions: see Reading
         self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
         if not self.program:
             raise Stop(f"« {program} » est introuvable. Installez Claude Code, ou donnez son chemin avec --claude.")
@@ -1675,7 +1694,7 @@ def aside(elenchi, agent, exchange):
         below = there.must("GET", "/exchange")
         while below.get("next"):
             below = play(there, agent, below)
-        agent.given = given
+        agent.given, agent.below[exchange["aside"]["question"]] = given, agent.given
         say("Retour au débat principal", title=True)
     elif taken.get("code") != "no_aside":  # it ended meanwhile
         raise Stop(f"Elenchi refuse : {taken.get('message', code)}")
@@ -1690,7 +1709,7 @@ def play(elenchi, agent, exchange):
         return exchange
     turn = exchange["next"]
     say(f"Tour {turn['number']} sur {exchange['max_turns']} : {turn.get('camp') or NAMES[turn['role']]}{', sur les concepts' if turn['phase'] == 'DEFINE' else ''}", title=True)
-    reading = Reading(debate, exchange, agent.given, larger(elenchi, exchange))
+    reading = Reading(debate, exchange, agent.given, larger(elenchi, exchange), below=agent.below)
     about, more = reading.brief()
     if not reading.updating and reading.last_word and not reading.joins and not reading.waiting(reading.me) and not reading.answers_to_me and not (reading.issues and reading.conceded()) and not reading.owed:
         say("   (aucune objection n’attend sa réponse)")

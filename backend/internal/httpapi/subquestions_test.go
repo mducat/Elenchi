@@ -89,13 +89,20 @@ type agentView struct {
 			By   []string
 		}
 	}
-	SubQuestions []struct{ Question, Summary string } `json:"sub_questions"`
-	MayAsk       *int                                 `json:"may_ask"`
-	Asked        []string
-	MayOpen      bool `json:"may_open"`
-	Led          bool
-	CanRun       bool `json:"can_run"`
-	Aside        *struct {
+	SubQuestions []struct {
+		Question, Summary string
+		Granted           []struct {
+			Text string
+			By   []string
+		}
+		Checks []struct{ Fact string }
+	} `json:"sub_questions"`
+	MayAsk  *int `json:"may_ask"`
+	Asked   []string
+	MayOpen bool `json:"may_open"`
+	Led     bool
+	CanRun  bool `json:"can_run"`
+	Aside   *struct {
 		DebateID string `json:"debate_id"`
 		Question string
 	}
@@ -364,7 +371,7 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 	// The turns that follow have what it came to, and the summary took it up without being asked to.
 	x = agentView{}
 	asModel(t, h, key, "GET", mine, "", 200, &x)
-	if x.Aside != nil || len(x.SubQuestions) != 1 || x.SubQuestions[0].Summary != "Quelques pays suffisent." {
+	if x.Aside != nil || len(x.SubQuestions) != 1 || x.SubQuestions[0].Summary != "Quelques pays suffisent." || x.SubQuestions[0].Granted == nil || x.SubQuestions[0].Checks == nil {
 		t.Fatalf("goes on: %+v", x)
 	}
 	if v = subs(d); v.Opened[0].Counted || v.CanUpdate {

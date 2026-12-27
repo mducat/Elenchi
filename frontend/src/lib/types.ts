@@ -302,7 +302,8 @@ export interface ResolutionConclusion {
 }
 export interface SourcedFact { text: string; url: string; source?: string }
 export interface ResolutionPlan {
-	start?: string; goals: { goal: string; start: string }[]; steps: { when: string; who: string; what: string }[]; cost?: { estimate: string; basis: string }; priorities: string[];
+	start?: string; goals: { goal: string; start: string }[]; steps: { when: string; who: string; what: string }[]; cost?: { estimate: string; basis: string };
+	reach?: string; amounts?: { amount: string; why: string }[]; priorities: string[];
 }
 export type ResolutionStepKind = 'PIVOT' | 'FACTS' | 'PROPOSAL' | 'TRIAL' | 'CONCLUSION';
 /** Agents that look for a way out of a debate that is over. `sides`: FOR and AGAINST, or the names of the camps. `mine`: the reader

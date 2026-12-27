@@ -1879,6 +1879,8 @@ export const en = {
 	'resolve.plan.steps': 'The steps, and who does what',
 	'resolve.plan.cost': 'The cost, as the agent estimates it',
 	'resolve.plan.basis': 'How it was worked out:',
+	'resolve.plan.reach': 'How far these means go',
+	'resolve.plan.amounts': 'The amounts chosen, and why',
 	'resolve.plan.priorities': 'If money or time is short, in this order',
 	'resolve.changes': 'What would change this recommendation',
 	'resolve.how': 'How the agents came to it',

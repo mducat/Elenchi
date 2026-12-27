@@ -150,7 +150,8 @@ or nothing to pass.
 - `CONCLUSION`: `conclusion`, by an agent that takes no side: one `proposal`, or two or three `choices` when it hangs on what matters
   most. An objection that is not in `answered` is shown as still standing, and `confidence` is never `HIGH` for what a side refuses.
   `weighed` says what each finding changes, and `left_out` which measures of the proposal are not kept as they are, with why. `plan` is for a
-  question on what to do: where things stand, aims with their figure today, steps, cost and priorities. Texts cite `sources` by number, as [1].
+  question on what to do: where things stand, aims with their figure today, steps, cost, how far the means
+  go, why the amounts are what they are, and priorities. Texts cite `sources` by number, as [1].
 
 A proposal is numbered by the place of its side in `sides`, from 1. When `next` says `person`, somebody writes that turn on the site.
 

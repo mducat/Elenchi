@@ -47,6 +47,7 @@ else:
            "confidence": "high" if by_value else "medium", "because": "La baisse durable du trafic a été montrée, mais dans une seule ville.",
            "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "practical": True, "plan": {"start": "42 000 voitures entrent chaque jour au centre [s1].", "goals": [{"goal": "36 000 voitures par jour fin 2029", "start": "42 000 en 2026 [s1]"}],
              "steps": [{"when": "Janvier 2028", "who": "la ville", "what": "Elle ouvre les nouvelles lignes de bus" + ", et une de plus vers un quartier éloigné" * 9 + ", avant le péage."}], "cost": {"estimate": "Entre 3 et 5 millions d’euros par an, payés par la ville", "basis": "Une supposition : 20 bus à 200 000 € par an."},
+             "reach": "Six mille voitures de moins : le péage en écarte la moitié, les bus le reste.", "amounts": [{"amount": "2 € à l’entrée", "why": "Un choix, à relever si le trafic ne baisse pas."}],
              "priorities": ["Les bus, car sans eux le péage punit"]},
            "facts": [{"finding": "s2", "text": "Il soutient le péage, pas la ligne."}], "left_out": [{"proposal": 1, "measure": 3, "text": "Les habitants sans bus attendent la première année."}],
            "objections": [{"proposal": 1, "side": "Péage", "holds": "no", "text": "Personne ne l’a dit"}, {"proposal": 2, "side": "Tramway", "holds": "yes", "text": "Trop cher"}, {"proposal": 2, "side": "Péage", "holds": "yes", "text": "Trop cher"}]}
@@ -121,6 +122,8 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	await expect(found).toContainText('Aujourd’hui : 42 000 en 2026[1]');
 	await expect(found).toContainText(/Janvier 2028, la ville : Elle ouvre les nouvelles lignes de bus, .* éloigné, avant le péage\./);
 	await expect(found).toContainText('Comment il l’a calculé : Une supposition');
+	await expect(found).toContainText('le péage en écarte la moitié');
+	await expect(found).toContainText('Un choix, à relever si le trafic ne baisse pas.');
 	await expect(found.getByRole('link', { name: 'Page 1 : Comptage de la ville' }).first()).toHaveAttribute('href', 'https://www.example.org/bilan');
 	await expect(found).not.toContainText('[s');
 	await expect(found).toContainText('Ce que cela change : Il soutient le péage, pas la ligne.');

@@ -1877,6 +1877,8 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'resolve.plan.steps': 'Les étapes, et qui fait quoi',
 	'resolve.plan.cost': 'Le coût, estimé par l’agent',
 	'resolve.plan.basis': 'Comment il l’a calculé :',
+	'resolve.plan.reach': 'Ce que ces moyens permettent d’atteindre',
+	'resolve.plan.amounts': 'Les montants choisis, et pourquoi',
 	'resolve.plan.priorities': 'Si l’argent ou le temps manque, dans cet ordre',
 	'resolve.changes': 'Ce qui changerait cette recommandation',
 	'resolve.how': 'Comment les agents y sont arrivés',

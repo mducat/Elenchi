@@ -1390,6 +1390,57 @@ type DeductionReview struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type DismissedExpression struct {
+	ID        uuid.UUID          `json:"id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type Document struct {
+	ID        uuid.UUID          `json:"id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Name      string             `json:"name"`
+	Kind      string             `json:"kind"`
+	Data      []byte             `json:"data"`
+	Size      int32              `json:"size"`
+	Pages     int32              `json:"pages"`
+	Passages  int32              `json:"passages"`
+	Sheets    json.RawMessage    `json:"sheets"`
+	AddedBy   uuid.UUID          `json:"added_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type DocumentCitation struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	DocumentID  uuid.NullUUID      `json:"document_id"`
+	Position    pgtype.Int4        `json:"position"`
+	Quote       pgtype.Text        `json:"quote"`
+	Sheet       pgtype.Int4        `json:"sheet"`
+	Cells       pgtype.Text        `json:"cells"`
+	CreatedBy   uuid.UUID          `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type DocumentPassage struct {
+	DocumentID uuid.UUID `json:"document_id"`
+	Position   int32     `json:"position"`
+	Page       int32     `json:"page"`
+	Number     int32     `json:"number"`
+	Heading    string    `json:"heading"`
+	Title      bool      `json:"title"`
+	Text       string    `json:"text"`
+}
+
+type DocumentRow struct {
+	DocumentID uuid.UUID       `json:"document_id"`
+	Sheet      int32           `json:"sheet"`
+	Row        int32           `json:"row"`
+	Cells      json.RawMessage `json:"cells"`
+}
+
 type DomainEvent struct {
 	Seq           int64              `json:"seq"`
 	ID            uuid.UUID          `json:"id"`
@@ -1461,6 +1512,23 @@ type GroupMember struct {
 	UserID   uuid.UUID          `json:"user_id"`
 	Role     GroupRole          `json:"role"`
 	JoinedAt pgtype.Timestamptz `json:"joined_at"`
+}
+
+type Idea struct {
+	ID         uuid.UUID          `json:"id"`
+	Definition string             `json:"definition"`
+	DefinedBy  uuid.NullUUID      `json:"defined_by"`
+	DefinedAt  pgtype.Timestamptz `json:"defined_at"`
+	CreatedBy  uuid.UUID          `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type IdeaName struct {
+	ID        uuid.UUID          `json:"id"`
+	IdeaID    uuid.UUID          `json:"idea_id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type IdempotencyKey struct {
@@ -1848,6 +1916,7 @@ type StatementSource struct {
 	IndependenceGroup pgtype.Text        `json:"independence_group"`
 	CreatedBy         uuid.NullUUID      `json:"created_by"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	GroupID           uuid.NullUUID      `json:"group_id"`
 }
 
 type SubQuestion struct {

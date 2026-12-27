@@ -84,7 +84,6 @@ func Load() (Config, error) {
 	c := Config{
 		EnvFile:             envFile,
 		DatabaseURL:         env("DATABASE_URL", DefaultDatabaseURL),
-		HTTPAddr:            env("ELENCHI_HTTP_ADDR", ":8080"),
 		AllowedOrigins:      split(env("ELENCHI_ALLOWED_ORIGINS", "http://localhost:5173")),
 		AuthMode:            env("ELENCHI_AUTH_MODE", "dev"),
 		OIDCIssuer:          os.Getenv("ELENCHI_OIDC_ISSUER"),
@@ -113,6 +112,12 @@ func Load() (Config, error) {
 		MetricsToken:        os.Getenv("ELENCHI_METRICS_TOKEN"),
 		WorkerMetricsAddr:   os.Getenv("ELENCHI_WORKER_METRICS_ADDR"),
 	}
+	// Without passwords, only this machine is served unless an address says otherwise.
+	addr := ":8080"
+	if c.AuthMode == "dev" {
+		addr = "127.0.0.1:8080"
+	}
+	c.HTTPAddr = env("ELENCHI_HTTP_ADDR", addr)
 	c.CookieSecure = envBool("ELENCHI_COOKIE_SECURE", strings.HasPrefix(c.PublicURL, "https://"))
 	switch c.AuthMode {
 	case "dev":

@@ -10,7 +10,7 @@ import type {
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
-import type { Participants } from './types';
+import type { DebateDocument, DocumentCitation, DocumentPart, IdeaMap, IdeaPage, Participants } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -28,20 +28,33 @@ function request<T>(method: string, path: string, body?: unknown, keep = true): 
 }
 
 async function send<T>(method: string, path: string, body?: unknown, keep = true): Promise<T> {
-	// Accept-Language localizes server-written text (overview, catalog, critical questions).
-	const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': i18n.locale };
-	// Dev mode identifies by header; in OIDC mode the session cookie is sent automatically.
-	if (session.handle && session.mode !== 'oidc') headers['X-Elenchi-User'] = session.handle;
-	if (body !== undefined) headers['Content-Type'] = 'application/json';
-	// Every command is replay-safe (§10.1): a network retry reuses the same key.
-	// Not when nothing is created: the server keeps the answer with the key (keep = false).
-	if (method === 'POST' && keep) headers['Idempotency-Key'] = crypto.randomUUID();
-	const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-	noteBuild(res);
+	const res = await ask(method, path, body, keep);
 	const text = await res.text();
 	const data = text ? JSON.parse(text) : null;
 	if (!res.ok) throw new HttpError(res.status, data);
 	return data as T;
+}
+
+/** A file is sent as it is. Anything else is JSON. */
+async function ask(method: string, path: string, body?: unknown, keep = true): Promise<Response> {
+	// Accept-Language localizes server-written text (overview, catalog, critical questions).
+	const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': i18n.locale };
+	// Dev mode identifies by header; in OIDC mode the session cookie is sent automatically.
+	if (session.handle && session.mode !== 'oidc') headers['X-Elenchi-User'] = session.handle;
+	const file = body instanceof Blob;
+	if (body !== undefined) headers['Content-Type'] = file ? 'application/octet-stream' : 'application/json';
+	// Every command is replay-safe (§10.1): a network retry reuses the same key.
+	// Not when nothing is created: the server keeps the answer with the key (keep = false).
+	if (method === 'POST' && keep) headers['Idempotency-Key'] = crypto.randomUUID();
+	const res = await fetch(BASE + path, { method, headers, body: body === undefined || file ? (body as Blob | undefined) : JSON.stringify(body) });
+	noteBuild(res);
+	return res;
+}
+
+async function download(path: string): Promise<Blob> {
+	const res = await ask('GET', path);
+	if (!res.ok) throw new HttpError(res.status, await res.json());
+	return res.blob();
 }
 
 export const api = {
@@ -85,6 +98,19 @@ export const api = {
 	reword: (debateId: string, b: { answer?: string; was: string; text: string; reason?: string; proposal?: string }) =>
 		request<DebateWordings>('POST', `/debates/${debateId}/wordings`, b),
 	dismissWording: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/wordings/${id}`),
+	documents: (debateId: string) => request<DebateDocument[]>('GET', `/debates/${debateId}/documents`),
+	addDocument: (debateId: string, file: File) =>
+		// Its type is left out: the server looks at the file itself.
+		request<DebateDocument>('POST', `/debates/${debateId}/documents?${new URLSearchParams({ name: file.name })}`, new Blob([file]), false),
+	readDocument: (debateId: string, id: string, part: { sheet?: number; from?: number; find?: string } = {}) =>
+		request<DocumentPart>('GET', `/debates/${debateId}/documents/${id}?${new URLSearchParams(Object.entries(part).flatMap(([k, v]) => (v ? [[k, String(v)]] : [])))}`),
+	documentFile: (debateId: string, id: string) => track(download(`/debates/${debateId}/documents/${id}/file`)),
+	deleteDocument: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/documents/${id}`),
+	/** Words of a passage, or cells of a sheet. Not kept with an idempotency key: the quote goes with the document. */
+	citeDocument: (debateId: string, id: string, b: { statement_id: string; position: number; quote: string } | { statement_id: string; sheet: number; cells: string }) =>
+		request<void>('POST', `/debates/${debateId}/documents/${id}/citations`, b, false),
+	documentCitations: (statementId: string) => request<DocumentCitation[]>('GET', `/statements/${statementId}/document-citations`),
+	removeDocumentCitation: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/document-citations/${id}`),
 	/** What its words mean. */
 	concepts: (debateId: string) => request<DebateConcepts>('GET', `/debates/${debateId}/concepts`),
 	addConcept: (debateId: string, b: { name: string; meaning?: string }) => request<{ id: string; statement_id?: string }>('POST', `/debates/${debateId}/concepts`, b),
@@ -192,6 +218,16 @@ export const api = {
 	addVocabulary: (id: string, b: { label: string; relation: VocabularyRelation; target?: string; place?: boolean }) =>
 		request<VocabularyTerm>('POST', `/debates/${id}/vocabulary`, b),
 	removeVocabulary: (id: string, labelId: string) => request<void>('DELETE', `/debates/${id}/vocabulary/${labelId}`),
+	ideas: () => request<IdeaMap>('GET', '/ideas'),
+	idea: (id: string) => request<IdeaPage>('GET', `/ideas/${id}`),
+	openIdea: (name: string) => request<{ id: string }>('POST', '/ideas', { name }),
+	/** Without text, the definition is that of the dictionary, if it has one. */
+	defineIdea: (id: string, definition: string) => request<void>('PUT', `/ideas/${id}`, { definition }),
+	closeIdea: (id: string) => request<void>('DELETE', `/ideas/${id}`),
+	nameIdea: (id: string, name: string) => request<{ id: string }>('POST', `/ideas/${id}/names`, { name }),
+	removeIdeaName: (id: string, name: string) => request<void>('DELETE', `/ideas/${id}/names/${name}`),
+	dismissExpression: (name: string) => request<{ id: string }>('POST', '/dismissed-expressions', { name }),
+	proposeExpressionAgain: (id: string) => request<void>('DELETE', `/dismissed-expressions/${id}`),
 	tasks: (id: string) => request<ResearchTask[]>('GET', `/debates/${id}/tasks`),
 
 	/** `to`: the post it answers, or one claim. */

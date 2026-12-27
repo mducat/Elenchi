@@ -141,7 +141,7 @@ func (s *Server) exportJSONLD(ctx context.Context, d db.Debate, snap *snapshot.S
 			ids = append(ids, id)
 		}
 	}
-	sources, err := s.Store.Q.ListSourcesForStatements(ctx, ids)
+	sources, err := s.Store.Q.ListSourcesForStatements(ctx, db.ListSourcesForStatementsParams{StatementIds: ids, Debate: pg.UUID(d.ID)})
 	if err != nil {
 		return nil, err
 	}
@@ -504,4 +504,3 @@ func strPtrOrNil(s string) *string {
 	}
 	return &s
 }
-

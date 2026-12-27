@@ -11,6 +11,7 @@
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import { reference, sourceHref } from '$lib/sources';
 	import AcceptButton from '$lib/components/AcceptButton.svelte';
+	import DocumentCitations from '$lib/components/DocumentCitations.svelte';
 	import DoiLookup from '$lib/components/DoiLookup.svelte';
 	import Elsewhere from '$lib/components/Elsewhere.svelte';
 	import ReviseClaim from '$lib/components/ReviseClaim.svelte';
@@ -243,6 +244,8 @@
 
 			{#if links.length}<section><Elsewhere {links} onchange={load} /></section>{/if}
 
+			{#key s.canonical_id}<DocumentCitations claim={s.id} debates={d.debates} />{/key}
+
 			<section aria-labelledby="src-h">
 				<h2 id="src-h" class="label">{t('stmt.sources', { n: d.sources.length })}</h2>
 				{#if d.trust && d.sources.length}<div class="trust-wrap"><TrustIndicator trust={d.trust} /></div>{/if}
@@ -254,7 +257,7 @@
 							{#if l.source.correction_status === 'RETRACTED'}<strong class="retracted">{t('source.retracted')}</strong>{/if}
 							{#if l.source.uri}<a href={sourceHref(l.source.uri)} rel="noopener noreferrer nofollow" target="_blank">{t('stmt.link')}</a>{/if}
 							<p class="small muted">
-								{sourceType(l.source.source_type)}{l.source.hierarchy_level ? ` · ${t('stmt.level', { n: l.source.hierarchy_level })}` : ''}{l.independence_group ? ` · ${t('stmt.group', { g: l.independence_group })}` : ''}
+								{sourceType(l.source.source_type)}{l.source.hierarchy_level ? ` · ${t('stmt.level', { n: l.source.hierarchy_level })}` : ''}{l.independence_group ? ` · ${t('stmt.group', { g: l.independence_group })}` : ''}{l.only_group ? ` · ${t('stmt.onlyGroup', { g: l.only_group })}` : ''}
 								{#if Object.keys(l.locator).length} · {t('stmt.at')} {l.locator.text ?? JSON.stringify(l.locator)}{/if}
 							</p>
 						</div>

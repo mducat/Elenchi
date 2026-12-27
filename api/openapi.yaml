@@ -262,6 +262,7 @@ paths:
                 opens:
                   allOf: [{$ref: '#/components/schemas/SubQuestionCreate'}]
                   description: 'MODERATOR only, when `may_open` says so: the sub-question that it opens. The exchange waits for it'
+                not_opened: {type: string, maxLength: 500, description: 'MODERATOR only, when `may_open` says so and it opens none: why, for the readers'}
                 questions:
                   type: array
                   maxItems: 3
@@ -4267,6 +4268,7 @@ components:
         asks: {type: array, items: {$ref: '#/components/schemas/LLMAsk'}, description: 'What the moderator asked of one side in particular, if this is its turn'}
         granted: {type: array, items: {$ref: '#/components/schemas/LLMGranted'}, description: 'What this side granted to the other, if it is its turn'}
         note: {type: string}
+        not_opened: {type: string, description: 'Why the moderator opened no sub-question in this turn, when it could'}
         created_at: {type: string, format: date-time}
     LLMAskCreate:
       type: object

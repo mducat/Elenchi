@@ -60,7 +60,8 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await panel.getByText('notes précédentes du modérateur').click();
 	await expect(panel.getByRole('list', { name: 'Directions à explorer' }).last()).toHaveText('Les livraisons');
 	await expect(panel.getByRole('list', { name: 'Demandes du modérateur' }).last()).toHaveText('Demandé à l’agent contre : Dites qui livrera les commerces');
-	expect(log).toContain('Asked of you:\n- Dites qui livrera les commerces');
+	expect(log).toContain('Asked of you:\n- a1: Dites qui livrera les commerces');
+	await expect(panel).toContainText(/Demandé par le modérateur, sans réponse\s*Contre\s:\sDites qui livrera les commerces/);
 	await expect(panel).toContainText(/Ce qui est jugé le plus faisable\s*Le péage, selon les deux\./);
 	await expect(panel).toContainText('Bilan du modérateur');
 	await expect(panel).toContainText('Tout dépend des commerces.');
@@ -433,6 +434,48 @@ sys.stderr.write(json.dumps(said))
 test('what the moderator asks of a camp has its place when there is none left', () => {
 	const { stderr } = spawnSync('python3', ['-c', ASKED], { cwd: '..', encoding: 'utf8' });
 	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], ['For the answer'], ['For the answer'], ['An obstacle', 'A case', 'For the answer']]); // the first case and obstacle have their own place
+});
+
+// What was asked and not done: told again to the side while it has a turn, its last word too, then to the readers.
+const LEFT = `${READ}
+exchange = {"id": "x", "between_camps": True, "camps": camps, "issues": [], "max_turns": 10, "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A"), turn(3, "CAMP", "B"),
+  turn(6, "MODERATOR", asks=[{"to": "A", "text": "Give a real case"}, {"to": "B", "text": "Answer this", "claim": {"id": "t"}}])]}
+def at_turn(n, did=None, **how):
+    exchange["next"] = {"number": n, "role": "CAMP", "camp": "A", "phase": "ARGUE", "last": False, "closing": False, **how}
+    return agents.Reading(debate, exchange, did=did)
+moderator, said = {"role": "MODERATOR", "camp": None}, {}
+said["before the last words"], said["earlier"] = (agents.instructions(at_turn(n, **moderator), False) for n in (6, 4))
+now = at_turn(7, closing=True)
+said["last word"], said["its instructions"] = now.brief()[0], agents.instructions(now, False)
+new = [{"action": "support", "target": now.ids["t"], "text": "Anything new"}, {"action": "support", "target": now.ids["t"], "text": "It worked in a town", "asked": "a1"}]
+said["kept"] = [(m["text"], m["asked"]) for m in agents.chosen(new, now)]
+exchange["turns"].append(turn(7, "CAMP", "A"))
+debate["claims"].append(claim("v", "A", 7))
+debate["arguments"].append({"id": "3", "premises": ["v"], "conclusion": "t"})
+did = {now.asking("a1"): False}
+said["again"], said["done"] = at_turn(9, did).brief()[0], at_turn(9, {now.asking("a1"): True}).brief()[0]
+end = at_turn(9, did, last=True, **moderator)
+said["to sum up"], said["how"] = end.brief()[0], agents.instructions(end, False)
+said["unjudged"] = agents.summary({"conclusion": "So."}, end)
+said["judged"] = agents.summary({"conclusion": "So.", "requests": [{"id": "a1", "met": False}, {"id": "a2", "met": True}]}, end)
+sys.stderr.write(json.dumps(said))
+`;
+
+test('what the moderator asked and nobody did is told again, then to the readers', () => {
+	const { stderr } = spawnSync('python3', ['-c', LEFT], { cwd: '..', encoding: 'utf8' });
+	const said = JSON.parse(stderr);
+	expect(said['before the last words']).toContain('each camp only has its last word');
+	expect(said.earlier).not.toContain('only has its last word');
+	expect(said['last word']).toContain('Asked of you:\n- a1: Give a real case');
+	expect(said['last word']).not.toContain('Answer this');
+	expect(said['its instructions']).toContain('"asked": "<id of what was asked of you');
+	expect(said.kept).toEqual([['It worked in a town', 'a1']]);
+	expect(said.again).toContain('Asked of you, and not done yet:\n- a1: Give a real case'); // it wrote something new since, about something else
+	expect(said.done).not.toContain('Asked of you');
+	expect(said['to sum up']).toContain('- a1: Give a real case [A, turn 6: not done]');
+	expect(said.how).toContain('"requests": [{"id": "<id, like a1>", "met": true or false}]');
+	expect(said.unjudged).toMatch(/Demandé par le modérateur, sans réponse\n– A\s:\sGive a real case\n– B\s:\sAnswer this$/);
+	expect(said.judged).toMatch(/Demandé par le modérateur, sans réponse\n– A\s:\sGive a real case$/);
 });
 
 // An agent has the reasons of the others and the page of a fact once: in its next turns, it reads what counts for them.

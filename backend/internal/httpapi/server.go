@@ -39,6 +39,7 @@ type Server struct {
 	Metrics *APIMetrics
 
 	public publicIndex // statements of public debates, analysed for previews
+	ideas  ideaTexts   // the claims that people can read, read for the ideas in them
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)

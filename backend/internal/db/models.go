@@ -1390,6 +1390,13 @@ type DeductionReview struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type DismissedExpression struct {
+	ID        uuid.UUID          `json:"id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type Document struct {
 	ID        uuid.UUID          `json:"id"`
 	DebateID  uuid.UUID          `json:"debate_id"`
@@ -1505,6 +1512,23 @@ type GroupMember struct {
 	UserID   uuid.UUID          `json:"user_id"`
 	Role     GroupRole          `json:"role"`
 	JoinedAt pgtype.Timestamptz `json:"joined_at"`
+}
+
+type Idea struct {
+	ID         uuid.UUID          `json:"id"`
+	Definition string             `json:"definition"`
+	DefinedBy  uuid.NullUUID      `json:"defined_by"`
+	DefinedAt  pgtype.Timestamptz `json:"defined_at"`
+	CreatedBy  uuid.UUID          `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type IdeaName struct {
+	ID        uuid.UUID          `json:"id"`
+	IdeaID    uuid.UUID          `json:"idea_id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type IdempotencyKey struct {

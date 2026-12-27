@@ -10,7 +10,7 @@ import type {
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
-import type { DebateDocument, DocumentCitation, DocumentPart, Participants } from './types';
+import type { DebateDocument, DocumentCitation, DocumentPart, IdeaMap, IdeaPage, Participants } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -218,6 +218,16 @@ export const api = {
 	addVocabulary: (id: string, b: { label: string; relation: VocabularyRelation; target?: string; place?: boolean }) =>
 		request<VocabularyTerm>('POST', `/debates/${id}/vocabulary`, b),
 	removeVocabulary: (id: string, labelId: string) => request<void>('DELETE', `/debates/${id}/vocabulary/${labelId}`),
+	ideas: () => request<IdeaMap>('GET', '/ideas'),
+	idea: (id: string) => request<IdeaPage>('GET', `/ideas/${id}`),
+	openIdea: (name: string) => request<{ id: string }>('POST', '/ideas', { name }),
+	/** Without text, the definition is that of the dictionary, if it has one. */
+	defineIdea: (id: string, definition: string) => request<void>('PUT', `/ideas/${id}`, { definition }),
+	closeIdea: (id: string) => request<void>('DELETE', `/ideas/${id}`),
+	nameIdea: (id: string, name: string) => request<{ id: string }>('POST', `/ideas/${id}/names`, { name }),
+	removeIdeaName: (id: string, name: string) => request<void>('DELETE', `/ideas/${id}/names/${name}`),
+	dismissExpression: (name: string) => request<{ id: string }>('POST', '/dismissed-expressions', { name }),
+	proposeExpressionAgain: (id: string) => request<void>('DELETE', `/dismissed-expressions/${id}`),
 	tasks: (id: string) => request<ResearchTask[]>('GET', `/debates/${id}/tasks`),
 
 	/** `to`: the post it answers, or one claim. */

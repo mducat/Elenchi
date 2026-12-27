@@ -37,9 +37,9 @@ func debateSettings(d db.Debate) api.DebateSettings {
 func modelsOnly(d db.Debate) bool { return debateSettings(d).Participants == api.MODELS }
 
 // checkParticipants refuses a debate in which nobody could write.
-func checkParticipants(s api.DebateSettings, visibility string) error {
-	if s.Participants == api.MODELS && (visibility == "PRIVATE" || len(s.LlmGaps) == 0) {
-		return errBadRequest("nobody_writes", "a debate of models is public, and lets them write something")
+func checkParticipants(s api.DebateSettings) error {
+	if s.Participants == api.MODELS && len(s.LlmGaps) == 0 {
+		return errBadRequest("nobody_writes", "a debate of models lets them write something")
 	}
 	return nil
 }
@@ -62,7 +62,7 @@ func (s *Server) SetDebateSettings(ctx context.Context, req api.SetDebateSetting
 	if !s.debateView(ctx, d).CanSet {
 		return nil, errForbidden("cannot_set", "only whoever opened the debate, a reviewer or a moderator of its group can change its rules")
 	}
-	if err := checkParticipants(*req.Body, d.Visibility); err != nil {
+	if err := checkParticipants(*req.Body); err != nil {
 		return nil, err
 	}
 	settings, err := json.Marshal(req.Body)

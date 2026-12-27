@@ -57,8 +57,8 @@ func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error
 var debateRoute = regexp.MustCompile(`^/api/v1/debates/([0-9a-fA-F-]{36})/(.+)$`)
 
 // refuseClosed refuses whatever would change something in a concluded debate, or in one where only
-// models write except its settings, its wordings, its first step, its sub-questions, the exchanges of agents, the way out that they look for and what they checked, before any handler
-// runs. What somebody accepts is not in the debate, nor are its themes, and a document can be deleted at any time. Requests that name their debate in their body
+// models write except its settings, its wordings, its first step, its sub-questions, the exchanges of agents, the way out that they look for, what they checked and the documents added for them, before any handler
+// runs. What somebody accepts is not in the debate, nor are its themes, and a document can be deleted, or kept from agents, at any time. Requests that name their debate in their body
 // are refused by their handler, which calls openDebate.
 func (s *Server) refuseClosed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,8 +68,9 @@ func (s *Server) refuseClosed(next http.Handler) http.Handler {
 		}
 		var err error
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
-			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" && !(r.Method == http.MethodDelete && strings.HasPrefix(m[2], "documents/")) {
-				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "checks") {
+			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" &&
+				!(strings.HasPrefix(m[2], "documents/") && (r.Method == http.MethodDelete || strings.HasSuffix(m[2], "/agents"))) {
+				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "checks") || m[2] == "documents" {
 					_, err = s.unconcluded(r.Context(), id)
 				} else {
 					_, err = s.openDebate(r.Context(), id)

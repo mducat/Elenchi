@@ -198,6 +198,8 @@ export interface FactCheck {
 /** Agents that debate in turn, run by scripts/agents.py: for and against an answer, or several camps. */
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
+	/** `private`: nothing is looked up online. */
+	private: boolean;
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
 	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; person: boolean; written: number; note?: string; not_opened?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
 	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean; person: boolean };
@@ -536,6 +538,8 @@ export interface DebateConcepts {
 export interface DebateDocument {
 	id: UUID; name: string; kind: 'PDF' | 'DOCX' | 'XLSX' | 'CSV' | 'TEXT'; size: number; pages: number; passages: number;
 	sheets: { name: string; columns: number; rows: number }[]; added_by: string; created_at: string; citations: number; removable: boolean;
+	/** Agents may read it. */
+	for_agents: boolean;
 }
 /** `next`: from where to ask for more. */
 export interface DocumentPart {
@@ -544,10 +548,16 @@ export interface DocumentPart {
 }
 /** What a claim quotes. Without its document, which was deleted, nothing is left of the quote. */
 export interface DocumentCitation {
-	id: UUID; debate_id: UUID; debate: string; statement_id: UUID; claim: string; document_id?: UUID; document?: string;
+	id: UUID; debate_id: UUID; debate: string; statement_id: UUID; claim: string; document_id?: UUID; document?: string; document_debate_id?: UUID;
 	position?: number; page?: number; number?: number; heading?: string; quote?: string;
-	sheet?: number; sheet_name?: string; cells?: string; values?: string[][];
+	sheet?: number; sheet_name?: string; cells?: string; values?: string[][]; formula?: string; result?: string;
 	cited_by: string; created_at: string; removable: boolean;
+}
+/** Something that agents were given of a document. Without its document, which was deleted, only the turn is left. */
+export interface DocumentSent {
+	debate_id: UUID; debate: string; exchange_id: UUID; turn: number; kind: 'OUTLINE' | 'PASSAGES' | 'RESULT'; created_at: string;
+	document_id?: UUID; document?: string; document_debate_id?: UUID; position?: number; last_position?: number; page?: number; number?: number;
+	heading?: string; last_page?: number; last_number?: number; sheet?: number; sheet_name?: string; cells?: string; formula?: string; result?: string;
 }
 
 export type AnswerStanding = DebateAnswer['standing'];

@@ -321,11 +321,11 @@
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />
-					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} sub={!!debate.parent} />
+					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
 					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}
-					{#if exchanges[0]?.ended_at && exchanges[0].end_reason !== 'STOPPED'}<CompareWith debateId={id} />{/if}{/key}
+					{#if exchanges[0]?.ended_at && exchanges[0].end_reason !== 'STOPPED' && debate.visibility === 'PUBLIC'}<CompareWith debateId={id} />{/if}{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
@@ -365,7 +365,7 @@
 			</div>
 
 		{:else if tab === 'documents'}
-			{#if documents}{#key id}<Documents debateId={id} {documents} open={!!session.handle && !closed} claim={page.url.searchParams.get('claim') ?? ''} onchange={refresh} />{/key}{/if}
+			{#if documents}{#key id}<Documents debateId={id} {documents} open={!!session.handle && !debate.concluded_at} claim={page.url.searchParams.get('claim') ?? ''} onchange={refresh} />{/key}{/if}
 		{:else if tab === 'discussion'}
 			{#if feed}
 				{#key id}

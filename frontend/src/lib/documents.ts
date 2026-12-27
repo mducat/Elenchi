@@ -1,5 +1,5 @@
 import { i18n, t } from './i18n.svelte';
-import type { DebateDocument, DocumentCitation } from './types';
+import type { DebateDocument, DocumentCitation, DocumentSent } from './types';
 
 /** 1 for A, and 27 for AA. */
 export const columnNumber = (letters: string) => [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0);
@@ -36,5 +36,18 @@ export function placeOf(c: DocumentCitation): string {
 	if (c.cells) return t('docs.place.cells', { x, s: c.sheet_name ?? '', c: c.cells });
 	return c.page ? t('docs.place.page', { x, p: c.page, n: c.number ?? 0 }) : t('docs.place.paragraph', { x, n: c.number ?? 0 });
 }
-export const linkTo = (c: DocumentCitation) =>
-	`/debates/${c.debate_id}/documents/${c.document_id}?${c.cells ? `sheet=${c.sheet}&cells=${c.cells}` : `at=${c.position}`}`;
+export const linkTo = (c: DocumentCitation | DocumentSent) =>
+	`/debates/${c.document_debate_id ?? c.debate_id}/documents/${c.document_id}?${c.cells ? `sheet=${c.sheet}&cells=${c.cells}` : `at=${c.position}`}`;
+
+/** A result, which is a figure or the values that were found, as the reader writes figures. */
+export const resultOf = (r: string) => (/^-?\d+(\.\d+)?$/.test(r) ? new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 10 }).format(Number(r)) : r);
+
+/** What agents were given, told next to the name of the document. */
+export function placeOfSent(s: DocumentSent): string {
+	if (s.kind === 'OUTLINE') return t(!s.document ? 'sent.outline' : /\.(xlsx|csv)$/i.test(s.document) ? 'sent.columns' : 'sent.titles');
+	if (s.kind === 'RESULT') return s.formula ? t('sent.result', { x: s.formula, s: s.sheet_name ?? '' }) : t('sent.someResult');
+	if (!s.number) return t('sent.passage');
+	const [n, m] = [s.number, s.last_number ?? s.number];
+	if (s.page && s.last_page && s.last_page !== s.page) return t('sent.toPage', { p: s.page, n, q: s.last_page, m });
+	return s.page ? t(n === m ? 'sent.page' : 'sent.pageTo', { p: s.page, n, m }) : t(n === m ? 'sent.paragraph' : 'sent.paragraphTo', { n, m });
+}

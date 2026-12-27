@@ -54,6 +54,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0053` | The ideas that have a page, their names and definitions, and the expressions that somebody dismissed |
 | `0054` | The group that a source belongs to, when a member added it to a claim of a private debate |
 | `0055` | The documents of private debates: their files, what is read in them, and what claims quote. Deleting one erases all of it |
+| `0056` | Which of these documents agents may read, all that they were given of them, and the figures that they had calculated |
 | `0059` | The searches for a way out of a debate between agents, with what was said in each turn |
 | `0061` | Which claims bear on each issue between camps, as whoever wrote them said |
 

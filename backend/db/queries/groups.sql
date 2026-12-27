@@ -69,6 +69,14 @@ SELECT d.visibility, d.group_id,
        COALESCE((SELECT m.role::text FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')), '')::text AS group_role
 FROM debate d WHERE d.id = $1;
 
+-- name: KeyOpensDebate :one
+-- Whether the key of an exchange opens a private debate: its own, the one that it is a sub-question of, or its sub-questions, as
+-- long as who started it is in the group.
+SELECT EXISTS (SELECT 1 FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN debate own ON own.id = x.debate_id
+  JOIN debate d ON d.id = sqlc.arg('debate_id') AND (d.id = own.id OR d.id = own.parent_id OR d.parent_id = own.id)
+  JOIN group_member m ON m.group_id = d.group_id AND m.user_id = k.user_id
+  WHERE k.id = sqlc.arg('key_id'))::bool;
+
 -- name: DebatesOfObject :many
 -- The debates an object belongs to, to authorize requests addressed by object id.
 SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (

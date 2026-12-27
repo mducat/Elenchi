@@ -356,6 +356,13 @@ func (s *Server) familyOf(ctx context.Context, q *db.Queries, d db.Debate) (fami
 		}
 		f.key, f.runs = rows[0].LlmExchange.KeyID, f.runs || signedIn && rows[0].UserID == u.ID
 	}
+	if d.Visibility != "PUBLIC" && signedIn {
+		a, err := s.accessTo(ctx, d.ID)
+		if err != nil {
+			return f, err
+		}
+		f.runs = a.groupModerator() || f.runs && a.groupRole != ""
+	}
 	f.runs = f.runs && !d.ConcludedAt.Valid && modelsOnly(d) && !d.ParentID.Valid
 	if f.subs, err = s.subDebatesOf(ctx, q, d, f.latest); err != nil {
 		return f, err

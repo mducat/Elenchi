@@ -71,7 +71,7 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		settings.Participants = *req.Body.Participants
 	}
 	settings.Defining = req.Body.Defining != nil && *req.Body.Defining
-	if err := checkParticipants(settings, visibility); err != nil {
+	if err := checkParticipants(settings); err != nil {
 		return nil, err
 	}
 	var d db.Debate

@@ -5,6 +5,7 @@
 	import { lengthOf, sizeOf } from '$lib/documents';
 	import { day, t } from '$lib/i18n.svelte';
 	import type { DebateDocument } from '$lib/types';
+	import SentDocuments from './SentDocuments.svelte';
 
 	let { debateId, documents, open, claim, onchange }: {
 		debateId: string; documents: DebateDocument[];
@@ -47,6 +48,17 @@
 			error = errorMessage(e);
 		}
 	}
+	async function allow(d: DebateDocument, box: HTMLInputElement) {
+		error = said = '';
+		try {
+			await api.letAgentsRead(debateId, d.id, box.checked);
+			said = t(box.checked ? 'docs.nowRead' : 'docs.nowHidden', { x: d.name });
+			await onchange();
+		} catch (e) {
+			box.checked = d.for_agents;
+			error = errorMessage(e);
+		}
+	}
 	async function ask(id: string) {
 		leaving = id;
 		await tick();
@@ -82,9 +94,11 @@
 						</div>
 						{#if d.removable && leaving !== d.id}<button aria-label={t('docs.deleteName', { x: d.name })} onclick={() => ask(d.id)}>{t('docs.delete')}</button>{/if}
 					</div>
+					{#if d.removable}<label class="agents"><input type="checkbox" role="switch" checked={d.for_agents} onchange={(e) => allow(d, e.currentTarget)} aria-label={t('docs.forAgentsName', { x: d.name })} />{t('docs.forAgents')}</label>
+					{:else}<p class="muted agents">{t(d.for_agents ? 'docs.forAgents' : 'docs.hidden')}</p>{/if}
 					{#if leaving === d.id}
 						<div class="sure">
-							<p>{t('docs.deleteSure', { x: d.name })}</p>
+							<p>{t('docs.deleteSure', { x: d.name })}{#if d.for_agents}{' '}{t('docs.deleteSent')}{/if}</p>
 							<div class="row"><button class="danger" onclick={() => remove(d.id)}>{t('docs.deleteYes')}</button><button id="keep-{d.id}" onclick={() => (leaving = '')}>{t('docs.deleteNo')}</button></div>
 						</div>
 					{/if}
@@ -93,6 +107,7 @@
 		</ul>
 	{:else}<p>{t('docs.none')}</p>{/if}
 
+	<SentDocuments {debateId} version={documents} />
 	<details open={!documents.length}>
 		<summary>{t('docs.fate')}</summary>
 		<dl>{#each FATE as f (f)}<div><dt>{t(`docs.fate.${f}`)}</dt><dd>{t(`docs.fate.${f}.x`)}</dd></div>{/each}</dl>
@@ -111,6 +126,8 @@
 	li { padding: 14px 0; border-top: 1px solid var(--rule); }
 	.line { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
 	.line > div { flex: 1 1 260px; min-width: 0; }
+	.agents { display: inline-flex; gap: 10px; align-items: center; min-height: 28px; margin-top: 6px; }
+	.agents input { flex: none; width: 20px; height: 20px; margin: 0; }
 	.sure { display: grid; gap: 12px; margin-top: 12px; padding: 14px 16px; border-radius: 10px; background: var(--paper); overflow-wrap: anywhere; }
 	.sure p { max-width: 46rem; }
 	button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }

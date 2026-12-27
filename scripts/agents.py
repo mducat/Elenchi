@@ -488,7 +488,7 @@ the words of a reader, without ids. When nobody opened a document that bears on 
 
 # What a summary asks for, whether the group linked documents or not.
 WITH_DOCUMENTS = {"options": ", and each solution that a document of the group weighs", "sourced": 'a claim quotes a document for it, under "What the claims draw from them"'}
-WITHOUT_DOCUMENTS = {"options": "", "sourced": '"Facts checked online" says that it was confirmed, for the part that it says'}
+WITHOUT_DOCUMENTS = {"options": "", "sourced": '"Where things stand" gives it or "Facts checked online" confirms it, if there are such lists, and then for what they say only'}
 HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre"),
             "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer")}
 CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}

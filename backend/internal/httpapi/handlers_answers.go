@@ -108,6 +108,80 @@ func (s *Server) ListDebateAnswers(ctx context.Context, req api.ListDebateAnswer
 	return api.ListDebateAnswers200JSONResponse(out), nil
 }
 
+// GetSupport tells what each answer rests on, supposing some claims refuted.
+func (s *Server) GetSupport(ctx context.Context, req api.GetSupportRequestObject) (api.GetSupportResponseObject, error) {
+	d, err := s.readableDebate(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.maskSnapshot(ctx, s.Store.Q, snap)
+	written, err := s.Store.Q.ListDebateAuthorship(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	oldestFirst(snap, written)
+
+	var refuted []string
+	if req.Params.Refuted != nil {
+		if len(*req.Params.Refuted) > 50 {
+			return nil, errBadRequest("too_many_refuted", "At most 50 claims can be supposed refuted")
+		}
+		for _, id := range *req.Params.Refuted {
+			refuted = append(refuted, id.String())
+		}
+	}
+	found, err := argumentation.Supports(ctx, snap, refuted)
+	if err != nil {
+		return nil, err
+	}
+	statements := snap.StatementByID()
+	out := api.DebateSupport{Answers: []api.AnswerSupport{}}
+	for _, a := range found {
+		v := api.AnswerSupport{StatementId: uuid.MustParse(a.ID), Standing: api.AnswerStanding(a.Standing), Searched: a.Searched,
+			Claims: []api.SupportClaim{}, Links: []api.SupportLink{}, Pivots: [][]uuid.UUID{}}
+		seen := map[string]bool{}
+		claim := func(id string) {
+			if !seen[id] {
+				seen[id] = true
+				v.Claims = append(v.Claims, api.SupportClaim{Id: uuid.MustParse(id), Text: statements[id].Text, Status: api.SupportClaimStatus(a.Status[id])})
+			}
+		}
+		claim(a.ID)
+		for _, l := range a.Links {
+			claim(l.From)
+			v.Links = append(v.Links, api.SupportLink{Id: uuid.MustParse(l.ID), Kind: api.SupportLinkKind(l.Kind), From: uuid.MustParse(l.From), To: uuid.MustParse(l.To)})
+		}
+		for _, group := range a.Pivots {
+			ids := make([]uuid.UUID, len(group))
+			for i, id := range group {
+				ids[i] = uuid.MustParse(id)
+			}
+			v.Pivots = append(v.Pivots, ids)
+		}
+		out.Answers = append(out.Answers, v)
+	}
+	for _, q := range snap.CriticalQuestions {
+		if q.Status == "OPEN" {
+			out.OpenQuestions++
+		}
+	}
+	for _, inf := range snap.Inferences {
+		if inf.Status == "PROPOSED" {
+			out.AwaitingReview++
+		}
+	}
+	for _, c := range snap.Conflicts {
+		if c.Status == "PROPOSED" {
+			out.AwaitingReview++
+		}
+	}
+	return api.GetSupport200JSONResponse(out), nil
+}
+
 // authorsOf gives the handle of who wrote each thing of a debate, unless their account is deleted.
 func authorsOf(written []db.ListDebateAuthorshipRow) map[string]*string {
 	author := map[string]*string{}

@@ -533,6 +533,14 @@ export interface UnlinkedClaim { statement_id: UUID; text: string; kind: Stateme
 /** `suggested`: only while the debate lists no answer. */
 export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClaim[]; suggested: { text: string; statement_id?: UUID }[] }
 
+/** A claim that an answer rests on, or the answer. `status`: whether it stands. */
+export interface SupportClaim { id: UUID; text: string; status: 'ACCEPTED' | 'REJECTED' | 'UNDECIDED' }
+/** A reviewed link. The premises of one argument share its id. `UNDERCUT`: disputes the reasoning that starts from the claim. */
+export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID }
+/** What an answer rests on, itself first. `pivots`: the claims, alone or by two, that change its fate if refuted; `searched`: every group up to that size was tried. */
+export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; claims: SupportClaim[]; links: SupportLink[]; pivots: UUID[][]; searched: number }
+export interface DebateSupport { answers: AnswerSupport[]; open_questions: number; awaiting_review: number }
+
 /** What people take a word to mean: a claim, with what is said of it and what follows from it. */
 export interface ConceptMeaning {
 	statement_id: UUID; canonical_id: UUID; text: string; author?: string; model?: string; reasons: AnswerMove[]; objections: AnswerMove[];

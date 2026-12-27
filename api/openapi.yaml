@@ -3473,6 +3473,27 @@ paths:
               schema: {$ref: '#/components/schemas/Standing'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/support:
+    get:
+      operationId: getSupport
+      tags: [answers]
+      description: |
+        What each possible answer rests on, or each main claim when the debate lists no answer:
+        the claims whose reviewed links count for it or against it, and the points that carry
+        it, the smallest groups of claims (two at most) that change its fate once refuted.
+        `refuted` supposes that an objection nobody answers hits these claims; nothing is
+        written. Finding no such group is not proof that an answer is solid.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {name: refuted, in: query, schema: {type: array, maxItems: 50, items: {type: string, format: uuid}}}
+      responses:
+        '200':
+          description: The answers in order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebateSupport'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/what-if:
     get:
       operationId: getWhatIf
@@ -5602,6 +5623,48 @@ components:
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
         author: {type: string}
         state: {$ref: '#/components/schemas/MoveState'}
+    DebateSupport:
+      type: object
+      required: [answers, open_questions, awaiting_review]
+      properties:
+        answers: {type: array, items: {$ref: '#/components/schemas/AnswerSupport'}}
+        open_questions: {type: integer, description: Critical questions without an answer}
+        awaiting_review: {type: integer, description: Arguments and objections that do not count yet}
+    AnswerSupport:
+      type: object
+      required: [statement_id, standing, claims, links, pivots, searched]
+      properties:
+        statement_id: {type: string, format: uuid}
+        standing: {$ref: '#/components/schemas/AnswerStanding'}
+        claims:
+          type: array
+          description: The answer first, then the claims that bear on it, the closest first
+          items: {$ref: '#/components/schemas/SupportClaim'}
+        links: {type: array, items: {$ref: '#/components/schemas/SupportLink'}}
+        pivots:
+          type: array
+          description: Groups of one or two claims that change its fate if refuted together
+          items: {type: array, items: {type: string, format: uuid}}
+        searched: {type: integer, description: Every group of this size or less was tried}
+    SupportClaim:
+      type: object
+      required: [id, text, status]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        status: {type: string, enum: [ACCEPTED, REJECTED, UNDECIDED], x-enum-varnames: [CLAIMACCEPTED, CLAIMREJECTED, CLAIMUNDECIDED]}
+    SupportLink:
+      type: object
+      required: [id, kind, from, to]
+      properties:
+        id: {type: string, format: uuid, description: The argument or the objection. The premises of one argument share it}
+        kind:
+          type: string
+          enum: [REASON, OBJECTION, UNDERCUT]
+          x-enum-varnames: [LINKREASON, LINKOBJECTION, LINKUNDERCUT]
+          description: UNDERCUT objects to the reasoning that starts from the claim, not to the claim
+        from: {type: string, format: uuid}
+        to: {type: string, format: uuid}
     AnswerStanding:
       type: string
       enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]

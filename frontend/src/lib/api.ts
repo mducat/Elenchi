@@ -6,7 +6,7 @@ import type {
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
-	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
+	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebateSupport, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
@@ -88,6 +88,9 @@ export const api = {
 	reviewRepeat: (debateId: string, id: string, same: boolean) => request<void>('POST', `/debates/${debateId}/repeats/${id}/review`, { same }),
 	separateClaims: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/repeats/${id}`),
 	answers: (debateId: string) => request<DebateAnswers>('GET', `/debates/${debateId}/answers`),
+	/** What each answer rests on, supposing some claims refuted. */
+	support: (debateId: string, refuted: string[] = []) =>
+		request<DebateSupport>('GET', `/debates/${debateId}/support${refuted.length ? `?${refuted.map((x) => `refuted=${x}`).join('&')}` : ''}`),
 	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
 	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),
 	/** Published as an argument or an objection that someone else reviews. */

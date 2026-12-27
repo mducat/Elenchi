@@ -26,6 +26,25 @@ func (q *Queries) AskRun(ctx context.Context, arg AskRunParams) error {
 	return err
 }
 
+const countRuns = `-- name: CountRuns :one
+SELECT (count(*) FILTER (WHERE r.run_state IN ('ASKED', 'RUNNING')))::int AS running, (count(*) FILTER (WHERE r.run_state = 'WAITING'))::int AS waiting
+FROM (SELECT x.run_state FROM llm_exchange x WHERE x.connector_id = $1::uuid AND x.ended_at IS NULL
+  UNION ALL SELECT c.run_state FROM debate_comparison c WHERE c.connector_id = $1::uuid AND c.ended_at IS NULL) r
+`
+
+type CountRunsRow struct {
+	Running int32 `json:"running"`
+	Waiting int32 `json:"waiting"`
+}
+
+// What a connector runs or is about to, and what waits for a person before it goes on.
+func (q *Queries) CountRuns(ctx context.Context, connector uuid.UUID) (CountRunsRow, error) {
+	row := q.db.QueryRow(ctx, countRuns, connector)
+	var i CountRunsRow
+	err := row.Scan(&i.Running, &i.Waiting)
+	return i, err
+}
+
 const eraseConnectorsByUser = `-- name: EraseConnectorsByUser :exec
 UPDATE llm_connector SET name = '', revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1
 `

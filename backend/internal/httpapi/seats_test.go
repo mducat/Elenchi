@@ -275,6 +275,10 @@ func TestPersonChoosesACamp(t *testing.T) {
 	state("WAITING")
 	beat(`{"opened":true}`) // it left, and even closed
 	state("WAITING")
+	var held struct{ Running, Waiting int }
+	if asModel(t, h, connector, "GET", connectorRoute, "", 200, &held); held.Running != 0 || held.Waiting != 1 {
+		t.Errorf("while a person writes, in hand: %+v", held)
+	}
 	var brief turnBrief
 	call(t, h, ana, "GET", at+"/turn", "", 200, &brief)
 	if brief.Answer == nil || !strings.Contains(brief.Answer.Text, "cerveau") {

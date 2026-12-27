@@ -32,11 +32,13 @@ Good to know:
 
 ## Rebuilding from a command
 
-`python scripts/rebuild.py api worker` (or only one of them) does what *Recompiler* does, through
+`python scripts/rebuild.py api worker connector` (or only some of them) does what *Recompiler* does, or *Relancer* for the connector, through
 the open launcher, and prints the log. It is there for Claude, when it works on this machine: the
 window shows that Claude asked, and when.
 
 - It refuses while agents debate (`scripts/agents.py`), before compiling and again before swapping.
+- It does not restart the connector while a debate waits for a person who holds a side either: that debate
+  goes on there as soon as they have written. *Relancer*, in the window, always works.
 - It only rebuilds a part that runs in the launcher, or that failed there. It never starts one that
   was stopped, and never touches one started elsewhere.
 - The launcher listens on `127.0.0.1` only, with a key that changes each time it opens, kept in

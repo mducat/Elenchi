@@ -76,6 +76,10 @@ func TestConnector(t *testing.T) {
 	asModel(t, h, before, "GET", "/api/v1/llm/exchange", "", 401, nil)
 	asModel(t, h, got.Secret, "GET", "/api/v1/llm/exchange", "", 200, nil)
 	beat(`{"running":"`+x+`"}`, 200)
+	var held struct{ Running, Waiting int }
+	if asModel(t, h, key, "GET", connectorRoute, "", 200, &held); held.Running != 1 || held.Waiting != 0 {
+		t.Errorf("in hand: %+v", held)
+	}
 	if r, can := view(ana, d); r == nil || r.State != "RUNNING" || !r.Open || can {
 		t.Errorf("its owner sees %+v, %v", r, can)
 	}

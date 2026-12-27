@@ -58,6 +58,18 @@ func currentConnector(ctx context.Context) (db.LlmConnector, bool) {
 	return c, ok
 }
 
+func (s *Server) GetConnector(ctx context.Context, _ api.GetConnectorRequestObject) (api.GetConnectorResponseObject, error) {
+	c, ok := currentConnector(ctx)
+	if !ok {
+		return nil, errUnauthenticated()
+	}
+	n, err := s.Store.Q.CountRuns(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetConnector200JSONResponse{Running: int(n.Running), Waiting: int(n.Waiting)}, nil
+}
+
 func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestObject) (api.UseConnectorResponseObject, error) {
 	c, ok := currentConnector(ctx)
 	if !ok {

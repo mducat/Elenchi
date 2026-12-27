@@ -79,3 +79,9 @@ WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg
 -- name: HaltPausedRuns :exec
 -- Those that would come back to a connector once a person has spoken.
 UPDATE llm_exchange SET run_state = 'HALTED' WHERE connector_id = sqlc.arg('connector')::uuid AND run_state = 'WAITING' AND ended_at IS NULL;
+
+-- name: CountRuns :one
+-- What a connector runs or is about to, and what waits for a person before it goes on.
+SELECT (count(*) FILTER (WHERE r.run_state IN ('ASKED', 'RUNNING')))::int AS running, (count(*) FILTER (WHERE r.run_state = 'WAITING'))::int AS waiting
+FROM (SELECT x.run_state FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.ended_at IS NULL
+  UNION ALL SELECT c.run_state FROM debate_comparison c WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.ended_at IS NULL) r;

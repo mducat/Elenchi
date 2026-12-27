@@ -22,6 +22,10 @@ VALUES ($1, $2, $3, $4, $5, $6, sqlc.arg('changes'), sqlc.arg('changes'), $7, $8
 -- name: ChangeCalculationVersion :exec
 UPDATE calculation_version SET changes = $2 WHERE id = $1;
 
+-- name: ConcludeCalculationVersion :exec
+UPDATE calculation_version SET first_answer = CASE WHEN answer = sqlc.arg('answer') THEN first_answer ELSE coalesce(first_answer, answer) END,
+  answer = sqlc.arg('answer'), reading = sqlc.arg('reading') WHERE id = $1;
+
 -- name: DeleteCalculationVersion :exec
 DELETE FROM calculation_version WHERE id = $1;
 

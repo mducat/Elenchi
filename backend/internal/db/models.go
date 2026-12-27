@@ -1250,6 +1250,7 @@ type CalculationVersion struct {
 	AuthorID     uuid.UUID          `json:"author_id"`
 	Model        pgtype.Text        `json:"model"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	FirstAnswer  pgtype.Text        `json:"first_answer"`
 }
 
 type ClaimLink struct {

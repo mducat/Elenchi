@@ -1,6 +1,6 @@
 <script lang="ts">
 	// On the page of a debate that has a calculation: what each of its versions comes to, and the way there.
-	import { apply, Run } from '$lib/calc';
+	import { apply, footing, Run } from '$lib/calc';
 	import { amount } from '$lib/calcView';
 	import { t } from '$lib/i18n.svelte';
 	import type { CalcChange, CalcModel, DebateCalculation } from '$lib/types';
@@ -14,12 +14,20 @@
 			return '?';
 		}
 	};
+	const unsettled = $derived.by(() => {
+		try {
+			return footing(Run.of(calculation.shared), calculation.versions.map((v) => ({ name: v.name, run: Run.of(apply(calculation.shared, v.changes)), changed: new Set(v.changes.map((c) => c.id)) }))).turn;
+		} catch {
+			return undefined;
+		}
+	});
 	const rows = $derived([{ id: '', name: t('calc.sharedName'), changes: [] as CalcChange[] }, ...calculation.versions]);
 </script>
 
 <section class="card">
 	<h2>{t('calc.title')}</h2>
 	<p>{outcome.name}. {t('calc.resultIn', { y: outcome.year })}{t('support.colon')}</p>
+	{#if unsettled}<p><b>{t('calc.unsettled')}</b></p>{/if}
 	<ul>{#each rows as r (r.id)}<li><a href={`/debates/${debateId}/calculation${r.id && `?version=${r.id}`}`}>{r.name}</a> <b>{result(r.changes)}</b></li>{/each}</ul>
 	<a class="btn" href={`/debates/${debateId}/calculation`}>{t('calc.open')}</a>
 </section>

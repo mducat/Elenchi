@@ -81,7 +81,7 @@ func TestAgentsCalculate(t *testing.T) {
 	camps := obj{"camps": []obj{{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Partage", "text": "Il faut partager les tâches"}}}
 	write := func(e *exchange, body obj, want string) *float64 {
 		t.Helper()
-		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400}[want]
+		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400}[want]
 		var out struct {
 			Exchange calculating
 			Result   *float64
@@ -168,9 +168,17 @@ func TestAgentsCalculate(t *testing.T) {
 	write(e, obj{"step": "REPLY", "critique_id": seen.Critiques[0].ID, "reply": reply(), "done": true}, "")
 	at(e, "REPLY Nombre")
 	write(e, obj{"step": "REPLY", "camp": "Nombre", "critique_id": seen.Critiques[1].ID, "reply": reply(), "done": true}, "")
+	at(e, "READING Nombre") // the other camp has no version
+	call(t, h, ben, "POST", e.debate+"/calculation/critiques", js(obj{"kind": "OMISSION", "text": "Et les remplaçants ?"}), 200, nil)
+	at(e, "READING Nombre")
+	write(e, obj{"step": "READING", "camp": "Nombre", "conclusion": obj{"answer": "  ", "reading": "Rien"}}, "invalid_request")
+	write(e, obj{"step": "READING", "camp": "Nombre", "conclusion": obj{"answer": "Former plus, sans tout combler", "reading": "Cela arrive tard"}, "done": true}, "")
 	at(e, "")
 	call(t, h, ben, "GET", e.debate+"/calculation", "", 200, &seen)
-	if k := seen.Critiques; len(k) != 2 || k[0].Reply == nil || k[1].Reply == nil || k[1].Reply.Verdict != "REFUSE" {
+	if v := seen.Versions[0]; v.Answer != "Former plus, sans tout combler" || v.FirstAnswer != trial.Versions[with].Answer || v.Reading != "Cela arrive tard" {
+		t.Errorf("what is left of its answer: %+v", v)
+	}
+	if k := seen.Critiques; len(k) != 3 || k[2].Reply != nil || k[0].Reply == nil || k[1].Reply == nil || k[1].Reply.Verdict != "REFUSE" {
 		t.Errorf("replies: %+v", k)
 	}
 	var worked struct {

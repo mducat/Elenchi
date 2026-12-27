@@ -95,12 +95,13 @@ if "First decide whether" in asked:
 elif "Say what your answer changes in it" in asked:
     v = versions["nombre v2" if camp[1] == "Nombre" else "repartition v2"]
     out = {"answer": v["answer"], "changes": v["changes"], "left_out": ["Le coût"]}
-elif "badly written" in asked: out = {"reading": f"Le camp {camp[1]} y voit un effet, qui dépend des départs.", "changes": None}
+elif "badly written" in asked: out = {"changes": None}
+elif "Readers see your answer beside its result" in asked: out = {"answer": f"Ce que {camp[1]} propose encore", "reading": f"Le camp {camp[1]} y voit un effet, qui dépend des départs."}
 elif "Criticise what the others wrote" in asked and camp[1] == "Nombre":
     out = {"critiques": [{"of": "Répartition", "kind": "value", "target": "part_reportee" if again else "part_inconnue", "text": "Personne n’a mesuré cette part.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.3}], "fact": None},
       {"of": "all", "kind": "omission", "target": None, "text": "Les médecins salariés n’y sont pas.", "changes": []}][:1 if again else 2]}
 elif "Criticise what the others wrote" in asked: out = {"critiques": []}
-elif "wait for your reply" in asked and camp: out = {"replies": [{"critique": "k1", "verdict": "partly", "text": "Elle est incertaine, mais pas si basse.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.4}]}]}
+elif "wait for your reply" in asked and camp: out = {"replies": [{"critique": "k1", "verdict": "partly", "text": "Elle est incertaine, mais pas si basse.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.4}] + ([] if again else [{"op": "add", "part": "value", "id": "renfort", "name": "Équipes en renfort", "unit": "", "kind": "decision", "value": 200}])}]}
 elif "wait for your reply" in asked: out = {"replies": [{"critique": "k1", "verdict": "refuse", "text": "Ils sont comptés dans les installations."}]}
 elif "starts between several camps" in asked: out = {"note": "Qui soignera ?", "directions": ["Les délais"], "issues": ["Il manque des médecins partout"],
   "camps": [{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Répartition", "text": "Il faut répartir les médecins"}]}
@@ -123,12 +124,18 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
 	expect(said).toContain('Échange terminé');
 	expect(said).toContain('à reprendre'); // the formula, then the target
-	expect(said).toMatch(/un agent sans camp cherche.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*Tour \d+/s);
+	expect(said).toMatch(/un agent sans camp cherche.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*ce qui reste de sa réponse.*Tour \d+/s);
+	expect(said).toContain('“renfort” is a decision'.replace(/[“”]/g, '"')); // a reply brings no new measure
+	expect(said).not.toContain('this is not what comes next');
 	const log = readFileSync(said.match(/Journal : (.*)/)![1], 'utf8');
 	expect(log).toMatch(/The debate has a calculation\. Its outcome: .* in 2036, at most 1\./); // the camps read it in their next turn
+	expect(log).toContain('starting values come from a page');
+	expect(log).toMatch(/What it concludes: Le camp Nombre y voit un effet/); // whoever sums up reads it
 
 	const c = await api(request, ana, 'GET', `/debates/${debate.id}/calculation`);
 	expect(c.versions.map((v: any) => v.name)).toEqual(['Nombre', 'Répartition']);
+	expect(c.versions[0]).toMatchObject({ answer: 'Ce que Nombre propose encore', reading: 'Le camp Nombre y voit un effet, qui dépend des départs.' });
+	expect(c.versions[0].first_answer).toBeTruthy();
 	expect(c.shared.values.some((v: any) => v.kind === 'sourced')).toBe(false); // no fact was found in this debate
 	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'REFUSE'], ['Nombre', 'part_reportee', 'PARTLY']]);
 	expect(c.versions[1].changes.at(-1)).toMatchObject({ id: 'part_reportee', value: 0.4 });

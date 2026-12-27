@@ -4646,6 +4646,7 @@ components:
         role: {type: string}
         locator: {type: object, additionalProperties: true}
         independence_group: {type: string}
+        only_group: {type: string, description: 'The group that it stays in, when one of its members added it to a claim that it debates in private'}
         source: {$ref: '#/components/schemas/Source'}
 
     Inference:

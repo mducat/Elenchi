@@ -1805,6 +1805,7 @@ type StatementSource struct {
 	IndependenceGroup pgtype.Text        `json:"independence_group"`
 	CreatedBy         uuid.NullUUID      `json:"created_by"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	GroupID           uuid.NullUUID      `json:"group_id"`
 }
 
 type SubQuestion struct {

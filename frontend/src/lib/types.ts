@@ -173,7 +173,7 @@ export interface Source {
 	id: UUID; source_type: string; hierarchy_level?: number; title: string; publisher?: string; uri?: string;
 	published_at?: string; retrieved_at?: string; citation: SourceCitation; correction_status: string;
 }
-export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; source: Source }
+export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; /** The group that it stays in. */ only_group?: string; source: Source }
 export interface Occurrence { id: UUID; contribution_id: UUID; statement_id: UUID; start: number; end: number; quote: string }
 export interface StatementRelation { id: UUID; kind: 'DUPLICATE_OF' | 'REFINES'; from_id: UUID; to_id: UUID; review_status: ReviewStatus }
 export interface DeductionSource { id: UUID; text: string; disputed: boolean }

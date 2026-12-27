@@ -80,6 +80,8 @@ code, which disables the old one.
   evaluations — inherits the visibility of its debate(s): outsiders get `404`, never `403`,
   and cannot report or export what they cannot see. A statement shared with a public debate
   stays visible there.
+* A source that a member adds to a claim that their group debates in private stays in the group:
+  a public debate with the same claim neither shows nor counts it.
 * **Moderation**: group owners and moderators see the reports about their group's debates
   and can hide, restore, retract, warn and dismiss. Suspending an account affects the whole
   platform, so it stays with platform moderators, who see every report. Appeals are decided

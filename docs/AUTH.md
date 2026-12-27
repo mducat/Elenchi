@@ -7,6 +7,10 @@ Elenchi has two identity modes, chosen with `ELENCHI_AUTH_MODE`.
 | `dev` (default) | your machine only | the handle typed in the header bar (`X-Elenchi-User` header). No password: anyone can act as anyone. |
 | `oidc` | anything other people can reach | sign-in with an OpenID Connect provider; a server-side session in an HttpOnly cookie |
 
+In `dev` mode the API listens on `127.0.0.1` only, natively and with docker compose. To let other
+machines reach it, use `oidc`, where it listens on every interface; with docker compose, also set
+`ELENCHI_API_BIND=0.0.0.0`. `ELENCHI_HTTP_ADDR` overrides the address of a native run.
+
 ## Trying real sign-in locally (Keycloak)
 
 1. Start Keycloak: **Keycloak (docker compose)** in GoLand, or

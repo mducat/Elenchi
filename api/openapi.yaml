@@ -3975,9 +3975,9 @@ components:
         ended_at: {type: string, format: date-time}
     FactVerdict:
       type: string
-      enum: [CONFIRMED, CONTRADICTED, NOT_FOUND]
-      x-enum-varnames: [FactConfirmed, FactContradicted, FactNotFound]
-      description: 'What a page says of it. NOT_FOUND: none that was opened settles it, which says nothing against it'
+      enum: [CONFIRMED, PARTLY, CONTRADICTED, NOT_FOUND]
+      x-enum-varnames: [FactConfirmed, FactPartly, FactContradicted, FactNotFound]
+      description: 'What a page says of it. PARTLY: it shows one part, and nothing settles another. NOT_FOUND: none that was opened settles it, which says nothing against it'
     FactCheckCreate:
       type: object
       required: [claim, fact, verdict, finding]

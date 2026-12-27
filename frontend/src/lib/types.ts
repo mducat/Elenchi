@@ -188,7 +188,7 @@ export interface LlmProposal {
 	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
-export const FACT_VERDICTS = ['CONTRADICTED', 'CONFIRMED', 'NOT_FOUND'] as const;
+export const FACT_VERDICTS = ['CONTRADICTED', 'PARTLY', 'CONFIRMED', 'NOT_FOUND'] as const;
 /** What a page says of something that a claim holds to have happened. `said`: the claim then, if it was worded again since. */
 export interface FactCheck {
 	id: UUID; claim: ClaimRef; said?: string; turn: number; fact: string; verdict: (typeof FACT_VERDICTS)[number]; finding: string; url?: string; source?: string;

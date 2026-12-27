@@ -59,7 +59,7 @@ var debateRoute = regexp.MustCompile(`^/api/v1/debates/([0-9a-fA-F-]{36})/(.+)$`
 // refuseClosed refuses whatever would change something in a concluded debate, or in one where only
 // models write except its settings, its wordings, its first step, its sub-questions, the exchanges of agents, the way out that they look for, its calculation, that visitors criticise as well, what they checked or started from and the documents added for them, before any handler
 // runs. What somebody accepts is not in the debate, nor are its themes, nor what the pages that it cites have become, and a document can be deleted, or kept from agents, at any time. Requests that name their debate in their body
-// are refused by their handler, which calls openDebate.
+// are refused by their handler, which calls openDebate. So are those about predictions, whose date can come after the conclusion.
 func (s *Server) refuseClosed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || strings.HasSuffix(r.URL.Path, "/acceptance") {
@@ -68,7 +68,7 @@ func (s *Server) refuseClosed(next http.Handler) http.Handler {
 		}
 		var err error
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
-			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" && !strings.HasPrefix(m[2], "watches") &&
+			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" && !strings.HasPrefix(m[2], "watches") && !strings.HasPrefix(m[2], "predictions") &&
 				!(strings.HasPrefix(m[2], "documents/") && (r.Method == http.MethodDelete || strings.HasSuffix(m[2], "/agents"))) {
 				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "calculation") || strings.HasPrefix(m[2], "checks") || strings.HasPrefix(m[2], "situation") || m[2] == "documents" || m[2] == "documents/page" {
 					_, err = s.unconcluded(r.Context(), id)

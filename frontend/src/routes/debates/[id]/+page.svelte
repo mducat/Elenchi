@@ -5,7 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { ArgumentHint, DebateCalculation, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateDocument, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
+	import type { ArgumentHint, DebateCalculation, DebatePredictions, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateDocument, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
@@ -13,6 +13,7 @@
 	import Concepts from '$lib/components/Concepts.svelte';
 	import Documents from '$lib/components/Documents.svelte';
 	import CalcCard from '$lib/components/CalcCard.svelte';
+	import PredictionsCard from '$lib/components/PredictionsCard.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
@@ -73,6 +74,7 @@
 	let exchanges = $state<Agents[]>([]); // between agents, the latest first
 	let subs = $state<SubQuestionList | null>(null);
 	let calculation = $state.raw<DebateCalculation | null>(null);
+	let predictions = $state.raw<DebatePredictions | null>(null);
 	let wayOut = $state<ResolutionView | null>(null); // that agents look for, or found
 	const camps = $derived(exchanges.find((x) => x.camps.some((c) => c.joined)));
 	/** What the theses are for or against: the answers, the ones that camps defend first. */
@@ -97,9 +99,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs, wayOut, calculation] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs, wayOut, calculation, predictions] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null), api.resolution(id).catch(() => null), api.calculation(id).catch(() => null)
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null), api.resolution(id).catch(() => null), api.calculation(id).catch(() => null), api.predictions(id).catch(() => null)
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -337,6 +339,7 @@
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
 			{#if calculation?.shared}<CalcCard debateId={id} calculation={{ ...calculation, shared: calculation.shared }} />{/if}
+			{#if predictions?.predictions.length}<PredictionsCard debateId={id} predictions={predictions.predictions} />{/if}
 			{#if concepts && !concepts.concepts.length && concepts.suggested.length && !closed}{@render words(concepts)}{/if}
 			{#if !debate.concluded_at && stats.args + stats.objections}
 				<div class="card synthesis">

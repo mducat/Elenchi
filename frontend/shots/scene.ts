@@ -76,6 +76,24 @@ test('the scene', async ({ request }) => {
 		await api(request, who, 'POST', `/debates/${posts}/calculation/versions`, { name, answer, reading, changes });
 	}
 
+	const due = `${new Date().getFullYear() + 2}-06-30`;
+	const predict = async (body: Record<string, unknown>, forecasts: [who: string, forecast: Record<string, unknown>][]) => {
+		const all = (await api(request, 'lea', 'POST', `/debates/${tram.id}/predictions`, body)).predictions;
+		const path = `/debates/${tram.id}/predictions/${all[all.length - 1].id}`;
+		for (const [who, f] of forecasts) await api(request, who, 'POST', `${path}/forecasts`, f);
+		return path;
+	};
+	const sealed = await predict({ past: false, measure: 'Voitures par jour au centre-ville', unit: 'voitures', margin: 500, start: '24 000', due, url: 'https://exemple.fr/comptages', void_if: 'Le centre devient piéton entre-temps' }, [
+		['lea', { side: 'Pour le tramway', high: 19000, why: 'Une partie des automobilistes prendra le tramway' }], ['hugo', { side: 'Contre le tramway', low: 21000, why: 'Ce sont surtout les usagers du bus qui changeront' }]]);
+	await api(request, 'lea', 'POST', `${sealed}/seal`);
+	const open = await predict({ past: false, measure: 'Coût total de la ligne', unit: 'millions d’euros', margin: 5, due, void_if: 'Le tracé change' }, [['hugo', { side: 'Contre le tramway', low: 180, why: 'Les autres villes ont dépassé leur budget d’un tiers' }]]);
+	await api(request, 'amina', 'POST', `${open}/objections`, { text: 'Avec ou sans les rames ? Ce chiffre change du simple au double' });
+	const past = await predict({ past: true, measure: 'Ménages ayant signé un prêt « Green Deal » fin 2013', unit: 'ménages', margin: 0, due: '2014-01-31', url: 'https://www.gov.uk/government/collections/green-deal-and-energy-company-obligation-eco-statistics', void_if: 'Le prêt est supprimé avant' }, [
+		['lea', { side: 'Le ministre', low: 10000, why: 'Le prêt se rembourse tout seul avec les économies', said_on: '2013-03-14', said_url: 'https://leftfootforward.org/2014/02/the-coalition-falls-way-short-of-green-deal-sign-up-target/' }]]);
+	await api(request, 'lea', 'POST', `${past}/seal`);
+	await api(request, 'lea', 'POST', `${past}/result`, { outcome: 'READ', readings: [{ label: 'prêts signés ou en cours', value: 1612 }, { label: 'travaux finis', value: 626 }], url: 'https://www.building.co.uk/news/just-626-green-deals-completed-in-schemes-first-year/5065941.article' });
+	await api(request, 'lea', 'POST', `${past}/settlement`, {});
+
 	const { secret } = await api(request, 'lea', 'POST', '/users/me/llm-keys', { model: 'Modèle X' });
 	const headers = { Authorization: `Bearer ${secret}` };
 	const { gaps } = await (await request.get(`/api/v1/llm/debates/${tram.id}`, { headers })).json();

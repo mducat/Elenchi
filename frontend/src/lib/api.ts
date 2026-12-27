@@ -11,6 +11,7 @@ import type {
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { PageReading, PageWatches } from './types';
+import type { DebatePredictions, NewForecast, NewPrediction, PredictionOutcome, PredictionReading } from './types';
 import type { DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
 import type { Theme } from './themes';
 
@@ -103,6 +104,22 @@ export const api = {
 	removeCalcCritique: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/calculation/critiques/${id}`),
 	replyToCalcCritique: (debateId: string, id: string, b: { verdict: CalcVerdict; text: string; changes: CalcChange[] }) =>
 		request<DebateCalculation>('POST', `/debates/${debateId}/calculation/critiques/${id}/reply`, b),
+	/** What the sides expect to see by some date. Every change gives them all again, except what takes something away. */
+	predictions: (debateId: string) => request<DebatePredictions>('GET', `/debates/${debateId}/predictions`),
+	addPrediction: (debateId: string, b: NewPrediction) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions`, b),
+	changePrediction: (debateId: string, id: string, b: NewPrediction) => request<DebatePredictions>('PUT', `/debates/${debateId}/predictions/${id}`, b),
+	removePrediction: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/predictions/${id}`),
+	setForecast: (debateId: string, id: string, b: NewForecast) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/forecasts`, b),
+	removeForecast: (debateId: string, id: string, forecast: string) => request<void>('DELETE', `/debates/${debateId}/predictions/${id}/forecasts/${forecast}`),
+	explainForecast: (debateId: string, id: string, forecast: string, text: string) =>
+		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/forecasts/${forecast}/afterwards`, { text }),
+	objectToPrediction: (debateId: string, id: string, text: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/objections`, { text }),
+	replyToPredictionObjection: (debateId: string, id: string, objection: string, text: string) =>
+		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/objections/${objection}/reply`, { text }),
+	sealPrediction: (debateId: string, id: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/seal`),
+	setPredictionResult: (debateId: string, id: string, b: { outcome: PredictionOutcome; readings?: PredictionReading[]; url?: string; note?: string }) =>
+		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/result`, b),
+	settlePrediction: (debateId: string, id: string, why: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/settlement`, { why }),
 	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
 	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),
 	/** Published as an argument or an objection that someone else reviews. */

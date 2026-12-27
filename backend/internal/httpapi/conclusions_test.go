@@ -226,13 +226,15 @@ func TestConcludedDebateStays(t *testing.T) {
 		"/debates/{debateId}/resolutions/{resolutionId}/turn": `{"number":1,"content":{}}`,
 		"/tasks": js(map[string]string{"debate_id": d, "title": "Find the wind too", "closure_criteria": "a table is quoted"}),
 	}
-	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess.
+	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess. What a conclusion stops of a
+	// prediction, whose date can come later, is in TestPredictions.
 	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe deleteDocument letAgentsRead reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
 		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks addSituation writeMyCalculation readForAgent calculateForAgent takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings
-		readPagesAgain addPageReading openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain`)
+		readPagesAgain addPageReading openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain
+		addPrediction changePrediction deletePrediction setForecast deleteForecast explainForecast objectToPrediction replyToPredictionObjection sealPrediction setPredictionResult settlePrediction`)
 	spec, err := api.GetSwagger()
 	if err != nil {
 		t.Fatal(err)

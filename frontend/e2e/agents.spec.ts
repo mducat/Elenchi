@@ -405,7 +405,7 @@ test('a connector that stays open runs the agents that the site starts', async (
 });
 
 // Near the end, no point is opened any more: only what the moderator asked is still published.
-const ASKED = `
+const READ = `
 import json, sys
 sys.path.insert(0, "scripts")
 import agents
@@ -416,6 +416,8 @@ debate = {"question": "Q", "language": "fr", "claims": [claim("a", "modérateur"
   "arguments": [{"id": "1", "premises": ["t"], "conclusion": "a"}, {"id": "2", "premises": ["u"], "conclusion": "b"}],
   **{k: [] for k in ("concepts", "steps", "objections", "replies", "gaps", "former_questions", "proposed_wordings")}}
 camps = [{"number": n, "name": name, "text": "", "answer": {"id": id}, "joined": True, "after_turn": 1, "reopens": False} for n, name, id in ((1, "A", "a"), (2, "B", "b"))]
+`;
+const ASKED = `${READ}
 THESES = [("a", "For the answer", None), ("t", "For the thesis", None)]
 def published(*asks, texts=THESES):
     exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12, "next": {"number": 10, "role": "CAMP", "camp": "A", "phase": "ARGUE", "last": False, "closing": False},
@@ -423,11 +425,31 @@ def published(*asks, texts=THESES):
     reading = agents.Reading(debate, exchange)
     return [m["text"] for m in agents.chosen([{"action": "support", "target": reading.ids[on], "text": text, "gives": gives} for on, text, gives in texts], reading)]
 said = [published(), published({"claim": {"id": "a"}}), published({"claim": {"id": "t"}}), published({}), published({"claim": {"id": "u"}}),
+  published({"claim": {"id": "t"}}, texts=THESES[:1]),
   published({}, texts=[*THESES, ("t", "An obstacle", "obstacle"), ("t", "A case", "case")])]
 sys.stderr.write(json.dumps(said))
 `;
 
 test('what the moderator asks of a camp has its place when there is none left', () => {
 	const { stderr } = spawnSync('python3', ['-c', ASKED], { cwd: '..', encoding: 'utf8' });
-	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], [], ['An obstacle', 'A case', 'For the answer']]); // the first case and obstacle have their own place
+	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], ['For the answer'], ['For the answer'], ['An obstacle', 'A case', 'For the answer']]); // the first case and obstacle have their own place
+});
+
+// What a debate reads of its sub-question: a case checked there comes with what was found of it, whatever its words are now.
+const BELOW = `${READ}
+case = "A road tax cut deaths by 22 %"
+check = {"claim": {"id": "z", "text": "A road tax cut deaths by 22 % in one city"}, "said": case, "fact": "Deaths fell by 22 %", "verdict": "PARTLY",
+  "finding": "The source warns that simple comparisons mislead.", "answers": [{"side": "A", "accepts": True, "text": "I hold it for this city only."}]}
+sub = {"question": "Which measure works?", "camps": [], "summary": "Some do.", "checks": [check], "granted": [{"text": check["claim"]["text"], "by": ["B"]}, {"text": "Speed kills", "by": ["A", "B"]}]}
+exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12, "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A")], "sub_questions": [sub],
+  "next": {"number": 3, "role": "CAMP", "camp": "B", "phase": "ARGUE", "last": False, "closing": False}}
+sys.stderr.write("\\n".join(agents.Reading(debate, exchange, below={"Which measure works?": {("A", "case"): case}})._around(exchange["next"])))
+`;
+
+test('a fact checked in a sub-question comes back with its limits', () => {
+	const { stderr } = spawnSync('python3', ['-c', BELOW], { cwd: '..', encoding: 'utf8' });
+	const found = 'partly. The source warns that simple comparisons mislead. A agreed: I hold it for this city only.';
+	expect(stderr).toContain(`- Speed kills (by A, B)\n- A road tax cut deaths by 22 % in one city (by B) [checked online: ${found}]\n`);
+	expect(stderr).toContain(`There, real cases given:\n- A: A road tax cut deaths by 22 % [checked online: ${found}]\n`);
+	expect(stderr).toContain(`Facts checked online there:\n- “Deaths fell by 22 %” ${found}`);
 });

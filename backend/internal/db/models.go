@@ -1924,6 +1924,13 @@ type Occurrence struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type OwnView struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Choices   json.RawMessage    `json:"choices"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
 type PagePlan struct {
 	DebateID  uuid.UUID          `json:"debate_id"`
 	ByID      uuid.UUID          `json:"by_id"`

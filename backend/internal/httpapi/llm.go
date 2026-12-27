@@ -718,6 +718,9 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		if err == nil && step.Thesis != nil && step.Assumes != nil {
 			err = reassume(ctx, q, d, u, p, now, strings.TrimSpace(*step.Assumes))
 		}
+		if err == nil {
+			err = dropReplaced(ctx, q, d, now)
+		}
 		if err != nil {
 			return p, err
 		}
@@ -782,11 +785,6 @@ func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by 
 	}
 	find, statements := argumentation.Finder(snap), snap.StatementByID()
 	thesis := find(reason.ID.String())
-	contested := func(claim string) bool {
-		return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
-			return kept(c.Status) && !c.Answered && find(c.TargetStatementID) == claim
-		})
-	}
 	dropped := []string{}
 	for _, i := range snap.Inferences {
 		if from := i.Given(); !kept(i.Status) || len(from) != 1 || find(from[0]) != thesis {
@@ -797,7 +795,7 @@ func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by 
 			claim := find(a)
 			if strings.EqualFold(statements[claim].Text, text) {
 				there = true
-			} else if !contested(claim) {
+			} else if !contested(snap, find, claim) {
 				if err := q.DropAssumption(ctx, db.DropAssumptionParams{InferenceID: uuid.MustParse(i.ID), StatementID: uuid.MustParse(a)}); err != nil {
 					return err
 				}
@@ -842,6 +840,51 @@ func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by 
 			continue
 		}
 		if err := withdrawClaim(ctx, q, st, u.ID, "withdrawn"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// contested tells whether an objection to a claim still waits for a step.
+func contested(snap *snapshot.Snapshot, find func(string) string, claim string) bool {
+	return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+		return kept(c.Status) && !c.Answered && find(c.TargetStatementID) == claim
+	})
+}
+
+// dropReplaced takes a claim away from the reasons that took it for granted and say something else since: it only stayed
+// there until its author answered the objections to it. The claim and what was said of it stay in the debate.
+func dropReplaced(ctx context.Context, q *db.Queries, d db.Debate, st db.Statement) error {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	find := argumentation.Finder(snap)
+	claim := find(st.ID.String())
+	if contested(snap, find, claim) {
+		return nil
+	}
+	proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
+	if err != nil {
+		return err
+	}
+	for _, i := range snap.Inferences {
+		from := i.Given()
+		at := slices.IndexFunc(i.Assumed, func(a string) bool { return find(a) == claim })
+		if at < 0 || len(i.Assumed) < 2 || len(from) != 1 {
+			continue
+		}
+		var last *db.LlmProposal // what the reason said last that it takes for granted
+		for _, x := range proposals {
+			if p := x.LlmProposal; p.Gap == gapAssumption && p.TargetID.Valid && claimNow(p.TargetID, snap) == find(from[0]) && (last == nil || p.CreatedAt.Time.After(last.CreatedAt.Time)) {
+				last = &p
+			}
+		}
+		if last == nil || claimNow(last.StatementID, snap) == claim {
+			continue
+		}
+		if err := q.DropAssumption(ctx, db.DropAssumptionParams{InferenceID: uuid.MustParse(i.ID), StatementID: uuid.MustParse(i.Assumed[at])}); err != nil {
 			return err
 		}
 	}

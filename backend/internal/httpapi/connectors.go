@@ -69,6 +69,11 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 			return nil, err
 		}
 	}
+	if b.Running != nil {
+		if err := s.Store.Q.KeepRun(ctx, db.KeepRunParams{ID: *b.Running, Connector: c.ID}); err != nil {
+			return nil, err
+		}
+	}
 	opened := b.Opened != nil && *b.Opened
 	if err := s.Store.Q.HaltOtherRuns(ctx, db.HaltOtherRunsParams{Connector: c.ID, Running: pg.UUIDPtr(b.Running), Waiting: opened}); err != nil {
 		return nil, err
@@ -166,7 +171,11 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 			if err != nil {
 				return err
 			}
-			return q.AskRun(ctx, db.AskRunParams{ID: x.ID, ConnectorID: on})
+			if err := q.AskRun(ctx, db.AskRunParams{ID: x.ID, ConnectorID: on}); err != nil {
+				return err
+			}
+			_, err = settleRun(ctx, q, d)
+			return err
 		}
 		return errNotFound("exchange")
 	})
@@ -241,6 +250,9 @@ func (s *Server) UnlinkConnector(ctx context.Context, req api.UnlinkConnectorReq
 			return err
 		}
 		if err := q.LockOutConnector(ctx, req.ConnectorId); err != nil {
+			return err
+		}
+		if err := q.HaltPausedRuns(ctx, req.ConnectorId); err != nil {
 			return err
 		}
 		return q.HaltOtherRuns(ctx, db.HaltOtherRunsParams{Connector: req.ConnectorId, Waiting: true})

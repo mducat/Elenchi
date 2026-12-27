@@ -143,7 +143,7 @@ func (s *Server) AddFactChecks(ctx context.Context, req api.AddFactChecksRequest
 }
 
 // answerChecks keeps what a side makes of some checks of its exchange, in its turn.
-func answerChecks(ctx context.Context, q *db.Queries, d db.Debate, t *turn, replies []api.FactCheckReply) error {
+func answerChecks(ctx context.Context, q *db.Queries, d db.Debate, t *turn, replies []api.FactCheckReply, by uuid.NullUUID) error {
 	checks, err := q.ListFactChecks(ctx, d.ID)
 	if err != nil {
 		return err
@@ -156,7 +156,7 @@ func answerChecks(ctx context.Context, q *db.Queries, d db.Debate, t *turn, repl
 		if !slices.ContainsFunc(checks, func(c db.ListFactChecksRow) bool { return c.ID == r.Check && c.ExchangeID == t.exchange.ID }) {
 			return errBadRequest("not_a_check", "answer a check of the exchange")
 		}
-		if _, err := q.AnswerFactCheck(ctx, db.AnswerFactCheckParams{ID: uuid.New(), CheckID: r.Check, DebateID: d.ID, Side: who, Accepts: r.Accepts, Text: strings.TrimSpace(r.Text)}); err != nil {
+		if _, err := q.AnswerFactCheck(ctx, db.AnswerFactCheckParams{ID: uuid.New(), CheckID: r.Check, DebateID: d.ID, Side: who, Accepts: r.Accepts, Text: strings.TrimSpace(r.Text), AuthorID: by}); err != nil {
 			return err
 		}
 	}

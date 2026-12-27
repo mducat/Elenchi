@@ -17,6 +17,14 @@ type apiError struct {
 	Message string
 }
 
+// itemError is one about some of several things that were sent together.
+type itemError struct {
+	*apiError
+	item int // from 0
+}
+
+func (e *itemError) Unwrap() error { return e.apiError }
+
 func (e *apiError) Error() string { return e.Code + ": " + e.Message }
 
 func errBadRequest(code, msg string) error { return &apiError{http.StatusBadRequest, code, msg} }
@@ -42,7 +50,12 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 func mapError(log *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
 	var ae *apiError
 	var pe *pgconn.PgError
+	var ie *itemError
 	switch {
+	case errors.As(err, &ie):
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(ie.Status)
+		_ = json.NewEncoder(w).Encode(map[string]any{"code": ie.Code, "message": ie.Message, "item": ie.item})
 	case errors.As(err, &ae):
 		writeError(w, ae.Status, ae.Code, ae.Message)
 	case errors.Is(err, pgx.ErrNoRows):

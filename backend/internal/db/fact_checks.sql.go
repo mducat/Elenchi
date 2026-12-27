@@ -49,17 +49,18 @@ func (q *Queries) AddFactCheck(ctx context.Context, arg AddFactCheckParams) erro
 }
 
 const answerFactCheck = `-- name: AnswerFactCheck :execrows
-INSERT INTO fact_check_answer (id, check_id, debate_id, side, accepts, text) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO fact_check_answer (id, check_id, debate_id, side, accepts, text, author_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (check_id, side) WHERE side IS NOT NULL DO NOTHING
 `
 
 type AnswerFactCheckParams struct {
-	ID       uuid.UUID   `json:"id"`
-	CheckID  uuid.UUID   `json:"check_id"`
-	DebateID uuid.UUID   `json:"debate_id"`
-	Side     pgtype.Text `json:"side"`
-	Accepts  bool        `json:"accepts"`
-	Text     string      `json:"text"`
+	ID       uuid.UUID     `json:"id"`
+	CheckID  uuid.UUID     `json:"check_id"`
+	DebateID uuid.UUID     `json:"debate_id"`
+	Side     pgtype.Text   `json:"side"`
+	Accepts  bool          `json:"accepts"`
+	Text     string        `json:"text"`
+	AuthorID uuid.NullUUID `json:"author_id"`
 }
 
 // A side answers once.
@@ -71,6 +72,7 @@ func (q *Queries) AnswerFactCheck(ctx context.Context, arg AnswerFactCheckParams
 		arg.Side,
 		arg.Accepts,
 		arg.Text,
+		arg.AuthorID,
 	)
 	if err != nil {
 		return 0, err
@@ -103,7 +105,7 @@ func (q *Queries) ContestFactCheck(ctx context.Context, arg ContestFactCheckPara
 }
 
 const deleteFactCheckAnswersByUser = `-- name: DeleteFactCheckAnswersByUser :exec
-DELETE FROM fact_check_answer WHERE user_id = $1::uuid
+DELETE FROM fact_check_answer WHERE $1::uuid IN (user_id, author_id)
 `
 
 func (q *Queries) DeleteFactCheckAnswersByUser(ctx context.Context, userID uuid.UUID) error {
@@ -112,7 +114,7 @@ func (q *Queries) DeleteFactCheckAnswersByUser(ctx context.Context, userID uuid.
 }
 
 const listFactCheckAnswers = `-- name: ListFactCheckAnswers :many
-SELECT a.id, a.check_id, a.debate_id, a.side, a.user_id, a.accepts, a.text, a.created_at, u.handle, u.deleted_at AS author_deleted_at
+SELECT a.id, a.check_id, a.debate_id, a.side, a.user_id, a.accepts, a.text, a.created_at, a.author_id, u.handle, u.deleted_at AS author_deleted_at
 FROM fact_check_answer a LEFT JOIN app_user u ON u.id = a.user_id
 WHERE a.debate_id = $1 ORDER BY a.created_at, a.id
 `
@@ -141,6 +143,7 @@ func (q *Queries) ListFactCheckAnswers(ctx context.Context, debateID uuid.UUID) 
 			&i.FactCheckAnswer.Accepts,
 			&i.FactCheckAnswer.Text,
 			&i.FactCheckAnswer.CreatedAt,
+			&i.FactCheckAnswer.AuthorID,
 			&i.Handle,
 			&i.AuthorDeletedAt,
 		); err != nil {

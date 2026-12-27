@@ -4890,6 +4890,7 @@ components:
           items: {$ref: '#/components/schemas/AgentQuote'}
           description: 'In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word'
         issues: {type: array, maxItems: 2, items: {type: string, format: uuid}, description: 'In an exchange between camps, the issues that this claim bears on'}
+        facts: {type: array, maxItems: 5, items: {type: string, format: uuid}, description: 'In a debate of models, the facts that the debate starts from that this claim rests on. 400 unknown_fact for any other'}
     LLMAnswerRelation:
       type: object
       required: [first, second, exclusive, reason]

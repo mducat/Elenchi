@@ -242,6 +242,27 @@ func TestDebateIsFollowed(t *testing.T) {
 	if v.By != ana {
 		t.Errorf("followed by %q", v.By)
 	}
+	// The agent that writes a claim says which fact it rests on, even without its figures.
+	type watches struct {
+		Facts []struct {
+			ID     string
+			Claims []struct{ Text, Why string }
+		}
+	}
+	var w watches
+	call(t, h, ana, "GET", base+"/watches", "", 200, &w)
+	asModel(t, h, made.Secret, "POST", "/api/v1/llm/exchange/turns", `{"number":1}`, 200, nil)
+	reason := map[string]any{"kind": "REASON", "target": statementsOf(t, h, d.ID)[0], "text": "It works where it was tried", "facts": []string{uuid.NewString()}}
+	if got := asModel(t, h, made.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(reason), 400, nil); got != "unknown_fact" {
+		t.Errorf("a fact from elsewhere: %s", got)
+	}
+	reason["facts"] = []string{w.Facts[0].ID}
+	asModel(t, h, made.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(reason), 201, nil)
+	call(t, h, ana, "GET", base+"/watches", "", 200, &w)
+	if c := w.Facts[0].Claims; len(c) != 1 || c[0].Why != "AGENT" || c[0].Text != "It works where it was tried" {
+		t.Errorf("used by: %+v", c)
+	}
+
 	follower := &pipeline.Follower{Store: st, Pages: true, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	reader := &pipeline.PageReader{Store: st, Reader: recheck.Reader{Pages: web}}
 	pass := func() (asked bool) { // a month

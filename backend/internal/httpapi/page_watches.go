@@ -142,6 +142,39 @@ func setUses(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Sna
 	return nil
 }
 
+// startingFacts checks the facts that an agent says its claim rests on: among those that its debate starts from.
+func startingFacts(ctx context.Context, q *db.Queries, d db.Debate, named *[]uuid.UUID) ([]uuid.UUID, error) {
+	if named == nil || len(*named) == 0 {
+		return nil, nil
+	}
+	facts, err := q.ListStartingFacts(ctx, situated(d))
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range *named {
+		if !modelsOnly(d) || !slices.ContainsFunc(facts, func(f db.StartingFact) bool { return f.ID == id }) {
+			return nil, errBadRequest("unknown_fact", "a claim rests on facts that its debate starts from, in a debate of models")
+		}
+	}
+	return *named, nil
+}
+
+// restsOn keeps that a claim uses some facts, as the agent that wrote it says.
+func restsOn(ctx context.Context, q *db.Queries, d db.Debate, claim uuid.UUID, facts []uuid.UUID) error {
+	if len(facts) == 0 {
+		return nil
+	}
+	if err := keepWatches(ctx, q, d); err != nil {
+		return err
+	}
+	for _, id := range facts {
+		if err := q.SetFactUse(ctx, db.SetFactUseParams{WatchID: id, DebateID: d.ID, StatementID: claim, Used: true}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // endedOn gives the sentences that the agents ended on: the way out that they recommend last, or else what the moderator
 // made of the last exchange.
 func endedOn(ctx context.Context, q *db.Queries, d db.Debate) ([]string, error) {

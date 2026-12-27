@@ -178,6 +178,7 @@
 			{#if listed.size}
 				<div class="title">
 					<h2>{t('answers.title')}</h2>
+					{#if answers?.answers.some((x) => x.standing !== 'UNARGUED')}<a class="quiet mine" href={`/debates/${debateId}/own-view`}>{t('own.title')}</a>{/if}
 					{#if writer.handle}<AddLine label={t('answers.propose')} field={t('answers.text')} maxlength={500} onadd={propose} />{/if}
 				</div>
 			{/if}
@@ -306,6 +307,7 @@
 
 	.title { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
 	.title h2 { margin: 0; }
+	.mine { margin-right: auto; }
 	.title :global(form) { margin: 0; padding: clamp(18px, 2.4vw, 28px); border-radius: 14px; background: var(--surface); }
 
 	.theses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; }

@@ -524,7 +524,8 @@ func (s *Server) DismissSubQuestion(ctx context.Context, req api.DismissSubQuest
 }
 
 func (s *Server) UpdateSummary(ctx context.Context, req api.UpdateSummaryRequestObject) (api.UpdateSummaryResponseObject, error) {
-	if _, err := requireUser(ctx); err != nil {
+	u, err := requireUser(ctx)
+	if err != nil {
 		return nil, err
 	}
 	d, err := s.unconcluded(ctx, req.DebateId)
@@ -562,6 +563,9 @@ func (s *Server) UpdateSummary(ctx context.Context, req api.UpdateSummaryRequest
 			return err
 		}
 		if err := q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: f.key, KeyHash: auth.HashToken(out.Secret)}); err != nil {
+			return err
+		}
+		if err := passOn(ctx, q, d, pg.UUID(u.ID), nil); err != nil {
 			return err
 		}
 		all, err := s.exchangesOf(ctx, q, d)

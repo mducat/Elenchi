@@ -388,7 +388,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	runs := signedIn && (d.CreatedBy == u.ID || isReviewer(u))
 	private, inside := d.Visibility != "PUBLIC", true
 	if private && signedIn {
-		a, err := s.accessTo(ctx, d.ID)
+		a, err := accessWith(ctx, q, d.ID)
 		if err != nil {
 			return nil, err
 		}

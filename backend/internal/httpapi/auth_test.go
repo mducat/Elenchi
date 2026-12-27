@@ -121,7 +121,7 @@ func testServer(t *testing.T) (*Server, http.Handler, *fakeIdP) {
 	if _, err := migrations.Apply(ctx, dbURL); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(ctx, dbURL, false)
+	st, err := store.Open(ctx, oneConnection(dbURL), false)
 	if err != nil {
 		t.Fatal(err)
 	}

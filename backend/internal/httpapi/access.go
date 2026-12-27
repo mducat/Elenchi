@@ -38,7 +38,13 @@ func viewerID(ctx context.Context) uuid.NullUUID {
 }
 
 func (s *Server) accessTo(ctx context.Context, debateID uuid.UUID) (debateAccess, error) {
-	row, err := s.Store.Q.DebateAccess(ctx, db.DebateAccessParams{ID: debateID, Viewer: viewerID(ctx)})
+	return accessWith(ctx, s.Store.Q, debateID)
+}
+
+// accessWith is accessTo inside a transaction, which holds a connection already: to wait for a second one while others wait
+// for what it locked would stop them all.
+func accessWith(ctx context.Context, q *db.Queries, debateID uuid.UUID) (debateAccess, error) {
+	row, err := q.DebateAccess(ctx, db.DebateAccessParams{ID: debateID, Viewer: viewerID(ctx)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return debateAccess{}, errNotFound("debate")
 	}
@@ -51,7 +57,7 @@ func (s *Server) accessTo(ctx context.Context, debateID uuid.UUID) (debateAccess
 		a.visible = true // administrators can always investigate
 	}
 	if k, ok := currentLLM(ctx); ok && !a.visible {
-		if a.visible, err = s.Store.Q.KeyOpensDebate(ctx, db.KeyOpensDebateParams{DebateID: debateID, KeyID: k.ID}); err != nil {
+		if a.visible, err = q.KeyOpensDebate(ctx, db.KeyOpensDebateParams{DebateID: debateID, KeyID: k.ID}); err != nil {
 			return a, err
 		}
 	}

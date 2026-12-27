@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"elenchi/internal/auth"
 	"elenchi/internal/db"
@@ -74,7 +76,11 @@ func (s *Server) devUser(r *http.Request) (db.AppUser, bool, error) {
 	if !handleRe.MatchString(h) {
 		return db.AppUser{}, false, &apiError{http.StatusUnauthorized, "invalid_identity", "handle must match " + handleRe.String()}
 	}
-	u, err := s.Store.Q.UpsertUserByHandle(r.Context(), db.UpsertUserByHandleParams{ID: uuid.New(), Handle: h})
+	u, err := s.Store.Q.GetUserByHandle(r.Context(), h) // most often: to write at each request would wait for whoever else uses the account
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return u, err == nil, err
+	}
+	u, err = s.Store.Q.UpsertUserByHandle(r.Context(), db.UpsertUserByHandleParams{ID: uuid.New(), Handle: h})
 	return u, err == nil, err
 }
 

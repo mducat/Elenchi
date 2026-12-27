@@ -139,7 +139,15 @@ func (s *Server) GetSupport(ctx context.Context, req api.GetSupportRequestObject
 		return nil, err
 	}
 	statements := snap.StatementByID()
-	out := api.DebateSupport{Answers: []api.AnswerSupport{}}
+	out := api.DebateSupport{Answers: []api.AnswerSupport{}, Checks: []api.FactCheck{}}
+	checks, _, err := checksOf(ctx, s.Store.Q, d.ID, snap)
+	if err != nil {
+		return nil, err
+	}
+	for _, found := range checks {
+		out.Checks = append(out.Checks, found...)
+	}
+	slices.SortStableFunc(out.Checks, func(a, b api.FactCheck) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	if out.Relations, err = answerRelations(ctx, s.Store.Q, d.ID, snap); err != nil {
 		return nil, err
 	}

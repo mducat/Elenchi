@@ -690,7 +690,11 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		}
 	}
 	if step != nil {
-		if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {
+		now, err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID)
+		if err == nil && step.Thesis != nil && step.Assumes != nil {
+			err = reassume(ctx, q, d, u, p, now, strings.TrimSpace(*step.Assumes))
+		}
+		if err != nil {
 			return p, err
 		}
 	}
@@ -739,7 +743,85 @@ func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.A
 // gapAssumption is what a model publishes along with a reason: no gap of the debate asks for it.
 const gapAssumption = "ASSUMPTION"
 
-// assume adds to a reason just published what its author takes for granted, in the name of the same model.
+// reassume changes what a reason takes for granted, once it is worded again. What an objection still waits on stays: its
+// author has to answer it.
+func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by db.LlmProposal, reason db.Statement, text string) error {
+	if len([]rune(text)) < minProposal {
+		text = ""
+	}
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	find, statements := argumentation.Finder(snap), snap.StatementByID()
+	thesis := find(reason.ID.String())
+	contested := func(claim string) bool {
+		return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+			return kept(c.Status) && !c.Answered && find(c.TargetStatementID) == claim
+		})
+	}
+	dropped := []string{}
+	for _, i := range snap.Inferences {
+		if from := i.Given(); !kept(i.Status) || len(from) != 1 || find(from[0]) != thesis {
+			continue
+		}
+		there := false
+		for _, a := range i.Assumed {
+			claim := find(a)
+			if strings.EqualFold(statements[claim].Text, text) {
+				there = true
+			} else if !contested(claim) {
+				if err := q.DropAssumption(ctx, db.DropAssumptionParams{InferenceID: uuid.MustParse(i.ID), StatementID: uuid.MustParse(a)}); err != nil {
+					return err
+				}
+				dropped = append(dropped, claim)
+			}
+		}
+		if text != "" && !there {
+			if err := assume(ctx, q, d, u, by, reason, uuid.MustParse(i.ID), text); err != nil {
+				return err
+			}
+		}
+	}
+	if len(dropped) == 0 {
+		return nil
+	}
+	// One that nothing else was said of leaves the debate with the words that needed it.
+	if snap, err = store.LoadSnapshot(ctx, q, d.ID); err != nil {
+		return err
+	}
+	checks, err := q.ListFactChecks(ctx, d.ID)
+	if err != nil {
+		return err
+	}
+	find, statements = argumentation.Finder(snap), snap.StatementByID()
+	answers := argumentation.AnswerIDs(snap)
+	for _, claim := range dropped {
+		is := func(id string) bool { return id != "" && find(id) == claim }
+		first := uuid.MustParse(statements[claim].CanonicalID)
+		if slices.Contains(answers, claim) ||
+			slices.ContainsFunc(snap.Inferences, func(i snapshot.Inference) bool { return is(i.ConclusionID) || slices.ContainsFunc(i.Premises, is) }) ||
+			slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool { return is(c.SourceStatementID) || is(c.TargetStatementID) }) ||
+			slices.ContainsFunc(checks, func(c db.ListFactChecksRow) bool { return c.StatementID == first }) {
+			continue
+		}
+		st, err := q.GetStatement(ctx, uuid.MustParse(claim))
+		if err != nil {
+			return err
+		}
+		if held, err := q.ClaimHeld(ctx, db.ClaimHeldParams{Claim: first, Author: u.ID}); err != nil {
+			return err
+		} else if held { // somebody else makes it too
+			continue
+		}
+		if err := withdrawClaim(ctx, q, st, u.ID, "withdrawn"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// assume adds to a reason what its author takes for granted, in the name of the model that made the proposal `reason`.
 func assume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, reason db.LlmProposal, from db.Statement, argument uuid.UUID, text string) error {
 	st, err := claimOf(ctx, q, d, u.ID, nil, &text, "")
 	if err != nil {
@@ -774,7 +856,7 @@ func assume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, reaso
 		return err
 	}
 	p, err := q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: reason.KeyID, Gap: gapAssumption,
-		TargetID: reason.StatementID, Text: text, Role: reason.Role, Camp: reason.Camp, AuthorID: reason.AuthorID})
+		TargetID: from.CanonicalID, Text: text, Role: reason.Role, Camp: reason.Camp, AuthorID: reason.AuthorID})
 	if err != nil {
 		return err
 	}

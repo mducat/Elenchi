@@ -541,7 +541,7 @@ export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCU
 export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; claims: SupportClaim[]; links: SupportLink[]; pivots: UUID[][]; searched: number }
 /** What a moderator said of two answers: whether they can both be right. Nothing checks it. */
 export interface AnswerRelation { first: UUID; second: UUID; exclusive: boolean; reason: string; model: string }
-export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRelation[]; open_questions: number; awaiting_review: number }
+export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRelation[]; checks: FactCheck[]; open_questions: number; awaiting_review: number }
 
 /** What people take a word to mean: a claim, with what is said of it and what follows from it. */
 export interface ConceptMeaning {

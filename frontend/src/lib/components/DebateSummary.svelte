@@ -205,6 +205,7 @@
 						{:else if told === p.id}<p role="status" class="muted">{t('reword.proposed')}</p>{/if}
 						<div class="foot">
 							{#if p.children.length}<a class="btn open" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.readOn')}</a>{/if}
+							{#if (listed.get(p.id)?.standing ?? 'UNARGUED') !== 'UNARGUED'}<a class="quiet" href={`/debates/${debateId}/support?answer=${p.id}`}>{t('support.open')}</a>{/if}
 							{#if listed.has(p.id) && rewording !== p.id && (mayReword(p.id) || rewordable?.propose)}<button class="quiet" onclick={() => { rewording = p.id; told = ''; }}>{t(mayReword(p.id) ? 'reword.doAnswer' : 'reword.suggestAnswer')}</button>{/if}
 							{#if writer.handle && listed.get(p.id)?.removable}<button class="quiet" title={t('answers.removeHint')} onclick={() => remove(p.id)}>{t('answers.remove')}</button>{/if}
 						</div>
@@ -312,7 +313,7 @@
 	.reword :global(form) { padding: 0; border: none; box-shadow: none; }
 	.foot { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-top: auto; }
 	.foot:not(:empty) { padding-top: 22px; }
-	.quiet { min-height: 44px; padding: 0; border: none; background: none; font-size: 1rem; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+	.quiet { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: none; background: none; font-size: 1rem; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
 	.quiet:hover { color: var(--ink); }
 
 	.points { display: grid; }

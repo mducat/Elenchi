@@ -103,6 +103,30 @@ func TestAnswers(t *testing.T) {
 		t.Fatalf("with a reviewed objection: %+v", a)
 	}
 
+	// What the answer rests on, then with its objection supposed refuted.
+	support := func(query string) (standing string, claims int, pivots [][]string) {
+		t.Helper()
+		var v struct {
+			Answers []struct {
+				StatementID string `json:"statement_id"`
+				Standing    string
+				Claims      []idOnly
+				Pivots      [][]string
+			}
+		}
+		call(t, h, "", "GET", base+"/support"+query, "", 200, &v)
+		if len(v.Answers) != 2 || v.Answers[0].StatementID != first || v.Answers[0].Claims[0].ID != first || v.Answers[1].Standing != "UNARGUED" {
+			t.Fatalf("support: %+v", v)
+		}
+		return v.Answers[0].Standing, len(v.Answers[0].Claims), v.Answers[0].Pivots
+	}
+	if standing, claims, pivots := support(""); standing != "REJECTED" || claims != 3 || len(pivots) != 1 || !slices.Equal(pivots[0], []string{objection.StatementID}) {
+		t.Errorf("support: %s, %d claims, %v", standing, claims, pivots)
+	}
+	if standing, _, pivots := support("?refuted=" + objection.StatementID); standing != "ACCEPTED" || len(pivots) != 1 || !slices.Equal(pivots[0], []string{air.ID}) {
+		t.Errorf("without the objection: %s, %v", standing, pivots)
+	}
+
 	// The overview and the live feedback start from the answers.
 	var sum struct {
 		Headline []struct{ Text string }

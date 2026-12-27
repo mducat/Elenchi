@@ -1212,8 +1212,8 @@ class Reading:
             if turn["last"] or self.updating or self._new(q["question"]):
                 out += report
             else:
-                self.reports[f"s{n + 1}"] = "\n".join(report)
-                out += self._report(q, True) + [f"(What the camps granted there, what stays disputed, the real cases and the facts: “read” gives it all with the id s{n + 1}.)"]
+                self.reports[f"u{n + 1}"] = "\n".join(report)
+                out += self._report(q, True) + [f"(What the camps granted there, what stays disputed, the real cases and the facts: “read” gives it all with the id u{n + 1}.)"]
         return out + [""] * bool(self.exchange.get("sub_questions"))
 
     def _report(self, q, short=False):

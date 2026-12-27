@@ -476,7 +476,7 @@ exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12
 first = agents.Reading(debate, exchange, below={"Which measure works?": {("A", "case"): case}})
 sys.stderr.write("\\n".join(first._around(exchange["next"])) + "\\n=====\\n")
 later = agents.Reading(debate, exchange, below=first.below, told=first.tells)
-sys.stderr.write("\\n".join(later._around(exchange["next"])) + "\\n=====\\n" + later.read(["s1"]))
+sys.stderr.write("\\n".join(later._around(exchange["next"])) + "\\n=====\\n" + later.read(["u1"]))
 `;
 
 test('a fact checked in a sub-question comes back with its limits', () => {

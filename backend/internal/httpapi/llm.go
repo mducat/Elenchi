@@ -548,6 +548,13 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	if turn != nil && turn.next.Person && by == nil {
 		return p, errHeld()
 	}
+	var on []uuid.UUID
+	if b.Issues != nil {
+		on = *b.Issues
+	}
+	if err := checkIssues(ctx, q, d, turn, on); err != nil {
+		return p, err
+	}
 	snap, o, err := s.openingsNow(ctx, q, d)
 	if err != nil {
 		return p, err
@@ -651,6 +658,11 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	}
 	if step != nil {
 		if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {
+			return p, err
+		}
+	}
+	for _, issue := range on {
+		if err := q.AddIssueClaim(ctx, db.AddIssueClaimParams{IssueID: issue, StatementID: st.CanonicalID.UUID}); err != nil {
 			return p, err
 		}
 	}

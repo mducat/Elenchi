@@ -5,12 +5,13 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { ArgumentHint, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
+	import type { ArgumentHint, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateDocument, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import Concepts from '$lib/components/Concepts.svelte';
+	import Documents from '$lib/components/Documents.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
@@ -38,7 +39,7 @@
 	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
-	const TABS = ['overview', 'concepts', 'arguments', 'discussion', 'questions', 'review', 'analysis'] as const;
+	const TABS = ['overview', 'concepts', 'arguments', 'documents', 'discussion', 'questions', 'review', 'analysis'] as const;
 	type Tab = (typeof TABS)[number];
 
 	const tabOf = (url?: URL) => TABS.find((x) => x === url?.searchParams.get('tab')) ?? 'overview';
@@ -49,6 +50,7 @@
 		thesis = to?.url.searchParams.get('thesis') ?? '';
 		if (thesis) wanted = 'threads';
 		else if (to?.url.searchParams.get('read') === 'camps') wanted = 'camps';
+		else if (to?.url.searchParams.get('read') === 'threads') wanted = 'threads';
 	});
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
@@ -82,6 +84,8 @@
 	const mode = $derived(wanted && modes.includes(wanted) ? wanted : modes[0]);
 	let hints = $state<ArgumentHint[]>([]); // what rules notice in its arguments
 	let links = $state<ClaimElsewhere[]>([]); // its claims that other debates have too
+	let documents = $state<DebateDocument[] | null>(null); // those of a private debate, for the members of its group
+	const shownTabs = $derived(TABS.filter((x) => x !== 'documents' || documents));
 	let composing = $state(page.url.searchParams.has('write'));
 	let building = $state(false);
 	let error = $state('');
@@ -98,6 +102,7 @@
 			const older = feed?.items.filter((i) => from && i.contribution.debate_id === id && i.contribution.created_at < from.created_at) ?? [];
 			feed = older.length ? { ...latest, items: [...latest.items, ...older], next_cursor: feed!.next_cursor } : latest;
 			version++;
+			documents = debate.visibility === 'PRIVATE' && debate.my_group_role ? await api.documents(id).catch(() => null) : null;
 			// It reads other debates: the page does not wait for it.
 			const of = id;
 			api.links(of).then((l) => of === id && (links = l), () => {});
@@ -161,6 +166,7 @@
 	let tabs = $state<HTMLElement | null>(null);
 	$effect(() => {
 		void tab;
+		void shownTabs;
 		const on = tabs?.querySelector<HTMLElement>('[aria-selected="true"]');
 		if (tabs && on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2;
 	});
@@ -196,7 +202,7 @@
 		posts: feed?.items.length ?? 0
 	});
 	const counts: Record<Tab, number> = $derived({
-		overview: 0, concepts: concepts?.concepts.length ?? 0, arguments: stats.args, discussion: stats.posts, questions: stats.open, review: stats.review, analysis: 0
+		overview: 0, concepts: concepts?.concepts.length ?? 0, arguments: stats.args, documents: documents?.length ?? 0, discussion: stats.posts, questions: stats.open, review: stats.review, analysis: 0
 	});
 	const count = (key: MessageKey, n: number) => t(key, { n });
 </script>
@@ -260,7 +266,7 @@
 	</header>
 
 	<div class="tabs" role="tablist" aria-label={t('debate.sections')} bind:this={tabs}>
-		{#each TABS as key}
+		{#each shownTabs as key (key)}
 			<button role="tab" aria-selected={tab === key} onclick={() => go(key)}>
 				{t(`tab.${key}`)}{#if counts[key]}<span class="count" class:alert={key === 'review' && !closed}>{counts[key]}</span>{/if}
 			</button>
@@ -358,6 +364,8 @@
 				{/if}
 			</div>
 
+		{:else if tab === 'documents'}
+			{#if documents}{#key id}<Documents debateId={id} {documents} open={!!session.handle && !closed} claim={page.url.searchParams.get('claim') ?? ''} onchange={refresh} />{/key}{/if}
 		{:else if tab === 'discussion'}
 			{#if feed}
 				{#key id}

@@ -1415,6 +1415,50 @@ type DismissedExpression struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type Document struct {
+	ID        uuid.UUID          `json:"id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Name      string             `json:"name"`
+	Kind      string             `json:"kind"`
+	Data      []byte             `json:"data"`
+	Size      int32              `json:"size"`
+	Pages     int32              `json:"pages"`
+	Passages  int32              `json:"passages"`
+	Sheets    json.RawMessage    `json:"sheets"`
+	AddedBy   uuid.UUID          `json:"added_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type DocumentCitation struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	DocumentID  uuid.NullUUID      `json:"document_id"`
+	Position    pgtype.Int4        `json:"position"`
+	Quote       pgtype.Text        `json:"quote"`
+	Sheet       pgtype.Int4        `json:"sheet"`
+	Cells       pgtype.Text        `json:"cells"`
+	CreatedBy   uuid.UUID          `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type DocumentPassage struct {
+	DocumentID uuid.UUID `json:"document_id"`
+	Position   int32     `json:"position"`
+	Page       int32     `json:"page"`
+	Number     int32     `json:"number"`
+	Heading    string    `json:"heading"`
+	Title      bool      `json:"title"`
+	Text       string    `json:"text"`
+}
+
+type DocumentRow struct {
+	DocumentID uuid.UUID       `json:"document_id"`
+	Sheet      int32           `json:"sheet"`
+	Row        int32           `json:"row"`
+	Cells      json.RawMessage `json:"cells"`
+}
+
 type DomainEvent struct {
 	Seq           int64              `json:"seq"`
 	ID            uuid.UUID          `json:"id"`
@@ -1626,6 +1670,11 @@ type LlmIssue struct {
 	Number     int32     `json:"number"`
 	Text       string    `json:"text"`
 	Turn       int32     `json:"turn"`
+}
+
+type LlmIssueClaim struct {
+	IssueID     uuid.UUID `json:"issue_id"`
+	StatementID uuid.UUID `json:"statement_id"`
 }
 
 type LlmKey struct {

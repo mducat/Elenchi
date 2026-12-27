@@ -229,7 +229,7 @@ func TestConcludedDebateStays(t *testing.T) {
 	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
-		dismissIntegritySignal deleteMe reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
+		dismissIntegritySignal deleteMe deleteDocument reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
 		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings
 		openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain`)
 	spec, err := api.GetSwagger()

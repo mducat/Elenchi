@@ -188,7 +188,7 @@ export interface LlmProposal {
 	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
-export const FACT_VERDICTS = ['CONTRADICTED', 'CONFIRMED', 'NOT_FOUND'] as const;
+export const FACT_VERDICTS = ['CONTRADICTED', 'PARTLY', 'CONFIRMED', 'NOT_FOUND'] as const;
 /** What a page says of something that a claim holds to have happened. `said`: the claim then, if it was worded again since. */
 export interface FactCheck {
 	id: UUID; claim: ClaimRef; said?: string; turn: number; fact: string; verdict: (typeof FACT_VERDICTS)[number]; finding: string; url?: string; source?: string;
@@ -208,8 +208,8 @@ export interface Exchange {
 	between_camps: boolean; can_join?: boolean; more_turns?: number;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
-	/** What sets the camps apart. `stances`: every one that they took, in order. */
-	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
+	/** What sets the camps apart. `stances`: every one that they took, in order. `claims`: what was said on it, as whoever wrote it said; none in the first debates. */
+	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[]; claims: UUID[] }[];
 	/** The real cases that were looked up online. `can_contest`: the reader may say that one is wrong. */
 	checks: FactCheck[]; can_contest: boolean;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
@@ -228,7 +228,7 @@ export interface PersonTurn {
 	/** Said by this side, contradicted by a page, and not answered yet. */
 	checks: FactCheck[];
 }
-export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string } }
+export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string }; issues?: UUID[] }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */
@@ -321,7 +321,7 @@ export interface ClaimElsewhere {
 	claim_id: UUID; canonical_id: UUID; statement_id: UUID; text: string; debate: LinkedDebate;
 	standing?: AnswerStanding; reasons: number; objections: number; removable: boolean;
 }
-export interface DebateRef { id: UUID; title: string; concluded_at?: string; models_only?: boolean }
+export interface DebateRef { id: UUID; title: string; concluded_at?: string; models_only?: boolean; documents?: boolean }
 export interface StatementDetail {
 	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
 	relations: StatementRelation[]; similar: SimilarStatement[];
@@ -530,6 +530,24 @@ export interface DebateConcepts {
 	likely_clashes: ConceptClash[];
 	suggested: { name: string; definition?: string }[];
 	can_start_arguing: boolean;
+}
+
+/** A file that a group linked to a private debate. Tables have `sheets`, the others passages. */
+export interface DebateDocument {
+	id: UUID; name: string; kind: 'PDF' | 'DOCX' | 'XLSX' | 'CSV' | 'TEXT'; size: number; pages: number; passages: number;
+	sheets: { name: string; columns: number; rows: number }[]; added_by: string; created_at: string; citations: number; removable: boolean;
+}
+/** `next`: from where to ask for more. */
+export interface DocumentPart {
+	document: DebateDocument; passages: { position: number; page: number; number: number; title: boolean; text: string }[];
+	rows: { number: number; cells: string[] }[]; next?: number; citations: DocumentCitation[];
+}
+/** What a claim quotes. Without its document, which was deleted, nothing is left of the quote. */
+export interface DocumentCitation {
+	id: UUID; debate_id: UUID; debate: string; statement_id: UUID; claim: string; document_id?: UUID; document?: string;
+	position?: number; page?: number; number?: number; heading?: string; quote?: string;
+	sheet?: number; sheet_name?: string; cells?: string; values?: string[][];
+	cited_by: string; created_at: string; removable: boolean;
 }
 
 export type AnswerStanding = DebateAnswer['standing'];

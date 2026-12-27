@@ -56,7 +56,7 @@ func issuesOf(ctx context.Context, q *db.Queries, debate uuid.UUID) (map[uuid.UU
 	stances, err := q.ListDebateStances(ctx, debate)
 	out := map[uuid.UUID][]api.LLMIssue{}
 	for _, i := range issues {
-		v := api.LLMIssue{Id: i.ID, Text: i.Text, Turn: int(i.Turn), Stances: []api.LLMStance{}}
+		v := api.LLMIssue{Id: i.ID, Text: i.Text, Turn: int(i.Turn), Stances: []api.LLMStance{}, Claims: []uuid.UUID{}}
 		for _, s := range stances {
 			if s.IssueID == i.ID {
 				v.Stances = append(v.Stances, api.LLMStance{Camp: s.Camp, Holds: s.Holds, Reason: pg.StrPtr(s.Reason), Turn: int(s.Turn)})
@@ -65,6 +65,37 @@ func issuesOf(ctx context.Context, q *db.Queries, debate uuid.UUID) (map[uuid.UU
 		out[i.ExchangeID] = append(out[i.ExchangeID], v)
 	}
 	return out, err
+}
+
+// claimsOnIssues reads which claims of a debate bear on each issue, as they stand.
+func claimsOnIssues(ctx context.Context, q *db.Queries, debate uuid.UUID, snap *snapshot.Snapshot) (map[uuid.UUID][]uuid.UUID, error) {
+	rows, err := q.ListIssueClaims(ctx, debate)
+	out := map[uuid.UUID][]uuid.UUID{}
+	for _, r := range rows {
+		if now := claimNow(pg.UUID(r.StatementID), snap); now != "" {
+			if id := uuid.MustParse(now); !slices.Contains(out[r.IssueID], id) {
+				out[r.IssueID] = append(out[r.IssueID], id)
+			}
+		}
+	}
+	return out, err
+}
+
+// checkIssues refuses to say that a claim bears on something else than the issues of an exchange. `t` is nil outside one.
+func checkIssues(ctx context.Context, q *db.Queries, d db.Debate, t *turn, on []uuid.UUID) error {
+	if len(on) == 0 {
+		return nil
+	}
+	all, err := issuesOf(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	for _, id := range on {
+		if t == nil || !slices.ContainsFunc(all[t.exchange.ID], func(i api.LLMIssue) bool { return i.Id == id }) {
+			return errBadRequest("not_an_issue", "a claim bears on issues of its exchange")
+		}
+	}
+	return nil
 }
 
 // campName is how a camp is called. It is read between brackets, after the name of the model.

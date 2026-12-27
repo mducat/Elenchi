@@ -11,6 +11,7 @@
 	import { loadAcceptances } from '$lib/acceptances.svelte';
 	import { reference, sourceHref } from '$lib/sources';
 	import AcceptButton from '$lib/components/AcceptButton.svelte';
+	import DocumentCitations from '$lib/components/DocumentCitations.svelte';
 	import DoiLookup from '$lib/components/DoiLookup.svelte';
 	import Elsewhere from '$lib/components/Elsewhere.svelte';
 	import ReviseClaim from '$lib/components/ReviseClaim.svelte';
@@ -242,6 +243,8 @@
 			</section>
 
 			{#if links.length}<section><Elsewhere {links} onchange={load} /></section>{/if}
+
+			{#key s.canonical_id}<DocumentCitations claim={s.id} debates={d.debates} />{/key}
 
 			<section aria-labelledby="src-h">
 				<h2 id="src-h" class="label">{t('stmt.sources', { n: d.sources.length })}</h2>

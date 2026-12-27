@@ -10,6 +10,7 @@
 	import { colours } from '$lib/theses';
 	import type { Exchange, Thesis } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
+	import IssueArguments from './IssueArguments.svelte';
 
 	let { exchange: x, theses, onchange }: { exchange: Exchange; theses: Thesis[]; onchange: () => void } = $props();
 
@@ -25,6 +26,7 @@
 	const pair = $derived(pairs.find((p) => key(p) === chosen) ?? pairs.reduce((best, p) => (p.apart.length > best.apart.length ? p : best), pairs[0]));
 	const given = $derived(concessions(x, theses));
 	const soFar = $derived(given.filter((g) => g.turn <= at || moment === null));
+	let opened = $state(''); // the issue whose arguments are shown
 	const SHOWN = 8; // of what was given, until the reader asks for the rest
 	let whole = $state(false);
 	const paint = $derived(colours(theses, camps.map((c) => c.name)));
@@ -134,6 +136,7 @@
 	{#if x.issues.length}
 		<section aria-labelledby="table-h">
 			<h2 id="table-h">{t('camps.table')}</h2>
+			<p class="dim">{t('issue.hint')}</p>
 			{#if over > 2}
 				<label class="moment">
 					<span>{at === over ? t('camps.now', { n: over }) : t('camps.after', { n: at, max: over })}</span>
@@ -145,7 +148,7 @@
 				<tbody>
 					{#each x.issues.filter((i) => i.turn <= at) as i (i.id)}
 						<tr>
-							<th scope="row">{i.text}</th>
+							<th scope="row"><button class="point" aria-expanded={opened === i.id} aria-controls="issue-{i.id}" onclick={() => (opened = opened === i.id ? '' : i.id)}>{i.text}</button></th>
 							{#each camps as c (c.number)}
 								{@const now = stand(i, c.name, at)}
 								<td data-camp={c.name} class:holds={now?.holds} style={colour(c.name)}>
@@ -154,6 +157,7 @@
 								</td>
 							{/each}
 						</tr>
+						{#if opened === i.id}<tr id="issue-{i.id}" class="opened"><td colspan={camps.length + 1}><IssueArguments exchange={x} issue={i} {theses} {at} {colour} /></td></tr>{/if}
 					{/each}
 				</tbody>
 				<tfoot><tr><th scope="row">{t('camps.given')}</th>{#each camps as c (c.number)}<td data-camp={c.name}><strong>{soFar.filter((g) => g.camp === c.name).length}</strong></td>{/each}</tr></tfoot>
@@ -240,6 +244,11 @@
 	th, td { padding: 10px 12px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; font-weight: 400; }
 	thead th, tfoot th { font-weight: 650; }
 	tbody th { min-width: 12rem; }
+	.point { display: block; width: 100%; min-height: 32px; padding: 0 0 0 1.2rem; border: none; background: none; font: inherit; text-align: left; text-indent: -1.2rem; }
+	.point::before { content: '▸'; display: inline-block; width: 1.2rem; text-indent: 0; color: var(--ink-3); }
+	.point[aria-expanded='true'] { font-weight: 600; }
+	.point[aria-expanded='true']::before { content: '▾'; }
+	.point:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.name span, .tag { display: inline-block; max-width: 100%; padding: 2px 10px; border-radius: 12px; line-height: 1.35; background: var(--camp); color: var(--claim-ink); }
 	.mark { display: inline-block; padding: 2px 10px; border: 1px solid var(--ink-3); border-radius: 8px; }
 	.holds .mark { border-color: transparent; background: var(--camp); color: var(--claim-ink); font-weight: 600; }
@@ -276,7 +285,8 @@
 		tr { padding: 12px 0; border-bottom: 1px solid var(--rule); }
 		tbody th, tfoot th { padding: 0 0 6px; border: 0; font-weight: 600; }
 		td { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 4px 0; border: 0; }
-		td::before { content: attr(data-camp); flex: 0 0 9.5rem; }
+		.opened td { display: block; }
+		td[data-camp]::before { content: attr(data-camp); flex: 0 0 9.5rem; }
 		ol li { grid-template-columns: 1fr; gap: 2px; }
 	}
 </style>

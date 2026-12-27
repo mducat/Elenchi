@@ -121,6 +121,7 @@ test('when a value decides, each one leads to its own proposal, and a side can b
 	await start.getByLabel('Qui parle').selectOption('Moi pour ce côté : Péage');
 	await start.getByRole('button', { name: 'Préparer la recherche' }).click();
 	const turn = page.getByRole('region', { name: 'C’est à vous d’écrire' });
+	await expect(turn).toBeVisible();
 	const { waiting } = await api(request, ana, 'GET', `/debates/${d.id}/resolutions`);
 	await turn.getByRole('button', { name: 'Passer mon tour' }).click();
 	await expect(turn).toHaveCount(0); // the agent of the other camp speaks

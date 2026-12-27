@@ -504,4 +504,3 @@ func strPtrOrNil(s string) *string {
 	}
 	return &s
 }
-

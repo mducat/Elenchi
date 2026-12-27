@@ -97,8 +97,16 @@ have to be there as they are, or cells of a sheet. A quote changes nothing in wh
 * **Who reads them**: the members of the group, under `/debates/{id}/documents`. Anybody else gets `404`, administrators
   included. Quotes show on the page of the claim to members only, even when a public debate has the claim too. Neither
   exports, search, the feed nor logs hold the name or the words of a document.
-* **Language models**: no document is sent to any.
-* **Where they are**: in the database (`document`, `document_passage`, `document_row`, `document_citation`), so whoever
+* **Language models**: agents read a private debate only when a member of its group starts them, and the page says first
+  what will be sent. A document stays hidden from them until whoever added it, or a moderator of the group, allows it.
+  Each turn is given its titles, or the headings of its columns, then at most six excerpts of about 1,500 characters that
+  the agent asks for, and the results of at most twelve formulas, which the server computes (`formula.go`). A formula can
+  give up to twelve values of a column. The words that an agent quotes are looked for in the document: a message whose
+  quote is not there is left out. Everything that was sent is listed on the page, for the members. Nothing is searched
+  online, and the journal of the agents keeps neither the texts nor the excerpts. Taking a document back stops what comes
+  next, not what was sent: how long the model's provider keeps that depends on the account of whoever started the agents.
+* **Where they are**: in the database (`document`, `document_passage`, `document_row`, `document_citation`,
+  `document_sent`), so whoever
   runs it can reach them, and so can its backups.
 * **Deleting one**, for who added it or a moderator of the group, erases the file, what was read in it and the words
   quoted from it. The claims stay and say that the document was deleted. Backups made before still have it, and

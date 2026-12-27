@@ -25,7 +25,8 @@ import (
 // Language models outside the application read public debates and propose what is missing in them,
 // through routes of their own. The application calls no model. A key opens these routes and nothing
 // else, and these routes take nothing but a key: the person who made it is not signed in there, so
-// a model sees what anybody can see. A proposal enters the debate when a person adds it, as theirs.
+// a model sees what anybody can see. Only the key of an exchange opens a private debate, the one where a member of its group
+// started the exchange. A proposal enters the debate when a person adds it, as theirs.
 // Only in a debate of models is it published at once, in the name of who made the key.
 
 const (
@@ -639,6 +640,15 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	if by != nil {
 		author = pg.UUID(by.ID)
 	}
+	var quoted []db.CreateDocumentCitationParams
+	if b.Quotes != nil && len(*b.Quotes) > 0 {
+		if turn == nil || by != nil || d.Visibility != "PRIVATE" {
+			return p, errBadRequest("no_documents", "only the agents of an exchange in a private debate quote its documents")
+		}
+		if quoted, err = checkQuotes(ctx, q, d, turn, *b.Quotes, key.UserID); err != nil {
+			return p, err
+		}
+	}
 	p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
 		Gap: string(b.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored(), Camp: turn.camp(), AuthorID: author})
 	if err != nil || !among {
@@ -655,6 +665,12 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	var st db.Statement
 	if p, st, err = s.publish(ctx, q, d, u, p); err != nil {
 		return p, err
+	}
+	for _, c := range quoted {
+		c.StatementID = p.StatementID.UUID
+		if err := q.CreateDocumentCitation(ctx, c); err != nil {
+			return p, err
+		}
 	}
 	if step != nil {
 		if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {

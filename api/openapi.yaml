@@ -330,6 +330,74 @@ paths:
               schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/documents:
+    get:
+      operationId: listDocumentsForAgents
+      tags: [llm]
+      description: |
+        For the agents of an exchange in a private debate: the documents that people let them read, there or in the debate that
+        theirs is a sub-question of, with their titles or the headings of their columns, and what the claims quote from them.
+        What is given is kept, for the group to see.
+      responses:
+        '200':
+          description: The outlines
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentDocuments'}
+        default: {$ref: '#/components/responses/Error'}
+  /llm/documents/read:
+    post:
+      operationId: readForAgent
+      tags: [llm]
+      description: |
+        Gives an agent, in its turn, an excerpt of a document, about 1,500 characters of paragraphs in a row from one of them on,
+        or the two excerpts that use the most of some words. Six excerpts at most in a turn: 409 read_enough.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [turn]
+              properties:
+                turn: {type: integer, description: The turn in progress}
+                document: {type: string, format: uuid, description: 'The one to read, or to search in. Otherwise words are looked for in all'}
+                from: {type: integer, minimum: 1, description: The first paragraph}
+                words: {type: string, minLength: 2, maxLength: 200}
+      responses:
+        '200':
+          description: What it says
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentReading'}
+        default: {$ref: '#/components/responses/Error'}
+  /llm/documents/calculate:
+    post:
+      operationId: calculateForAgent
+      tags: [llm]
+      description: |
+        Calculates formulas like those of a spreadsheet on a sheet of a document, for an agent in its turn. The cells are not
+        given, only the results. Twelve at most in a turn: 409 read_enough.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [turn, document, sheet, formulas]
+              properties:
+                turn: {type: integer, description: The turn in progress}
+                document: {type: string, format: uuid}
+                sheet: {type: integer, minimum: 1}
+                formulas: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 1, maxLength: 300}}
+      responses:
+        '200':
+          description: The results, in the same order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentResults'}
+        default: {$ref: '#/components/responses/Error'}
+
   /llm/exchange/checks:
     post:
       operationId: addFactChecks
@@ -1295,6 +1363,32 @@ paths:
       responses:
         '204': {description: Deleted}
         default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/documents/{documentId}/agents:
+    put:
+      operationId: letAgentsRead
+      tags: [documents]
+      description: |
+        Lets the agents that debate there, and in its sub-questions, read a document, or not any more, for who added it or a
+        moderator of the group. They run with Claude: what they read is sent there, and cannot be taken back.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {$ref: '#/components/parameters/DocumentId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allowed]
+              properties:
+                allowed: {type: boolean}
+      responses:
+        '200':
+          description: The document
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        default: {$ref: '#/components/responses/Error'}
   /debates/{debateId}/documents/{documentId}/file:
     get:
       operationId: downloadDocument
@@ -1336,6 +1430,19 @@ paths:
                 cells: {type: string, maxLength: 30, description: 'Like B2 or B2:C7'}
       responses:
         '204': {description: Quoted}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/documents-sent:
+    get:
+      operationId: listDocumentsSent
+      tags: [documents]
+      description: All that agents were given of the documents of a debate, for the members of its group. Where it is in the documents, not its words
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The oldest first
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/DocumentSent'}}
         default: {$ref: '#/components/responses/Error'}
   /debates/{debateId}/document-citations/{citationId}:
     delete:
@@ -4327,6 +4434,11 @@ components:
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
         step: {$ref: '#/components/schemas/LLMStepCreate'}
         turn: {type: integer, description: 'In an exchange, the number of the turn that this is written for: refused once it is over'}
+        quotes:
+          type: array
+          maxItems: 2
+          items: {$ref: '#/components/schemas/AgentQuote'}
+          description: 'In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word'
         issues: {type: array, maxItems: 2, items: {type: string, format: uuid}, description: 'In an exchange between camps, the issues that this claim bears on'}
     LLMStepCreate:
       type: object
@@ -4653,6 +4765,7 @@ components:
         may_check: {type: integer, description: 'How many more facts the settings of the debate let its agents check'}
         can_contest: {type: boolean, description: The caller may say that a check is wrong}
         aside: {$ref: '#/components/schemas/LLMAside'}
+        private: {type: boolean, description: 'The debate is private: nothing in it is looked up online, and its agents may read some of its documents'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
         may_open: {type: boolean, description: 'For its agents: the moderator may open a sub-question in this turn'}
         opens_questions: {type: boolean, description: Its moderator may open one sub-question by itself}
@@ -4959,7 +5072,7 @@ components:
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
     Document:
       type: object
-      required: [id, name, kind, size, pages, passages, sheets, added_by, created_at, citations, removable]
+      required: [id, name, kind, size, pages, passages, sheets, added_by, created_at, citations, for_agents, removable]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -4971,7 +5084,8 @@ components:
         added_by: {type: string}
         created_at: {type: string, format: date-time}
         citations: {type: integer, description: How many times claims quote it}
-        removable: {type: boolean, description: The caller may delete it}
+        for_agents: {type: boolean, description: 'Agents may read it. No, until somebody says so'}
+        removable: {type: boolean, description: The caller may delete it and says whether agents may read it}
     DocumentSheet:
       type: object
       required: [name, columns, rows]
@@ -5003,6 +5117,124 @@ components:
       properties:
         number: {type: integer}
         cells: {type: array, items: {type: string}, description: As the file shows them}
+    AgentQuote:
+      type: object
+      description: Words of a paragraph (document, position, words), or a result that was calculated in the exchange
+      properties:
+        document: {type: string, format: uuid}
+        position: {type: integer, minimum: 1}
+        words: {type: string, minLength: 1, maxLength: 1500}
+        result: {type: string, format: uuid}
+    AgentDocuments:
+      type: object
+      required: [documents, quotes]
+      properties:
+        documents: {type: array, items: {$ref: '#/components/schemas/AgentDocument'}}
+        quotes: {type: array, items: {$ref: '#/components/schemas/AgentQuoted'}}
+    AgentDocument:
+      type: object
+      required: [id, name, pages, passages, titles, more_titles, sheets]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        pages: {type: integer, description: 0 for a file without pages}
+        passages: {type: integer, description: 'Its paragraphs, numbered from 1'}
+        titles: {type: array, items: {$ref: '#/components/schemas/AgentParagraph'}}
+        more_titles: {type: boolean, description: There are others}
+        sheets: {type: array, items: {$ref: '#/components/schemas/AgentSheet'}}
+    AgentSheet:
+      type: object
+      required: [name, rows, columns]
+      properties:
+        name: {type: string}
+        rows: {type: integer}
+        columns: {type: array, items: {$ref: '#/components/schemas/AgentColumn'}}
+    AgentColumn:
+      type: object
+      required: [cells, title, numbers]
+      properties:
+        cells: {type: string, description: 'All of them, below the title, like B2:B7'}
+        title: {type: string}
+        numbers: {type: boolean, description: Most of them are numbers}
+    AgentParagraph:
+      type: object
+      required: [position, page, title, text]
+      properties:
+        position: {type: integer}
+        page: {type: integer}
+        title: {type: boolean}
+        text: {type: string}
+    AgentExcerpt:
+      type: object
+      required: [document, paragraphs]
+      properties:
+        document: {type: string, format: uuid}
+        paragraphs: {type: array, items: {$ref: '#/components/schemas/AgentParagraph'}}
+    AgentPlace:
+      type: object
+      required: [document, position, page]
+      properties:
+        document: {type: string, format: uuid}
+        position: {type: integer}
+        page: {type: integer}
+    AgentQuoted:
+      type: object
+      required: [claim, document]
+      properties:
+        claim: {type: string, format: uuid}
+        document: {type: string, format: uuid}
+        position: {type: integer}
+        words: {type: string}
+        cells: {type: string}
+        formula: {type: string}
+        result: {type: string}
+    AgentReading:
+      type: object
+      required: [excerpts, elsewhere, left]
+      properties:
+        excerpts: {type: array, items: {$ref: '#/components/schemas/AgentExcerpt'}}
+        elsewhere: {type: array, items: {$ref: '#/components/schemas/AgentPlace'}, description: 'Where the words are too, without what it says'}
+        left: {type: integer, description: How many more excerpts this turn can have}
+    AgentResult:
+      type: object
+      required: [formula, left_out]
+      properties:
+        id: {type: string, format: uuid, description: To quote it}
+        formula: {type: string, description: As it was understood}
+        result: {type: string}
+        left_out: {type: integer, description: 'Cells that have a text where numbers were expected, and do not count'}
+        error: {type: string, description: Why there is no result}
+    AgentResults:
+      type: object
+      required: [results, left]
+      properties:
+        results: {type: array, items: {$ref: '#/components/schemas/AgentResult'}}
+        left: {type: integer, description: How many more this turn can have}
+    DocumentSent:
+      type: object
+      required: [debate_id, debate, exchange_id, turn, kind, created_at]
+      properties:
+        debate_id: {type: string, format: uuid, description: 'Where the agents debated: this debate, or one of its sub-questions'}
+        debate: {type: string, description: Its title}
+        exchange_id: {type: string, format: uuid}
+        turn: {type: integer}
+        kind: {type: string, enum: [OUTLINE, PASSAGES, RESULT], x-enum-varnames: [SentOutline, SentPassages, SentResult], description: 'Its titles or the headings of its columns, some paragraphs, or what was calculated from its cells'}
+        document_id: {type: string, format: uuid, description: Absent once the document is deleted}
+        document: {type: string}
+        document_debate_id: {type: string, format: uuid}
+        position: {type: integer}
+        last_position: {type: integer}
+        page: {type: integer}
+        number: {type: integer}
+        heading: {type: string}
+        last_page: {type: integer}
+        last_number: {type: integer}
+        sheet: {type: integer}
+        sheet_name: {type: string}
+        cells: {type: string}
+        formula: {type: string}
+        result: {type: string}
+        created_at: {type: string, format: date-time}
     DocumentCitation:
       type: object
       required: [id, debate_id, debate, statement_id, claim, cited_by, created_at, removable]
@@ -5014,6 +5246,7 @@ components:
         claim: {type: string}
         document_id: {type: string, format: uuid, description: 'Absent once the document is deleted, with all that comes from it'}
         document: {type: string, description: Its name}
+        document_debate_id: {type: string, format: uuid, description: 'The debate that it is linked to: this one, or the one that it is a sub-question of'}
         position: {type: integer}
         page: {type: integer}
         number: {type: integer}
@@ -5022,7 +5255,9 @@ components:
         sheet: {type: integer}
         sheet_name: {type: string}
         cells: {type: string}
-        values: {type: array, items: {type: array, items: {type: string}}, description: What these cells show, row by row}
+        values: {type: array, items: {type: array, items: {type: string}}, description: 'What these cells show, row by row, unless there are too many'}
+        formula: {type: string, description: What was calculated from them}
+        result: {type: string}
         cited_by: {type: string}
         created_at: {type: string, format: date-time}
         removable: {type: boolean}

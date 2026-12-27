@@ -382,10 +382,18 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	}
 	u, signedIn := currentUser(ctx)
 	runs := signedIn && (d.CreatedBy == u.ID || isReviewer(u))
+	private, inside := d.Visibility != "PUBLIC", true
+	if private && signedIn {
+		a, err := s.accessTo(ctx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		runs, inside = runs || a.groupModerator(), a.groupRole != "" // an administrator from outside can only stop it
+	}
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			OpensQuestions: &x.OpensQuestions, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			OpensQuestions: &x.OpensQuestions, Private: &private, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
 			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked)}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
@@ -426,7 +434,8 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		if signedIn && r.UserID == u.ID && !x.EndedAt.Valid {
 			setRun(&v, r)
 		}
-		mayRun := signedIn && (runs || r.UserID == u.ID)
+		mayStop := signedIn && (runs || r.UserID == u.ID)
+		mayRun := mayStop && inside
 		v.CanContest = mayRun && !d.ConcludedAt.Valid
 		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && !d.ConcludedAt.Valid && modelsOnly(d) {
 			latest := len(out) == 0
@@ -447,7 +456,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		} else {
 			next := turnAfter(x, his, sidesOf(x, theirs), debateSettings(d).Defining)
 			next.Person = holder(next, len(his), held) != nil
-			v.Next, v.CanStop = &next, mayRun
+			v.Next, v.CanStop = &next, mayStop
 			if err := setAside(ctx, q, d, x, &v); err != nil {
 				return nil, err
 			}
@@ -476,6 +485,11 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 	d, err := s.unconcluded(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
+	}
+	if a, err := s.accessTo(ctx, d.ID); err != nil {
+		return nil, err
+	} else if d.Visibility != "PUBLIC" && a.groupRole == "" { // an administrator reads it, and sends it nowhere
+		return nil, errForbidden("members_only", "only a member of the group has agents read its private debate")
 	}
 	model := strings.TrimSpace(req.Body.Model)
 	if model == "" {

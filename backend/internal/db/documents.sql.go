@@ -64,6 +64,46 @@ func (q *Queries) AddRows(ctx context.Context, arg AddRowsParams) error {
 	return err
 }
 
+const addSent = `-- name: AddSent :exec
+INSERT INTO document_sent (id, debate_id, exchange_id, document_id, turn, kind, position, last_position, sheet, cells, formula, result, excerpts)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING
+`
+
+type AddSentParams struct {
+	ID           uuid.UUID     `json:"id"`
+	DebateID     uuid.UUID     `json:"debate_id"`
+	ExchangeID   uuid.UUID     `json:"exchange_id"`
+	DocumentID   uuid.NullUUID `json:"document_id"`
+	Turn         int32         `json:"turn"`
+	Kind         string        `json:"kind"`
+	Position     pgtype.Int4   `json:"position"`
+	LastPosition pgtype.Int4   `json:"last_position"`
+	Sheet        pgtype.Int4   `json:"sheet"`
+	Cells        pgtype.Text   `json:"cells"`
+	Formula      pgtype.Text   `json:"formula"`
+	Result       pgtype.Text   `json:"result"`
+	Excerpts     int32         `json:"excerpts"`
+}
+
+func (q *Queries) AddSent(ctx context.Context, arg AddSentParams) error {
+	_, err := q.db.Exec(ctx, addSent,
+		arg.ID,
+		arg.DebateID,
+		arg.ExchangeID,
+		arg.DocumentID,
+		arg.Turn,
+		arg.Kind,
+		arg.Position,
+		arg.LastPosition,
+		arg.Sheet,
+		arg.Cells,
+		arg.Formula,
+		arg.Result,
+		arg.Excerpts,
+	)
+	return err
+}
+
 const countDocuments = `-- name: CountDocuments :one
 SELECT count(*)::int FROM document WHERE debate_id = $1
 `
@@ -73,6 +113,28 @@ func (q *Queries) CountDocuments(ctx context.Context, debateID uuid.UUID) (int32
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const countSent = `-- name: CountSent :one
+SELECT COALESCE(sum(excerpts) FILTER (WHERE kind = 'PASSAGES'), 0)::int AS passages, count(*) FILTER (WHERE kind = 'RESULT')::int AS results
+FROM document_sent WHERE exchange_id = $1 AND turn = $2
+`
+
+type CountSentParams struct {
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	Turn       int32     `json:"turn"`
+}
+
+type CountSentRow struct {
+	Passages int32 `json:"passages"`
+	Results  int32 `json:"results"`
+}
+
+func (q *Queries) CountSent(ctx context.Context, arg CountSentParams) (CountSentRow, error) {
+	row := q.db.QueryRow(ctx, countSent, arg.ExchangeID, arg.Turn)
+	var i CountSentRow
+	err := row.Scan(&i.Passages, &i.Results)
+	return i, err
 }
 
 const createDocument = `-- name: CreateDocument :exec
@@ -110,8 +172,8 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 }
 
 const createDocumentCitation = `-- name: CreateDocumentCitation :exec
-INSERT INTO document_citation (id, debate_id, statement_id, document_id, position, quote, sheet, cells, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT DO NOTHING
+INSERT INTO document_citation (id, debate_id, statement_id, document_id, position, quote, sheet, cells, created_by, formula, result)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT DO NOTHING
 `
 
 type CreateDocumentCitationParams struct {
@@ -124,6 +186,8 @@ type CreateDocumentCitationParams struct {
 	Sheet       pgtype.Int4   `json:"sheet"`
 	Cells       pgtype.Text   `json:"cells"`
 	CreatedBy   uuid.UUID     `json:"created_by"`
+	Formula     pgtype.Text   `json:"formula"`
+	Result      pgtype.Text   `json:"result"`
 }
 
 func (q *Queries) CreateDocumentCitation(ctx context.Context, arg CreateDocumentCitationParams) error {
@@ -137,6 +201,8 @@ func (q *Queries) CreateDocumentCitation(ctx context.Context, arg CreateDocument
 		arg.Sheet,
 		arg.Cells,
 		arg.CreatedBy,
+		arg.Formula,
+		arg.Result,
 	)
 	return err
 }
@@ -249,7 +315,7 @@ func (q *Queries) FindRows(ctx context.Context, arg FindRowsParams) ([]DocumentR
 }
 
 const getDocumentCitation = `-- name: GetDocumentCitation :one
-SELECT id, debate_id, statement_id, document_id, position, quote, sheet, cells, created_by, created_at FROM document_citation WHERE id = $1 AND debate_id = $2
+SELECT id, debate_id, statement_id, document_id, position, quote, sheet, cells, created_by, created_at, formula, result FROM document_citation WHERE id = $1 AND debate_id = $2
 `
 
 type GetDocumentCitationParams struct {
@@ -271,6 +337,8 @@ func (q *Queries) GetDocumentCitation(ctx context.Context, arg GetDocumentCitati
 		&i.Cells,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Formula,
+		&i.Result,
 	)
 	return i, err
 }
@@ -296,8 +364,54 @@ func (q *Queries) GetDocumentFile(ctx context.Context, arg GetDocumentFileParams
 	return i, err
 }
 
+const getSentResult = `-- name: GetSentResult :one
+SELECT id, debate_id, exchange_id, document_id, turn, kind, position, last_position, excerpts, sheet, cells, formula, result, created_at FROM document_sent WHERE id = $1 AND exchange_id = $2 AND kind = 'RESULT' AND document_id IS NOT NULL
+`
+
+type GetSentResultParams struct {
+	ID         uuid.UUID `json:"id"`
+	ExchangeID uuid.UUID `json:"exchange_id"`
+}
+
+func (q *Queries) GetSentResult(ctx context.Context, arg GetSentResultParams) (DocumentSent, error) {
+	row := q.db.QueryRow(ctx, getSentResult, arg.ID, arg.ExchangeID)
+	var i DocumentSent
+	err := row.Scan(
+		&i.ID,
+		&i.DebateID,
+		&i.ExchangeID,
+		&i.DocumentID,
+		&i.Turn,
+		&i.Kind,
+		&i.Position,
+		&i.LastPosition,
+		&i.Excerpts,
+		&i.Sheet,
+		&i.Cells,
+		&i.Formula,
+		&i.Result,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const letAgentsRead = `-- name: LetAgentsRead :exec
+UPDATE document SET for_agents = $3 WHERE id = $1 AND debate_id = $2 AND for_agents <> $3
+`
+
+type LetAgentsReadParams struct {
+	ID        uuid.UUID `json:"id"`
+	DebateID  uuid.UUID `json:"debate_id"`
+	ForAgents bool      `json:"for_agents"`
+}
+
+func (q *Queries) LetAgentsRead(ctx context.Context, arg LetAgentsReadParams) error {
+	_, err := q.db.Exec(ctx, letAgentsRead, arg.ID, arg.DebateID, arg.ForAgents)
+	return err
+}
+
 const listDocumentCitations = `-- name: ListDocumentCitations :many
-SELECT c.id, c.debate_id, c.statement_id, c.document_id, c.position, c.quote, c.sheet, c.cells, c.created_by, c.created_at, d.name, d.kind, d.sheets, p.page, p.number, p.heading, u.handle, h.id AS current_id, h.text AS claim, g.title AS debate_title
+SELECT c.id, c.debate_id, c.statement_id, c.document_id, c.position, c.quote, c.sheet, c.cells, c.created_by, c.created_at, c.formula, c.result, d.name, d.kind, d.sheets, d.debate_id AS document_debate_id, p.page, p.number, p.heading, u.handle, h.id AS current_id, h.text AS claim, g.title AS debate_title
 FROM document_citation c
 JOIN debate g ON g.id = c.debate_id AND g.visibility = 'PRIVATE'
 JOIN group_member m ON m.group_id = g.group_id AND m.user_id = $1
@@ -316,26 +430,29 @@ type ListDocumentCitationsParams struct {
 }
 
 type ListDocumentCitationsRow struct {
-	ID          uuid.UUID          `json:"id"`
-	DebateID    uuid.UUID          `json:"debate_id"`
-	StatementID uuid.UUID          `json:"statement_id"`
-	DocumentID  uuid.NullUUID      `json:"document_id"`
-	Position    pgtype.Int4        `json:"position"`
-	Quote       pgtype.Text        `json:"quote"`
-	Sheet       pgtype.Int4        `json:"sheet"`
-	Cells       pgtype.Text        `json:"cells"`
-	CreatedBy   uuid.UUID          `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	Name        pgtype.Text        `json:"name"`
-	Kind        pgtype.Text        `json:"kind"`
-	Sheets      json.RawMessage    `json:"sheets"`
-	Page        pgtype.Int4        `json:"page"`
-	Number      pgtype.Int4        `json:"number"`
-	Heading     pgtype.Text        `json:"heading"`
-	Handle      string             `json:"handle"`
-	CurrentID   uuid.UUID          `json:"current_id"`
-	Claim       string             `json:"claim"`
-	DebateTitle string             `json:"debate_title"`
+	ID               uuid.UUID          `json:"id"`
+	DebateID         uuid.UUID          `json:"debate_id"`
+	StatementID      uuid.UUID          `json:"statement_id"`
+	DocumentID       uuid.NullUUID      `json:"document_id"`
+	Position         pgtype.Int4        `json:"position"`
+	Quote            pgtype.Text        `json:"quote"`
+	Sheet            pgtype.Int4        `json:"sheet"`
+	Cells            pgtype.Text        `json:"cells"`
+	CreatedBy        uuid.UUID          `json:"created_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	Formula          pgtype.Text        `json:"formula"`
+	Result           pgtype.Text        `json:"result"`
+	Name             pgtype.Text        `json:"name"`
+	Kind             pgtype.Text        `json:"kind"`
+	Sheets           json.RawMessage    `json:"sheets"`
+	DocumentDebateID uuid.NullUUID      `json:"document_debate_id"`
+	Page             pgtype.Int4        `json:"page"`
+	Number           pgtype.Int4        `json:"number"`
+	Heading          pgtype.Text        `json:"heading"`
+	Handle           string             `json:"handle"`
+	CurrentID        uuid.UUID          `json:"current_id"`
+	Claim            string             `json:"claim"`
+	DebateTitle      string             `json:"debate_title"`
 }
 
 // Those of a document, or of a claim in the private debates of the viewer's groups.
@@ -359,9 +476,12 @@ func (q *Queries) ListDocumentCitations(ctx context.Context, arg ListDocumentCit
 			&i.Cells,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.Formula,
+			&i.Result,
 			&i.Name,
 			&i.Kind,
 			&i.Sheets,
+			&i.DocumentDebateID,
 			&i.Page,
 			&i.Number,
 			&i.Heading,
@@ -382,7 +502,7 @@ func (q *Queries) ListDocumentCitations(ctx context.Context, arg ListDocumentCit
 
 const listDocuments = `-- name: ListDocuments :many
 
-SELECT d.id, d.debate_id, d.name, d.kind, d.size, d.pages, d.passages, d.sheets, d.added_by, d.created_at, u.handle,
+SELECT d.id, d.debate_id, d.name, d.kind, d.size, d.pages, d.passages, d.sheets, d.added_by, d.created_at, d.for_agents, u.handle,
        (SELECT count(*) FROM document_citation c WHERE c.document_id = d.id)::int AS citations
 FROM document d JOIN app_user u ON u.id = d.added_by
 WHERE d.debate_id = $1 AND d.id = COALESCE($2, d.id)
@@ -405,6 +525,7 @@ type ListDocumentsRow struct {
 	Sheets    json.RawMessage    `json:"sheets"`
 	AddedBy   uuid.UUID          `json:"added_by"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ForAgents bool               `json:"for_agents"`
 	Handle    string             `json:"handle"`
 	Citations int32              `json:"citations"`
 }
@@ -430,8 +551,53 @@ func (q *Queries) ListDocuments(ctx context.Context, arg ListDocumentsParams) ([
 			&i.Sheets,
 			&i.AddedBy,
 			&i.CreatedAt,
+			&i.ForAgents,
 			&i.Handle,
 			&i.Citations,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDocumentsForAgents = `-- name: ListDocumentsForAgents :many
+SELECT d.id, d.name, d.kind, d.pages, d.passages, d.sheets
+FROM document d JOIN debate g ON g.id = $1 AND d.debate_id IN (g.id, g.parent_id)
+WHERE d.for_agents AND g.visibility = 'PRIVATE'
+ORDER BY d.created_at, d.id
+`
+
+type ListDocumentsForAgentsRow struct {
+	ID       uuid.UUID       `json:"id"`
+	Name     string          `json:"name"`
+	Kind     string          `json:"kind"`
+	Pages    int32           `json:"pages"`
+	Passages int32           `json:"passages"`
+	Sheets   json.RawMessage `json:"sheets"`
+}
+
+// Those of the debate of an exchange, and of the debate that it is a sub-question of.
+func (q *Queries) ListDocumentsForAgents(ctx context.Context, debateID uuid.UUID) ([]ListDocumentsForAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listDocumentsForAgents, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDocumentsForAgentsRow{}
+	for rows.Next() {
+		var i ListDocumentsForAgentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Pages,
+			&i.Passages,
+			&i.Sheets,
 		); err != nil {
 			return nil, err
 		}
@@ -481,6 +647,55 @@ func (q *Queries) ListPassages(ctx context.Context, arg ListPassagesParams) ([]D
 	return items, nil
 }
 
+const listQuotedForAgents = `-- name: ListQuotedForAgents :many
+SELECT c.position, c.quote, c.sheet, c.cells, c.formula, c.result, d.id AS document_id, h.id AS claim_id
+FROM document_citation c JOIN debate g ON g.id = c.debate_id
+JOIN document d ON d.id = c.document_id AND d.for_agents AND d.debate_id IN (g.id, g.parent_id)
+JOIN LATERAL (SELECT s.id FROM statement s WHERE s.canonical_id = c.statement_id ORDER BY s.version DESC LIMIT 1) h ON true
+WHERE c.debate_id = $1 ORDER BY c.created_at, c.id
+`
+
+type ListQuotedForAgentsRow struct {
+	Position   pgtype.Int4 `json:"position"`
+	Quote      pgtype.Text `json:"quote"`
+	Sheet      pgtype.Int4 `json:"sheet"`
+	Cells      pgtype.Text `json:"cells"`
+	Formula    pgtype.Text `json:"formula"`
+	Result     pgtype.Text `json:"result"`
+	DocumentID uuid.UUID   `json:"document_id"`
+	ClaimID    uuid.UUID   `json:"claim_id"`
+}
+
+// What the claims of a debate quote from documents that its agents may read.
+func (q *Queries) ListQuotedForAgents(ctx context.Context, debateID uuid.UUID) ([]ListQuotedForAgentsRow, error) {
+	rows, err := q.db.Query(ctx, listQuotedForAgents, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListQuotedForAgentsRow{}
+	for rows.Next() {
+		var i ListQuotedForAgentsRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.Quote,
+			&i.Sheet,
+			&i.Cells,
+			&i.Formula,
+			&i.Result,
+			&i.DocumentID,
+			&i.ClaimID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRows = `-- name: ListRows :many
 SELECT document_id, sheet, row, cells FROM document_row WHERE document_id = $1 AND sheet = $2 AND row BETWEEN $3::int AND $4::int ORDER BY row
 `
@@ -512,6 +727,157 @@ func (q *Queries) ListRows(ctx context.Context, arg ListRowsParams) ([]DocumentR
 			&i.Row,
 			&i.Cells,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSent = `-- name: ListSent :many
+SELECT s.id, s.debate_id, s.exchange_id, s.document_id, s.turn, s.kind, s.position, s.last_position, s.excerpts, s.sheet, s.cells, s.formula, s.result, s.created_at, d.name, d.sheets, d.debate_id AS document_debate_id, p.page, p.number, p.heading, l.page AS last_page, l.number AS last_number, g.title AS debate_title
+FROM document_sent s JOIN debate g ON g.id = s.debate_id
+LEFT JOIN document d ON d.id = s.document_id
+LEFT JOIN document_passage p ON p.document_id = s.document_id AND p.position = s.position
+LEFT JOIN document_passage l ON l.document_id = s.document_id AND l.position = s.last_position
+WHERE s.debate_id = $1 OR d.debate_id = $1
+ORDER BY s.created_at, s.id
+`
+
+type ListSentRow struct {
+	ID               uuid.UUID          `json:"id"`
+	DebateID         uuid.UUID          `json:"debate_id"`
+	ExchangeID       uuid.UUID          `json:"exchange_id"`
+	DocumentID       uuid.NullUUID      `json:"document_id"`
+	Turn             int32              `json:"turn"`
+	Kind             string             `json:"kind"`
+	Position         pgtype.Int4        `json:"position"`
+	LastPosition     pgtype.Int4        `json:"last_position"`
+	Excerpts         int32              `json:"excerpts"`
+	Sheet            pgtype.Int4        `json:"sheet"`
+	Cells            pgtype.Text        `json:"cells"`
+	Formula          pgtype.Text        `json:"formula"`
+	Result           pgtype.Text        `json:"result"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	Name             pgtype.Text        `json:"name"`
+	Sheets           json.RawMessage    `json:"sheets"`
+	DocumentDebateID uuid.NullUUID      `json:"document_debate_id"`
+	Page             pgtype.Int4        `json:"page"`
+	Number           pgtype.Int4        `json:"number"`
+	Heading          pgtype.Text        `json:"heading"`
+	LastPage         pgtype.Int4        `json:"last_page"`
+	LastNumber       pgtype.Int4        `json:"last_number"`
+	DebateTitle      string             `json:"debate_title"`
+}
+
+// What agents were given of the documents of a debate, there or in its sub-questions, and in this debate of a larger one.
+func (q *Queries) ListSent(ctx context.Context, debateID uuid.UUID) ([]ListSentRow, error) {
+	rows, err := q.db.Query(ctx, listSent, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSentRow{}
+	for rows.Next() {
+		var i ListSentRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DebateID,
+			&i.ExchangeID,
+			&i.DocumentID,
+			&i.Turn,
+			&i.Kind,
+			&i.Position,
+			&i.LastPosition,
+			&i.Excerpts,
+			&i.Sheet,
+			&i.Cells,
+			&i.Formula,
+			&i.Result,
+			&i.CreatedAt,
+			&i.Name,
+			&i.Sheets,
+			&i.DocumentDebateID,
+			&i.Page,
+			&i.Number,
+			&i.Heading,
+			&i.LastPage,
+			&i.LastNumber,
+			&i.DebateTitle,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSentPassages = `-- name: ListSentPassages :many
+SELECT document_id, position, last_position FROM document_sent WHERE exchange_id = $1 AND turn = COALESCE($2, turn) AND kind = 'PASSAGES' AND document_id IS NOT NULL
+`
+
+type ListSentPassagesParams struct {
+	ExchangeID uuid.UUID   `json:"exchange_id"`
+	Turn       pgtype.Int4 `json:"turn"`
+}
+
+type ListSentPassagesRow struct {
+	DocumentID   uuid.NullUUID `json:"document_id"`
+	Position     pgtype.Int4   `json:"position"`
+	LastPosition pgtype.Int4   `json:"last_position"`
+}
+
+func (q *Queries) ListSentPassages(ctx context.Context, arg ListSentPassagesParams) ([]ListSentPassagesRow, error) {
+	rows, err := q.db.Query(ctx, listSentPassages, arg.ExchangeID, arg.Turn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSentPassagesRow{}
+	for rows.Next() {
+		var i ListSentPassagesRow
+		if err := rows.Scan(&i.DocumentID, &i.Position, &i.LastPosition); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTitles = `-- name: ListTitles :many
+SELECT position, page, text FROM document_passage WHERE document_id = $1 AND title ORDER BY position LIMIT $2
+`
+
+type ListTitlesParams struct {
+	DocumentID uuid.UUID `json:"document_id"`
+	MaxResults int32     `json:"max_results"`
+}
+
+type ListTitlesRow struct {
+	Position int32  `json:"position"`
+	Page     int32  `json:"page"`
+	Text     string `json:"text"`
+}
+
+func (q *Queries) ListTitles(ctx context.Context, arg ListTitlesParams) ([]ListTitlesRow, error) {
+	rows, err := q.db.Query(ctx, listTitles, arg.DocumentID, arg.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTitlesRow{}
+	for rows.Next() {
+		var i ListTitlesRow
+		if err := rows.Scan(&i.Position, &i.Page, &i.Text); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

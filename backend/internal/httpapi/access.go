@@ -17,6 +17,7 @@ import (
 // or PRIVATE to its group: only members learn that it exists. Everything addressed by
 // id (a statement, an argument, an objection, a question…) inherits the visibility of
 // the debate(s) it belongs to, so a private debate cannot leak through a direct link.
+// Agents read one through the key of their exchange, which a member started.
 // Refusals are 404, never 403: the response must not confirm that the object exists.
 
 type debateAccess struct {
@@ -48,6 +49,11 @@ func (s *Server) accessTo(ctx context.Context, debateID uuid.UUID) (debateAccess
 	a.visible = row.Visibility == "PUBLIC" || a.groupRole != ""
 	if u, ok := currentUser(ctx); ok && row.Visibility != "PUBLIC" && isAdmin(u) {
 		a.visible = true // administrators can always investigate
+	}
+	if k, ok := currentLLM(ctx); ok && !a.visible {
+		if a.visible, err = s.Store.Q.KeyOpensDebate(ctx, db.KeyOpensDebateParams{DebateID: debateID, KeyID: k.ID}); err != nil {
+			return a, err
+		}
 	}
 	return a, nil
 }

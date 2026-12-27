@@ -261,6 +261,27 @@ func (q *Queries) IsGroupModerator(ctx context.Context, userID uuid.UUID) (bool,
 	return column_1, err
 }
 
+const keyOpensDebate = `-- name: KeyOpensDebate :one
+SELECT EXISTS (SELECT 1 FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN debate own ON own.id = x.debate_id
+  JOIN debate d ON d.id = $1 AND (d.id = own.id OR d.id = own.parent_id OR d.parent_id = own.id)
+  JOIN group_member m ON m.group_id = d.group_id AND m.user_id = k.user_id
+  WHERE k.id = $2)::bool
+`
+
+type KeyOpensDebateParams struct {
+	DebateID uuid.UUID `json:"debate_id"`
+	KeyID    uuid.UUID `json:"key_id"`
+}
+
+// Whether the key of an exchange opens a private debate: its own, the one that it is a sub-question of, or its sub-questions, as
+// long as who started it is in the group.
+func (q *Queries) KeyOpensDebate(ctx context.Context, arg KeyOpensDebateParams) (bool, error) {
+	row := q.db.QueryRow(ctx, keyOpensDebate, arg.DebateID, arg.KeyID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listGroupDebates = `-- name: ListGroupDebates :many
 SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY created_at DESC
 `

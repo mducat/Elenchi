@@ -1427,6 +1427,7 @@ type Document struct {
 	Sheets    json.RawMessage    `json:"sheets"`
 	AddedBy   uuid.UUID          `json:"added_by"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	ForAgents bool               `json:"for_agents"`
 }
 
 type DocumentCitation struct {
@@ -1440,6 +1441,8 @@ type DocumentCitation struct {
 	Cells       pgtype.Text        `json:"cells"`
 	CreatedBy   uuid.UUID          `json:"created_by"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	Formula     pgtype.Text        `json:"formula"`
+	Result      pgtype.Text        `json:"result"`
 }
 
 type DocumentPassage struct {
@@ -1457,6 +1460,23 @@ type DocumentRow struct {
 	Sheet      int32           `json:"sheet"`
 	Row        int32           `json:"row"`
 	Cells      json.RawMessage `json:"cells"`
+}
+
+type DocumentSent struct {
+	ID           uuid.UUID          `json:"id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	ExchangeID   uuid.UUID          `json:"exchange_id"`
+	DocumentID   uuid.NullUUID      `json:"document_id"`
+	Turn         int32              `json:"turn"`
+	Kind         string             `json:"kind"`
+	Position     pgtype.Int4        `json:"position"`
+	LastPosition pgtype.Int4        `json:"last_position"`
+	Excerpts     int32              `json:"excerpts"`
+	Sheet        pgtype.Int4        `json:"sheet"`
+	Cells        pgtype.Text        `json:"cells"`
+	Formula      pgtype.Text        `json:"formula"`
+	Result       pgtype.Text        `json:"result"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 }
 
 type DomainEvent struct {

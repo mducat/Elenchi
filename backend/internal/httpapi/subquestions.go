@@ -143,7 +143,8 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 	for _, v := range subs {
 		asked = append(asked, v.debate.Question)
 		if v.taken() && !(updating && v.counted) { // while it is brought up to date, those that its summary leaves out
-			taken = append(taken, api.LLMSubQuestion{Question: v.debate.Question, Camps: campAnswers(*v.exchange), Summary: v.summary})
+			taken = append(taken, api.LLMSubQuestion{Question: v.debate.Question, Camps: campAnswers(*v.exchange), Summary: v.summary,
+				Granted: grantedIn(*v.exchange), Checks: v.exchange.Checks})
 		}
 	}
 	proposed, err := q.ListSubQuestions(ctx, d.ID)

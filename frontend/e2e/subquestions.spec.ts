@@ -105,16 +105,21 @@ asked = sys.stdin.read()
 camp = re.search("You speak for the camp “(.*?)”", asked)
 below = "The larger question that it was taken out of: “" in asked
 if below: assert "Outline of the larger debate:\\n- o" in asked and "Un impôt annuel suit les fortunes" in asked, asked
+if "What the sub-questions came to:" in asked:
+    for told in ("Quelques pays suffisent.\\n\\nCe que cela change pour le débat principal\\n– La fuite pèse moins.", "Granted there:\\n- Un impôt annuel suit les fortunes ici (by Laisser faire)", "There, real cases given:\\n- Taxer: Un impôt annuel suit les fortunes ici"):
+        assert told in asked, asked
 if "starts between several camps" in asked:
     out = {"note": "Que peut-on faire ?", "directions": [], "issues": ["Les fortunes partent"], "camps": [{"name": "Taxer", "text": "Quelques pays suffisent" if below else "Il faut un impôt annuel"}, {"name": "Laisser faire", "text": "Il faut le monde entier" if below else "Il ne faut rien ajouter"}]}
-elif "ends now" in asked and below: out = {"conclusion": "Quelques pays suffisent."}
+elif "ends now" in asked and below: out = {"conclusion": "Quelques pays suffisent.", "larger": "La fuite pèse moins."}
 elif "ends now" in asked:
     assert "What the sub-questions came to:" in asked and '"learned"' in asked
     out = {"conclusion": "La fuite ne départage plus les camps.", "learned": ["Un accord de quelques pays limite les départs."]}
 elif camp:
     text = "Un impôt annuel suit les fortunes" if camp[1] == "Taxer" else "Un capital taxé s’en va"
     new = [t for t in ([text + " ici"] if below else [text, text + " partout"]) if t not in asked]
-    out = {"messages": [{"action": "open", "text": t} for t in new[:1]]}
+    out = {"messages": [{"action": "open", "text": t, "gives": "case"} for t in new[:1]]}
+    theirs = re.search("(c[0-9]+) [[][^\\n]*Un impôt annuel suit les fortunes ici", asked)
+    if below and theirs and camp[1] == "Laisser faire": out["granted"] = [theirs[1]]
 elif '"opens"' in asked: out = {"note": "Tout tient aux départs.", "opens": {"question": "Combien de pays faut-il ?", "why": "Chaque camp en dépend."}}
 else: out = {"note": "Continuez.", "directions": [], "done": True}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))

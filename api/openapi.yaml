@@ -4499,11 +4499,13 @@ components:
         by: {type: array, items: {type: string}, description: 'Who granted it: camps, FOR or AGAINST'}
     LLMSubQuestion:
       type: object
-      required: [question, camps, summary]
+      required: [question, camps, summary, granted, checks]
       properties:
         question: {type: string}
         camps: {type: array, items: {$ref: '#/components/schemas/CampAnswer'}}
         summary: {type: string}
+        granted: {type: array, items: {$ref: '#/components/schemas/LLMGrantedBy'}, description: 'What camps granted to others there'}
+        checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'The real cases that were checked online there'}
     CampAnswer:
       type: object
       required: [name, text]

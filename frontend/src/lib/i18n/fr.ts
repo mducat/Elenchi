@@ -1679,6 +1679,8 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'subs.waiting': { one: 'Le modérateur propose une sous-question à débattre.', other: 'Le modérateur propose {n} sous-questions à débattre.' },
 	'subs.see': 'Voir et choisir',
 	'subs.soon': 'Le modérateur en proposera avec son bilan, à la fin du débat.',
+	'subs.notOpened': 'Le modérateur n’a pas ouvert de sous-question pendant ce débat.',
+	'subs.notOpenedWhy': 'Sa raison : {x}',
 	'subs.none': 'Le modérateur n’en a pas proposé. Vous pouvez poser la vôtre.',
 	'subs.aside': 'Le modérateur a ouvert une sous-question, en cours.',
 	'subs.follow': 'La suivre',

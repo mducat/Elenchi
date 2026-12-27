@@ -310,14 +310,21 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 	}
 
 	d, key, _ := begin(false) // who started it did not let it
-	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, nil)
-	if v := subs(d); len(v.Opened) != 0 {
+	x := agentView{}
+	asModel(t, h, key, "POST", turns, js(map[string]any{"number": 6, "opens": map[string]any{"question": "Faut-il un accord mondial ?"}, "not_opened": "Rien n’en dépend"}), 200, &x)
+	if v := subs(d); len(v.Opened) != 0 || x.Turns[5].NotOpened != "" {
 		t.Errorf("opened without being let: %+v", v)
 	}
 	asModel(t, h, key, "POST", mine+"/aside", "", 409, nil)
 
+	_, key, _ = begin(true) // it says why it opens none
+	asModel(t, h, key, "POST", turns, `{"number":6,"not_opened":"Rien n’en dépend"}`, 200, &x)
+	if x.Aside != nil || x.Turns[5].NotOpened != "Rien n’en dépend" {
+		t.Errorf("why not: %+v", x)
+	}
+
 	d, key, _ = begin(true)
-	x := agentView{}
+	x = agentView{}
 	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
 	if x.Aside == nil || x.Aside.Question != "Faut-il un accord mondial ?" || x.MayOpen || x.Next == nil || x.Next.Last {
 		t.Fatalf("waits: %+v", x)

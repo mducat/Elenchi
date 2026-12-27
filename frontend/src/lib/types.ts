@@ -199,7 +199,7 @@ export interface FactCheck {
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
-	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
+	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; not_opened?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
 	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean };
 	/** Where it runs, for whoever started it. `can_run`: they can have their connector run it. */
 	can_run?: boolean; run?: { state: 'ASKED' | 'RUNNING' | 'HALTED'; connector: string; open: boolean; reason?: string };
@@ -213,7 +213,7 @@ export interface Exchange {
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */
-	aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
+	opens_questions?: boolean; aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */

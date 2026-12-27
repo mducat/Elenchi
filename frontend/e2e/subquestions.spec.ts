@@ -23,8 +23,10 @@ elif "ends now" in asked and "You already summed up" in asked:
 elif "ends now" in asked:
     out = {"conclusion": "Tout tient à la fuite des capitaux.", "questions": [{"question": "Un impôt sur les fortunes tient-il sans accord mondial ?", "why": "Personne n’a dit combien de pays il faudrait."}, {"question": "Faut-il taxer les successions ?"}]}
 elif camp and "say what this changes for you" in asked: out = {"note": camp[1] + " précise sa position.", "stances": [{"issue": "p1", "holds": False, "reason": "Pas si quelques pays s’entendent"}]}
-elif camp: out = {"messages": [{"action": "open", "text": OPENS[camp[1]]}] if OPENS[camp[1]] not in asked else []}
-else: out = {"note": "Continuez.", "directions": [], "done": True}
+elif camp:
+    new = [t for t in [OPENS[camp[1]]] + [OPENS[camp[1]] + ", partout"] * (not below) if t not in asked]
+    out = {"messages": [{"action": "open", "text": t} for t in new[:1]]}
+else: out = {"note": "Continuez.", "directions": [], "done": True, "opens": None, "not_opened": "Aucune réponse ne changerait assez ce débat."}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))
 `;
 
@@ -46,6 +48,8 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	await expect(page.getByText('Le modérateur propose 2 sous-questions à débattre.')).toBeVisible();
 	await page.getByRole('button', { name: 'Voir et choisir' }).click();
 	await expect(subs.getByRole('heading', { name: 'Sous-questions' })).toBeInViewport();
+
+	await expect(subs).toContainText('Le modérateur n’a pas ouvert de sous-question pendant ce débat. Sa raison : Aucune réponse ne changerait assez ce débat.');
 
 	// The moderator proposes two: one is put aside, the other opened with the camps.
 	await expect(subs.getByRole('article')).toHaveCount(2);

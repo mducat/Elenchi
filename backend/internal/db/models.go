@@ -1603,6 +1603,25 @@ type FactCheckAnswer struct {
 	AuthorID  uuid.NullUUID      `json:"author_id"`
 }
 
+type FactRuling struct {
+	ID        uuid.UUID          `json:"id"`
+	WatchID   uuid.UUID          `json:"watch_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Holds     bool               `json:"holds"`
+	Note      pgtype.Text        `json:"note"`
+	ByID      uuid.UUID          `json:"by_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type FactUse struct {
+	WatchID     uuid.UUID          `json:"watch_id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	Used        bool               `json:"used"`
+	ByID        uuid.NullUUID      `json:"by_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type GraphProjection struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	ContentHash string             `json:"content_hash"`
@@ -1904,6 +1923,13 @@ type Occurrence struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type PagePlan struct {
+	DebateID  uuid.UUID          `json:"debate_id"`
+	ByID      uuid.UUID          `json:"by_id"`
+	NextAt    pgtype.Timestamptz `json:"next_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type PageReading struct {
 	ID          uuid.UUID          `json:"id"`
 	WatchID     uuid.UUID          `json:"watch_id"`
@@ -1931,6 +1957,8 @@ type PageWatch struct {
 	NotBefore pgtype.Date        `json:"not_before"`
 	AskedAt   pgtype.Timestamptz `json:"asked_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	DueOn     pgtype.Date        `json:"due_on"`
+	DueTold   pgtype.Timestamptz `json:"due_told"`
 }
 
 type Prediction struct {

@@ -12,6 +12,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addFactRuling = `-- name: AddFactRuling :exec
+INSERT INTO fact_ruling (id, watch_id, debate_id, holds, note, by_id) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type AddFactRulingParams struct {
+	ID       uuid.UUID   `json:"id"`
+	WatchID  uuid.UUID   `json:"watch_id"`
+	DebateID uuid.UUID   `json:"debate_id"`
+	Holds    bool        `json:"holds"`
+	Note     pgtype.Text `json:"note"`
+	ByID     uuid.UUID   `json:"by_id"`
+}
+
+func (q *Queries) AddFactRuling(ctx context.Context, arg AddFactRulingParams) error {
+	_, err := q.db.Exec(ctx, addFactRuling,
+		arg.ID,
+		arg.WatchID,
+		arg.DebateID,
+		arg.Holds,
+		arg.Note,
+		arg.ByID,
+	)
+	return err
+}
+
 const addPageReading = `-- name: AddPageReading :exec
 INSERT INTO page_reading (id, watch_id, outcome, trouble, figures, missing, value, passage, finding, url, source_title, by_id, by_person)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
@@ -67,6 +92,15 @@ func (q *Queries) AskReading(ctx context.Context, id uuid.UUID) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const eraseFactRulingNotesByUser = `-- name: EraseFactRulingNotesByUser :exec
+UPDATE fact_ruling SET note = NULL WHERE by_id = $1
+`
+
+func (q *Queries) EraseFactRulingNotesByUser(ctx context.Context, byID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, eraseFactRulingNotesByUser, byID)
+	return err
+}
+
 const erasePageFindingsByUser = `-- name: ErasePageFindingsByUser :exec
 UPDATE page_reading SET finding = NULL WHERE by_id = $1::uuid
 `
@@ -88,8 +122,33 @@ func (q *Queries) FirstFigures(ctx context.Context, watchID uuid.UUID) ([]string
 	return figures, err
 }
 
+const getPagePlan = `-- name: GetPagePlan :one
+SELECT p.debate_id, p.by_id, p.next_at, p.created_at, u.handle FROM page_plan p JOIN app_user u ON u.id = p.by_id WHERE p.debate_id = $1
+`
+
+type GetPagePlanRow struct {
+	DebateID  uuid.UUID          `json:"debate_id"`
+	ByID      uuid.UUID          `json:"by_id"`
+	NextAt    pgtype.Timestamptz `json:"next_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Handle    string             `json:"handle"`
+}
+
+func (q *Queries) GetPagePlan(ctx context.Context, debateID uuid.UUID) (GetPagePlanRow, error) {
+	row := q.db.QueryRow(ctx, getPagePlan, debateID)
+	var i GetPagePlanRow
+	err := row.Scan(
+		&i.DebateID,
+		&i.ByID,
+		&i.NextAt,
+		&i.CreatedAt,
+		&i.Handle,
+	)
+	return i, err
+}
+
 const getPageWatch = `-- name: GetPageWatch :one
-SELECT id, debate_id, kind, measure, url, spare_url, not_before, asked_at, created_at FROM page_watch WHERE id = $1
+SELECT id, debate_id, kind, measure, url, spare_url, not_before, asked_at, created_at, due_on, due_told FROM page_watch WHERE id = $1
 `
 
 func (q *Queries) GetPageWatch(ctx context.Context, id uuid.UUID) (PageWatch, error) {
@@ -105,8 +164,153 @@ func (q *Queries) GetPageWatch(ctx context.Context, id uuid.UUID) (PageWatch, er
 		&i.NotBefore,
 		&i.AskedAt,
 		&i.CreatedAt,
+		&i.DueOn,
+		&i.DueTold,
 	)
 	return i, err
+}
+
+const lastPageReading = `-- name: LastPageReading :one
+SELECT id, watch_id, outcome, trouble, figures, missing, value, passage, finding, url, source_title, by_id, by_person, read_at FROM page_reading WHERE watch_id = $1 AND NOT by_person ORDER BY read_at DESC, id LIMIT 1
+`
+
+// What the server found the time before.
+func (q *Queries) LastPageReading(ctx context.Context, watchID uuid.UUID) (PageReading, error) {
+	row := q.db.QueryRow(ctx, lastPageReading, watchID)
+	var i PageReading
+	err := row.Scan(
+		&i.ID,
+		&i.WatchID,
+		&i.Outcome,
+		&i.Trouble,
+		&i.Figures,
+		&i.Missing,
+		&i.Value,
+		&i.Passage,
+		&i.Finding,
+		&i.Url,
+		&i.SourceTitle,
+		&i.ByID,
+		&i.ByPerson,
+		&i.ReadAt,
+	)
+	return i, err
+}
+
+const listFactRulings = `-- name: ListFactRulings :many
+SELECT r.id, r.watch_id, r.debate_id, r.holds, r.note, r.by_id, r.created_at, u.handle, u.deleted_at AS author_deleted_at
+FROM fact_ruling r JOIN app_user u ON u.id = r.by_id WHERE r.debate_id = $1 ORDER BY r.created_at DESC, r.id
+`
+
+type ListFactRulingsRow struct {
+	FactRuling      FactRuling         `json:"fact_ruling"`
+	Handle          string             `json:"handle"`
+	AuthorDeletedAt pgtype.Timestamptz `json:"author_deleted_at"`
+}
+
+func (q *Queries) ListFactRulings(ctx context.Context, debateID uuid.UUID) ([]ListFactRulingsRow, error) {
+	rows, err := q.db.Query(ctx, listFactRulings, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFactRulingsRow{}
+	for rows.Next() {
+		var i ListFactRulingsRow
+		if err := rows.Scan(
+			&i.FactRuling.ID,
+			&i.FactRuling.WatchID,
+			&i.FactRuling.DebateID,
+			&i.FactRuling.Holds,
+			&i.FactRuling.Note,
+			&i.FactRuling.ByID,
+			&i.FactRuling.CreatedAt,
+			&i.Handle,
+			&i.AuthorDeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFactUses = `-- name: ListFactUses :many
+SELECT watch_id, debate_id, statement_id, used, by_id, created_at FROM fact_use WHERE debate_id = $1 ORDER BY created_at, statement_id
+`
+
+func (q *Queries) ListFactUses(ctx context.Context, debateID uuid.UUID) ([]FactUse, error) {
+	rows, err := q.db.Query(ctx, listFactUses, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FactUse{}
+	for rows.Next() {
+		var i FactUse
+		if err := rows.Scan(
+			&i.WatchID,
+			&i.DebateID,
+			&i.StatementID,
+			&i.Used,
+			&i.ByID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFactsToWatch = `-- name: ListFactsToWatch :many
+SELECT f.id, 'STARTING_FACT'::text AS kind, f.text::text AS measure, concat_ws(' ', f.text, f.caveat)::text AS words, f.source_url::text AS url, s.created_at::timestamptz AS since
+FROM starting_fact f JOIN situation s ON s.debate_id = f.debate_id WHERE f.debate_id = $1::uuid
+UNION ALL
+SELECT c.id, 'CHECK', c.finding, concat_ws(' ', c.finding, c.fact), c.source_url, c.created_at FROM fact_check c WHERE c.debate_id = $1::uuid AND c.source_url IS NOT NULL
+`
+
+type ListFactsToWatchRow struct {
+	ID      uuid.UUID          `json:"id"`
+	Kind    string             `json:"kind"`
+	Measure string             `json:"measure"`
+	Words   string             `json:"words"`
+	Url     string             `json:"url"`
+	Since   pgtype.Timestamptz `json:"since"`
+}
+
+// The facts found online for a debate, with what to look for in their page.
+func (q *Queries) ListFactsToWatch(ctx context.Context, debate uuid.UUID) ([]ListFactsToWatchRow, error) {
+	rows, err := q.db.Query(ctx, listFactsToWatch, debate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFactsToWatchRow{}
+	for rows.Next() {
+		var i ListFactsToWatchRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Measure,
+			&i.Words,
+			&i.Url,
+			&i.Since,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPageReadings = `-- name: ListPageReadings :many
@@ -159,7 +363,7 @@ func (q *Queries) ListPageReadings(ctx context.Context, ids []uuid.UUID) ([]List
 }
 
 const listPageWatches = `-- name: ListPageWatches :many
-SELECT w.id, w.debate_id, w.kind, w.measure, w.url, w.spare_url, w.not_before, w.asked_at, w.created_at, COALESCE(w.asked_at > now() - interval '15 minutes', false)::bool AS reading FROM page_watch w WHERE w.id = ANY($1::uuid[])
+SELECT w.id, w.debate_id, w.kind, w.measure, w.url, w.spare_url, w.not_before, w.asked_at, w.created_at, w.due_on, w.due_told, COALESCE(w.asked_at > now() - interval '15 minutes', false)::bool AS reading FROM page_watch w WHERE w.id = ANY($1::uuid[])
 `
 
 type ListPageWatchesRow struct {
@@ -172,6 +376,8 @@ type ListPageWatchesRow struct {
 	NotBefore pgtype.Date        `json:"not_before"`
 	AskedAt   pgtype.Timestamptz `json:"asked_at"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	DueOn     pgtype.Date        `json:"due_on"`
+	DueTold   pgtype.Timestamptz `json:"due_told"`
 	Reading   bool               `json:"reading"`
 }
 
@@ -194,6 +400,8 @@ func (q *Queries) ListPageWatches(ctx context.Context, ids []uuid.UUID) ([]ListP
 			&i.NotBefore,
 			&i.AskedAt,
 			&i.CreatedAt,
+			&i.DueOn,
+			&i.DueTold,
 			&i.Reading,
 		); err != nil {
 			return nil, err
@@ -206,6 +414,21 @@ func (q *Queries) ListPageWatches(ctx context.Context, ids []uuid.UUID) ([]ListP
 	return items, nil
 }
 
+const planPages = `-- name: PlanPages :exec
+INSERT INTO page_plan (debate_id, by_id, next_at) VALUES ($1, $2, clock_timestamp())
+ON CONFLICT (debate_id) DO UPDATE SET by_id = excluded.by_id
+`
+
+type PlanPagesParams struct {
+	DebateID uuid.UUID `json:"debate_id"`
+	ByID     uuid.UUID `json:"by_id"`
+}
+
+func (q *Queries) PlanPages(ctx context.Context, arg PlanPagesParams) error {
+	_, err := q.db.Exec(ctx, planPages, arg.DebateID, arg.ByID)
+	return err
+}
+
 const readingDone = `-- name: ReadingDone :exec
 UPDATE page_watch SET asked_at = NULL WHERE id = $1
 `
@@ -215,8 +438,145 @@ func (q *Queries) ReadingDone(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const setFactUse = `-- name: SetFactUse :exec
+INSERT INTO fact_use (watch_id, debate_id, statement_id, used, by_id) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (watch_id, debate_id, statement_id) DO UPDATE SET used = excluded.used, by_id = excluded.by_id, created_at = clock_timestamp()
+`
+
+type SetFactUseParams struct {
+	WatchID     uuid.UUID     `json:"watch_id"`
+	DebateID    uuid.UUID     `json:"debate_id"`
+	StatementID uuid.UUID     `json:"statement_id"`
+	Used        bool          `json:"used"`
+	ByID        uuid.NullUUID `json:"by_id"`
+}
+
+func (q *Queries) SetFactUse(ctx context.Context, arg SetFactUseParams) error {
+	_, err := q.db.Exec(ctx, setFactUse,
+		arg.WatchID,
+		arg.DebateID,
+		arg.StatementID,
+		arg.Used,
+		arg.ByID,
+	)
+	return err
+}
+
+const setSparePage = `-- name: SetSparePage :exec
+UPDATE page_watch SET spare_url = $2 WHERE id = $1 AND url <> $2
+`
+
+type SetSparePageParams struct {
+	ID       uuid.UUID   `json:"id"`
+	SpareUrl pgtype.Text `json:"spare_url"`
+}
+
+func (q *Queries) SetSparePage(ctx context.Context, arg SetSparePageParams) error {
+	_, err := q.db.Exec(ctx, setSparePage, arg.ID, arg.SpareUrl)
+	return err
+}
+
+const takeDuePlans = `-- name: TakeDuePlans :many
+UPDATE page_plan p SET next_at = clock_timestamp() + interval '1 month' FROM debate d
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.next_at <= clock_timestamp() RETURNING p.debate_id, p.by_id, p.next_at, p.created_at
+`
+
+// Those whose month has passed, which are then set for the next one. Not those of a debate that became private.
+func (q *Queries) TakeDuePlans(ctx context.Context) ([]PagePlan, error) {
+	rows, err := q.db.Query(ctx, takeDuePlans)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PagePlan{}
+	for rows.Next() {
+		var i PagePlan
+		if err := rows.Scan(
+			&i.DebateID,
+			&i.ByID,
+			&i.NextAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tellDueFacts = `-- name: TellDueFacts :many
+WITH told AS (
+  UPDATE page_watch w SET due_told = clock_timestamp() FROM page_plan p
+  WHERE p.debate_id = w.debate_id AND w.due_on <= current_date AND w.due_told IS NULL RETURNING p.debate_id AS debate, p.by_id AS follower
+) SELECT DISTINCT t.debate, t.follower FROM told t
+`
+
+type TellDueFactsRow struct {
+	Debate   uuid.UUID `json:"debate"`
+	Follower uuid.UUID `json:"follower"`
+}
+
+// The followed debates that have a fact whose day has come, each fact once.
+func (q *Queries) TellDueFacts(ctx context.Context) ([]TellDueFactsRow, error) {
+	rows, err := q.db.Query(ctx, tellDueFacts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TellDueFactsRow{}
+	for rows.Next() {
+		var i TellDueFactsRow
+		if err := rows.Scan(&i.Debate, &i.Follower); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const toldUnread = `-- name: ToldUnread :one
+SELECT EXISTS (SELECT 1 FROM notification WHERE user_id = $1 AND debate_id = $2 AND type = $3 AND read_at IS NULL)
+`
+
+type ToldUnreadParams struct {
+	UserID   uuid.UUID     `json:"user_id"`
+	DebateID uuid.NullUUID `json:"debate_id"`
+	Type     string        `json:"type"`
+}
+
+func (q *Queries) ToldUnread(ctx context.Context, arg ToldUnreadParams) (bool, error) {
+	row := q.db.QueryRow(ctx, toldUnread, arg.UserID, arg.DebateID, arg.Type)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const unplanPages = `-- name: UnplanPages :exec
+DELETE FROM page_plan WHERE debate_id = $1
+`
+
+func (q *Queries) UnplanPages(ctx context.Context, debateID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unplanPages, debateID)
+	return err
+}
+
+const unplanPagesByUser = `-- name: UnplanPagesByUser :exec
+DELETE FROM page_plan WHERE by_id = $1
+`
+
+func (q *Queries) UnplanPagesByUser(ctx context.Context, byID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unplanPagesByUser, byID)
+	return err
+}
+
 const watchPage = `-- name: WatchPage :exec
-INSERT INTO page_watch (id, debate_id, kind, measure, url, spare_url, not_before) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING
+INSERT INTO page_watch (id, debate_id, kind, measure, url, spare_url, not_before, due_on) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING
 `
 
 type WatchPageParams struct {
@@ -227,6 +587,7 @@ type WatchPageParams struct {
 	Url       string      `json:"url"`
 	SpareUrl  pgtype.Text `json:"spare_url"`
 	NotBefore pgtype.Date `json:"not_before"`
+	DueOn     pgtype.Date `json:"due_on"`
 }
 
 // Keeps what is to be read again, under the id of what it is about. What is known of it already stays.
@@ -239,6 +600,7 @@ func (q *Queries) WatchPage(ctx context.Context, arg WatchPageParams) error {
 		arg.Url,
 		arg.SpareUrl,
 		arg.NotBefore,
+		arg.DueOn,
 	)
 	return err
 }

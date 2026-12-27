@@ -564,6 +564,10 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 			return p, err
 		}
 	}
+	facts, err := startingFacts(ctx, q, d, b.Facts)
+	if err != nil {
+		return p, err
+	}
 	turn, err := turnOf(ctx, q, key, d)
 	if err != nil {
 		return p, err
@@ -717,6 +721,9 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		if err != nil {
 			return p, err
 		}
+	}
+	if err := restsOn(ctx, q, d, st.CanonicalID.UUID, facts); err != nil {
+		return p, err
 	}
 	for _, issue := range on {
 		if err := q.AddIssueClaim(ctx, db.AddIssueClaimParams{IssueID: issue, StatementID: st.CanonicalID.UUID}); err != nil {

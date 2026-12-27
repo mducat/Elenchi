@@ -205,6 +205,18 @@ export interface FactCheck {
 	/** `side`: FOR, AGAINST or a camp. A person otherwise. */
 	answers: { side?: string; by?: string; accepts: boolean; text: string }[]; created_at: string;
 }
+/** One look at a page that a fact comes from, by the server or by a person. `missing`: the figures that it gives no more. */
+export interface PageReading {
+	id: UUID; outcome: 'SAME' | 'THERE' | 'MISSING' | 'UNVERIFIABLE' | 'UPDATED' | 'CONTRADICTED' | 'RETRACTED'; trouble?: 'GONE' | 'SILENT' | 'UNREADABLE' | 'NOT_FOUND';
+	missing: string[]; value?: string; passage?: string; finding?: string; url: string; source?: string; by_person: boolean; by?: string; read_at: string;
+}
+/** A fact found online that a debate rests on, and what became of its page. `change`: what is new; `to_review`: nobody decided since. */
+export interface PageWatch {
+	id: UUID; kind: 'STARTING_FACT' | 'CHECK' | 'PREDICTION'; text: string; found?: string; url: string; source?: string; reading: boolean; readings: PageReading[];
+	change?: PageReading; to_review: boolean; claims: { id: UUID; text: string; why: 'CHECKED' | 'FIGURES' | 'AGENT' | 'PERSON' }[]; sentences: string[];
+	due?: { on: string; why: string; past: boolean }; rulings: { id: UUID; holds: boolean; note?: string; by?: string; at: string }[];
+}
+export interface PageWatches { facts: PageWatch[]; may_read: boolean; may_find: boolean; followed_by?: string }
 /** Agents that debate in turn, run by scripts/agents.py: for and against an answer, or several camps. */
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
@@ -464,7 +476,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'FACT_CHANGED' | 'FACT_DUE' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;

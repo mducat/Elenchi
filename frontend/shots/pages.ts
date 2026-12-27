@@ -30,6 +30,7 @@ const PAGES: [name: string, who: Who, path: (s: Scene) => string][] = [
 	['synthesis', 'visitor', (s) => `/debates/${s.concluded}/synthesis`],
 	['debate-concluded', 'lea', (s) => `/debates/${s.concluded}`],
 	['support', 'lea', (s) => `/debates/${s.tram}/support`],
+	['facts-empty', 'lea', (s) => `/debates/${s.tram}/facts`],
 	['calculation', 'lea', (s) => `/debates/${s.posts}/calculation`],
 	['calculation-empty', 'lea', (s) => `/debates/${s.tram}/calculation`],
 	['predictions', 'lea', (s) => `/debates/${s.tram}/predictions`],

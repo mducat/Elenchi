@@ -36,6 +36,17 @@ func isYear(n string) bool {
 // spaced has the spaces that go in numbers, or before a sign, all alike.
 var spaced = strings.NewReplacer("\u00a0", " ", "\u202f", " ", "\u2009", " ")
 
+// Shared gives the figures that two texts have in common. Years do not count: too many facts have the same.
+func Shared(a, b []string) []string {
+	var out []string
+	for _, f := range a {
+		if !isYear(f) && slices.Contains(b, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 // Figures gives the figures of a text, each once and written in one way: 3.1M for “3,1 millions”, 88% for “88 %”, 91900 for
 // “91 900”, 16/12 for “16 décembre”. A figure of one digit alone says too little and is left out. Years count only where a
 // text has nothing else.
@@ -66,6 +77,7 @@ func Figures(text string) []string {
 			add(&out, n+units[after])
 		case isYear(n):
 			add(&years, n)
+		case len(n) > 1 && n[0] == '0' && n[1] != '.': // part of a date or of a number to call
 		case len(strings.ReplaceAll(n, ".", "")) > 1:
 			add(&out, n)
 		}

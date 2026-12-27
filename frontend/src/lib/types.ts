@@ -240,9 +240,8 @@ export interface SubQuestions {
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
 export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean }
-/** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion.
-    EXAMPLE: it argues from a real case, named by `words`. */
-export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' | 'EXAMPLE'; words?: string }
+/** What rules notice in an argument, for the reader to check: it argues from a real case, named by `words`. */
+export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'EXAMPLE'; words: string }
 /** It now holds under a condition, or admits a limit, as these words show. */
 export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
@@ -495,10 +494,13 @@ export interface ConceptMeaning {
 /** A claim that uses the word. `follows`: nobody said in which sense, but it follows from that meaning. */
 export interface ConceptUse { claim: { id: UUID; text: string }; meaning_id?: UUID; follows: boolean; settable: boolean }
 export interface Concept { id: UUID; name: string; author?: string; meanings: ConceptMeaning[]; uses: ConceptUse[]; removable: boolean }
+export interface ConceptClash { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }
 export interface DebateConcepts {
 	concepts: Concept[];
 	/** Arguments and objections whose two sides take a word in different senses. */
-	clashes: { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }[];
+	clashes: ConceptClash[];
+	/** Objections between two sides that each gave a word a meaning of their own, and use it. Nobody said in which sense. */
+	likely_clashes: ConceptClash[];
 	suggested: { name: string; definition?: string }[];
 	can_start_arguing: boolean;
 }

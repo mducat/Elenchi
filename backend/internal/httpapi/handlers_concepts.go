@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -162,6 +163,24 @@ func clashesOf(snap *snapshot.Snapshot, c debateConcept, senses map[string]sense
 	return out
 }
 
+// supposed adds to the senses that are known those that the authors of claims gave the concept, for the claims that use
+// it. Somebody who gave it several meanings may be using any of them.
+func supposed(c debateConcept, senses map[string]sense, uses []string, by func(claim string) string) map[string]sense {
+	own := map[string][]string{}
+	for _, m := range c.meanings {
+		if who := by(m.claim); who != "" {
+			own[who] = append(own[who], m.claim)
+		}
+	}
+	out := maps.Clone(senses)
+	for _, claim := range uses {
+		if given := own[by(claim)]; out[claim].meaning == "" && len(given) == 1 {
+			out[claim] = sense{meaning: given[0]}
+		}
+	}
+	return out
+}
+
 // mentions returns what tells whether a text uses a word, in a language.
 func mentions(ctx context.Context, q *db.Queries, d db.Debate) (func(text string) func(name string) bool, error) {
 	if vocabulary.Supports(d.Language) {
@@ -207,7 +226,7 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 	u, signedIn := currentUser(ctx)
 	runs := s.debateView(ctx, d).CanSet
 	defined := slices.ContainsFunc(concepts, func(c debateConcept) bool { return len(c.meanings) > 0 })
-	out := api.DebateConcepts{Concepts: []api.Concept{}, Clashes: []api.ConceptClash{}, Suggested: []api.SuggestedConcept{}}
+	out := api.DebateConcepts{Concepts: []api.Concept{}, Clashes: []api.ConceptClash{}, LikelyClashes: []api.ConceptClash{}, Suggested: []api.SuggestedConcept{}}
 	set := debateSettings(d)
 	out.CanStartArguing = set.Defining && !d.ConcludedAt.Valid && (runs || signedIn && defined && set.Participants != api.MODELS)
 
@@ -251,10 +270,6 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 		}
 	}
 	said := argumentation.ReadClaims(snap, asked)
-	models, err := llmClaims(ctx, s.Store.Q, firsts)
-	if err != nil {
-		return nil, err
-	}
 	reads, err := mentions(ctx, s.Store.Q, d)
 	if err != nil {
 		return nil, err
@@ -264,7 +279,21 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 	for i, st := range snap.Statements[:min(len(snap.Statements), maxDeducible)] {
 		if find(st.ID) == st.ID && st.Text != hidden {
 			uttered[i] = reads(st.Text)
+			firsts = append(firsts, uuid.MustParse(st.CanonicalID))
 		}
+	}
+	models, err := llmClaims(ctx, s.Store.Q, firsts)
+	if err != nil {
+		return nil, err
+	}
+	writer := func(claim string) string { // the camp, when a model wrote it for one
+		if m := models[uuid.MustParse(statements[claim].CanonicalID)]; m != nil {
+			return "model " + *m
+		}
+		if a := author[claim]; a != nil {
+			return *a
+		}
+		return ""
 	}
 	mine := pg.UUID(u.ID)
 	for _, c := range concepts {
@@ -285,10 +314,14 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 			v.Meanings = append(v.Meanings, mv)
 		}
 		senses := sensesOf(snap, c, uses)
+		var using []string
 		for i, st := range snap.Statements {
 			x, known := senses[st.ID]
 			if uttered[i] == nil || c.has(st.ID) || !known && !uttered[i](c.Name) {
 				continue
+			}
+			if uttered[i](c.Name) {
+				using = append(using, st.ID)
 			}
 			use := api.ConceptUse{Claim: *claimRef(statements, st.ID), Follows: known && !x.said,
 				Settable: signedIn && (!x.said || x.by == mine || reviews || author[st.ID] != nil && *author[st.ID] == u.Handle)}
@@ -297,7 +330,13 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 			}
 			v.Uses = append(v.Uses, use)
 		}
-		out.Clashes = append(out.Clashes, clashesOf(snap, c, senses)...)
+		known := clashesOf(snap, c, senses)
+		out.Clashes = append(out.Clashes, known...)
+		for _, k := range clashesOf(snap, c, supposed(c, senses, using, writer)) {
+			if k.Kind == api.ConceptClashKindOBJECTION && !slices.ContainsFunc(known, func(x api.ConceptClash) bool { return x.Id == k.Id }) {
+				out.LikelyClashes = append(out.LikelyClashes, k)
+			}
+		}
 		out.Concepts = append(out.Concepts, v)
 	}
 	return api.ListDebateConcepts200JSONResponse(out), nil

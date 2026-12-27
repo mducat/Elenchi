@@ -46,21 +46,3 @@ func TestMentions(t *testing.T) {
 		}
 	}
 }
-
-func TestUnlinked(t *testing.T) {
-	a := analyzer(t)
-	for _, c := range []struct {
-		reasons []string
-		claim   string
-		want    bool
-	}{
-		{[]string{"Les cantines scolaires servent des repas chauds aux enfants."}, "Le péage urbain réduit le trafic automobile du centre.", true},
-		{[]string{"Les cantines scolaires servent des repas chauds aux enfants.", "Le trafic baisse."}, "Le péage urbain réduit le trafic automobile du centre.", false},
-		{[]string{"Fermer la rue principale aux voitures calme les riverains."}, "La fermeture des avenues apaise durablement les habitants.", false},
-		{[]string{"Il pleut."}, "Le péage urbain réduit le trafic automobile du centre.", false}, // too short to tell
-	} {
-		if got := a.Unlinked(c.reasons, c.claim); got != c.want {
-			t.Errorf("%q for %q: %v", c.reasons, c.claim, got)
-		}
-	}
-}

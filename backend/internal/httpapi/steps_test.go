@@ -194,12 +194,12 @@ func TestThesesGoOnBySteps(t *testing.T) {
 
 // Each step says how it moved its thesis from the wording just before it.
 func TestShiftsOfSteps(t *testing.T) {
-	const first, limited = "Le péage urbain réduit le trafic du centre.", "Le péage urbain réduit le trafic du centre si les bus sont renforcés."
+	const first, limited = "Le péage urbain réduit le trafic du centre.", "Le péage urbain réduit le trafic du centre pourvu que les bus soient renforcés."
 	steps := []api.ThesisStep{{Text: limited}, {Text: limited}, {Text: hiddenText(t.Context())}, {Text: limited}}
 	if err := readShifts(t.Context(), []api.ThesisThread{{First: first, Steps: steps}}); err != nil {
 		t.Fatal(err)
 	}
-	if s := steps[0].Shifts; s == nil || len(*s) != 1 || (*s)[0] != (api.ThesisShift{Kind: api.CONDITION, Words: "si les bus sont renforcés"}) {
+	if s := steps[0].Shifts; s == nil || len(*s) != 1 || (*s)[0] != (api.ThesisShift{Kind: api.CONDITION, Words: "pourvu que les bus soient renforcés"}) {
 		t.Errorf("a new condition: %+v", s)
 	}
 	for _, s := range steps[1:] {

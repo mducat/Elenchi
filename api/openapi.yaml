@@ -4706,9 +4706,9 @@ components:
       type: object
       required: [point, kind, change]
       properties:
-        point: {type: string, minLength: 3, maxLength: 300, description: What the side holds and others contest}
+        point: {type: string, minLength: 3, maxLength: 600, description: What the side holds and others contest}
         kind: {type: string, enum: [FACT, VALUE], x-enum-varnames: [PivotFact, PivotValue], description: 'Whether something that can be found out settles it, or a choice of what matters most'}
-        change: {type: string, minLength: 3, maxLength: 500, description: What would make the side change its mind}
+        change: {type: string, minLength: 3, maxLength: 1000, description: What would make the side change its mind}
     ResolutionFinding:
       type: object
       required: [side, pivot, verdict, finding]
@@ -4724,17 +4724,17 @@ components:
       required: [side, text]
       properties:
         side: {type: string, maxLength: 100}
-        text: {type: string, minLength: 3, maxLength: 300}
+        text: {type: string, minLength: 3, maxLength: 600}
     ResolutionProposal:
       type: object
       required: [title, text, measures, conditions, losses, fails_if]
       properties:
-        title: {type: string, minLength: 3, maxLength: 120}
-        text: {type: string, minLength: 3, maxLength: 600, description: The answer that it gives to the question}
-        measures: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 3, maxLength: 300}, description: 'What is done, or held, point by point'}
-        conditions: {type: array, maxItems: 4, items: {type: string, minLength: 3, maxLength: 300}, description: Without which it does not hold}
+        title: {type: string, minLength: 3, maxLength: 240}
+        text: {type: string, minLength: 3, maxLength: 1200, description: The answer that it gives to the question}
+        measures: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 3, maxLength: 600}, description: 'What is done, or held, point by point'}
+        conditions: {type: array, maxItems: 4, items: {type: string, minLength: 3, maxLength: 600}, description: Without which it does not hold}
         losses: {type: array, minItems: 1, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionLoss'}, description: 'What each side gives up, every one of them once'}
-        fails_if: {type: string, minLength: 3, maxLength: 400, description: What would show that it was wrong}
+        fails_if: {type: string, minLength: 3, maxLength: 800, description: What would show that it was wrong}
     ResolutionVerdict:
       type: string
       enum: [ACCEPT, CONDITION, REFUSE]
@@ -4745,78 +4745,78 @@ components:
       properties:
         proposal: {type: integer, minimum: 1, description: 'Place of its side in `sides`, from 1'}
         verdict: {$ref: '#/components/schemas/ResolutionVerdict'}
-        text: {type: string, maxLength: 500, description: 'The condition, or the strongest objection. Needed unless it accepts'}
+        text: {type: string, maxLength: 1000, description: 'The condition, or the strongest objection. Needed unless it accepts'}
         unsourced: {type: array, maxItems: 6, items: {type: string, minLength: 2, maxLength: 200}, description: 'What the text says from memory: figures, cases or facts that were not in the debate, and that nobody looked up'}
     ResolutionChoice:
       type: object
       required: [value, proposal, why]
       properties:
-        value: {type: string, minLength: 3, maxLength: 200, description: What somebody cares about most}
+        value: {type: string, minLength: 3, maxLength: 400, description: What somebody cares about most}
         proposal: {type: integer, minimum: 1}
-        why: {type: string, minLength: 3, maxLength: 400}
+        why: {type: string, minLength: 3, maxLength: 800}
     ResolutionAnswered:
       type: object
       required: [proposal, side, text]
       properties:
         proposal: {type: integer, minimum: 1}
         side: {type: string, maxLength: 100, description: Who made the objection}
-        text: {type: string, minLength: 3, maxLength: 400, description: Why it does not stand}
+        text: {type: string, minLength: 3, maxLength: 800, description: Why it does not stand}
     ResolutionWeighed:
       type: object
       required: [side, pivot, text]
       properties:
         side: {type: string, maxLength: 100}
         pivot: {type: integer, minimum: 1, description: 'With the side, which finding'}
-        text: {type: string, minLength: 3, maxLength: 400, description: 'What the finding changes in the recommendation, or why it changes nothing'}
+        text: {type: string, minLength: 3, maxLength: 800, description: 'What the finding changes in the recommendation, or why it changes nothing'}
     ResolutionLeftOut:
       type: object
       required: [proposal, measure, text]
       properties:
         proposal: {type: integer, minimum: 1}
         measure: {type: integer, minimum: 1, description: 'Which one of the proposal, from 1'}
-        text: {type: string, minLength: 3, maxLength: 400, description: Why it is not recommended as it is}
+        text: {type: string, minLength: 3, maxLength: 800, description: Why it is not recommended as it is}
     ResolutionGoal:
       type: object
       required: [goal, start]
       properties:
-        goal: {type: string, minLength: 3, maxLength: 300, description: 'What is aimed for, with a figure and a date'}
-        start: {type: string, minLength: 3, maxLength: 400, description: 'The same thing as it is today, or that nobody found it'}
+        goal: {type: string, minLength: 3, maxLength: 600, description: 'What is aimed for, with a figure and a date'}
+        start: {type: string, minLength: 3, maxLength: 800, description: 'The same thing as it is today, or that nobody found it'}
     ResolutionAction:
       type: object
       required: [when, who, what]
       properties:
-        when: {type: string, minLength: 1, maxLength: 100}
-        who: {type: string, minLength: 1, maxLength: 150}
-        what: {type: string, minLength: 2, maxLength: 400}
+        when: {type: string, minLength: 1, maxLength: 200}
+        who: {type: string, minLength: 1, maxLength: 300}
+        what: {type: string, minLength: 2, maxLength: 800}
     ResolutionCost:
       type: object
       required: [estimate, basis]
       properties:
-        estimate: {type: string, minLength: 3, maxLength: 700}
-        basis: {type: string, minLength: 3, maxLength: 700, description: 'How it was worked out, and what it leaves out'}
+        estimate: {type: string, minLength: 3, maxLength: 1400}
+        basis: {type: string, minLength: 3, maxLength: 1400, description: 'How it was worked out, and what it leaves out'}
     ResolutionPlan:
       type: object
       description: What somebody needs to act on a recommendation. None for a question that is not about what to do
       required: [goals, steps, priorities]
       properties:
-        start: {type: string, minLength: 3, maxLength: 800, description: Where things stand}
+        start: {type: string, minLength: 3, maxLength: 1600, description: Where things stand}
         goals: {type: array, maxItems: 4, items: {$ref: '#/components/schemas/ResolutionGoal'}}
         steps: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionAction'}, description: In the order in which they are done}
         cost: {$ref: '#/components/schemas/ResolutionCost'}
-        priorities: {type: array, maxItems: 5, items: {type: string, minLength: 3, maxLength: 300}, description: 'What to keep first if money or time is short, in order'}
+        priorities: {type: array, maxItems: 5, items: {type: string, minLength: 3, maxLength: 600}, description: 'What to keep first if money or time is short, in order'}
     ResolutionConclusion:
       type: object
       description: 'Either one proposal, or a choice between several when it hangs on what matters most. An objection that is not in `answered` still stands'
       required: [text, confidence, because, changes, answered]
       properties:
-        text: {type: string, minLength: 3, maxLength: 1500}
+        text: {type: string, minLength: 3, maxLength: 3000}
         plan: {$ref: '#/components/schemas/ResolutionPlan'}
         sources: {type: array, maxItems: 30, items: {$ref: '#/components/schemas/SourcedFact'}, description: 'The pages that its texts cite, as [1] for the first'}
         proposal: {type: integer, minimum: 1}
         choices: {type: array, minItems: 2, maxItems: 3, items: {$ref: '#/components/schemas/ResolutionChoice'}}
         confidence: {type: string, enum: [LOW, MEDIUM, HIGH], x-enum-varnames: [ConfidenceLow, ConfidenceMedium, ConfidenceHigh], description: Never HIGH for a proposal that a side refuses}
-        because: {type: string, minLength: 3, maxLength: 500, description: Why this confidence}
-        changes: {type: array, minItems: 1, maxItems: 4, items: {type: string, minLength: 3, maxLength: 400}, description: What would change the recommendation}
+        because: {type: string, minLength: 3, maxLength: 1000, description: Why this confidence}
+        changes: {type: array, minItems: 1, maxItems: 4, items: {type: string, minLength: 3, maxLength: 800}, description: What would change the recommendation}
         answered: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/ResolutionAnswered'}}
         weighed: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/ResolutionWeighed'}, description: What the facts found online change. None in the first recommendations}
         left_out: {type: array, maxItems: 18, items: {$ref: '#/components/schemas/ResolutionLeftOut'}, description: The measures of what is recommended that are not to be done as they are}

@@ -1324,6 +1324,8 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'own.how1': 'Aucune IA n’intervient dans le calcul. Une réponse découle de vos choix si vous acceptez au moins une de ses raisons, avec ce qu’elle suppose, et si vous ne l’avez pas écartée.',
 	'own.how2': 'Être d’accord avec une objection ne fait rien tomber : c’est vous qui dites si elle vous fait changer d’avis ou si c’est une limite.',
 	'own.how3': 'Elenchi demande d’abord les raisons qui décident le plus souvent du sort d’une réponse, puis, une fois une raison acceptée, les objections. Il commence par la réponse vers laquelle vous penchiez.',
+	'own.how4': 'Un agent qui ne défend aucune réponse a écrit les questions en mots courants, et un second les a relues. Une question courte dit moins que le texte d’origine : votre accord porte sur la question.',
+	'own.original': { one: 'Le texte d’origine', other: 'Les textes d’origine' },
 
 	'pred.title': 'Ce que chaque camp prédit',
 	'pred.short': 'Le chiffre que chaque camp attend, et qui avait raison',

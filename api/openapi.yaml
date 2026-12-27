@@ -477,6 +477,41 @@ paths:
               schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/exchange/plain-questions:
+    get:
+      operationId: listToSayPlainly
+      tags: [llm]
+      description: |
+        The claims that readers are asked about to find where they stand, that models wrote and that nobody said in plain words
+        yet, those that decide the most first. None but before the last turn of the moderator.
+      responses:
+        '200':
+          description: Claims
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: sayPlainly
+      tags: [llm]
+      description: Says some of these claims in short and plain words. The claims do not change, and what is no longer listed is left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 80
+              items:
+                type: object
+                required: [claim, text]
+                properties:
+                  claim: {type: string, format: uuid}
+                  text: {type: string, minLength: 3, maxLength: 200}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+
   /llm/exchange/calculation:
     get:
       operationId: readMyCalculation
@@ -7005,6 +7040,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
+        plain: {type: string, description: 'The same in short and plain words, that an agent wrote to ask about it'}
         author: {type: string, description: 'Who wrote it, once the caller answered about it'}
         llm: {type: string, description: 'The model that wrote it, and for which side, once the caller answered about it'}
     OwnView:

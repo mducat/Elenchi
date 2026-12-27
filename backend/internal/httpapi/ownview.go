@@ -143,12 +143,19 @@ func (s *Server) ownView(ctx context.Context, debate uuid.UUID, said api.OwnChoi
 		return out, err
 	}
 	author := authorsOf(written)
+	plain, err := plainQuestions(ctx, s.Store.Q, snap)
+	if err != nil {
+		return out, err
+	}
 	named := map[string]bool{}
 	name := func(id string) uuid.UUID {
 		u := uuid.MustParse(id)
 		if !named[id] {
 			named[id] = true
 			c := api.OwnClaim{Id: u, Text: statements[id].Text}
+			if p, ok := plain[id]; ok {
+				c.Plain = &p
+			}
 			if _, answered := in.Agrees[id]; answered {
 				c.Author, c.Llm = author[id], models[uuid.MustParse(statements[id].CanonicalID)]
 			}

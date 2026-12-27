@@ -13,7 +13,7 @@ the others cite: it only has a search and a reader of pages, and what it finds i
 that this reader cannot read, `pdf_text.py` reads for it. In a private debate, nothing is looked up online, and an agent reads the documents that a person lets it read: their
 outline, then a few passages and what Elenchi calculates from their tables, with three more tools. What the script shows, and what
 each agent received, read and answered, is kept in `logs/agents`, one file for each exchange; of a private debate, only the turns and
-which passages were read. Between camps, `calculate.py` has them put the question in figures when it can be. With a key made to compare two debates,
+which passages were read. Between camps, `calculate.py` has them put the question in figures when it can be. Before the summary, `plain.py` has what readers are asked about said in plain words. With a key made to compare two debates,
 `compare.py` does it instead, and `resolve.py` with one made to look for a way out of a debate. Standard library only.
 """
 import argparse
@@ -2758,6 +2758,9 @@ def play(elenchi, agent, exchange):
             say("\n".join(f"   conteste un fait de départ : {d['text']}" for d in against))
         if took := stances(out.get("stances"), reading):
             end["stances"] = took
+    if turn["role"] == "MODERATOR" and turn["last"]:
+        import plain
+        plain.write(elenchi, agent, debate)
     code, after = elenchi.call("POST", "/exchange/turns", end)
     if after.get("code") in ("camp_there", "enough_camps") and exchange["turns"]:  # a person had another one join meanwhile
         code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k != "camps"})

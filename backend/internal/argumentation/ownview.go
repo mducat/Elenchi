@@ -1,6 +1,7 @@
 package argumentation
 
 import (
+	"maps"
 	"slices"
 
 	"elenchi/internal/snapshot"
@@ -9,7 +10,8 @@ import (
 // Where a person stands in a debate, worked out from what they answered about its points. What they
 // did not answer stays open: the state of the debate never stands in for them. And agreeing with an
 // objection makes nothing fall by itself, since most objections limit a claim more than they
-// contradict it: the person says what it does to their view.
+// contradict it: the person says what it does to their view. One that the debate itself takes as a limit is one for them too,
+// until they say otherwise.
 
 // OwnChoices is what a person answered.
 type OwnChoices struct {
@@ -99,6 +101,34 @@ type OwnView struct {
 	Hinges  []Hinge
 }
 
+// OwnClaims lists the claims that a person can be asked about or shown, those that decide the most first: the answers, their
+// reasons, the objections to them, then the replies.
+func OwnClaims(s *snapshot.Snapshot, readable func(claim string) bool) []string {
+	v := ReadOwnView(s, OwnChoices{}, readable)
+	var out []string
+	add := func(claims ...string) {
+		for _, c := range claims {
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	for _, a := range v.Answers {
+		add(a.ID)
+	}
+	for _, of := range []func(OwnAnswer) []OwnMove{func(a OwnAnswer) []OwnMove { return a.Reasons }, func(a OwnAnswer) []OwnMove { return a.Objections }} {
+		for _, a := range v.Answers {
+			for _, m := range of(a) {
+				add(m.Claims...)
+			}
+		}
+	}
+	for _, m := range v.Replies {
+		add(m.Claims...)
+	}
+	return out
+}
+
 type ownReader struct {
 	answers []OwnAnswer
 	replies []OwnMove
@@ -109,6 +139,14 @@ type ownReader struct {
 func ReadOwnView(s *snapshot.Snapshot, choices OwnChoices, readable func(claim string) bool) OwnView {
 	r := read(s)
 	o := &ownReader{OwnChoices: choices}
+	if o.Effects = maps.Clone(choices.Effects); o.Effects == nil {
+		o.Effects = map[string]Effect{}
+	}
+	for _, cf := range s.Conflicts {
+		if _, said := o.Effects[cf.ID]; !said && cf.Limits() {
+			o.Effects[cf.ID] = OwnLimits
+		}
+	}
 	at := map[string]int{}
 	for _, id := range Positions(s) {
 		if readable(id) {

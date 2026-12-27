@@ -576,8 +576,8 @@ export interface OwnChoices {
 export interface OwnMove { id: UUID; claims: UUID[]; to: UUID; reasoning?: boolean; state: 'AGREED' | 'REFUSED' | 'OPEN'; effect?: OwnChoices['objections'][number]['effect'] }
 export interface OwnAnswer { statement_id: UUID; fate: OwnFate; reasons: OwnMove[]; objections: OwnMove[] }
 export interface OwnView {
-	/** Who wrote a claim is told once the reader answered about it. */
-	choices: OwnChoices; claims: { id: UUID; text: string; author?: string; llm?: string }[];
+	/** `plain`: the same in short words, that an agent wrote. Who wrote a claim is told once the reader answered about it. */
+	choices: OwnChoices; claims: { id: UUID; text: string; plain?: string; author?: string; llm?: string }[];
 	answers: OwnAnswer[]; replies: OwnMove[]; weigh?: OwnMove; next?: { claim: UUID; reply_to?: UUID };
 	hinges: { claim: UUID; answer: UUID; fate: OwnFate }[]; exclusive: AnswerRelation[]; checks: FactCheck[];
 	/** Worded again since they answered. */

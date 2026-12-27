@@ -687,3 +687,25 @@ export interface DebateCalculation {
 	can_write: boolean; can_add: boolean; can_criticize: boolean; can_delete: boolean; versions: CalcVersion[]; critiques: CalcCritique[];
 }
 export interface NewCalcCritique { version_id?: UUID; kind: CalcCritique['kind']; target?: string; text: string; changes?: CalcChange[]; url?: string }
+
+/** What the sides of a debate expect to see by some date (lib/predictions.ts). */
+export type ForecastVerdict = 'HELD' | 'MISSED' | 'TOO_CLOSE' | 'AMBIGUOUS';
+export type PredictionNeed = 'PAGE' | 'LATER_DATE' | 'FORECAST' | 'DISAGREEMENT' | 'REPLIES' | 'NEW_FORECASTS';
+export type PredictionOutcome = 'READ' | 'VOID' | 'NOT_FOUND';
+export interface PredictionReading { label?: string; value: number }
+export interface NewPrediction { past: boolean; measure: string; unit: string; margin: number; start?: string; url?: string; backup_url?: string; due: string; void_if: string }
+export interface NewForecast { side: string; low?: number; high?: number; why: string; said_on?: string; said_url?: string }
+export interface Forecast extends Omit<NewForecast, 'why'> {
+	id: UUID; why?: string; /** Written before the measure changed. */ stale: boolean; verdict?: ForecastVerdict; afterwards?: string; author?: string; model?: string; written_at: string;
+	can_change: boolean; can_explain: boolean;
+}
+export interface PredictionObjection {
+	id: UUID; /** To how the figure was read, or else to the measure. */ to_result: boolean; text: string; author?: string; model?: string; created_at: string;
+	replied?: boolean; reply?: string; replier?: string; can_reply: boolean;
+}
+export interface Prediction extends NewPrediction {
+	id: UUID; author?: string; model?: string; created_at: string; sealed_at?: string; needs: PredictionNeed[]; separates: boolean; forecasts: Forecast[]; objections: PredictionObjection[];
+	result?: { outcome: PredictionOutcome; readings: PredictionReading[]; url?: string; note?: string; reader?: string; model?: string; read_at: string; contestable_until: string; settled_at?: string; settled_why?: string; settler?: string };
+	can_change: boolean; can_forecast: boolean; can_object: boolean; can_seal: boolean; can_read: boolean; can_settle: boolean;
+}
+export interface DebatePredictions { can_add: boolean; sides: string[]; predictions: Prediction[] }

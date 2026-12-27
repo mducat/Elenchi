@@ -1929,6 +1929,66 @@ type PageWatch struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type Prediction struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	Past        bool               `json:"past"`
+	Measure     string             `json:"measure"`
+	Unit        string             `json:"unit"`
+	Margin      float64            `json:"margin"`
+	Start       pgtype.Text        `json:"start"`
+	Url         pgtype.Text        `json:"url"`
+	BackupUrl   pgtype.Text        `json:"backup_url"`
+	Due         pgtype.Date        `json:"due"`
+	VoidIf      string             `json:"void_if"`
+	AuthorID    uuid.UUID          `json:"author_id"`
+	Model       pgtype.Text        `json:"model"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ChangedAt   pgtype.Timestamptz `json:"changed_at"`
+	SealedAt    pgtype.Timestamptz `json:"sealed_at"`
+	Outcome     pgtype.Text        `json:"outcome"`
+	Readings    json.RawMessage    `json:"readings"`
+	ResultUrl   pgtype.Text        `json:"result_url"`
+	ResultNote  pgtype.Text        `json:"result_note"`
+	ResultBy    uuid.NullUUID      `json:"result_by"`
+	ResultModel pgtype.Text        `json:"result_model"`
+	ResultAt    pgtype.Timestamptz `json:"result_at"`
+	SettledBy   uuid.NullUUID      `json:"settled_by"`
+	SettledWhy  pgtype.Text        `json:"settled_why"`
+	SettledAt   pgtype.Timestamptz `json:"settled_at"`
+}
+
+type PredictionForecast struct {
+	ID           uuid.UUID          `json:"id"`
+	PredictionID uuid.UUID          `json:"prediction_id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	Side         string             `json:"side"`
+	Low          pgtype.Float8      `json:"low"`
+	High         pgtype.Float8      `json:"high"`
+	Why          pgtype.Text        `json:"why"`
+	SaidOn       pgtype.Date        `json:"said_on"`
+	SaidUrl      pgtype.Text        `json:"said_url"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	WrittenAt    pgtype.Timestamptz `json:"written_at"`
+	Afterwards   pgtype.Text        `json:"afterwards"`
+}
+
+type PredictionObjection struct {
+	ID           uuid.UUID          `json:"id"`
+	PredictionID uuid.UUID          `json:"prediction_id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	ToResult     bool               `json:"to_result"`
+	Text         string             `json:"text"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Reply        pgtype.Text        `json:"reply"`
+	RepliedBy    uuid.NullUUID      `json:"replied_by"`
+	ReplyModel   pgtype.Text        `json:"reply_model"`
+	RepliedAt    pgtype.Timestamptz `json:"replied_at"`
+}
+
 type QuestionWording struct {
 	DebateID uuid.UUID          `json:"debate_id"`
 	Number   int32              `json:"number"`

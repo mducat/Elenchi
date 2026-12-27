@@ -61,6 +61,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0064` | Where things stand on the question of a debate between agents, looked up online before its first turn: facts with their page, what was not found, and why some are contested |
 | `0066` | The calculation that a debate argues about, its versions as lists of changes, and the critiques with what came of them |
 | `0067` | What the agents of an exchange between camps did about the calculation of their debate, step by step |
+| `0068` | What each side of a debate expects a published figure to be by some date, the objections to how it is counted, and what came of it |
 | `0069` | The pages that the facts of a debate come from, and what each said when it was read again |
 | `0070` | What somebody answered to find where they stand in a debate, which nobody else reads |
 

@@ -3704,6 +3704,207 @@ paths:
         '200': {$ref: '#/components/responses/Calculation'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/predictions:
+    get:
+      operationId: getPredictions
+      tags: [answers]
+      description: |
+        What the sides of the debate expect to see by some date, and what came of it. No status is worked out from any of it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addPrediction
+      tags: [answers]
+      description: |
+        A figure that some page will give, for the sides to say what it will be. One about the past quotes what was published before its date.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPrediction'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}:
+    put:
+      operationId: changePrediction
+      tags: [answers]
+      description: |
+        For who wrote it and whoever runs the debate, until it is sealed. What others forecast before that has to be given again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPrediction'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deletePrediction
+      tags: [answers]
+      description: |
+        For who wrote it and whoever runs the debate, until it is sealed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/forecasts:
+    post:
+      operationId: setForecast
+      tags: [answers]
+      description: |
+        What a side says that the figure will be, until it is sealed. It takes the place of what the same side said before.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewForecast'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}:
+    delete:
+      operationId: deleteForecast
+      tags: [answers]
+      description: |
+        For who wrote it and whoever runs the debate, until it is sealed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: forecastId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}/afterwards:
+    post:
+      operationId: explainForecast
+      tags: [answers]
+      description: |
+        What the author of a forecast that missed makes of it, once it is settled. It is shown as said afterwards.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: forecastId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionWords'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/objections:
+    post:
+      operationId: objectToPrediction
+      tags: [answers]
+      description: |
+        To the measure until it is sealed, then to how the figure was read until this is settled. Anybody signed in who can read the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionWords'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/objections/{objectionId}/reply:
+    post:
+      operationId: replyToPredictionObjection
+      tags: [answers]
+      description: |
+        To an objection to the measure, for who wrote it and whoever runs the debate. All have a reply before it is sealed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: objectionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionWords'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/seal:
+    post:
+      operationId: sealPrediction
+      tags: [answers]
+      description: |
+        For whoever runs the debate. Nothing in it changes after that. 409 `not_ready` while something is missing.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/result:
+    post:
+      operationId: setPredictionResult
+      tags: [answers]
+      description: |
+        The figure read on its date or later, which others can contest for some days. It takes the place of the one that its reader gave before, or anybody when the caller runs the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPredictionResult'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/settlement:
+    post:
+      operationId: settlePrediction
+      tags: [answers]
+      description: |
+        For whoever runs the debate, once the time to contest is over, or at once when all the forecasts are theirs. Says why when somebody contests the figure.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionSettlement'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/support:
     get:
       operationId: getSupport
@@ -4141,6 +4342,11 @@ components:
       schema: {type: string, maxLength: 128}
 
   responses:
+    Predictions:
+      description: The predictions of the debate as they stand
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DebatePredictions'}
     Calculation:
       description: The calculation of the debate as it stands
       content:
@@ -5998,6 +6204,151 @@ components:
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
         author: {type: string}
         state: {$ref: '#/components/schemas/MoveState'}
+    NewPrediction:
+      type: object
+      required: [past, measure, unit, margin, due, void_if]
+      properties:
+        past: {type: boolean, description: 'Its date is over: every forecast gives the day and the page where it was published. Never changes'}
+        measure: {type: string, minLength: 3, maxLength: 500, description: 'What is counted, where and between which dates'}
+        unit: {type: string, maxLength: 40}
+        margin: {type: number, format: double, minimum: 0, description: 'This close to a threshold, nothing is decided'}
+        start: {type: string, maxLength: 300, description: Where the figure stands}
+        url: {type: string, maxLength: 2000, description: 'The page that will give the figure, needed to seal it'}
+        backup_url: {type: string, maxLength: 2000}
+        due: {type: string, format: date, description: When the figure can be read}
+        void_if: {type: string, minLength: 3, maxLength: 500, description: 'What would make it pointless, said beforehand'}
+    NewForecast:
+      type: object
+      required: [side, why]
+      properties:
+        side: {type: string, minLength: 1, maxLength: 80, description: 'A camp, or whoever made it'}
+        low: {type: number, format: double, description: 'The figure is this at least; one of both is needed'}
+        high: {type: number, format: double, description: And this at most}
+        why: {type: string, minLength: 3, maxLength: 1000}
+        said_on: {type: string, format: date, description: 'For a prediction about the past: when it was published, and where'}
+        said_url: {type: string, maxLength: 2000}
+    PredictionWords:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 3, maxLength: 1500}
+    PredictionReading:
+      type: object
+      required: [value]
+      properties:
+        label: {type: string, maxLength: 120, description: 'What was counted, when the measure can be counted in several ways'}
+        value: {type: number, format: double}
+    PredictionOutcome:
+      type: string
+      enum: [READ, VOID, NOT_FOUND]
+      x-enum-varnames: [FigureRead, PredictionVoid, FigureNotFound]
+      description: 'The figure was read, what would make the prediction pointless happened, or no page gives the figure any more'
+    NewPredictionResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: {$ref: '#/components/schemas/PredictionOutcome'}
+        readings: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/PredictionReading'}, description: 'One, or one for each way to count, only when the figure was read'}
+        url: {type: string, maxLength: 2000, description: Needed with a figure}
+        note: {type: string, maxLength: 1500, description: 'The words of the page, or what happened, which is needed without a figure'}
+    PredictionSettlement:
+      type: object
+      properties:
+        why: {type: string, maxLength: 1500}
+    ForecastVerdict:
+      type: string
+      enum: [HELD, MISSED, TOO_CLOSE, AMBIGUOUS]
+      x-enum-varnames: [ForecastHeld, ForecastMissed, ForecastTooClose, ForecastAmbiguous]
+      description: 'Ambiguous when the ways to count disagree'
+    PredictionNeed:
+      type: string
+      enum: [PAGE, LATER_DATE, FORECAST, DISAGREEMENT, REPLIES, NEW_FORECASTS]
+      x-enum-varnames: [NeedsPage, NeedsLaterDate, NeedsForecast, NeedsDisagreement, NeedsReplies, NeedsNewForecasts]
+      description: 'What is missing before it can be sealed. DISAGREEMENT: two sides whose forecasts cannot both hold. NEW_FORECASTS: some were written before the measure changed'
+    Forecast:
+      type: object
+      required: [id, side, stale, written_at, can_change, can_explain]
+      properties:
+        id: {type: string, format: uuid}
+        side: {type: string}
+        low: {type: number, format: double}
+        high: {type: number, format: double}
+        why: {type: string, description: None once its author erased it}
+        said_on: {type: string, format: date}
+        said_url: {type: string}
+        stale: {type: boolean, description: Written before the measure changed}
+        verdict: {$ref: '#/components/schemas/ForecastVerdict'}
+        afterwards: {type: string}
+        author: {type: string}
+        model: {type: string}
+        written_at: {type: string, format: date-time}
+        can_change: {type: boolean}
+        can_explain: {type: boolean}
+    PredictionObjection:
+      type: object
+      required: [id, to_result, text, created_at, can_reply]
+      properties:
+        id: {type: string, format: uuid}
+        to_result: {type: boolean, description: 'To how the figure was read, or else to the measure'}
+        text: {type: string}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        replied: {type: boolean}
+        reply: {type: string, description: None once its author erased it}
+        replier: {type: string}
+        can_reply: {type: boolean}
+    PredictionResult:
+      type: object
+      required: [outcome, readings, read_at, contestable_until]
+      properties:
+        outcome: {$ref: '#/components/schemas/PredictionOutcome'}
+        readings: {type: array, items: {$ref: '#/components/schemas/PredictionReading'}}
+        url: {type: string}
+        note: {type: string}
+        reader: {type: string}
+        model: {type: string}
+        read_at: {type: string, format: date-time}
+        contestable_until: {type: string, format: date-time}
+        settled_at: {type: string, format: date-time}
+        settled_why: {type: string}
+        settler: {type: string}
+    Prediction:
+      type: object
+      required: [id, past, measure, unit, margin, due, void_if, created_at, needs, separates, forecasts, objections, can_change, can_forecast, can_object, can_seal, can_read, can_settle]
+      properties:
+        id: {type: string, format: uuid}
+        past: {type: boolean}
+        measure: {type: string}
+        unit: {type: string}
+        margin: {type: number, format: double}
+        start: {type: string}
+        url: {type: string}
+        backup_url: {type: string}
+        due: {type: string, format: date}
+        void_if: {type: string}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        sealed_at: {type: string, format: date-time}
+        needs: {type: array, items: {$ref: '#/components/schemas/PredictionNeed'}}
+        separates: {type: boolean, description: Two of its forecasts cannot both hold}
+        forecasts: {type: array, items: {$ref: '#/components/schemas/Forecast'}}
+        objections: {type: array, items: {$ref: '#/components/schemas/PredictionObjection'}}
+        result: {$ref: '#/components/schemas/PredictionResult'}
+        can_change: {type: boolean, description: The caller may reword it or take it away}
+        can_forecast: {type: boolean}
+        can_object: {type: boolean}
+        can_seal: {type: boolean, description: 'The caller runs the debate; it also needs nothing more'}
+        can_read: {type: boolean, description: The caller may give its result}
+        can_settle: {type: boolean}
+    DebatePredictions:
+      type: object
+      required: [can_add, sides, predictions]
+      properties:
+        can_add: {type: boolean}
+        sides: {type: array, items: {type: string}, description: 'The camps of the debate, for whom to forecast'}
+        predictions: {type: array, items: {$ref: '#/components/schemas/Prediction'}}
     CalculationModel:
       type: object
       x-go-type: calc.Model
@@ -7919,7 +8270,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition), CALCULATION (that a debate shares, a version of it, a critique or a reply to one)'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition), CALCULATION (that a debate shares, a version of it, a critique or a reply to one), PREDICTION (what is measured, a forecast, an objection, a reply or a result)'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, the debate, or the idea'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

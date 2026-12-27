@@ -245,7 +245,12 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 			return nil, err
 		}
 		models := modelsOnly(d)
-		detail.Debates = append(detail.Debates, api.DebateRef{Id: d.ID, Title: d.Title, ConcludedAt: pg.TimePtr(d.ConcludedAt), ModelsOnly: &models})
+		ref := api.DebateRef{Id: d.ID, Title: d.Title, ConcludedAt: pg.TimePtr(d.ConcludedAt), ModelsOnly: &models}
+		if _, _, err := s.withDocuments(ctx, id); err == nil {
+			yes := true
+			ref.Documents = &yes
+		}
+		detail.Debates = append(detail.Debates, ref)
 	}
 	rels, err := q.ListStatementRelations(ctx, ids)
 	if err != nil {

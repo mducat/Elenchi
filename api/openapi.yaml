@@ -32,6 +32,7 @@ tags:
   - name: moderation
   - name: jobs
   - name: groups
+  - name: documents
   - name: llm
     description: |
       For language models outside the application, with a key that somebody creates. The routes under
@@ -1098,6 +1099,139 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/ThemeCount'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/documents:
+    get:
+      operationId: listDocuments
+      tags: [documents]
+      description: |
+        The documents that a group linked to one of its private debates, the oldest first. Only its members read them:
+        for anybody else, administrators included, and for a public debate, the answer is 404.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The documents
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Document'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addDocument
+      tags: [documents]
+      description: |
+        Links a PDF, Word (docx), Excel (xlsx), CSV or text file to a private debate, and reads it: at most 20 MB,
+        500 pages and 50,000 rows, 20 documents per debate. Refused with 422 document_kind, document_too_big,
+        document_no_text (a scan), document_locked, document_broken or document_name, and 409 too_many_documents.
+        No idempotency key: the file is not kept anywhere else.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {name: name, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 200}, description: 'Its name, whose end tells its kind'}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '201':
+          description: Read
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/documents/{documentId}:
+    parameters:
+      - {$ref: '#/components/parameters/DebateId'}
+      - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      operationId: readDocument
+      tags: [documents]
+      description: What is read in a document, a part at a time, and what claims quote from it
+      parameters:
+        - {name: sheet, in: query, schema: {type: integer, minimum: 1, default: 1}, description: Of a table. The first is 1}
+        - {name: from, in: query, schema: {type: integer, minimum: 1, default: 1}, description: The first passage or row to give}
+        - {name: find, in: query, schema: {type: string, minLength: 2, maxLength: 100}, description: 'Only the passages or rows that hold these words, 100 at most'}
+      responses:
+        '200':
+          description: The passages of a text, or the rows of a sheet
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentPart'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteDocument
+      tags: [documents]
+      description: |
+        Deletes the file, what was read in it and the words quoted from it, for who added it or a moderator of the group.
+        The claims stay, and tell that the document that they quoted was deleted. Works in a concluded debate too.
+      responses:
+        '204': {description: Deleted}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/documents/{documentId}/file:
+    get:
+      operationId: downloadDocument
+      tags: [documents]
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {$ref: '#/components/parameters/DocumentId'}
+      responses:
+        '200':
+          description: The file as it was added
+          headers:
+            Content-Disposition: {schema: {type: string}}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/documents/{documentId}/citations:
+    post:
+      operationId: citeDocument
+      tags: [documents]
+      description: |
+        Quotes a document for a claim of the debate: words of a passage, which have to be there as they are (422
+        not_in_document), or cells of a sheet, 200 at most. It changes nothing in what is computed about the claim.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {$ref: '#/components/parameters/DocumentId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement_id]
+              properties:
+                statement_id: {type: string, format: uuid}
+                position: {type: integer, minimum: 1, description: The passage}
+                quote: {type: string, minLength: 1, maxLength: 5000}
+                sheet: {type: integer, minimum: 1}
+                cells: {type: string, maxLength: 30, description: 'Like B2 or B2:C7'}
+      responses:
+        '204': {description: Quoted}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/document-citations/{citationId}:
+    delete:
+      operationId: removeDocumentCitation
+      tags: [documents]
+      description: For who quoted the document, or a moderator of the group
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {name: citationId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+  /statements/{statementId}/document-citations:
+    get:
+      operationId: listDocumentCitations
+      tags: [documents]
+      description: What a claim quotes from documents, in the private debates of the groups of the caller
+      parameters: [{$ref: '#/components/parameters/StatementId'}]
+      responses:
+        '200':
+          description: The quotes, the oldest first
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/DocumentCitation'}}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/themes:
@@ -3312,6 +3446,11 @@ paths:
 
 components:
   parameters:
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     IdeaId:
       name: ideaId
       in: path
@@ -4542,6 +4681,75 @@ components:
           description: |
             While the debate lists no answer: those its question names, then the claims it argues for.
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
+    Document:
+      type: object
+      required: [id, name, kind, size, pages, passages, sheets, added_by, created_at, citations, removable]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [PDF, DOCX, XLSX, CSV, TEXT], x-enum-varnames: [DocumentPDF, DocumentDOCX, DocumentXLSX, DocumentCSV, DocumentTEXT]}
+        size: {type: integer, description: In bytes}
+        pages: {type: integer, description: 0 for a file without pages}
+        passages: {type: integer}
+        sheets: {type: array, items: {$ref: '#/components/schemas/DocumentSheet'}}
+        added_by: {type: string}
+        created_at: {type: string, format: date-time}
+        citations: {type: integer, description: How many times claims quote it}
+        removable: {type: boolean, description: The caller may delete it}
+    DocumentSheet:
+      type: object
+      required: [name, columns, rows]
+      properties:
+        name: {type: string}
+        columns: {type: integer}
+        rows: {type: integer}
+    DocumentPart:
+      type: object
+      required: [document, passages, rows, citations]
+      properties:
+        document: {$ref: '#/components/schemas/Document'}
+        passages: {type: array, items: {$ref: '#/components/schemas/DocumentPassage'}}
+        rows: {type: array, items: {$ref: '#/components/schemas/DocumentRow'}}
+        next: {type: integer, description: From where to ask for more}
+        citations: {type: array, items: {$ref: '#/components/schemas/DocumentCitation'}}
+    DocumentPassage:
+      type: object
+      required: [position, page, number, title, text]
+      properties:
+        position: {type: integer, description: In the document}
+        page: {type: integer, description: 0 when there are none}
+        number: {type: integer, description: 'In its page, or in the document when it has no pages'}
+        title: {type: boolean}
+        text: {type: string}
+    DocumentRow:
+      type: object
+      required: [number, cells]
+      properties:
+        number: {type: integer}
+        cells: {type: array, items: {type: string}, description: As the file shows them}
+    DocumentCitation:
+      type: object
+      required: [id, debate_id, debate, statement_id, claim, cited_by, created_at, removable]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid}
+        debate: {type: string, description: Its title}
+        statement_id: {type: string, format: uuid}
+        claim: {type: string}
+        document_id: {type: string, format: uuid, description: 'Absent once the document is deleted, with all that comes from it'}
+        document: {type: string, description: Its name}
+        position: {type: integer}
+        page: {type: integer}
+        number: {type: integer}
+        heading: {type: string}
+        quote: {type: string}
+        sheet: {type: integer}
+        sheet_name: {type: string}
+        cells: {type: string}
+        values: {type: array, items: {type: array, items: {type: string}}, description: What these cells show, row by row}
+        cited_by: {type: string}
+        created_at: {type: string, format: date-time}
+        removable: {type: boolean}
     DebateConcepts:
       type: object
       required: [concepts, clashes, likely_clashes, suggested, can_start_arguing]
@@ -5113,6 +5321,7 @@ components:
         title: {type: string}
         concluded_at: {type: string, format: date-time, description: 'With the details of a claim: since when nothing changes in the debate'}
         models_only: {type: boolean, description: 'With the details of a claim: only language models write in the debate'}
+        documents: {type: boolean, description: 'With the details of a claim: the debate is private and the caller reads its documents'}
 
     Source:
       type: object

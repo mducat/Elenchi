@@ -294,7 +294,7 @@ export interface ClaimElsewhere {
 	claim_id: UUID; canonical_id: UUID; statement_id: UUID; text: string; debate: LinkedDebate;
 	standing?: AnswerStanding; reasons: number; objections: number; removable: boolean;
 }
-export interface DebateRef { id: UUID; title: string; concluded_at?: string; models_only?: boolean }
+export interface DebateRef { id: UUID; title: string; concluded_at?: string; models_only?: boolean; documents?: boolean }
 export interface StatementDetail {
 	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
 	relations: StatementRelation[]; similar: SimilarStatement[];
@@ -503,6 +503,24 @@ export interface DebateConcepts {
 	likely_clashes: ConceptClash[];
 	suggested: { name: string; definition?: string }[];
 	can_start_arguing: boolean;
+}
+
+/** A file that a group linked to a private debate. Tables have `sheets`, the others passages. */
+export interface DebateDocument {
+	id: UUID; name: string; kind: 'PDF' | 'DOCX' | 'XLSX' | 'CSV' | 'TEXT'; size: number; pages: number; passages: number;
+	sheets: { name: string; columns: number; rows: number }[]; added_by: string; created_at: string; citations: number; removable: boolean;
+}
+/** `next`: from where to ask for more. */
+export interface DocumentPart {
+	document: DebateDocument; passages: { position: number; page: number; number: number; title: boolean; text: string }[];
+	rows: { number: number; cells: string[] }[]; next?: number; citations: DocumentCitation[];
+}
+/** What a claim quotes. Without its document, which was deleted, nothing is left of the quote. */
+export interface DocumentCitation {
+	id: UUID; debate_id: UUID; debate: string; statement_id: UUID; claim: string; document_id?: UUID; document?: string;
+	position?: number; page?: number; number?: number; heading?: string; quote?: string;
+	sheet?: number; sheet_name?: string; cells?: string; values?: string[][];
+	cited_by: string; created_at: string; removable: boolean;
 }
 
 export type AnswerStanding = DebateAnswer['standing'];

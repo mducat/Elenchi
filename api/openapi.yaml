@@ -115,7 +115,7 @@ paths:
               type: object
               properties:
                 opened: {type: boolean, description: 'It just opened: what waited for it, or was running, does not go on by itself'}
-                running: {type: string, format: uuid, description: The exchange that it runs}
+                running: {type: string, format: uuid, description: The exchange or the comparison that it runs}
                 failed:
                   type: object
                   description: The exchange that it ran stopped before the end
@@ -132,6 +132,40 @@ paths:
                 type: object
                 properties:
                   run: {$ref: '#/components/schemas/LLMRunOrder'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/comparison:
+    get:
+      operationId: getMyComparison
+      tags: [llm]
+      description: The two debates that the key was made to compare. It opens nothing else.
+      responses:
+        '200':
+          description: The debates, the older one first, with all that can be matched
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, debates]
+                properties:
+                  id: {type: string, format: uuid}
+                  debates: {type: array, items: {$ref: '#/components/schemas/ComparedDebate'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: endComparison
+      tags: [llm]
+      description: Gives what was found, which ends the comparison. Nothing changes in the debates.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [matches]
+              properties:
+                matches: {type: array, maxItems: 300, items: {$ref: '#/components/schemas/ComparisonMatchCreate'}}
+      responses:
+        '204': {description: Shown to whoever reads the two debates}
         default: {$ref: '#/components/responses/Error'}
 
   /llm/exchange:
@@ -227,6 +261,7 @@ paths:
                 opens:
                   allOf: [{$ref: '#/components/schemas/SubQuestionCreate'}]
                   description: 'MODERATOR only, when `may_open` says so: the sub-question that it opens. The exchange waits for it'
+                not_opened: {type: string, maxLength: 500, description: 'MODERATOR only, when `may_open` says so and it opens none: why, for the readers'}
                 questions:
                   type: array
                   maxItems: 3
@@ -333,6 +368,90 @@ paths:
                 items: {$ref: '#/components/schemas/ThesisThread'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/comparisons:
+    get:
+      operationId: listComparable
+      tags: [llm]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The debates that this one can be compared with, those whose question is the closest first. None while its own agents debate, or without any
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ComparableDebate'}}
+        default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/comparisons/{otherId}:
+    get:
+      operationId: getComparison
+      tags: [llm]
+      description: Two debates of models side by side, and what the last comparison found in both. The order of the two in the path does not matter.
+      parameters:
+        - {$ref: '#/components/parameters/DebateId'}
+        - {name: otherId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The debates, the older one first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ComparisonView'}
+        default: {$ref: '#/components/responses/Error'}
+  /comparisons:
+    post:
+      operationId: startComparison
+      tags: [llm]
+      description: |
+        Prepares an agent that compares two debates, with a key made for it. It runs outside, like those of an exchange, and
+        changes nothing in the debates, which can be concluded. It takes the place of the one that the caller had in progress for them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [debates, model]
+              properties:
+                debates: {type: array, minItems: 2, maxItems: 2, items: {type: string, format: uuid}}
+                model: {type: string, minLength: 1, maxLength: 100, description: Public name of the model}
+      responses:
+        '201':
+          description: Ready to run
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, secret]
+                properties:
+                  id: {type: string, format: uuid}
+                  secret: {type: string, description: 'Its key, given this once'}
+        default: {$ref: '#/components/responses/Error'}
+  /comparisons/{comparisonId}/run:
+    post:
+      operationId: runComparison
+      tags: [llm]
+      description: Has the open connector of the caller run a comparison that they started
+      parameters: [{name: comparisonId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '204': {description: Asked}
+        default: {$ref: '#/components/responses/Error'}
+  /comparisons/{comparisonId}/matches/{number}:
+    put:
+      operationId: judgeMatch
+      tags: [llm]
+      description: For who started the comparison, once they read the two texts. Whether they say the same, or nothing to leave it to what the agent found.
+      parameters:
+        - {name: comparisonId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: number, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                same: {type: boolean}
+      responses:
+        '204': {description: Kept}
+        default: {$ref: '#/components/responses/Error'}
   /debates/{debateId}/exchanges:
     get:
       operationId: listExchanges
@@ -3552,7 +3671,7 @@ components:
       type: object
       required: [exchange, model, secret]
       properties:
-        exchange: {type: string, format: uuid}
+        exchange: {type: string, format: uuid, description: 'Or a comparison: its key tells'}
         model: {type: string}
         secret: {type: string, description: 'Key of the exchange, given this once'}
     LLMConnector:
@@ -3719,7 +3838,8 @@ components:
         argument: {type: string, format: uuid}
         premises: {type: array, items: {type: string, format: uuid}, description: Its reasons as they stand}
         conclusion: {type: string, format: uuid, description: The claim that it supports, as it stands}
-        kind: {type: string, enum: [NO_LINK], description: 'NO_LINK: its reasons and what they support have no notion in common'}
+        kind: {type: string, enum: [NO_LINK, EXAMPLE], description: 'NO_LINK: its reasons and what they support have no notion in common. EXAMPLE: it argues from a real case'}
+        words: {type: string, description: 'EXAMPLE: the words that name the case'}
     ThesisObjection:
       type: object
       required: [id, claim, thesis, person]
@@ -3847,6 +3967,89 @@ components:
         turn: {type: integer}
         holds: {type: boolean}
         reason: {type: string}
+    ComparableDebate:
+      type: object
+      required: [id, title, question, created_at, close, compared]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        created_at: {type: string, format: date-time}
+        close: {type: boolean, description: Its question has nearly the same words}
+        compared: {type: boolean}
+    ComparedDebate:
+      type: object
+      required: [id, title, question, language, model, created_at, camps, points]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        language: {type: string}
+        model: {type: string, description: Who debated in its latest exchange}
+        created_at: {type: string, format: date-time}
+        camps: {type: array, items: {type: string}, description: 'Those of its latest exchange, FOR and AGAINST when there is none'}
+        points: {type: array, items: {$ref: '#/components/schemas/ComparedPoint'}}
+    ComparedPoint:
+      type: object
+      required: [id, kind, text]
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [ANSWER, GRANTED, ISSUE, CLAIM]
+          x-enum-varnames: [PointAnswer, PointGranted, PointIssue, PointClaim]
+          description: 'ANSWER: what a camp defends; GRANTED: a claim that somebody else than its author granted; ISSUE: a point at stake between camps, which is not a claim; CLAIM: any other claim'
+        text: {type: string}
+        by: {type: string, description: 'Who wrote it: a camp, FOR or AGAINST'}
+        granted_by: {type: array, items: {type: string}}
+        stances: {type: array, items: {$ref: '#/components/schemas/LLMStance'}, description: Where each camp stands in the end on an ISSUE}
+    MatchKind:
+      type: string
+      enum: [POINT, CASE, MEASURE]
+      x-enum-varnames: [MatchPoint, MatchCase, MatchMeasure]
+      description: 'POINT: one point of each debate. CASE, MEASURE: a real case, or something to do, with the claims about it'
+    MatchRelation:
+      type: string
+      enum: [SAME, OPPOSITE, CLOSE]
+      x-enum-varnames: [RelationSame, RelationOpposite, RelationClose]
+      description: 'None when one side is empty, which only a CASE or a MEASURE can be. SAME, OPPOSITE: two readings found it, without knowing of each other. OPPOSITE: the same point, worded the other way round. CLOSE: unsure'
+    ComparisonMatchCreate:
+      type: object
+      required: [kind, first, second]
+      properties:
+        kind: {$ref: '#/components/schemas/MatchKind'}
+        name: {type: string, minLength: 1, maxLength: 200, description: Of a case or a measure}
+        first: {type: array, maxItems: 20, items: {type: string, format: uuid}, description: Points of the first debate}
+        second: {type: array, maxItems: 20, items: {type: string, format: uuid}, description: Points of the second one}
+        relation: {$ref: '#/components/schemas/MatchRelation'}
+        note: {type: string, maxLength: 400, description: What differs}
+    ComparisonMatch:
+      allOf:
+        - {$ref: '#/components/schemas/ComparisonMatchCreate'}
+        - type: object
+          required: [number]
+          properties:
+            number: {type: integer}
+            judged: {type: boolean, description: 'Whether it is the same, once who asked said so'}
+    Comparison:
+      type: object
+      required: [id, model, created_at, mine, matches]
+      properties:
+        id: {type: string, format: uuid}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        mine: {type: boolean, description: The caller started it}
+        outdated: {type: boolean, description: One of the debates changed since}
+        can_run: {type: boolean, description: 'The caller can have their connector run it'}
+        run: {$ref: '#/components/schemas/LLMRun'}
+        matches: {type: array, items: {$ref: '#/components/schemas/ComparisonMatch'}}
+    ComparisonView:
+      type: object
+      required: [debates]
+      properties:
+        debates: {type: array, items: {$ref: '#/components/schemas/ComparedDebate'}}
+        found: {$ref: '#/components/schemas/Comparison'}
+        waiting: {$ref: '#/components/schemas/Comparison'}
     LLMExchange:
       type: object
       required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, can_contest, created_at]
@@ -4064,6 +4267,7 @@ components:
         asks: {type: array, items: {$ref: '#/components/schemas/LLMAsk'}, description: 'What the moderator asked of one side in particular, if this is its turn'}
         granted: {type: array, items: {$ref: '#/components/schemas/LLMGranted'}, description: 'What this side granted to the other, if it is its turn'}
         note: {type: string}
+        not_opened: {type: string, description: 'Why the moderator opened no sub-question in this turn, when it could'}
         created_at: {type: string, format: date-time}
     LLMAskCreate:
       type: object

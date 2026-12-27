@@ -1,4 +1,4 @@
--- 0045_seats.sql — a person can hold a side of an exchange between agents: when its turn comes, no agent runs until
+-- 0051_seats.sql — a person can hold a side of an exchange between agents: when its turn comes, no agent runs until
 -- they have written, passed their turn or given the side back.
 CREATE TABLE llm_seat (
   exchange_id uuid NOT NULL REFERENCES llm_exchange(id),

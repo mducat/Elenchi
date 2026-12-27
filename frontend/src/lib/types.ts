@@ -199,7 +199,7 @@ export interface FactCheck {
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
-	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; person: boolean; written: number; note?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
+	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; person: boolean; written: number; note?: string; not_opened?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
 	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean; person: boolean };
 	/** The sides that people hold instead of an agent. No `side`: they have yet to choose a camp. */
 	seats: { side?: string; by?: string }[]; can_defend: boolean;
@@ -215,7 +215,7 @@ export interface Exchange {
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */
-	aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
+	opens_questions?: boolean; aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
 /** What a person needs to speak for the side they hold. `side` and `by`: FOR, AGAINST or the name of a camp. */
@@ -240,8 +240,9 @@ export interface SubQuestions {
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
 export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean }
-/** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion. */
-export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' }
+/** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion.
+    EXAMPLE: it argues from a real case, named by `words`. */
+export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' | 'EXAMPLE'; words?: string }
 /** It now holds under a condition, or admits a limit, as these words show. */
 export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
@@ -252,6 +253,23 @@ export interface Thesis {
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
+/** What an agent runs on, when that was asked from the site. */
+export type AgentRun = NonNullable<Exchange['run']>;
+export interface ComparableDebate { id: UUID; title: string; question: string; created_at: string; close: boolean; compared: boolean }
+export interface ComparedPoint {
+	id: UUID; kind: 'ANSWER' | 'GRANTED' | 'ISSUE' | 'CLAIM'; text: string; by?: string; granted_by?: string[];
+	/** Of a point at stake: where each camp stands in the end. */
+	stances?: { camp: string; turn: number; holds: boolean; reason?: string }[];
+}
+export interface ComparedDebate { id: UUID; title: string; question: string; language: string; model: string; created_at: string; camps: string[]; points: ComparedPoint[] }
+/** `relation`: none when only one debate has it. SAME and OPPOSITE were found twice, CLOSE is unsure. `judged`: what the reader who asked says. */
+export interface ComparisonMatch {
+	number: number; kind: 'POINT' | 'CASE' | 'MEASURE'; name?: string; first: UUID[]; second: UUID[];
+	relation?: 'SAME' | 'OPPOSITE' | 'CLOSE'; note?: string; judged?: boolean;
+}
+export interface Comparison { id: UUID; model: string; created_at: string; mine: boolean; outdated?: boolean; can_run?: boolean; run?: AgentRun & { state: Exclude<AgentRun['state'], 'WAITING'> }; matches: ComparisonMatch[] }
+/** Two debates of agents side by side, the older one first. */
+export interface ComparisonView { debates: [ComparedDebate, ComparedDebate]; found?: Comparison; waiting?: Comparison }
 /** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
 export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }

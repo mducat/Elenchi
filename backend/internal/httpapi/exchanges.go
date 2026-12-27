@@ -403,7 +403,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 				if err != nil {
 					return nil, err
 				}
-				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Asks: asks, Granted: granted, Person: t.AuthorID.Valid, CreatedAt: ts(t.CreatedAt)})
+				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), NotOpened: pg.StrPtr(t.NotOpened), Directions: t.Directions, Asks: asks, Granted: granted, Person: t.AuthorID.Valid, CreatedAt: ts(t.CreatedAt)})
 			}
 		}
 		theirs := slices.DeleteFunc(slices.Clone(camps), func(c db.LlmCamp) bool { return c.ExchangeID != x.ID })
@@ -778,10 +778,14 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 			}
 		}
 	}
+	notOpened := pgtype.Text{}
+	if x.MayOpen != nil && *x.MayOpen && b.Opens == nil && b.NotOpened != nil {
+		notOpened = pg.Text(strings.TrimSpace(*b.NotOpened))
+	}
 	over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
 		Role: string(t.next.Role), Camp: t.camp(), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
 	if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
-		Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks, AuthorID: by}); err != nil {
+		Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks, AuthorID: by, NotOpened: notOpened}); err != nil {
 		return err
 	}
 	if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {

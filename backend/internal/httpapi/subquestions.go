@@ -166,15 +166,11 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 }
 
 // mayOpenAside tells whether the turn in progress is one in which a moderator can open a sub-question, if it did not yet:
-// the sides have said something, and each still has two turns before the summary to make use of the answer.
+// the sides have said something, and each still has a turn before the summary to make use of the answer.
 func mayOpenAside(x api.LLMExchange) bool {
-	sides := 2
-	if x.BetweenCamps {
-		sides = len(campAnswers(x))
-	}
 	n := x.Next
 	return x.OpensQuestions != nil && *x.OpensQuestions && n != nil && x.UpdatesAfter == nil && len(x.Turns) > 0 &&
-		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue && x.MaxTurns-n.Number > 2*sides
+		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue
 }
 
 // setAside tells what an exchange in progress waits for, or that another waits for it and runs it.

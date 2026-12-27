@@ -28,7 +28,8 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_wordings.go` | Clearer words for the question of a debate or for an answer: who may change them, what others and moderators propose, and the former ones |
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
-| `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges that they start from the site: linking one, asking it for a run, and what it is told |
+| `comparisons.go` | Two debates of agents side by side: their points, and what an agent (`scripts/compare.py`) finds in both |
+| `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges and the comparisons that they start from the site: linking one, asking it for a run, and what it is told |
 | `fact_checks.go` | The real cases that agents cite, checked online between two turns by one more agent of `scripts/agents.py`: what it found with its page, how many a debate can have (`fact_checks` in its settings, 0 for none), and what the sides, or who runs the debate, make of it. A check changes no computation |
 | `camps.go` | An exchange between camps: naming them, having one more join, the issues that set them apart and where each stands |
 | `subquestions.go` | The sub-questions of a debate of models: proposing them, opening them, having the summary take them up, and the one that a moderator opens, for which the exchange waits |
@@ -70,9 +71,12 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   name of the owner of the key (`publish`), and `openDebate` refuses people. A route added under
   `/llm/` is described in `llm_guide.md`, which is all that a model knows.
 - A connector makes its own key (`elc_…`) and the site links it from its SHA-256, so its secret never travels
-  but in its own requests. That key opens `/llm/connector` only. All it is ever given is an exchange of
+  but in its own requests. That key opens `/llm/connector` only. All it is ever given is an exchange or a comparison of
   the person who linked it, with a key made at that moment: never a command. What stopped before its end is
   `HALTED` and never goes on by itself, since each turn spends the subscription of somebody.
+- A key made for a comparison opens `/llm/comparison` only, and gets `403 comparison_key` elsewhere: `agents.py` goes
+  by that code, so that the command and the connector stay the same for both. The agent gives ids and one sentence of its own, never
+  a text of the debates. `SAME` and `OPPOSITE` are for what both of its readings found; anything less is `CLOSE`, shown as unsure.
 - A rule that can change is a field of `DebateSettings` (one for everybody in the debate) or of
   `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give
   the defaults. Changing one never touches what was done before. What a synthesis means and what stays

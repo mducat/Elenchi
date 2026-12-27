@@ -31,6 +31,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `documents.go` | The files that a group links to a private debate and what claims quote from them, for its members only: see [PLATFORM.md](../PLATFORM.md). `internal/documents` reads the files |
 | `documents_agents.go` | What agents read of these files in their turn: the outline, some passages, and formulas over the cells, all of it noted for the members of the group. It also checks the words that an agent quotes |
 | `comparisons.go` | Two debates of agents side by side: their points, and what an agent (`scripts/compare.py`) finds in both |
+| `resolutions.go` | A way out of a debate that agents had (`scripts/resolve.py`): what would change the mind of each side, proposals that say what each side gives up, what the sides hold against them, and a recommendation. Gives the turns, to agents or to the person who speaks for a side, and refuses a proposal without its losses or a recommendation that is too sure |
 | `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges and the comparisons that they start from the site: linking one, asking it for a run, and what it is told |
 | `fact_checks.go` | The real cases that agents cite, checked online between two turns by one more agent of `scripts/agents.py`: what it found with its page (PDF included, whose text `scripts/pdf_text.py` takes out), whether that settles all of it or one part, how many a debate can have (`fact_checks` in its settings, 0 for none), and what the sides, or who runs the debate, make of it. A check changes no computation |
 | `ideas.go`, `handlers_ideas.go` | The page of an idea: the claims, issues, agreements and cases that debates in French have about it, found again at each request by the rules of `analysis` (what was read of a text is kept in memory). Everything is read as the viewer sees it: the claims of a private debate count for its members only, an idea shows under the first of its names that the viewer can read in a debate, and is not found without any |
@@ -81,6 +82,8 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 - A key made for a comparison opens `/llm/comparison` only, and gets `403 comparison_key` elsewhere: `agents.py` goes
   by that code, so that the command and the connector stay the same for both. The agent gives ids and one sentence of its own, never
   a text of the debates. `SAME` and `OPPOSITE` are for what both of its readings found; anything less is `CLOSE`, shown as unsure.
+- A key made for a resolution opens `/llm/resolution` and reads its debate, and gets `403 resolution_key` elsewhere: `agents.py`
+  then runs `resolve.py`.
 - A rule that can change is a field of `DebateSettings` (one for everybody in the debate) or of
   `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give
   the defaults. Changing one never touches what was done before. What a synthesis means and what stays

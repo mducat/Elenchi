@@ -36,7 +36,8 @@ func (q *Queries) EraseConnectorsByUser(ctx context.Context, userID uuid.UUID) e
 }
 
 const eraseHaltsByUser = `-- name: EraseHaltsByUser :exec
-WITH compared AS (UPDATE debate_comparison d SET halted = NULL WHERE d.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1))
+WITH compared AS (UPDATE debate_comparison d SET halted = NULL WHERE d.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1)),
+resolved AS (UPDATE debate_resolution r SET halted = NULL WHERE r.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1))
 UPDATE llm_exchange x SET halted = NULL WHERE x.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1)
 `
 
@@ -68,7 +69,11 @@ const haltOtherRuns = `-- name: HaltOtherRuns :exec
 WITH compared AS (
   UPDATE debate_comparison c SET run_state = 'HALTED', halted = NULL
   WHERE c.connector_id = $1::uuid AND c.ended_at IS NULL AND c.id IS DISTINCT FROM $2::uuid
-    AND (c.run_state = 'RUNNING' OR c.run_state = 'ASKED' AND $3::bool))
+    AND (c.run_state = 'RUNNING' OR c.run_state = 'ASKED' AND $3::bool)),
+resolved AS (
+  UPDATE debate_resolution r SET run_state = 'HALTED', halted = NULL
+  WHERE r.connector_id = $1::uuid AND r.ended_at IS NULL AND r.id IS DISTINCT FROM $2::uuid
+    AND (r.run_state = 'RUNNING' OR r.run_state = 'ASKED' AND $3::bool))
 UPDATE llm_exchange x SET run_state = 'HALTED', halted = NULL
 WHERE x.connector_id = $1::uuid AND x.ended_at IS NULL AND x.id IS DISTINCT FROM $2::uuid
   AND (x.run_state = 'RUNNING' OR x.run_state = 'ASKED' AND $3::bool)
@@ -87,7 +92,9 @@ func (q *Queries) HaltOtherRuns(ctx context.Context, arg HaltOtherRunsParams) er
 }
 
 const haltPausedRuns = `-- name: HaltPausedRuns :exec
-UPDATE llm_exchange SET run_state = 'HALTED' WHERE connector_id = $1::uuid AND run_state = 'WAITING' AND ended_at IS NULL
+WITH resolved AS (
+  UPDATE debate_resolution r SET run_state = 'HALTED' WHERE r.connector_id = $1::uuid AND r.run_state = 'WAITING' AND r.ended_at IS NULL)
+UPDATE llm_exchange x SET run_state = 'HALTED' WHERE x.connector_id = $1::uuid AND x.run_state = 'WAITING' AND x.ended_at IS NULL
 `
 
 // Those that would come back to a connector once a person has spoken.
@@ -99,7 +106,10 @@ func (q *Queries) HaltPausedRuns(ctx context.Context, connector uuid.UUID) error
 const haltRun = `-- name: HaltRun :exec
 WITH compared AS (
   UPDATE debate_comparison c SET run_state = 'HALTED', halted = $2
-  WHERE c.id = $1 AND c.connector_id = $3::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL)
+  WHERE c.id = $1 AND c.connector_id = $3::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL),
+resolved AS (
+  UPDATE debate_resolution r SET run_state = 'HALTED', halted = $2
+  WHERE r.id = $1 AND r.connector_id = $3::uuid AND r.run_state = 'RUNNING' AND r.ended_at IS NULL)
 UPDATE llm_exchange x SET run_state = 'HALTED', halted = $2
 WHERE x.id = $1 AND x.connector_id = $3::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL
 `
@@ -110,15 +120,18 @@ type HaltRunParams struct {
 	Connector uuid.UUID   `json:"connector"`
 }
 
-// An exchange, or a comparison.
+// An exchange, a comparison or a resolution.
 func (q *Queries) HaltRun(ctx context.Context, arg HaltRunParams) error {
 	_, err := q.db.Exec(ctx, haltRun, arg.ID, arg.Reason, arg.Connector)
 	return err
 }
 
 const keepRun = `-- name: KeepRun :exec
-UPDATE llm_exchange SET run_state = 'RUNNING'
-WHERE id = $1 AND connector_id = $2::uuid AND run_state = 'ASKED' AND ended_at IS NULL
+WITH resolved AS (
+  UPDATE debate_resolution r SET run_state = 'RUNNING'
+  WHERE r.id = $1 AND r.connector_id = $2::uuid AND r.run_state = 'ASKED' AND r.ended_at IS NULL)
+UPDATE llm_exchange x SET run_state = 'RUNNING'
+WHERE x.id = $1 AND x.connector_id = $2::uuid AND x.run_state = 'ASKED' AND x.ended_at IS NULL
 `
 
 type KeepRunParams struct {
@@ -210,7 +223,8 @@ func (q *Queries) ListConnectors(ctx context.Context, userID uuid.UUID) ([]ListC
 const lockOutConnector = `-- name: LockOutConnector :exec
 UPDATE llm_key SET key_hash = encode(sha256(gen_random_uuid()::text::bytea), 'hex')
 WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = $1::uuid AND x.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND x.ended_at IS NULL
-  UNION ALL SELECT c.key_id FROM debate_comparison c WHERE c.connector_id = $1::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL)
+  UNION ALL SELECT c.key_id FROM debate_comparison c WHERE c.connector_id = $1::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL
+  UNION ALL SELECT r.key_id FROM debate_resolution r WHERE r.connector_id = $1::uuid AND r.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND r.ended_at IS NULL)
 `
 
 // The secrets that a connector was given for what goes on open nothing any more.

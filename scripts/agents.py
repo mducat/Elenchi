@@ -57,6 +57,7 @@ ASKS = 3  # that the moderator makes in a turn, each to one side
 PROPOSED = 3  # more camps that can wait for a person at once
 FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears out
 START = 3  # of them at first, so that one that is missing can join
+PAIRS = 6  # of answers, that the moderator says exclude each other or not
 ISSUES = 8  # points at stake between camps
 CHECKED = 3  # facts looked up at once, at most, and how many more depends on the settings of the debate
 AGAIN, AGAIN_NAMED, AGAIN_COUNTED = 0.6, 0.35, 0.2  # the part of the words of a checked fact that a text has when it cites it again: less if it has
@@ -103,7 +104,7 @@ words of the other side against theses that already went on, under "You can go f
 whole question turns on it, and leave the rest.
 - "open": a new point {side} the answer itself, in a direction that the debate has not taken. {opened}
 - "support": a reason or an example for one of your own points, or for another answer of the debate.
-- "reply": the answer to one of the open questions (q1, q2...), when it is a good one.
+{assumes}- "reply": the answer to one of the open questions (q1, q2...), when it is a good one.
 {others}
 Each message:
 - is one claim and holds one idea: a single sentence of at most 200 characters that stands on its own and
@@ -128,8 +129,13 @@ worse than none. When another one cites a case that shows something else, object
 Answer with this JSON only:
 {{"messages": [{{"action": "advance", "target": "<id of the objection, like c3>", "text": "<your answer>", "now": "<your thesis from now on>" or null, "granted": "<what is right in it>" or null, "gives": null}},
   {{"action": "object" or "support", "target": "<id of a claim, like c3>", "text": "<the claim>", "gives": "case", "obstacle" or null}},
-  {{"action": "open", "text": "<the claim>"}},
+  {{"action": "open", "text": "<the claim>", "assumes": "<what it takes for granted>" or null}},
   {{"action": "reply", "target": "<id of a question, like q1>", "text": "<the claim>"}}], "granted": ["<id>"]}}"""
+ASSUMES = """  With {when}, say in "assumes" what your reason takes for granted: the one thing that it leaves unsaid, that somebody could dispute, and
+  without which it would not back what it is about. One sentence of at most 150 characters that stands on its own, not the reason in other
+  words. It is null when nothing of the kind is missing. The others can object to it, and the reason falls with it. Look at theirs too, marked
+  "is taken for granted by": a reason is often weakest there, and "object" can aim at it.
+"""
 SETTLED = """Under "Answered since your last turn" are the theses of the other side that took a step to answer you. Say what you
 make of each that matters. If your objection is met by what the thesis says now, put the id of the thesis in "settled": it
 means that you hold it too, as it is worded now, along with all that you write in this turn. To agree only with what it grants you is not enough. If something of your objection stands, "object" to the thesis with what
@@ -412,6 +418,10 @@ QUESTIONS = """
   one open question of at most 200 characters that stands on its own, for people who did not read this debate, and that several
   answers can face each other on. "why" says in one sentence what stays open here without it. Not one listed under "Already
   asked", even in other words. A person opens them or not. An empty list is a good answer."""
+EXCLUSIVE = """
+- "exclusions": for the pairs of answers below that a reader would hesitate on, whether both can be right at once: "exclusive" is true only
+  when holding one means giving up the other, and false when they can be held or carried out together, even if their camps argue. "why" says it in one
+  sentence. First the pairs that the debate turns on, {most} at most: {answers}."""
 UPDATED = """
 You already summed up this debate: your former summary is under "Last note of the moderator". Since then, sub-questions were
 debated apart, under "What the sub-questions came to", and each side said what they change for it, under "What the sides make of
@@ -791,9 +801,13 @@ class Reading:
         self.under = {c: [] for c in self.claims}  # what was said about each claim, and how
         concludes = {a["id"]: a["conclusion"] for a in debate["arguments"]}
         self.behind = {a["id"]: p for a in debate["arguments"] for p in a["premises"][:1]}
+        self.assumed = set()  # what the reasons take for granted: told with each, and no point by itself
         for a in debate["arguments"]:
             for p in a["premises"]:
                 self._link(p, "supports", a["conclusion"])
+            for p in a.get("assumes", []):
+                self._link(p, "is taken for granted by", next(iter(a["premises"]), a["conclusion"]))
+                self.assumed.add(p)
         for o in debate["objections"]:
             source, target = o.get("from_claim") or concludes.get(o.get("from_argument")), o.get("against_claim") or concludes.get(o.get("against_argument"))
             self._link(source, "objects to", target)
@@ -908,6 +922,7 @@ class Reading:
         if self.last_word and not self.joins:  # nobody could answer what it would say of the others
             return sorted((c for c in self.open if self.step(c, role)), key=lambda c: c not in self.due())
         own = [o for p in self.loose if self.role[p] == role for o in self.objections(p)[:1]]
+        own += [o for p in self.under if p in self.assumed and p not in self.points and self.role[p] == role for o in (self.objections(p) or [])[:1]]
         theirs = [p for p in self.loose if self.role[p] != role and not self.objections(p)]
         found = own + theirs + [a for a in self.answers if a != self.answer and not self.under[a]]
         found.sort(key=lambda c: self.role[c] not in self.late)  # what a camp that joined late says comes first
@@ -927,7 +942,7 @@ class Reading:
         """The claims that a side had a turn to answer and did not, the points first. An objection is for the side that it is
         made to, any other claim for all the others."""
         argued = {c for a in self.answers for c in self._below(a)}  # and not what the words mean
-        left = [c for c in self.claims if self.role[c] and c in argued and not self.answered(c) and self.chances(c) and not self._answered_since(c)
+        left = [c for c in self.claims if self.role[c] and c in argued and (c not in self.assumed or c in self.points) and not self.answered(c) and self.chances(c) and not self._answered_since(c)
                 and not (self.above.get(c, (None, ""))[1] == "objects to" and self.ends(c, self.above[c][0]))]
         return sorted(left, key=lambda c: c not in self.points)
 
@@ -1444,7 +1459,10 @@ def told(reading, more):
             return fit(last).format(role=role, most=MOST, settled=fit(settled))
         kept, opened = reading.limits()
         side = SIDE.replace("Send fewer messages", STAND + "Send fewer messages").replace('"granted": ["<id>"]', '"granted": ["<id>"]' + STANCES).replace(*MESSAGE) if reading.issues else SIDE
-        return fit(with_settled(side)).format(role=role, settled=fit(settled), side="against" if turn["role"] == "AGAINST" else "for", most=MOST, explore=explore,
+        assumes = "" if reading.closing and not reading.joins else ASSUMES.format(when='"support"' if turn["role"] == "AGAINST" else '"open" or "support"')
+        if not assumes:
+            side = side.replace(', "assumes": "<what it takes for granted>" or null', "")
+        return fit(with_settled(side)).format(role=role, assumes=assumes, settled=fit(settled), side="against" if turn["role"] == "AGAINST" else "for", most=MOST, explore=explore,
                            kept=f"Keep at least {kept} of your messages for them, the ones that matter most." if kept else "",
                            opened=f"At most {opened} this time." if opened else "Not this time: there is enough to work out already.",
                            others="The exchange ends soon: only advance, object or grant, to finish what is started." if reading.closing else
@@ -1463,6 +1481,9 @@ def told(reading, more):
         fields = ('"learned": ["<text>", ...], ' if reading.updating or taken else "") + ('"larger": "<text>", ' if reading.parent else "") + (
             '"requests": [{"id": "<id, like a1>", "met": true or false}], ' if reading.asks else "") + (
             '"questions": [{"question": "<question>", "why": "<sentence>"}], ' if room else "")
+        if len(reading.answers) > 1:
+            parts.insert(-1, EXCLUSIVE.format(most=PAIRS, answers=", ".join(reading.ids[a] for a in reading.answers)))
+            fields += '"exclusions": [{"answers": ["<id>", "<id>"], "exclusive": true or false, "why": "<sentence>"}], '
         if reading.issues and len(reading.issues) < ISSUES:
             parts.insert(-1, LAST_ISSUES.format(room=min(2, ISSUES - len(reading.issues))))
             fields += '"issues": [{"text": "<claim>", "claims": ["<id>", ...]}], '
@@ -1557,6 +1578,17 @@ def wordings(out, reading):
             if text != now:
                 found.setdefault(of, {"text": text, "reason": text_of(w.get("reason"), 500)} | ({"answer": answer} if answer else {}))
     return list(found.values())[:2]
+
+
+def exclusions(found, reading):
+    """Whether two answers can both be right, as a moderator says."""
+    out = {}
+    for x in found if isinstance(found, list) else []:
+        two = [reading.names.get(str(a)) for a in x["answers"]] if isinstance(x, dict) and isinstance(x.get("answers"), list) else []
+        why = whole(x.get("why"), 450) if two else ""
+        if len(set(two)) == 2 == len(two) and all(a in reading.answers for a in two) and isinstance(x.get("exclusive"), bool) and len(why) >= 3:
+            out.setdefault(frozenset(two), {"first": two[0], "second": two[1], "exclusive": x["exclusive"], "reason": why})
+    return list(out.values())[:PAIRS]
 
 
 def camps(found):
@@ -2106,7 +2138,7 @@ def proposal(message, reading):
     if action == "define":
         return {"kind": "MEANING", "concept": text_of(message.get("concept"), 60), "text": text}
     if action == "open":
-        return {"kind": "OBJECTION" if reading.me == "AGAINST" else "REASON", "target": reading.answer, "text": text}
+        return assuming({"kind": "OBJECTION" if reading.me == "AGAINST" else "REASON", "target": reading.answer, "text": text}, message)
     claim = reading.names.get(short)
     if claim and action in ("advance", "object"):
         if step := reading.step(claim, reading.me):  # an objection to an objection is a step of the thesis it was made to
@@ -2116,8 +2148,14 @@ def proposal(message, reading):
         # What was said in a step is answered by objecting to its thesis.
         return {"kind": "OBJECTION", "target": reading.part.get(claim, claim), "text": text}
     if short in reading.names and action in MOVES and (action == "reply") == short.startswith("q"):
-        return {"kind": MOVES[action], "target": reading.names[short], "text": text}
+        return assuming({"kind": MOVES[action], "target": reading.names[short], "text": text}, message)
     return None
+
+
+def assuming(said, message):
+    """A reason with what it takes for granted, when its author tells it."""
+    taken = text_of(message.get("assumes"), 2000)
+    return said | {"assumes": taken} if said["kind"] == "REASON" and len(taken) >= 3 and taken != said["text"] else said
 
 
 def chosen(messages, reading):
@@ -2190,7 +2228,7 @@ Answer with this JSON only:
 def shorten(agent, said):
     """Has the claims that are too long said again, and the theses that a step words again. What stays longer than
     Elenchi takes is left out: a claim is never cut."""
-    long = [(m, "text") for m in said] + [(m["step"], k) for m in said for k in m.get("step", {})]
+    long = [(m, k) for m in said for k in ("text", "assumes") if k in m] + [(m["step"], k) for m in said for k in m.get("step", {})]
     long = [(m, k) for m, k in long if len(m[k]) > LONG]
     if long:
         out = agent.answer(SHORTEN.format(texts=json.dumps([m[k] for m, k in long], ensure_ascii=False, indent=1)))
@@ -2201,7 +2239,7 @@ def shorten(agent, said):
     for m, k in long:
         if len(m[k]) > 500:
             say(f"   écarté (trop long) {m[k]}")
-            if k != "text":  # the thesis stays as it was
+            if k != "text":  # the thesis stays as it was, or its reason goes without
                 del m[k]
     return [m for m in said if len(m["text"]) <= 500]
 
@@ -2532,6 +2570,9 @@ def play(elenchi, agent, exchange):
         if res.get("code") == "already_there" and "thesis" in step:  # another claim says it: the thesis stays as it was
             del step["thesis"]
             code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
+        if res.get("code") == "assumes_itself":  # what it takes for granted is what it argues for: the reason goes without
+            del m["assumes"]
+            code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
         if res.get("code") in ("held_by_person", "turn_over"):
             return meanwhile(elenchi, turn)
         if asked and code < 400:
@@ -2539,7 +2580,8 @@ def play(elenchi, agent, exchange):
         if gives and code < 400:
             agent.given[reading.me, gives] = m["text"]
         say("\n".join([f"   {'+' if code < 400 else 'refusé (' + res.get('code', str(code)) + ')'} {m['text']}"] + [
-            f"   → {name} : {step[k]}" for k, name in (("thesis", "sa thèse devient"), ("granted", "accorde")) if code < 400 and k in step]))
+            f"   → {name} : {step[k]}" for k, name in (("thesis", "sa thèse devient"), ("granted", "accorde")) if code < 400 and k in step]
+                      + [f"   → sous-entendu : {m['assumes']}" for _ in [0] if code < 400 and "assumes" in m]))
     if turn["phase"] == "ARGUE" and not reading.updating:
         for short in reading.asked:
             agent.did.setdefault(reading.asking(short), False)
@@ -2550,6 +2592,9 @@ def play(elenchi, agent, exchange):
         end["directions"] = [d for d in (text_of(d, 150) for d in directions) if d][:6]
         end["wordings"] = wordings(out, reading)
         if turn["last"]:
+            end["exclusions"] = exclusions(out.get("exclusions"), reading)
+            for x in end["exclusions"]:
+                say(f"   {'s’excluent' if x['exclusive'] else 'peuvent aller ensemble'} : {reading.ids[x['first']]} et {reading.ids[x['second']]}, {x['reason']}")
             end["questions"] = questions(out.get("questions"), exchange.get("may_ask", 0))
         elif exchange["turns"] or not reading.between:
             end["asks"] = asks(out.get("asks"), reading)
@@ -2596,6 +2641,8 @@ def play(elenchi, agent, exchange):
     code, after = elenchi.call("POST", "/exchange/turns", end)
     if after.get("code") in ("camp_there", "enough_camps") and exchange["turns"]:  # a person had another one join meanwhile
         code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k != "camps"})
+    if after.get("code") == "not_answers":  # an answer was worded again meanwhile, or taken out: the summary goes without
+        code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k != "exclusions"})
     if after.get("code") == "not_theirs":  # it dates from another exchange
         code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k != "granted"})
     elif end.get("granted") and code < 400:

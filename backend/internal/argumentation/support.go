@@ -36,6 +36,7 @@ type SupportLink struct {
 	ID       string // the argument or the objection; the premises of one argument share it
 	Kind     SupportKind
 	From, To string
+	Assumed  bool // the argument takes it for granted
 }
 
 const (
@@ -152,7 +153,8 @@ func (r *reading) supportLinks() map[string][]SupportLink {
 			if i == 0 {
 				first[inf.ID] = p
 			}
-			add(SupportLink{ID: inf.ID, Kind: LinkReason, From: p, To: r.conclusion[inf.ID]})
+			add(SupportLink{ID: inf.ID, Kind: LinkReason, From: p, To: r.conclusion[inf.ID],
+				Assumed: slices.ContainsFunc(inf.Assumed, func(a string) bool { return r.find(a) == p })})
 		}
 	}
 	for _, cf := range r.Conflicts {

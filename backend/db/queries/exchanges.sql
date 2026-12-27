@@ -22,9 +22,9 @@ UPDATE llm_exchange SET statement_id = $2 WHERE id = $1;
 INSERT INTO llm_turn (exchange_id, debate_id, number, role, written, note, defining, directions, granted, camp, granted_as, asks, author_id, not_opened) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: CountWrittenSinceTurn :one
--- What the agent whose turn it is has published, without the answer of a camp that joined meanwhile.
+-- What the agent whose turn it is has published, without the answer of a camp that joined meanwhile, nor what it takes for granted.
 SELECT count(*) FROM llm_proposal p
-WHERE p.key_id = $1 AND p.role = sqlc.arg('role')::text AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity');
+WHERE p.key_id = $1 AND p.role = sqlc.arg('role')::text AND p.gap <> 'ASSUMPTION' AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity');
 
 -- name: ListDebateSeats :many
 -- The sides that people hold in the exchanges of a debate.
@@ -114,3 +114,15 @@ WHERE i.debate_id = $1 ORDER BY s.created_at, s.id;
 
 -- name: AddIssueClaim :exec
 INSERT INTO llm_issue_claim (issue_id, statement_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+
+-- name: RelateAnswers :exec
+INSERT INTO answer_relation (debate_id, first_id, second_id, exclusive, reason, exchange_id)
+VALUES (sqlc.arg('debate_id'), LEAST(sqlc.arg('one')::uuid, sqlc.arg('other')::uuid), GREATEST(sqlc.arg('one')::uuid, sqlc.arg('other')::uuid),
+        sqlc.arg('exclusive'), sqlc.arg('reason'), sqlc.arg('exchange_id'))
+ON CONFLICT (debate_id, first_id, second_id) DO UPDATE
+SET exclusive = EXCLUDED.exclusive, reason = EXCLUDED.reason, exchange_id = EXCLUDED.exchange_id, created_at = EXCLUDED.created_at;
+
+-- name: ListAnswerRelations :many
+SELECT r.first_id, r.second_id, r.exclusive, r.reason, k.model FROM answer_relation r
+JOIN llm_exchange x ON x.id = r.exchange_id JOIN llm_key k ON k.id = x.key_id
+WHERE r.debate_id = $1 ORDER BY r.created_at, r.first_id, r.second_id;

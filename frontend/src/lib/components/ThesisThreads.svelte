@@ -31,6 +31,8 @@
 	const list = $derived(met.includes(only) ? every.filter((r) => campOf(r.objection) === only) : every);
 	const grants = $derived(shown?.steps.filter((s) => s.granted).length ?? 0);
 	const backing = (id: string) => theses.filter((x) => x.about.some((a) => a.claim.id === id && a.side === 'FOR'));
+	/** Whether a thesis is what another takes for granted, rather than a reason for it. */
+	const unsaid = (x: Thesis, id: string) => x.about.some((a) => a.claim.id === id && a.assumed);
 	/** Whether the thread of a thesis tells more than what is read in this one. */
 	const more = (x: Thesis | undefined) => !!x && [...x.steps.map((s) => s.objection), ...x.objections].some((o) => o.thesis !== shown?.id);
 	const turn = (at: string) => turnAt(exchange, at);
@@ -85,7 +87,7 @@
 			</p>
 			{#each shown.about as a (a.claim.id)}
 				{@const answer = roots.find((r) => r.id === a.claim.id)}
-				<p>{answer || by.has(a.claim.id) ? t(a.side === 'FOR' ? 'threads.for' : 'threads.contra') : t('threads.about')}{#if answer?.name}{' '}({answer.name}){/if}{' : '}{#if by.has(a.claim.id)}<button class="inline" onclick={() => choose(a.claim.id)}>{a.claim.text}</button>{:else}<a href="/statements/{a.claim.id}">{a.claim.text}</a>{/if}</p>
+				<p>{a.assumed ? t('threads.assumedBy') : answer || by.has(a.claim.id) ? t(a.side === 'FOR' ? 'threads.for' : 'threads.contra') : t('threads.about')}{#if answer?.name}{' '}({answer.name}){/if}{' : '}{#if by.has(a.claim.id)}<button class="inline" onclick={() => choose(a.claim.id)}>{a.claim.text}</button>{:else}<a href="/statements/{a.claim.id}">{a.claim.text}</a>{/if}</p>
 				{#if a.side === 'FOR'}{#each hints.filter((h) => h.conclusion === a.claim.id && h.premises.includes(shown.id)) as h (h.argument + h.kind)}<p>{t(`hint.${h.kind}`, { x: h.words })}</p>{/each}{/if}
 			{/each}
 		</div>
@@ -101,7 +103,7 @@
 				<p class="line">{@render who(shown)}{#if turn(shown.created_at)}{' '}<span class="dim">{t('threads.turn', { n: turn(shown.created_at)! })}</span>{/if}</p>
 				<p class="words"><a href="/statements/{shown.id}">{spaced(shown.first)}</a></p>
 				{#each backing(shown.id) as x (x.id)}
-					<div class="reply"><p class="line">{@render who(x)} <span class="dim">{t('threads.backed')}</span></p><p>{spaced(x.first)}</p>{@render checked(x.id)}{#if more(x)}<button class="inline" onclick={() => choose(x.id)}>{t('threads.follow')}</button>{/if}</div>
+					<div class="reply"><p class="line">{@render who(x)} <span class="dim">{t(unsaid(x, shown.id) ? 'threads.assumed' : 'threads.backed')}</span></p><p>{spaced(x.first)}</p>{@render checked(x.id)}{#if more(x)}<button class="inline" onclick={() => choose(x.id)}>{t('threads.follow')}</button>{/if}</div>
 				{/each}
 				{#if !every.length}<p class="dim">{t('threads.none')}</p>{/if}
 			</li>
@@ -116,7 +118,7 @@
 								<p class="line">{@render who(r.objection)} <span class="dim">{r.again ? t('threads.again', { n: r.again }) : t('threads.objects')}{#if turn(r.at)}, {t('threads.turn', { n: turn(r.at)! })}{/if}</span></p>
 								<p><a href="/statements/{r.objection.claim.id}">{spaced(r.text)}</a></p>
 								{@render checked(r.objection.claim.id)}
-								{#if !r.again}{#each backing(r.objection.thesis) as x (x.id)}<p class="reply"><span class="dim">{t('threads.backing')}</span> {spaced(x.first)}</p>{@render checked(x.id)}{/each}{/if}
+								{#if !r.again}{#each backing(r.objection.thesis) as x (x.id)}<p class="reply"><span class="dim">{t(unsaid(x, r.objection.thesis) ? 'threads.assumes' : 'threads.backing')}</span> {spaced(x.first)}</p>{@render checked(x.id)}{/each}{/if}
 								{#if from && more(from)}<button class="inline" onclick={() => choose(from.id)}>{t('threads.follow')}</button>{/if}
 							</div>
 							{#if r.step}

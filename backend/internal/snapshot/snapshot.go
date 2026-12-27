@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"sort"
 )
 
@@ -35,6 +36,16 @@ type Inference struct {
 	// PremiseSchemes holds the premises that have a scheme of their own. It is how they are
 	// read, for exports: not hashed, not seen by the engines.
 	PremiseSchemes map[string]string `json:"-"`
+	// Assumed lists the premises that its author takes for granted. They count as the others do: not hashed either.
+	Assumed []string `json:"-"`
+}
+
+// RoleAssumption is the role of a premise that is taken for granted.
+const RoleAssumption = "ASSUMPTION"
+
+// Given lists the premises that are put forward, without what is taken for granted.
+func (i Inference) Given() []string {
+	return slices.DeleteFunc(slices.Clone(i.Premises), func(p string) bool { return slices.Contains(i.Assumed, p) })
 }
 
 type Conflict struct {

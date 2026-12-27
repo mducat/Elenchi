@@ -197,21 +197,27 @@ func (s *Server) thesesOf(ctx context.Context, d db.Debate) ([]api.ThesisThread,
 		out = append(out, api.ThesisThread{Id: uuid.MustParse(claim), Text: statements[claim].Text, First: atFirst[first(claim)], Model: models[first(claim)], Person: persons[first(claim)],
 			About: []api.ThesisAbout{}, Steps: []api.ThesisStep{}, Objections: []api.ThesisObjection{}, CreatedAt: ts(c.CreatedAt)})
 	}
-	about := func(claim, to string, side api.Side) {
+	about := func(claim, to string, side api.Side, assumed bool) {
 		i, ok := at[claim]
 		if !ok || to == "" || to == claim {
 			return
 		}
 		if ref := *claimRef(statements, to); !slices.ContainsFunc(out[i].About, func(a api.ThesisAbout) bool { return a.Claim == ref }) {
-			out[i].About = append(out[i].About, api.ThesisAbout{Claim: ref, Side: side})
+			out[i].About = append(out[i].About, api.ThesisAbout{Claim: ref, Side: side, Assumed: onlyTrue(assumed)})
 		}
 	}
 	concludes := map[string]string{}
 	for _, inf := range snap.Inferences {
 		if kept(inf.Status) {
 			concludes[inf.ID] = made.find(inf.ConclusionID)
-			for _, p := range inf.Premises {
-				about(made.find(p), concludes[inf.ID], api.FOR)
+			from := inf.Given()
+			for _, p := range from {
+				about(made.find(p), concludes[inf.ID], api.FOR, false)
+			}
+			for _, p := range inf.Assumed { // it is read with the reason that needs it
+				if len(from) > 0 {
+					about(made.find(p), made.find(from[0]), api.FOR, true)
+				}
 			}
 		}
 	}
@@ -239,7 +245,7 @@ func (s *Server) thesesOf(ctx context.Context, d db.Debate) ([]api.ThesisThread,
 			n := number[i]
 			o.Step = &n
 		}
-		about(from, to, api.AGAINST)
+		about(from, to, api.AGAINST, false)
 		if objections[c.ID] = o; !c.Answered {
 			if i, ok := at[to]; ok {
 				out[i].Objections = append(out[i].Objections, o)

@@ -336,6 +336,11 @@ paths:
                   maxItems: 8
                   items: {$ref: '#/components/schemas/FactCheckReply'}
                   description: 'FOR, AGAINST and CAMP only: what this side makes of facts that were checked. It answers each once'
+                exclusions:
+                  type: array
+                  maxItems: 15
+                  items: {$ref: '#/components/schemas/LLMAnswerRelation'}
+                  description: 'MODERATOR only, in its last turn: whether two answers of the debate can both be right. The last word on a pair replaces the former one'
                 done: {type: boolean, description: 'MODERATOR only: the exchange has nothing more to bring. Each side has a last word, then the moderator sums up'}
       responses:
         '200':
@@ -4373,6 +4378,7 @@ components:
         id: {type: string, format: uuid}
         scheme: {type: string}
         premises: {type: array, items: {type: string, format: uuid}}
+        assumes: {type: array, items: {type: string, format: uuid}, description: 'What its author takes for granted, without which it would not hold. Not among `premises`'}
         conclusion: {type: string, format: uuid}
         reviewed: {type: boolean, description: Somebody else than its author found it well formed}
     LLMObjection:
@@ -4466,6 +4472,7 @@ components:
       properties:
         claim: {$ref: '#/components/schemas/ClaimRef'}
         side: {$ref: '#/components/schemas/Side'}
+        assumed: {type: boolean, description: 'It is what this claim takes for granted, not a reason for it'}
     ThesisStep:
       type: object
       required: [objection, words, text, person, created_at]
@@ -4550,6 +4557,13 @@ components:
         concept: {type: string, minLength: 2, maxLength: 60, description: 'The concept to add with this meaning (MEANING without a target)'}
         text: {type: string, minLength: 3, maxLength: 500, description: 'One claim, in the language of the debate'}
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
+        assumes:
+          type: string
+          minLength: 3
+          maxLength: 500
+          description: |
+            With a REASON, in a debate of models: one claim that this reason takes for granted, without which it would not back its
+            target. It becomes a second premise, that others can object to: once it is refuted, the reason no longer counts.
         step: {$ref: '#/components/schemas/LLMStepCreate'}
         turn: {type: integer, description: 'In an exchange, the number of the turn that this is written for: refused once it is over'}
         quotes:
@@ -4558,6 +4572,14 @@ components:
           items: {$ref: '#/components/schemas/AgentQuote'}
           description: 'In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word'
         issues: {type: array, maxItems: 2, items: {type: string, format: uuid}, description: 'In an exchange between camps, the issues that this claim bears on'}
+    LLMAnswerRelation:
+      type: object
+      required: [first, second, exclusive, reason]
+      properties:
+        first: {type: string, format: uuid}
+        second: {type: string, format: uuid}
+        exclusive: {type: boolean, description: They cannot both be right}
+        reason: {type: string, minLength: 3, maxLength: 500}
     LLMStepCreate:
       type: object
       description: |
@@ -5625,11 +5647,24 @@ components:
         state: {$ref: '#/components/schemas/MoveState'}
     DebateSupport:
       type: object
-      required: [answers, open_questions, awaiting_review]
+      required: [answers, relations, open_questions, awaiting_review]
       properties:
+        relations:
+          type: array
+          description: What moderators said of two of these answers. Nothing checks it, and no status is worked out from it
+          items: {$ref: '#/components/schemas/AnswerRelation'}
         answers: {type: array, items: {$ref: '#/components/schemas/AnswerSupport'}}
         open_questions: {type: integer, description: Critical questions without an answer}
         awaiting_review: {type: integer, description: Arguments and objections that do not count yet}
+    AnswerRelation:
+      type: object
+      required: [first, second, exclusive, reason, model]
+      properties:
+        first: {type: string, format: uuid}
+        second: {type: string, format: uuid}
+        exclusive: {type: boolean, description: They cannot both be right}
+        reason: {type: string}
+        model: {type: string, description: The model that said so}
     AnswerSupport:
       type: object
       required: [statement_id, standing, claims, links, pivots, searched]
@@ -5665,6 +5700,7 @@ components:
           description: UNDERCUT objects to the reasoning that starts from the claim, not to the claim
         from: {type: string, format: uuid}
         to: {type: string, format: uuid}
+        assumed: {type: boolean, description: The argument takes it for granted (REASON only)}
     AnswerStanding:
       type: string
       enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]
@@ -6600,6 +6636,7 @@ components:
         type: {type: string, enum: [HAS_PREMISE, HAS_CONCLUSION, REBUT, UNDERCUT, UNDERMINE, HAS_QC, ANSWERS, CITES, DUPLICATE_OF, REFINES]}
         status: {type: string}
         scheme: {type: string, description: Type of the premise when it is not that of its argument (HAS_PREMISE only)}
+        assumed: {type: boolean, description: The argument takes it for granted (HAS_PREMISE only)}
         created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE), or said that two claims are the same (DUPLICATE_OF)'}
         former: {type: string, description: 'What the target said when this was written, if it was reworded since (HAS_CONCLUSION and objections)'}
         rationale: {type: string, description: 'Why it is an objection, in the words of its author (objections only)'}

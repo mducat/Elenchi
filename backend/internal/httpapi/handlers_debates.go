@@ -18,6 +18,7 @@ import (
 	"elenchi/internal/i18n"
 	"elenchi/internal/notify"
 	"elenchi/internal/pg"
+	"elenchi/internal/snapshot"
 	"elenchi/internal/store"
 	"elenchi/internal/summary"
 	"elenchi/internal/words"
@@ -639,7 +640,7 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	}
 	for _, p := range prems {
 		addEdge(api.GraphEdge{Id: "p:" + p.InferenceID.String() + ":" + p.StatementID.String(), Source: cur(p.StatementID), Target: p.InferenceID.String(), Type: api.GraphEdgeTypeHASPREMISE,
-			Scheme: pg.StrPtr(p.Scheme)})
+			Scheme: pg.StrPtr(p.Scheme), Assumed: onlyTrue(p.PremiseRole == snapshot.RoleAssumption)})
 	}
 	for _, c := range cqs {
 		if !unanswered && !c.AnswerStatementID.Valid {

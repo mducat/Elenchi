@@ -47,7 +47,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `acceptances.svelte.ts`, `components/AcceptButton.svelte` | What the reader accepts: claims, and arguments with their claims |
 | `components/Position.svelte` | On `/accepted`: starting points, oppositions to settle, coherent groups to name and to show |
 | `routes/debates/[id]/positions` | The groups that people show in a debate, against what the reader accepts |
-| `routes/debates/[id]/support`, `supportTree.ts` | What each answer rests on, as a tree: the points that carry it, and what becomes of it if some are refuted. The server works out every state |
+| `routes/debates/[id]/support`, `supportTree.ts` | What each answer rests on, as a tree: the points that carry it, and what becomes of it if some are refuted. The server works out every state. Below it, which answers exclude each other, as the moderator says |
 | `theses.ts`, `components/ThesisThreads.svelte`, `ThesisLanes.svelte` | Theses that go on by steps: one from its start to now in the Arguments tab, two face to face in the graph view. A camp is whoever wrote the thesis, however many there are |
 | `camps.ts`, `components/Camps.svelte` | The camps of a debate: two at a time, the table of what sets them apart after any turn, what each granted, and having one more join |
 | `components/Connector.svelte`, `agents.svelte.ts` | Linking the connector that runs agents, and knowing whether one is open |

@@ -27,7 +27,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `handlers_concepts.go` | What the words of a debate mean, in which sense its claims take them, and the step that comes before the arguments |
 | `handlers_wordings.go` | Clearer words for the question of a debate or for an answer: who may change them, what others and moderators propose, and the former ones |
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
-| `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
+| `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, which answers exclude each other in the words of the moderator (`answer_relation`), when to stop. They run outside, with `scripts/agents.py` |
 | `documents.go` | The files that a group links to a private debate and what claims quote from them, for its members only: see [PLATFORM.md](../PLATFORM.md). `internal/documents` reads the files |
 | `documents_pages.go` | A public page of the web that a member copies there, fetched by `internal/webpage`, which reaches public addresses only |
 | `documents_agents.go` | What agents read of these files in their turn: the outline, some passages, and formulas over the cells, all of it noted for the members of the group. It also checks the words that an agent quotes |

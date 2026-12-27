@@ -1,7 +1,7 @@
 // What an answer rests on, laid out as a tree: each claim under the one it backs or disputes.
 import type { AnswerSupport, SupportClaim } from './types';
 
-export type SupportRole = 'answer' | 'reason' | 'objection' | 'reply' | 'undercut';
+export type SupportRole = 'answer' | 'reason' | 'assumption' | 'objection' | 'reply' | 'undercut';
 export interface SupportNode {
 	/** Where it is in the tree: a claim can be in several places. */
 	key: string; claim: SupportClaim; role: SupportRole;
@@ -25,7 +25,7 @@ export function supportTree(a: AnswerSupport): SupportNode {
 			key, claim: claims.get(id)!, role, needs, again: again && under.has(id),
 			children: again ? [] : (under.get(id) ?? []).map((l) => {
 				const child = `${key}/${l.id}:${l.from}`;
-				if (l.kind === 'REASON') return read(l.from, child, 'reason', speaksFor, premises.get(l.id)!.length - 1);
+				if (l.kind === 'REASON') return read(l.from, child, l.assumed ? 'assumption' : 'reason', speaksFor, premises.get(l.id)!.length - 1);
 				return read(l.from, child, !speaksFor ? 'reply' : l.kind === 'UNDERCUT' ? 'undercut' : 'objection', !speaksFor, 0);
 			})
 		};

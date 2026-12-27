@@ -35,11 +35,15 @@ func Compare(lex *lexicon.Lexicon, before, after string) []Shift {
 		return nil // another claim: comparing their words would mean nothing
 	}
 	var out []Shift
-	if now := b.conditions(); len(now) > 0 && len(a.conditions()) == 0 {
+	if now := b.conditions(); len(now) > 0 && len(a.conditions()) == 0 && !a.supposes() {
 		out = append(out, Shift{Condition, b.quote(now[0])})
 	}
 	if now := b.concessions(); len(now) > 0 && len(a.concessions()) == 0 {
-		out = append(out, Shift{Concession, b.quote(now[0])})
+		words := b.quote(now[0])
+		if b.words[now[0]].said == "mais" {
+			words = b.around(now[0]) // the limit is as often what comes before
+		}
+		out = append(out, Shift{Concession, words})
 	}
 	return out
 }
@@ -121,9 +125,6 @@ func set(s string) map[string]bool {
 
 var (
 	grammar = set("les des une aux par pour sur sous dans avec sans que qui quoi dont mais donc car comme est sont être était ont avait avoir fait faire faut plus moins très bien tout tous toute toutes son ses leur leurs cet cette ces celui celle ceux celles elle elles ils lui eux même aussi ainsi alors encore déjà pas peu surtout souvent parfois presque peut peuvent pourrait pourraient pouvoir entre vers chez lors quand tant ici non oui toujours jamais seul seule seuls seules")
-	// What can come after "si" when it opens a condition: "si le taux", not "si rentable".
-	opens = set("le la les un une des du de il elle ils elles on ce cet cette ces cela ça son sa ses leur leurs notre nos votre vos je tu nous vous chaque aucun aucune nul tout tous toute toutes rien personne plusieurs certains certaines celui celle ceux celles deux trois se")
-	asks  = set("savoir demander ignorer vérifier dire examiner déterminer voir décider déduire montrer indiquer établir")
 )
 
 // is tells whether the words from i on are those of a phrase. "*" stands for one or two words, or none.
@@ -169,39 +170,25 @@ func (t *text) before(i int, said string) bool { return i > 0 && t.words[i-1].sa
 
 var conditionWords = []string{"à condition que|de", "à la condition que|de", "à moins que|de", "sous réserve", "sous condition|conditions", "pourvu que", "sauf", "hormis"}
 
+// supposes tells whether a text has a "si" of any kind. What follows is a condition only about half the time, so it is
+// never shown as one, but a claim that had it may have had its condition already.
+func (t *text) supposes() bool {
+	return slices.ContainsFunc(t.words, func(w word) bool {
+		return w.said == "si" || w.said == "se" && !strings.HasPrefix(strings.ToLower(t.raw[w.start:w.end]), "se")
+	})
+}
+
 // conditions gives where each condition of a text starts.
 func (t *text) conditions() []int {
 	var out []int
 	for i, w := range t.words {
-		if w.said == "si" && i+1 < len(t.words) {
-			next := t.words[i+1]
-			first, _ := utf8.DecodeRuneInString(t.raw[next.start:])
-			name := unicode.IsUpper(first)
-			asked := false
-			for _, x := range t.words[max(0, i-3):i] {
-				asked = asked || slices.ContainsFunc(x.lemmas, func(l string) bool { return asks[l] })
-			}
-			if (opens[next.said] || name) && !asked && t.limits(i) {
-				out = append(out, i)
-			}
-		} else if w.said == "se" && t.limits(i) && t.raw[w.start:w.end] != "se" && i+1 < len(t.words) && (t.words[i+1].said == "il" || t.words[i+1].said == "ils") {
-			out = append(out, i) // "s'il"
-		} else if _, ok := t.any(i, conditionWords); ok && !t.before(i, "en") {
+		if _, ok := t.any(i, conditionWords); ok && !t.before(i, "en") {
 			out = append(out, i)
 		} else if w.said == "que" && i+2 < len(t.words) && t.words[i+1].said == "en" && t.words[i+2].gerund && t.negated(i, 8) {
 			out = append(out, i+1) // "ne tiendra qu'en renégociant"
 		}
 	}
 	return out
-}
-
-// limits tells whether the "si" at i limits what comes before it: "X si Y". In "si Y, X", Y is more often
-// a case to reason about than a condition for the claim.
-func (t *text) limits(i int) bool {
-	if i > 0 && t.words[i-1].said == "," {
-		i--
-	}
-	return i > 0 && !t.words[i-1].stop && !slices.Contains([]string{"même", "comme", "mais", "et", "or", "car", "que"}, t.words[i-1].said)
 }
 
 var concessionWords = []string{"même si|se", "bien que", "quoique", "certes", "sans * =garantir", "sans * =prouver", "sans * =suffire",
@@ -281,4 +268,17 @@ func (t *text) quote(i int) string {
 		s += " …"
 	}
 	return s
+}
+
+// around gives the whole sentence, or the part of it between colons or semicolons, that the word at i is in.
+func (t *text) around(i int) string {
+	ends := func(w word) bool { return w.stop && w.said != "," && w.said != "(" && w.said != ")" }
+	from, to := i, i
+	for from > 0 && !ends(t.words[from-1]) {
+		from--
+	}
+	for to < len(t.words) && !ends(t.words[to]) {
+		to++
+	}
+	return t.raw[t.words[from].start:t.words[to-1].end]
 }

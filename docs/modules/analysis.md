@@ -37,7 +37,7 @@ dictionary.
 | `shift` | Two wordings of a claim → how it moved |
 | `question` | A question → the answers it names |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
-| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers`, `Shifts` |
+| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers`, `Shifts`, `ReadWords` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -190,9 +190,10 @@ definitions; the senses were checked by reading the list of forms, not every sen
 between agents show it beside each step (`readShifts` in `httpapi/steps.go`), always with the words of
 the thesis. It is a reading to check and changes no result.
 
-- **Sets a condition**: "si …" after the claim, "sauf si", "à condition que", "pourvu que", "ne … qu'en …", when the
-  former wording had none. "Si A, B" is left out: A is more often a case to reason about.
-- **Admits a limit**: "même si", "bien que", "mais …", "sans garantir", "reste à …", when the former wording had none.
+- **Sets a condition**: "sauf si", "à condition que", "pourvu que", "à moins que", "ne … qu'en …", when the former
+  wording had none, and no "si" either.
+- **Admits a limit**: "même si", "bien que", "sans garantir", "reste à …", when the former wording had none. "X, mais Y" is
+  shown whole, since the limit is as often X as Y.
 
 Read on real debates between agents, whose texts are not in this repository. Each set was read once by the
 author of the rules, after the rules were written; the rules then changed with it.
@@ -203,9 +204,11 @@ author of the rules, after the rules were written; the rules then changed with i
 | Mind and democracy, 99 rewordings | 21 of 23 | 7 of 11 | 0 of 2 |
 | Mind, 79 rewordings, with the final rules | 11 of 12 | none found | left out |
 
-- **Limits are right nine times out of ten.**
-- **Conditions are less sure**: "tant que" was dropped after the second set, and "si" after verbs like "déduire". With
-  these changes 5 of the 6 left there are right, but no new text has confirmed it.
+- **Limits are right nine times out of ten.** On three debates read later by another reader, 16 of 16 were. But only
+  "mais Y" was shown then, and in 11 of 13 the camp admitted X. Hence the whole sentence.
+- **"Si" is no longer read as a condition.** On the same three debates, conditions were right 6 times out of 11: 18 of 32
+  with those above. The other words, 10 times in fourteen debates, all looked right to the author of the rules, but no new
+  text has confirmed it.
 - **Saying less or more is not shown.** "Prouve" becoming "suggère", "peut", "surtout", "toujours" were tried
   and were nearly always wrong: when these words come or go, the rest of the sentence changes too. Agents hardly ever
   harden a thesis either.
@@ -221,22 +224,15 @@ agents it does not work, so nothing is displayed:
 - Pairs that share most words while one of them says "ne", "sans" or "aucun" were read too, the 60 closest of six debates:
   none was a contradiction. A camp mostly takes up what it granted, with a limit.
 
-## What links a reason to its claim
+## What links a reason to its claim: tried, not shown
 
-`Unlinked` tells that a claim and its reasons share no notion: no word of the same family, no notion that is a
-kind or a part of the other, no link in the definitions. The debate then asks what links them, under the argument
-(`GET /debates/{id}/argument-hints`). It is a question, and changes no result.
+The idea was to ask what links a claim and its reasons when they share no notion: no word of the same family, no notion
+that is a kind or a part of the other, no link in the definitions. It was shown for a short while, then taken out:
 
-| Arguments of fourteen debates between agents | No notion in common |
-|---|---|
-| The 188 real arguments | 11 (6 %) |
-| The same reasons under another claim of the same debate | 39 (21 %) |
-| The same reasons under a claim of another debate | 107 (57 %) |
-
-- Of the 11, read by the author of the rules, 7 do leave something unsaid. The others need knowledge that the dictionary
-  lacks: forbidding to buy a competitor is antitrust law.
-- **Silence proves nothing**: four reasons in five placed under the wrong claim of their debate go unnoticed.
-- In the two test debates between people, 1 argument of 19 is noticed.
+- 11 of the 188 arguments of fourteen debates were noticed, and only 7 did leave something unsaid. On three other
+  debates, 1 was, wrongly: paying for care teams in villages does help make country practice attractive.
+- It takes knowledge that the dictionary lacks: forbidding to buy a competitor is antitrust law.
+- Four reasons in five put under a wrong claim of their debate went unnoticed.
 
 ## Arguments from a real case
 
@@ -247,13 +243,33 @@ does the case hold here too, and do others say otherwise?
 - Six debates about policies, which the rules were written on: 85 of 836 claims, all right. 18 of them are reasons of an
   argument.
 - Eight debates about philosophy and democracy, 1,042 claims: 25 at first, 23 of them wrong ("Dans l'expérience", "Qui a").
-  Once corrected, 2, both right, and about 3 missed. It was never measured on policy texts that the rules had not seen.
+  Once corrected, 2, both right, and about 3 missed.
+- On three debates read later by another reader, the 4 questions were right, but 2 cases were missed: "Au pays de Galles",
+  and a country named after a few words ("À ma connaissance, l'Allemagne limite…"). Both forms are now read, from a list
+  of countries. France is not in it: most of these debates are about France.
 - An objection from a case gets no question: one counterexample may be enough.
 
 Other types of argument were tried and are not guessed:
 
 - **Analogy**: "comme" is in 80 of 1,124 texts, and only about 8 are analogies. Words do not tell them apart.
 - **Authority**: none in these texts, so nothing could be measured.
+
+## A word taken in two senses
+
+Two sides that each defined a word, and answer each other with it, may not be talking about the same thing. The Concepts
+tab then shows the exchanges and asks (`likely_clashes`, in `handlers_concepts.go`). Each claim is taken to use the word
+as its author defined it, unless somebody said in which sense. An author with several definitions is left out, since any
+of them may be meant. For a debate of models, the author is the camp. The analysis only tells which claims use the word.
+
+On fourteen real debates between agents, with their definitions put together by hand under the word that they define:
+
+- 10 times, two or three camps defined a word each in its own way. In 4 of them, exchanges between those camps use
+  the word: 20 of about 1,220 objections.
+- Read by the author of the rules, the difference of sense plays a part in about 12 of the 20: 5 of 6 on "sacrifier", 6 of
+  8 on "esprit", 1 of 5 on "physique", 0 of 1 on "concentration". So the page asks a question, and claims no
+  misunderstanding.
+- **Only written definitions count.** A word that a side uses in its own sense without ever defining it is not seen, and two
+  concepts with different names are never put together.
 
 ## Deducing new statements (trial)
 
@@ -321,6 +337,17 @@ frontend). It adds links that follow from the effects of actions (`vocabulary/li
 `GET /vocabulary/origin?key=` follows a definition down to the basic notions
 (`vocabulary/origin.go`, shown at `/dictionary/origin`). The API loads the word
 lexicon, about 75 MB, at the first request.
+
+The pages of ideas (`backend/internal/httpapi/ideas.go`) use what `expressions.go` and `places.go` read in a claim:
+
+- `Expressions`: a noun with its adjective, or with the noun that completes it ("fonds public", "droit de vote"), under a key
+  that all its forms share. Vague words ("grand", "seul", "cas") make none. One found in two debates can get a page.
+- `Names`, `Starts`: whether a text uses a name, with its words in their order, in any form, and two others between them at most: "un
+  impôt annuel sur les très grandes fortunes" uses "impôt sur la fortune". Two names that start at the same word call the same thing.
+- `SameQuestion`: two issues that differ by one word, neither a verb, a name nor a number, and deny as much. They are read as one.
+- `Places`: the countries, regions and cities cited, by their name or adjective, from a closed list.
+
+Limits: French only; other wordings of an idea ("taxer les grandes fortunes") are not found unless somebody adds them as names.
 
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
 French post with the statements of the debate. Same or more specific claims are proposed as

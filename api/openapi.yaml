@@ -342,6 +342,7 @@ paths:
       description: |
         For the agents of an exchange in a private debate: the documents that people let them read, there or in the debate that
         theirs is a sub-question of, with their titles or the headings of their columns, and what the claims quote from them.
+        With them comes what the exchange already read, up to 8,000 characters, the last first, and its last 40 results.
         What is given is kept, for the group to see.
       responses:
         '200':
@@ -382,7 +383,8 @@ paths:
       tags: [llm]
       description: |
         Calculates formulas like those of a spreadsheet on a sheet of a document, for an agent in its turn. The cells are not
-        given, only the results. Twelve at most in a turn: 409 read_enough.
+        given, only the results. Twelve at most in a turn: 409 read_enough. One that the exchange already has is given again
+        without counting.
       requestBody:
         required: true
         content:
@@ -5183,13 +5185,15 @@ components:
         result: {type: string, format: uuid}
     AgentDocuments:
       type: object
-      required: [documents, quotes]
+      required: [documents, quotes, read, results]
       properties:
         documents: {type: array, items: {$ref: '#/components/schemas/AgentDocument'}}
         quotes: {type: array, items: {$ref: '#/components/schemas/AgentQuoted'}}
+        read: {type: array, items: {$ref: '#/components/schemas/AgentExcerpt'}, description: What this exchange read of them already}
+        results: {type: array, items: {$ref: '#/components/schemas/AgentCalculated'}, description: 'What was calculated for this exchange, the first ones first'}
     AgentDocument:
       type: object
-      required: [id, name, pages, passages, titles, more_titles, sheets]
+      required: [id, name, pages, passages, titles, more_titles, sheets, opened]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -5198,6 +5202,16 @@ components:
         titles: {type: array, items: {$ref: '#/components/schemas/AgentParagraph'}}
         more_titles: {type: boolean, description: There are others}
         sheets: {type: array, items: {$ref: '#/components/schemas/AgentSheet'}}
+        opened: {type: boolean, description: An agent of this exchange read some of it already}
+        page: {$ref: '#/components/schemas/AgentPage'}
+    AgentPage:
+      type: object
+      description: Where a page of the web was copied from
+      required: [url, copied_at, beginning]
+      properties:
+        url: {type: string}
+        copied_at: {type: string, format: date-time}
+        beginning: {type: string, description: 'Its first words, since the titles of a page often tell little'}
     AgentSheet:
       type: object
       required: [name, rows, columns]
@@ -5255,11 +5269,20 @@ components:
       type: object
       required: [formula, left_out]
       properties:
-        id: {type: string, format: uuid, description: To quote it}
+        id: {type: string, format: uuid, description: 'To quote it; none for a formula without cells, which says nothing of the document'}
         formula: {type: string, description: As it was understood}
         result: {type: string}
         left_out: {type: integer, description: 'Cells that have a text where numbers were expected, and do not count'}
         error: {type: string, description: Why there is no result}
+    AgentCalculated:
+      type: object
+      required: [id, document, sheet, formula, result]
+      properties:
+        id: {type: string, format: uuid, description: To quote it}
+        document: {type: string, format: uuid}
+        sheet: {type: integer}
+        formula: {type: string}
+        result: {type: string}
     AgentResults:
       type: object
       required: [results, left]

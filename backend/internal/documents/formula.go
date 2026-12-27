@@ -102,7 +102,7 @@ func tokens(s string) ([]formulaToken, error) {
 // A Formula is one that was read, and can be calculated from the rows that it needs.
 type Formula struct {
 	tokens []formulaToken
-	Cells  Range // the block that holds all of them
+	Cells  Range // the block that holds all of them, or none when it only has numbers
 }
 
 // ReadFormula understands a formula that is about a sheet of this size.
@@ -127,9 +127,6 @@ func ReadFormula(s string, rows, columns int) (Formula, error) {
 			f.Cells = t.cells
 		}
 		f.Cells = Range{min(f.Cells.Column, t.cells.Column), min(f.Cells.Row, t.cells.Row), max(f.Cells.LastColumn, t.cells.LastColumn), max(f.Cells.LastRow, t.cells.LastRow)}
-	}
-	if f.Cells == (Range{}) {
-		return Formula{}, wrong("a formula reads at least one cell")
 	}
 	return f, nil
 }

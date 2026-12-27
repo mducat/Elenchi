@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,6 +27,15 @@ func devServerWith(t *testing.T, adjust func(*config.Config)) http.Handler {
 	})
 }
 
+// oneConnection has a server work with a single connection to the database: what asks for a second one inside a transaction
+// then waits for ever, as it would with a few connections and enough readers.
+func oneConnection(dbURL string) string {
+	if strings.Contains(dbURL, "?") {
+		return dbURL + "&pool_max_conns=1"
+	}
+	return dbURL + "?pool_max_conns=1"
+}
+
 // devServerOf lets a test adjust the server itself.
 func devServerOf(t *testing.T, adjust func(*Server)) http.Handler {
 	dbURL := os.Getenv("ELENCHI_TEST_DATABASE_URL")
@@ -36,7 +46,7 @@ func devServerOf(t *testing.T, adjust func(*Server)) http.Handler {
 	if _, err := migrations.Apply(ctx, dbURL); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(ctx, dbURL, false)
+	st, err := store.Open(ctx, oneConnection(dbURL), false)
 	if err != nil {
 		t.Fatal(err)
 	}

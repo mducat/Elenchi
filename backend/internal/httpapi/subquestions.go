@@ -357,7 +357,7 @@ func (s *Server) familyOf(ctx context.Context, q *db.Queries, d db.Debate) (fami
 		f.key, f.runs = rows[0].LlmExchange.KeyID, f.runs || signedIn && rows[0].UserID == u.ID
 	}
 	if d.Visibility != "PUBLIC" && signedIn {
-		a, err := s.accessTo(ctx, d.ID)
+		a, err := accessWith(ctx, q, d.ID)
 		if err != nil {
 			return f, err
 		}

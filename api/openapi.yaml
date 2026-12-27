@@ -268,6 +268,12 @@ paths:
                   maxItems: 6
                   items: {type: string, minLength: 1, maxLength: 150}
                   description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
+                prediction:
+                  $ref: '#/components/schemas/NewPrediction'
+                  description: 'MODERATOR only, when `may_predict` is set: a figure that will tell later which side was right'
+                forecast:
+                  $ref: '#/components/schemas/TurnForecast'
+                  description: 'What a side expects of the figure given in `prediction`'
                 asks:
                   type: array
                   maxItems: 3
@@ -5510,6 +5516,10 @@ components:
         aside: {$ref: '#/components/schemas/LLMAside'}
         private: {type: boolean, description: 'The debate is private: nothing in it is looked up online, and its agents may read some of its documents'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
+        may_predict: {type: boolean, description: 'For its agents: the moderator may name a figure on which the sides expect different things'}
+        prediction:
+          $ref: '#/components/schemas/Prediction'
+          description: 'For its agents: the one of which the side whose turn it is did not say yet what it expects'
         may_open: {type: boolean, description: 'For its agents: the moderator may open a sub-question in this turn'}
         opens_questions: {type: boolean, description: Its moderator may open one sub-question by itself}
         updates_after: {type: integer, description: 'Once that many turns were over, its summary was brought up to date with the sub-questions: each side has one turn, then the moderator'}
@@ -6302,6 +6312,13 @@ components:
         why: {type: string, minLength: 3, maxLength: 1000}
         said_on: {type: string, format: date, description: 'For a prediction about the past: when it was published, and where'}
         said_url: {type: string, maxLength: 2000}
+    TurnForecast:
+      type: object
+      required: [why]
+      properties:
+        low: {type: number, format: double}
+        high: {type: number, format: double}
+        why: {type: string, minLength: 3, maxLength: 1000}
     PredictionWords:
       type: object
       required: [text]

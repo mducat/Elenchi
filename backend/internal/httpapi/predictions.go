@@ -62,6 +62,17 @@ func predictionsOf(ctx context.Context, q *db.Queries, debate uuid.UUID) ([]pred
 	return out, err
 }
 
+// wrongForecast tells what is missing in a forecast, whoever makes it.
+func wrongForecast(f db.SetForecastParams) error {
+	switch {
+	case f.Side == "" || !enough(f.Why.String):
+		return errBadRequest("text_required", "say which side forecasts this, and why")
+	case !f.Low.Valid && !f.High.Valid || f.Low.Valid && f.High.Valid && f.Low.Float64 > f.High.Float64:
+		return errBadRequest("threshold_required", "say what the figure will be at least, at most, or both in order")
+	}
+	return nil
+}
+
 // today is the day it is, in UTC like every date here.
 func today() time.Time { return time.Now().UTC().Truncate(24 * time.Hour) }
 
@@ -420,11 +431,8 @@ func (s *Server) SetForecast(ctx context.Context, req api.SetForecastRequestObje
 	if f.SaidUrl, err = pageOf(b.SaidUrl); err != nil {
 		return nil, err
 	}
-	switch {
-	case f.Side == "" || !enough(b.Why):
-		return nil, errBadRequest("text_required", "say which side forecasts this, and why")
-	case b.Low == nil && b.High == nil || b.Low != nil && b.High != nil && *b.Low > *b.High:
-		return nil, errBadRequest("threshold_required", "say what the figure will be at least, at most, or both in order")
+	if err := wrongForecast(f); err != nil {
+		return nil, err
 	}
 	out, err := s.onPredictions(ctx, req.DebateId, &req.PredictionId, func(q *db.Queries, p prediction, may predictionRights) error {
 		if p.Prediction.SealedAt.Valid {

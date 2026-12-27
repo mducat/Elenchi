@@ -190,7 +190,7 @@ func (q *Queries) CountWrittenByOthers(ctx context.Context, arg CountWrittenByOt
 
 const countWrittenSinceTurn = `-- name: CountWrittenSinceTurn :one
 SELECT count(*) FROM llm_proposal p
-WHERE p.key_id = $1 AND p.role = $3::text AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity')
+WHERE p.key_id = $1 AND p.role = $3::text AND p.gap <> 'ASSUMPTION' AND p.created_at > COALESCE((SELECT max(t.created_at) FROM llm_turn t WHERE t.exchange_id = $2), '-infinity')
 `
 
 type CountWrittenSinceTurnParams struct {
@@ -199,7 +199,7 @@ type CountWrittenSinceTurnParams struct {
 	Role       string    `json:"role"`
 }
 
-// What the agent whose turn it is has published, without the answer of a camp that joined meanwhile.
+// What the agent whose turn it is has published, without the answer of a camp that joined meanwhile, nor what it takes for granted.
 func (q *Queries) CountWrittenSinceTurn(ctx context.Context, arg CountWrittenSinceTurnParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countWrittenSinceTurn, arg.KeyID, arg.ExchangeID, arg.Role)
 	var count int64
@@ -395,6 +395,46 @@ func (q *Queries) LeaveSeatsByUser(ctx context.Context, userID uuid.UUID) ([]uui
 			return nil, err
 		}
 		items = append(items, debate_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnswerRelations = `-- name: ListAnswerRelations :many
+SELECT r.first_id, r.second_id, r.exclusive, r.reason, k.model FROM answer_relation r
+JOIN llm_exchange x ON x.id = r.exchange_id JOIN llm_key k ON k.id = x.key_id
+WHERE r.debate_id = $1 ORDER BY r.created_at, r.first_id, r.second_id
+`
+
+type ListAnswerRelationsRow struct {
+	FirstID   uuid.UUID `json:"first_id"`
+	SecondID  uuid.UUID `json:"second_id"`
+	Exclusive bool      `json:"exclusive"`
+	Reason    string    `json:"reason"`
+	Model     string    `json:"model"`
+}
+
+func (q *Queries) ListAnswerRelations(ctx context.Context, debateID uuid.UUID) ([]ListAnswerRelationsRow, error) {
+	rows, err := q.db.Query(ctx, listAnswerRelations, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnswerRelationsRow{}
+	for rows.Next() {
+		var i ListAnswerRelationsRow
+		if err := rows.Scan(
+			&i.FirstID,
+			&i.SecondID,
+			&i.Exclusive,
+			&i.Reason,
+			&i.Model,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -697,6 +737,35 @@ func (q *Queries) ListSidesOfClaims(ctx context.Context, keyID uuid.UUID) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const relateAnswers = `-- name: RelateAnswers :exec
+INSERT INTO answer_relation (debate_id, first_id, second_id, exclusive, reason, exchange_id)
+VALUES ($1, LEAST($2::uuid, $3::uuid), GREATEST($2::uuid, $3::uuid),
+        $4, $5, $6)
+ON CONFLICT (debate_id, first_id, second_id) DO UPDATE
+SET exclusive = EXCLUDED.exclusive, reason = EXCLUDED.reason, exchange_id = EXCLUDED.exchange_id, created_at = EXCLUDED.created_at
+`
+
+type RelateAnswersParams struct {
+	DebateID   uuid.UUID `json:"debate_id"`
+	One        uuid.UUID `json:"one"`
+	Other      uuid.UUID `json:"other"`
+	Exclusive  bool      `json:"exclusive"`
+	Reason     string    `json:"reason"`
+	ExchangeID uuid.UUID `json:"exchange_id"`
+}
+
+func (q *Queries) RelateAnswers(ctx context.Context, arg RelateAnswersParams) error {
+	_, err := q.db.Exec(ctx, relateAnswers,
+		arg.DebateID,
+		arg.One,
+		arg.Other,
+		arg.Exclusive,
+		arg.Reason,
+		arg.ExchangeID,
+	)
+	return err
 }
 
 const setExchangeAnswer = `-- name: SetExchangeAnswer :exec

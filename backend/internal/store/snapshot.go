@@ -151,8 +151,12 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 	}
 	premisesOf := map[uuid.UUID][]string{}
 	schemesOf := map[uuid.UUID]map[string]string{}
+	assumedIn := map[uuid.UUID][]string{}
 	for _, p := range prems {
 		premisesOf[p.InferenceID] = append(premisesOf[p.InferenceID], cur(p.StatementID))
+		if p.PremiseRole == snapshot.RoleAssumption {
+			assumedIn[p.InferenceID] = append(assumedIn[p.InferenceID], cur(p.StatementID))
+		}
 		if p.Scheme.Valid {
 			if schemesOf[p.InferenceID] == nil {
 				schemesOf[p.InferenceID] = map[string]string{}
@@ -168,7 +172,7 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		si := snapshot.Inference{
 			ID: i.ID.String(), Scheme: i.Scheme, SchemeVersion: i.SchemeVersion,
 			Premises: premisesOf[i.ID], ConclusionID: cur(i.ConclusionID),
-			Status: status(i.ReviewStatus, append(premisesOf[i.ID], cur(i.ConclusionID))...), Values: valuesOf[i.ID], PremiseSchemes: schemesOf[i.ID],
+			Status: status(i.ReviewStatus, append(premisesOf[i.ID], cur(i.ConclusionID))...), Values: valuesOf[i.ID], PremiseSchemes: schemesOf[i.ID], Assumed: assumedIn[i.ID],
 		}
 		if i.WarrantID.Valid {
 			si.WarrantID = cur(i.WarrantID.UUID)

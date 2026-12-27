@@ -445,8 +445,13 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 	slices.SortStableFunc(out.Claims, func(a, b api.LLMClaim) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	for _, i := range snap.Inferences {
 		if kept(i.Status) {
-			out.Arguments = append(out.Arguments, api.LLMArgument{Id: uuid.MustParse(i.ID), Scheme: i.Scheme, Premises: parseIDs(i.Premises),
-				Conclusion: uuid.MustParse(i.ConclusionID), Reviewed: i.Status == "VALIDATED"})
+			a := api.LLMArgument{Id: uuid.MustParse(i.ID), Scheme: i.Scheme, Premises: parseIDs(i.Given()),
+				Conclusion: uuid.MustParse(i.ConclusionID), Reviewed: i.Status == "VALIDATED"}
+			if len(i.Assumed) > 0 {
+				assumed := parseIDs(i.Assumed)
+				a.Assumes = &assumed
+			}
+			out.Arguments = append(out.Arguments, a)
 		}
 	}
 	for _, c := range snap.Conflicts {
@@ -539,6 +544,12 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		return p, errBadRequest("step_is_a_reply", "only a REPLY, in a debate of models, is a step of a thesis")
 	}
 	among := modelsOnly(d)
+	assumes := ""
+	if b.Assumes != nil {
+		if assumes = strings.TrimSpace(*b.Assumes); len([]rune(assumes)) < minProposal || b.Kind != api.LLMGapKindREASON || !among {
+			return p, errBadRequest("reason_assumes", "only a REASON, in a debate of models, tells what it takes for granted")
+		}
+	}
 	turn, err := turnOf(ctx, q, key, d)
 	if err != nil {
 		return p, err
@@ -599,7 +610,7 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		if same && strings.EqualFold(x.LlmProposal.Text, text) {
 			return p, errConflict("already_proposed", "this was already proposed for this gap")
 		}
-		if x.LlmProposal.StatementID.Valid && x.LlmProposal.KeyID == key.ID {
+		if x.LlmProposal.StatementID.Valid && x.LlmProposal.KeyID == key.ID && x.LlmProposal.Gap != gapAssumption {
 			published++
 		}
 		if among || x.Refused || x.LlmProposal.StatementID.Valid || !same && x.LlmProposal.KeyID != key.ID {
@@ -663,8 +674,14 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	}
 	u := *by
 	var st db.Statement
-	if p, st, err = s.publish(ctx, q, d, u, p); err != nil {
+	var link api.LinkClaimToAnswer201JSONResponse
+	if p, st, link, err = s.publish(ctx, q, d, u, p); err != nil {
 		return p, err
+	}
+	if assumes != "" {
+		if err := assume(ctx, q, d, u, p, st, *link.InferenceId, assumes); err != nil {
+			return p, err
+		}
 	}
 	for _, c := range quoted {
 		c.StatementID = p.StatementID.UUID
@@ -690,14 +707,14 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 
 // publish puts what a model wrote in a debate of models, in the name of who answers for its key. Its
 // link counts at once: nobody else could review it there, and its review says so.
-func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.LlmProposal, db.Statement, error) {
+func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, p db.LlmProposal) (db.LlmProposal, db.Statement, api.LinkClaimToAnswer201JSONResponse, error) {
 	st, link, err := s.addProposal(ctx, q, d, u, p)
 	if err != nil {
-		return p, st, err
+		return p, st, link, err
 	}
 	p.StatementID = pg.UUID(st.CanonicalID.UUID)
 	if err := q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: p.StatementID}); err != nil {
-		return p, st, err
+		return p, st, link, err
 	}
 	why := "Published without a review, in a debate of language models."
 	if i18n.Parse(d.Language) == i18n.FR {
@@ -711,12 +728,57 @@ func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.A
 	case link.ConflictId != nil:
 		r.ConflictID, made = pg.UUIDPtr(link.ConflictId), proposal{kind: "conflict", id: *link.ConflictId}
 	default:
-		return p, st, nil
+		return p, st, link, nil
 	}
 	if err := q.CreateReview(ctx, r); err != nil {
-		return p, st, err
+		return p, st, link, err
 	}
-	return p, st, made.settle(ctx, q)
+	return p, st, link, made.settle(ctx, q)
+}
+
+// gapAssumption is what a model publishes along with a reason: no gap of the debate asks for it.
+const gapAssumption = "ASSUMPTION"
+
+// assume adds to a reason just published what its author takes for granted, in the name of the same model.
+func assume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, reason db.LlmProposal, from db.Statement, argument uuid.UUID, text string) error {
+	st, err := claimOf(ctx, q, d, u.ID, nil, &text, "")
+	if err != nil {
+		return err
+	}
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	// Neither the reason itself, nor what the reason is there to show.
+	find := argumentation.Finder(snap)
+	claim, shown := find(st.ID.String()), []string{find(from.ID.String())}
+	for _, i := range snap.Inferences {
+		if i.ID == argument.String() {
+			shown = append(shown, find(i.ConclusionID))
+		}
+	}
+	for at := 1; at < len(shown); at++ {
+		for _, i := range snap.Inferences {
+			if to := find(i.ConclusionID); kept(i.Status) && !slices.Contains(shown, to) && slices.ContainsFunc(i.Premises, func(p string) bool { return find(p) == shown[at] }) {
+				shown = append(shown, to)
+			}
+		}
+	}
+	if slices.Contains(shown, claim) {
+		return errUnprocessable("assumes_itself", "a reason cannot take for granted what it is there to show")
+	}
+	if err := aboutConcepts(ctx, q, d.ID, st.ID); err != nil {
+		return err
+	}
+	if err := q.AddPremise(ctx, db.AddPremiseParams{InferenceID: argument, StatementID: st.ID, PremiseRole: snapshot.RoleAssumption, Ordinal: 1}); err != nil {
+		return err
+	}
+	p, err := q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: reason.KeyID, Gap: gapAssumption,
+		TargetID: reason.StatementID, Text: text, Role: reason.Role, Camp: reason.Camp, AuthorID: reason.AuthorID})
+	if err != nil {
+		return err
+	}
+	return q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: pg.UUID(st.CanonicalID.UUID)})
 }
 
 // placeOf finds the gap that a proposal is for and the claim of the debate worded like it, if any.

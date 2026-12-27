@@ -163,7 +163,7 @@ func (s *Server) campAnswer(ctx context.Context, q *db.Queries, d db.Debate, tex
 	if err != nil {
 		return uuid.NullUUID{}, err
 	}
-	_, st, err := s.publish(ctx, q, d, u, p)
+	_, st, _, err := s.publish(ctx, q, d, u, p)
 	return st.CanonicalID, err
 }
 

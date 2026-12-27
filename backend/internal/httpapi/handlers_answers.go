@@ -140,6 +140,9 @@ func (s *Server) GetSupport(ctx context.Context, req api.GetSupportRequestObject
 	}
 	statements := snap.StatementByID()
 	out := api.DebateSupport{Answers: []api.AnswerSupport{}}
+	if out.Relations, err = answerRelations(ctx, s.Store.Q, d.ID, snap); err != nil {
+		return nil, err
+	}
 	for _, a := range found {
 		v := api.AnswerSupport{StatementId: uuid.MustParse(a.ID), Standing: api.AnswerStanding(a.Standing), Searched: a.Searched,
 			Claims: []api.SupportClaim{}, Links: []api.SupportLink{}, Pivots: [][]uuid.UUID{}}
@@ -153,7 +156,7 @@ func (s *Server) GetSupport(ctx context.Context, req api.GetSupportRequestObject
 		claim(a.ID)
 		for _, l := range a.Links {
 			claim(l.From)
-			v.Links = append(v.Links, api.SupportLink{Id: uuid.MustParse(l.ID), Kind: api.SupportLinkKind(l.Kind), From: uuid.MustParse(l.From), To: uuid.MustParse(l.To)})
+			v.Links = append(v.Links, api.SupportLink{Id: uuid.MustParse(l.ID), Kind: api.SupportLinkKind(l.Kind), From: uuid.MustParse(l.From), To: uuid.MustParse(l.To), Assumed: onlyTrue(l.Assumed)})
 		}
 		for _, group := range a.Pivots {
 			ids := make([]uuid.UUID, len(group))
@@ -180,6 +183,32 @@ func (s *Server) GetSupport(ctx context.Context, req api.GetSupportRequestObject
 		}
 	}
 	return api.GetSupport200JSONResponse(out), nil
+}
+
+// answerRelations gives what moderators said of two possible answers, as long as both are.
+func answerRelations(ctx context.Context, q *db.Queries, debate uuid.UUID, snap *snapshot.Snapshot) ([]api.AnswerRelation, error) {
+	out := []api.AnswerRelation{}
+	rows, err := q.ListAnswerRelations(ctx, debate)
+	if err != nil || len(rows) == 0 {
+		return out, err
+	}
+	statements, answers := snap.StatementByID(), argumentation.AnswerIDs(snap)
+	for _, r := range rows {
+		first, second := claimNow(pg.UUID(r.FirstID), snap), claimNow(pg.UUID(r.SecondID), snap)
+		readable := func(id string) bool { return slices.Contains(answers, id) && statements[id].Text != hiddenText(ctx) }
+		if first != second && readable(first) && readable(second) {
+			out = append(out, api.AnswerRelation{First: uuid.MustParse(first), Second: uuid.MustParse(second), Exclusive: r.Exclusive, Reason: r.Reason, Model: r.Model})
+		}
+	}
+	return out, nil
+}
+
+// onlyTrue leaves out what is false.
+func onlyTrue(b bool) *bool {
+	if !b {
+		return nil
+	}
+	return &b
 }
 
 // authorsOf gives the handle of who wrote each thing of a debate, unless their account is deleted.
@@ -530,6 +559,7 @@ func linked(snap *snapshot.Snapshot, claim, answer string, side api.Side) bool {
 		})
 	}
 	return slices.ContainsFunc(snap.Inferences, func(i snapshot.Inference) bool {
-		return kept(i.Status) && len(i.Premises) == 1 && find(i.Premises[0]) == claim && find(i.ConclusionID) == answer
+		from := i.Given()
+		return kept(i.Status) && len(from) == 1 && find(from[0]) == claim && find(i.ConclusionID) == answer
 	})
 }

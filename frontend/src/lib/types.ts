@@ -258,7 +258,7 @@ export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UU
 export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
 export interface Thesis {
-	id: UUID; text: string; first: string; model?: string; person: boolean; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
+	id: UUID; text: string; first: string; model?: string; person: boolean; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST'; /** What that claim takes for granted. */ assumed?: boolean }[];
 	/** `text`: what the thesis says from there on. `shifts`: how it moved from its last wording, read by rules. */
 	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
 	/** Those that wait for an answer. */
@@ -411,7 +411,7 @@ export interface GraphNode {
 }
 /** `former`: what the target said then, if it was reworded since. `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
 export interface GraphEdge {
-	id: string; source: string; target: string; type: string; status?: string; scheme?: string; former?: string;
+	id: string; source: string; target: string; type: string; status?: string; scheme?: string; assumed?: boolean; former?: string;
 	created_by?: UUID; rationale?: string; reviews?: Review[];
 }
 /** Two claims that the rules read as the same. `of` would stand for both. */
@@ -536,10 +536,12 @@ export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClai
 /** A claim that an answer rests on, or the answer. `status`: whether it stands. */
 export interface SupportClaim { id: UUID; text: string; status: 'ACCEPTED' | 'REJECTED' | 'UNDECIDED' }
 /** A reviewed link. The premises of one argument share its id. `UNDERCUT`: disputes the reasoning that starts from the claim. */
-export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID }
+export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean }
 /** What an answer rests on, itself first. `pivots`: the claims, alone or by two, that change its fate if refuted; `searched`: every group up to that size was tried. */
 export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; claims: SupportClaim[]; links: SupportLink[]; pivots: UUID[][]; searched: number }
-export interface DebateSupport { answers: AnswerSupport[]; open_questions: number; awaiting_review: number }
+/** What a moderator said of two answers: whether they can both be right. Nothing checks it. */
+export interface AnswerRelation { first: UUID; second: UUID; exclusive: boolean; reason: string; model: string }
+export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRelation[]; open_questions: number; awaiting_review: number }
 
 /** What people take a word to mean: a claim, with what is said of it and what follows from it. */
 export interface ConceptMeaning {

@@ -47,7 +47,14 @@
 	const ringed = $derived(new Set(now?.pivots.flat()));
 	const selected = $derived((claims.has(picked) && picked) || before?.pivots[0]?.[0] || before?.statement_id || '');
 	const partners = $derived([...new Set(now?.pivots.filter((p) => p.length > 1 && p.includes(selected)).flat())].filter((x) => x !== selected));
-	const standing = $derived(written?.answers.filter((a) => a.standing === 'ACCEPTED').length ?? 0);
+	const standing = $derived(written?.answers.filter((a) => a.standing === 'ACCEPTED').map((a) => a.statement_id) ?? []);
+	// What moderators said of the answers, two by two: of the one shown, then of those that stand together.
+	const related = $derived(written?.relations.filter((r) => [r.first, r.second].includes(before?.statement_id ?? '')).map((r) => ({
+		...r, other: written!.answers.find((a) => a.statement_id === (r.first === before!.statement_id ? r.second : r.first))
+	})).filter((r) => r.other) ?? []);
+	const together = $derived(written?.relations.filter((r) => standing.includes(r.first) && standing.includes(r.second)) ?? []);
+	const clash = $derived(together.some((r) => r.exclusive));
+	const untold = $derived(together.length < (standing.length * (standing.length - 1)) / 2);
 	const holds = (a: AnswerSupport) => a.standing === 'ACCEPTED' || (a.standing === 'UNARGUED' && !!a.links.length);
 
 	async function suppose(next: string[]) {
@@ -162,10 +169,23 @@
 			</div>
 		{/if}
 
+		{#if related.length}
+			<section class="card limits">
+				<h2>{t('support.others')}</h2>
+				<ul>
+					{#each related as r (r.other!.statement_id)}
+						<li><strong>{t(r.exclusive ? 'support.excludes' : 'support.allows')}</strong>{t('support.colon')}<a href={`?answer=${r.other!.statement_id}`} data-sveltekit-replacestate>{r.other!.claims[0].text}</a><br />{r.reason}</li>
+					{/each}
+				</ul>
+				<p class="legend">{t('support.saidBy', { model: [...new Set(related.map((r) => r.model))].join(', ') })}</p>
+			</section>
+		{/if}
 		<section class="card limits">
 			<h2>{t('support.limits')}</h2>
 			<ul>
-				{#if standing > 1}<li>{t('support.limitExclusive', { n: standing })}</li>{/if}
+				{#if clash}<li>{t('support.limitClash', { n: standing.length })}</li>
+				{:else if untold}<li>{t('support.limitExclusive', { n: standing.length })}</li>{/if}
+				{#if now.links.some((l) => l.assumed)}<li>{t('support.limitAssumed')}</li>{/if}
 				<li>{t('support.limitLinks')}</li>
 				{#if written.awaiting_review}<li>{t('support.limitReview', { n: written.awaiting_review })} <a href={`/debates/${id}?tab=review`}>{t('support.toReview')}</a></li>{/if}
 				{#if written.open_questions}<li>{t('support.limitQuestions', { n: written.open_questions })} <a href={`/debates/${id}?tab=questions`}>{t('support.toQuestions')}</a></li>{/if}

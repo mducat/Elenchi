@@ -331,7 +331,7 @@
 						{#if p.link}
 							<div class="up">
 								<ClaimArrow dashed={isObjection(p)}>
-									<strong>{t(`steps.${p.link}`)}</strong>{#if p.link === 'supports' && p.argument!.size > 1}, {t('steps.withOthers', { n: p.argument!.size - 1 })}{/if}{#if p.question}{' : '}{p.question}{/if}
+									<strong>{t(p.assumed ? 'steps.assumedBy' : `steps.${p.link}`)}</strong>{#if p.link === 'supports' && p.argument!.size > 1}, {t('steps.withOthers', { n: p.argument!.size - 1 })}{/if}{#if p.question}{' : '}{p.question}{/if}
 								</ClaimArrow>
 							</div>
 						{/if}
@@ -428,7 +428,7 @@
 							<button class="next" style={tint(lookOf(p))} onclick={() => go(p, true)}>
 								<PointDot type={lookOf(p)} square={isObjection(p)} read={read.has(p.id)} />
 								<span>
-									{#if p.link !== 'supports'}<strong class="verb">{t(`steps.${p.link!}`)}</strong>{/if}
+									{#if p.link !== 'supports' || p.assumed}<strong class="verb">{t(p.assumed ? 'steps.assumed' : `steps.${p.link!}`)}</strong>{/if}
 									{p.text}
 									{#if p.pending && !g.argument?.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}
 								</span>

@@ -63,6 +63,8 @@ export interface Point {
 	objection?: Objection;
 	/** Its type, when it is not that of its argument. */
 	scheme?: string;
+	/** Its argument takes it for granted. */
+	assumed?: boolean;
 	/** The question it answers. */
 	question?: string;
 	/** The link still waits for a review. */
@@ -118,7 +120,7 @@ export function looksOf(points: Point[]): string[] {
 	return [...['answer', 'thesis', 'concept', 'definition'].filter((x) => seen.delete(x)), ...seen];
 }
 
-interface Incoming { from: string; link: Link; argument?: Argument; objection?: Objection; scheme?: string; question?: string; pending: boolean }
+interface Incoming { from: string; link: Link; argument?: Argument; objection?: Objection; scheme?: string; assumed?: boolean; question?: string; pending: boolean }
 
 /**
  * `answers`: the claims put forward as answers to the question, when the debate lists them.
@@ -213,7 +215,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 		claims.add(claim);
 		for (const e of premises) {
 			used.add(e.source);
-			bear(claim, { from: e.source, link: 'supports', argument, scheme: e.scheme, pending: argument.pending });
+			bear(claim, { from: e.source, link: 'supports', argument, scheme: e.scheme, assumed: e.assumed, pending: argument.pending });
 		}
 		for (const x of [n, ...again]) {
 			for (const e of attacksOn.get(x.id) ?? []) {
@@ -285,7 +287,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 			key: parent ? `${parent.key}/${x?.argument?.id ?? ''}:${first}` : first,
 			id, first, text: n?.label ?? '', kind: n?.kind ?? '', by: n?.created_by, sources: sources.get(id) ?? 0,
 			depth: parent ? parent.depth + 1 : 0, parent, link: x?.link, answer: !parent && answers.includes(id),
-			argument: x?.argument, objection: x?.objection, scheme: x?.scheme, question: x?.question,
+			argument: x?.argument, objection: x?.objection, scheme: x?.scheme, assumed: x?.assumed, question: x?.question,
 			pending: x?.pending ?? false, asked: n?.question, elsewhere: false, children: [], wordings: wordings.get(id) ?? []
 		};
 	};

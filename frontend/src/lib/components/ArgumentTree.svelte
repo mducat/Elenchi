@@ -62,7 +62,7 @@
 		return shown.y < height / 2 ? { w, left, top: shown.y + 20 } : { w, left, bottom: height - shown.y + 20 };
 	});
 	const role = (p: Point) =>
-		p.link ? t(`steps.${p.link}`) + (p.link === 'supports' ? ` · ${lookName(typeOf(p))}` : '')
+		p.link ? t(p.assumed ? 'steps.assumed' : `steps.${p.link}`) + (p.link === 'supports' ? ` · ${lookName(typeOf(p))}` : '')
 		: lookName(lookOf(p)) + (p.children.length || p.answer ? '' : `, ${t('steps.loose')}`);
 
 	// ---- One tab stop; the arrows follow the drawing: right goes deeper, down to the next line.

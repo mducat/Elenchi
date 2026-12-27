@@ -104,7 +104,7 @@ func read(s *snapshot.Snapshot) *reading {
 // reason reads an argument as a move for its conclusion.
 func (r *reading) reason(inf snapshot.Inference) Move {
 	mv := Move{ID: inf.ID, State: Pending}
-	for _, p := range inf.Premises {
+	for _, p := range append(inf.Given(), inf.Assumed...) { // what is put forward first
 		if p = r.find(p); p != "" {
 			mv.Claims = append(mv.Claims, p)
 		}

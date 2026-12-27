@@ -114,7 +114,7 @@
 		return out || (isObjection(p) ? t('graph.unanswered') : '');
 	}
 	const about = (p: Point) => [stateOf(p), below(p), items.get(p.key)?.folded && !items.get(p.key)?.box ? t('graph.folded', { n: items.get(p.key)!.folded }) : ''].filter(Boolean).join(' · ');
-	const role = (p: Point) => (!p.link ? lookName(lookOf(p)) : p.link === 'supports' ? `${t('steps.supports')} · ${lookName(typeOf(p))}` : t(`steps.${p.link}`));
+	const role = (p: Point) => (!p.link ? lookName(lookOf(p)) : p.link === 'supports' ? `${t(p.assumed ? 'steps.assumed' : 'steps.supports')} · ${lookName(typeOf(p))}` : t(`steps.${p.link}`));
 
 	// ---- Dots are small: the closest one to the pointer is meant.
 	let pointed = $state<string | null>(null);

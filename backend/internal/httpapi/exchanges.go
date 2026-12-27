@@ -723,6 +723,26 @@ func goOn(ctx context.Context, q *db.Queries, d db.Debate, by uuid.NullUUID) err
 	return passOn(ctx, q, larger, by, nil)
 }
 
+// relateAnswers keeps what a moderator says of two possible answers: whether they can both be right.
+func relateAnswers(ctx context.Context, q *db.Queries, d db.Debate, exchange uuid.UUID, said []api.LLMAnswerRelation) error {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	statements, answers := snap.StatementByID(), argumentation.AnswerIDs(snap)
+	for _, r := range said {
+		one, other := r.First.String(), r.Second.String()
+		if one == other || !slices.Contains(answers, one) || !slices.Contains(answers, other) {
+			return errBadRequest("not_answers", "tell of two possible answers of the debate")
+		}
+		if err := q.RelateAnswers(ctx, db.RelateAnswersParams{DebateID: d.ID, One: uuid.MustParse(statements[one].CanonicalID), Other: uuid.MustParse(statements[other].CanonicalID),
+			Exclusive: r.Exclusive, Reason: strings.TrimSpace(r.Reason), ExchangeID: exchange}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {
 	moderates := t.next.Role == api.RoleModerator
 	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
@@ -731,6 +751,11 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 	}
 	if moderates && t.next.Last && b.Questions != nil {
 		if err := proposeSubQuestions(ctx, q, d, *b.Questions); err != nil {
+			return err
+		}
+	}
+	if moderates && t.next.Last && b.Exclusions != nil {
+		if err := relateAnswers(ctx, q, d, t.exchange.ID, *b.Exclusions); err != nil {
 			return err
 		}
 	}

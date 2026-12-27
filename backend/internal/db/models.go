@@ -1175,6 +1175,16 @@ type Acceptance struct {
 	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
 }
 
+type AnswerRelation struct {
+	DebateID   uuid.UUID          `json:"debate_id"`
+	FirstID    uuid.UUID          `json:"first_id"`
+	SecondID   uuid.UUID          `json:"second_id"`
+	Exclusive  bool               `json:"exclusive"`
+	Reason     string             `json:"reason"`
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type AppUser struct {
 	ID               uuid.UUID          `json:"id"`
 	Handle           string             `json:"handle"`

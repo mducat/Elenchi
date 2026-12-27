@@ -324,7 +324,7 @@
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />
-					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
+					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} calculates={debate.settings.calculation} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
 					<Situation debateId={id} exchange={exchanges[0]} contestable={exchanges.some((x) => x.can_contest)} larger={!!debate.parent} onchange={refresh} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />

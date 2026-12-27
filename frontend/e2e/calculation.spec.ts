@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { api, handle, newDebate, pageAs } from './helpers';
+import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
 const trial = JSON.parse(readFileSync('../backend/internal/calc/testdata/cases.json', 'utf8'));
 const camp = trial.versions.find((v: { name: string }) => v.name === 'nombre v0');
@@ -77,4 +78,60 @@ test('somebody writes a calculation, then another one a version of it', async ({
 	const versions = other.getByRole('group', { name: 'Versions of the calculation' });
 	await expect(versions.getByRole('button', { name: /Build more/ })).toContainText('500 households');
 	await expect(versions.getByRole('button', { name: /Build more/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+// Stands for Claude Code in a debate between two camps. It gets some things wrong at first: a formula, a target and a source.
+const CLAUDE = `#!/usr/bin/env python3
+import json, re, sys
+asked = sys.stdin.read()
+trial = json.load(open(${JSON.stringify(resolve('../backend/internal/calc/testdata/cases.json'))}, encoding="utf-8"))
+model, versions = trial["model"], {v["name"]: v for v in trial["versions"]}
+again = "could not be taken" in asked
+camp = re.search("You speak for the camp “(.*?)”", asked)
+if "First decide whether" in asked:
+    lines = [dict(l) for l in model["lines"]]
+    if not again: lines[0]["formula"] = "nowhere + 1"
+    out = {"suits": True, **model, "lines": lines}
+elif "Say what your answer changes in it" in asked:
+    v = versions["nombre v2" if camp[1] == "Nombre" else "repartition v2"]
+    out = {"answer": v["answer"], "changes": v["changes"], "left_out": ["Le coût"]}
+elif "badly written" in asked: out = {"reading": f"Le camp {camp[1]} y voit un effet, qui dépend des départs.", "changes": None}
+elif "Criticise what the others wrote" in asked and camp[1] == "Nombre":
+    out = {"critiques": [{"of": "Répartition", "kind": "value", "target": "part_reportee" if again else "part_inconnue", "text": "Personne n’a mesuré cette part.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.3}], "fact": None},
+      {"of": "all", "kind": "omission", "target": None, "text": "Les médecins salariés n’y sont pas.", "changes": []}][:1 if again else 2]}
+elif "Criticise what the others wrote" in asked: out = {"critiques": []}
+elif "wait for your reply" in asked and camp: out = {"replies": [{"critique": "k1", "verdict": "partly", "text": "Elle est incertaine, mais pas si basse.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.4}]}]}
+elif "wait for your reply" in asked: out = {"replies": [{"critique": "k1", "verdict": "refuse", "text": "Ils sont comptés dans les installations."}]}
+elif "starts between several camps" in asked: out = {"note": "Qui soignera ?", "directions": ["Les délais"], "issues": ["Il manque des médecins partout"],
+  "camps": [{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Répartition", "text": "Il faut répartir les médecins"}]}
+elif "ends now" in asked: out = {"conclusion": "Tout tient aux départs."}
+elif camp and f"Raison du camp {camp[1]}" not in asked: out = {"messages": [{"action": "open", "text": f"Raison du camp {camp[1]}"}]}
+elif camp: out = {"messages": []}
+else: out = {"note": "Rien de plus.", "directions": [], "done": True}
+print(json.dumps({"result": json.dumps(out), "is_error": False}))
+`;
+
+test('the agents of a debate write its calculation, criticise it and reply', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const debate = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${debate.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
+	await expect(panel).toContainText('les camps écriront aussi un calcul');
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
+	expect(said).toContain('Échange terminé');
+	expect(said).toContain('à reprendre'); // the formula, then the target
+	expect(said).toMatch(/un agent sans camp cherche.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*Tour \d+/s);
+	const log = readFileSync(said.match(/Journal : (.*)/)![1], 'utf8');
+	expect(log).toMatch(/The debate has a calculation\. Its outcome: .* in 2036, at most 1\./); // the camps read it in their next turn
+
+	const c = await api(request, ana, 'GET', `/debates/${debate.id}/calculation`);
+	expect(c.versions.map((v: any) => v.name)).toEqual(['Nombre', 'Répartition']);
+	expect(c.shared.values.some((v: any) => v.kind === 'sourced')).toBe(false); // no fact was found in this debate
+	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'REFUSE'], ['Nombre', 'part_reportee', 'PARTLY']]);
+	expect(c.versions[1].changes.at(-1)).toMatchObject({ id: 'part_reportee', value: 0.4 });
+	await page.getByRole('link', { name: 'L’inspecter ou le critiquer' }).click();
+	await expect(page.getByRole('group', { name: 'Versions du calcul' }).getByRole('button', { name: /Répartition/ })).toContainText('millions');
 });

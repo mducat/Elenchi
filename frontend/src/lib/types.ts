@@ -43,6 +43,8 @@ export interface DebateSettings {
 	fact_checks: number;
 	/** Among models only: where things stand is looked up online before the first turn. */
 	starting_facts: boolean;
+	/** Between camps of models: they put the question in figures, when it can be. */
+	calculation: boolean;
 }
 /** How the question of a debate was worded, oldest first, and what is proposed for it or for an answer. */
 export interface DebateWordings {
@@ -224,6 +226,8 @@ export interface Exchange {
 	checks: FactCheck[]; can_contest: boolean;
 	/** Where things stood before the debate, looked up online: a sub-question has those of the larger debate. No `situation_missing`: it was not looked up. */
 	situation: StartingFact[]; situation_missing?: string[]; may_situate?: boolean;
+	/** What its agents do now about the calculation of the debate, before the next turn; without a camp, the one that takes no side. `not_calculated`: why it wrote none. */
+	calculation_step?: { step: 'SHARED' | 'VERSION' | 'CRITIQUE' | 'REPLY'; camp?: string }; calculated?: boolean; not_calculated?: string;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */

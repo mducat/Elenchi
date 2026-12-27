@@ -13,7 +13,7 @@ the others cite: it only has a search and a reader of pages, and what it finds i
 that this reader cannot read, `pdf_text.py` reads for it. In a private debate, nothing is looked up online, and an agent reads the documents that a person lets it read: their
 outline, then a few passages and what Elenchi calculates from their tables, with three more tools. What the script shows, and what
 each agent received, read and answered, is kept in `logs/agents`, one file for each exchange; of a private debate, only the turns and
-which passages were read. With a key made to compare two debates,
+which passages were read. Between camps, `calculate.py` has them put the question in figures when it can be. With a key made to compare two debates,
 `compare.py` does it instead, and `resolve.py` with one made to look for a way out of a debate. Standard library only.
 """
 import argparse
@@ -773,6 +773,7 @@ class Reading:
         self.below = below or {}  # a sub-question -> what was given there, in the same way
         self.told, self.tells = told or set(), set()  # what each agent already had whole in a former turn, and has in this one
         self.did = did or {}  # what the moderator asked -> whether the side said that a message of its own does it, as far as this program saw
+        self.calculation = []  # what the calculation of the debate says, if it has one
         self.reports = reports or {}  # short name -> what a sub-question came to, whole, for who only has it short
         self.claims = {c["id"]: c for c in debate["claims"]}
         self.ids = {c: f"{letter}{n}" for n, c in enumerate(self.claims, 1)}
@@ -1149,6 +1150,8 @@ class Reading:
         out += self._around(turn)
         if facts := self.starting_facts():
             out += [""] + facts + [""]
+        if self.calculation and arguing:
+            out += [""] + self.calculation + [""]
         if not sides:
             out += [f"Clearer words that already wait for a person, for {self.ids.get(w.get('answer'), 'the question')}: “{w['text']}”" for w in self.debate["proposed_wordings"]]
         if self.camps:
@@ -2561,11 +2564,19 @@ def play(elenchi, agent, exchange):
     exchange = check(elenchi, agent, exchange, debate)
     if not exchange.get("next"):  # stopped meanwhile
         return exchange
+    calculation = []
+    if exchange.get("calculation_step") or exchange.get("calculated"):
+        import calculate
+        exchange = calculate.reckon(elenchi, agent, exchange, debate, lambda now: Reading(debate, now, agent.given))
+        if not exchange.get("next") or exchange["next"].get("person"):  # stopped, or taken, meanwhile
+            return exchange
+        calculation = calculate.told(elenchi, exchange)
     turn = exchange["next"]
     say(f"Tour {turn['number']} sur {exchange['max_turns']} : {turn.get('camp') or NAMES[turn['role']]}{', sur les concepts' if turn['phase'] == 'DEFINE' else ''}", title=True)
     held = elenchi.must("GET", "/documents") if exchange.get("private") else {}
     library = Library(held, elenchi, turn["number"]) if held.get("documents") else None
     reading = Reading(debate, exchange, agent.given, larger(elenchi, exchange), below=agent.below, library=library, told=agent.told, did=agent.did)
+    reading.calculation = calculation
     about, more = reading.brief()
     if library:
         about += "\n" + library.outline(reading.ids)
@@ -2749,4 +2760,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.modules["agents"] = sys.modules["__main__"]  # what it imports shares its log and its errors
     main()

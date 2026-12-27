@@ -470,6 +470,56 @@ paths:
               schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/exchange/calculation:
+    get:
+      operationId: readMyCalculation
+      tags: [llm]
+      description: The calculation of the debate of an exchange, with what each version comes to and what it hangs on, for its agents.
+      responses:
+        '200':
+          description: The calculation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkedCalculation'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: writeMyCalculation
+      tags: [llm]
+      description: |
+        What an agent writes about the calculation of its debate, at the step that `calculation_step` of the exchange gives: 409
+        not_this_step for another one. The calculation or a version ends its step. Critiques and replies come one by one, then `done`
+        ends the step, as it does when there is nothing to write. With `trial`, nothing is kept: it only tells what comes out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step]
+              properties:
+                step: {$ref: '#/components/schemas/CalculationStepKind'}
+                camp: {type: string}
+                trial: {type: boolean}
+                done: {type: boolean}
+                note: {type: string, minLength: 3, maxLength: 500, description: 'With done: why there is nothing'}
+                shared: {$ref: '#/components/schemas/CalculationModel'}
+                version: {$ref: '#/components/schemas/NewCalculationVersion'}
+                critique: {$ref: '#/components/schemas/NewCalculationCritique'}
+                critique_id: {type: string, format: uuid, description: The one that is answered}
+                reply: {$ref: '#/components/schemas/CalculationReplyInput'}
+      responses:
+        '200':
+          description: The exchange after it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange]
+                properties:
+                  exchange: {$ref: '#/components/schemas/LLMExchange'}
+                  result: {type: number, format: double, description: 'What the outcome comes to with what was written, if anything was'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/situation/{factId}/contest:
     post:
       operationId: contestStartingFact
@@ -4332,6 +4382,11 @@ components:
           description: |
             In a public debate of models, where things stand is looked up online before the first turn and given to every side.
             By default, yes unless `fact_checks` is 0.
+        calculation:
+          type: boolean
+          description: |
+            In a debate between camps of models, the agents write a calculation when the question suits one: one that takes no side
+            writes what all share, each camp what it changes there, then they criticise each other's. Yes by default.
     UserSettings:
       type: object
       required: [accept_own, reviewed_oppositions, show_named, llm_proposals, tell_conclusions, tell_repeats, list_order, list_length]
@@ -5308,6 +5363,9 @@ components:
           description: 'Where things stood before the debate, looked up online. A sub-question has those of the larger debate'
         situation_missing: {type: array, items: {type: string}, description: 'What was looked for then and not found. None if nothing was looked up'}
         may_situate: {type: boolean, description: 'For its agents: this is to be looked up now, before the first turn'}
+        calculated: {type: boolean, description: The debate has a calculation}
+        calculation_step: {$ref: '#/components/schemas/CalculationStep'}
+        not_calculated: {type: string, description: 'Why the agent that takes no side wrote no calculation, if it says so'}
         aside: {$ref: '#/components/schemas/LLMAside'}
         private: {type: boolean, description: 'The debate is private: nothing in it is looked up online, and its agents may read some of its documents'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
@@ -5323,6 +5381,17 @@ components:
         asked: {type: array, items: {type: string}, description: 'For its agents: the sub-questions that were opened or proposed already'}
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
+    CalculationStepKind:
+      type: string
+      enum: [SHARED, VERSION, CRITIQUE, REPLY]
+      x-enum-varnames: [StepShared, StepVersion, StepCritique, StepReply]
+    CalculationStep:
+      type: object
+      required: [step]
+      description: What its agents do now about the calculation, before the next turn
+      properties:
+        step: {$ref: '#/components/schemas/CalculationStepKind'}
+        camp: {type: string, description: 'None for the agent that takes no side'}
     LLMSeat:
       type: object
       properties:
@@ -6311,6 +6380,33 @@ components:
         can_delete: {type: boolean}
         versions: {type: array, items: {$ref: '#/components/schemas/CalculationVersion'}}
         critiques: {type: array, items: {$ref: '#/components/schemas/CalculationCritique'}}
+    WorkedCalculation:
+      type: object
+      required: [calculation, worked]
+      properties:
+        calculation: {$ref: '#/components/schemas/DebateCalculation'}
+        worked:
+          type: array
+          description: 'What each comes to: first what all share, then the versions. One that can no longer be worked out is left out'
+          items:
+            type: object
+            required: [result, weights, idle]
+            properties:
+              version_id: {type: string, format: uuid}
+              result: {type: number, format: double}
+              weights:
+                type: array
+                description: 'What the outcome comes to at the low and at the high of each value, those that change it most first'
+                items:
+                  type: object
+                  x-go-type: calc.Weight
+                  x-go-type-import: {path: elenchi/internal/calc}
+                  required: [id, low, high]
+                  properties:
+                    id: {type: string}
+                    low: {type: number, format: double}
+                    high: {type: number, format: double}
+              idle: {type: array, items: {type: string}, description: The values that the outcome does not depend on}
     DebateSupport:
       type: object
       required: [answers, relations, checks, open_questions, awaiting_review]

@@ -73,6 +73,12 @@
 				{/each}
 			</fieldset>
 			{#if !rules.llm_gaps.length && !hidden}<p>{t('rules.llm.none')}</p>{/if}
+			{#if rules.participants === 'MODELS'}
+				<fieldset aria-describedby="calculation-hint">
+					<legend>{t('rules.calculation')}</legend>
+					<label><input type="checkbox" bind:checked={rules.calculation} /><span>{t('rules.calculation.on')}<small id="calculation-hint">{t('rules.calculation.hint')}</small></span></label>
+				</fieldset>
+			{/if}
 			{#if rules.participants === 'MODELS' && !hidden}
 				<fieldset aria-describedby="start-hint">
 					<legend>{t('rules.start')}</legend>

@@ -57,6 +57,26 @@ func Parse(s string) string {
 	return s
 }
 
+// In finds the DOI in the address of a publication, on doi.org or on the site of its publisher, as in
+// https://www.example.org/doi/full/10.1257/pol.20200092. It is empty when there is none.
+func In(address string) string {
+	if id := Parse(address); id != "" {
+		return id
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	_, after, ok := strings.Cut(u.Path, "/doi/")
+	if !ok {
+		return ""
+	}
+	if i := strings.Index(after, "10."); i >= 0 {
+		return Parse(after[i:])
+	}
+	return ""
+}
+
 // Address is where a DOI leads.
 func Address(doi string) string {
 	return (&url.URL{Scheme: "https", Host: "doi.org", Path: "/" + doi}).String()

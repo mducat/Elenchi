@@ -232,7 +232,7 @@ func TestConcludedDebateStays(t *testing.T) {
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe deleteDocument letAgentsRead reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
 		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks addSituation writeMyCalculation readForAgent calculateForAgent takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings
-		openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain`)
+		readPagesAgain addPageReading openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain`)
 	spec, err := api.GetSwagger()
 	if err != nil {
 		t.Fatal(err)

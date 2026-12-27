@@ -1893,6 +1893,35 @@ type Occurrence struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
+type PageReading struct {
+	ID          uuid.UUID          `json:"id"`
+	WatchID     uuid.UUID          `json:"watch_id"`
+	Outcome     string             `json:"outcome"`
+	Trouble     pgtype.Text        `json:"trouble"`
+	Figures     []string           `json:"figures"`
+	Missing     []string           `json:"missing"`
+	Value       pgtype.Text        `json:"value"`
+	Passage     pgtype.Text        `json:"passage"`
+	Finding     pgtype.Text        `json:"finding"`
+	Url         string             `json:"url"`
+	SourceTitle pgtype.Text        `json:"source_title"`
+	ByID        uuid.NullUUID      `json:"by_id"`
+	ByPerson    bool               `json:"by_person"`
+	ReadAt      pgtype.Timestamptz `json:"read_at"`
+}
+
+type PageWatch struct {
+	ID        uuid.UUID          `json:"id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Kind      string             `json:"kind"`
+	Measure   string             `json:"measure"`
+	Url       string             `json:"url"`
+	SpareUrl  pgtype.Text        `json:"spare_url"`
+	NotBefore pgtype.Date        `json:"not_before"`
+	AskedAt   pgtype.Timestamptz `json:"asked_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type QuestionWording struct {
 	DebateID uuid.UUID          `json:"debate_id"`
 	Number   int32              `json:"number"`

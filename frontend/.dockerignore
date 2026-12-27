@@ -1,0 +1,8 @@
+node_modules
+.svelte-kit
+build
+e2e
+shots
+shots-out
+test-results
+playwright-report

@@ -1,0 +1,64 @@
+# Elenchi on a server, driven from the launcher over SSH: see docs/SERVER.md.
+#
+# It is meant to share a machine with other services. Everything is its own (project, network, volume), memory is
+# bounded, and one port is published, on the loopback address of the server only: development sign-in has no
+# password, so the site is reached through an SSH tunnel. Do not publish it otherwise without ELENCHI_AUTH_MODE=oidc.
+name: elenchi-server
+
+x-backend: &backend
+  image: elenchi-server-backend
+  env_file:
+    - path: .env
+      required: false
+  environment: &env
+    DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
+    ELENCHI_HTTP_ADDR: ":8080" # inside the network of this project
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+  restart: unless-stopped
+  mem_limit: 768m
+
+services:
+  db:
+    image: elenchi-server-db
+    build: ../postgres
+    environment:
+      POSTGRES_USER: elenchi
+      POSTGRES_PASSWORD: elenchi # not published: only the containers of this project reach it
+      POSTGRES_DB: elenchi
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U elenchi -d elenchi"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    restart: unless-stopped
+    mem_limit: 768m
+
+  migrate:
+    image: elenchi-server-backend
+    build: {context: ../.., dockerfile: backend/Dockerfile}
+    entrypoint: ["/usr/local/bin/migrate"]
+    environment: *env
+    depends_on:
+      db: {condition: service_healthy}
+    mem_limit: 256m
+
+  api:
+    <<: *backend
+    entrypoint: ["/usr/local/bin/api"]
+
+  worker:
+    <<: *backend
+    entrypoint: ["/usr/local/bin/worker"]
+
+  site:
+    image: elenchi-server-site
+    build: ../../frontend
+    depends_on: [api]
+    ports: ["127.0.0.1:${ELENCHI_SITE_PORT:-5174}:8080"]
+    restart: unless-stopped
+    mem_limit: 128m
+
+volumes:
+  dbdata:

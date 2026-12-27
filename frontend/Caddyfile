@@ -1,0 +1,21 @@
+{
+	admin off
+}
+
+:8080 {
+	encode
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /healthz {
+		reverse_proxy api:8080
+	}
+	handle {
+		root * /srv
+		# Names under /_app/immutable change with their content; the page itself has to be asked for each time.
+		@page not path /_app/immutable/*
+		header @page Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}

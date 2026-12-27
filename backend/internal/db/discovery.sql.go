@@ -247,12 +247,13 @@ const feedSources = `-- name: FeedSources :many
 SELECT ss.statement_id, ss.role, ss.created_at, src.title AS source_title, src.hierarchy_level,
        d.id AS debate_id, d.title AS debate_title, s.text, COALESCE(u.handle, '')::text AS actor_handle,
        (NOT EXISTS (SELECT 1 FROM statement_source o WHERE o.statement_id = ss.statement_id
-                      AND o.role <> 'CONTEXT' AND o.created_at < ss.created_at))::bool AS first_source
+                      AND o.role <> 'CONTEXT' AND o.created_at < ss.created_at
+                      AND source_shown_in(o.group_id, d.id)))::bool AS first_source
 FROM statement_source ss
 JOIN source src ON src.id = ss.source_id
 JOIN statement s ON s.id = ss.statement_id
 JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
-              WHERE ds.statement_id = s.id
+              WHERE ds.statement_id = s.id AND source_shown_in(ss.group_id, d.id)
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = ss.created_by
@@ -261,7 +262,7 @@ WHERE ss.created_at >= $2 AND ss.role <> 'CONTEXT' AND src.correction_status <> 
   AND NOT claim_withdrawn(s.id)
   AND (ss.independence_group IS NULL OR NOT EXISTS (
         SELECT 1 FROM statement_source o WHERE o.statement_id = ss.statement_id AND o.created_at < ss.created_at
-          AND o.independence_group = ss.independence_group))
+          AND o.independence_group = ss.independence_group AND source_shown_in(o.group_id, d.id)))
 ORDER BY ss.created_at DESC
 LIMIT $3
 `
@@ -426,7 +427,7 @@ WITH vis AS (
   SELECT 'SOURCES', s.kind::text, src.correction_status <> 'RETRACTED', src.correction_status = 'RETRACTED'
   FROM statement_source ss JOIN statement s ON s.id = ss.statement_id JOIN source src ON src.id = ss.source_id
   WHERE ss.created_by = $2
-    AND EXISTS (SELECT 1 FROM debate_statement ds WHERE ds.statement_id = s.id AND ds.debate_id IN (SELECT id FROM vis))
+    AND EXISTS (SELECT 1 FROM debate_statement ds WHERE ds.statement_id = s.id AND ds.debate_id IN (SELECT id FROM vis) AND source_shown_in(ss.group_id, ds.debate_id))
   UNION ALL
   SELECT 'REVIEWS', t.kind::text, true, false
   FROM review r

@@ -14,8 +14,8 @@ import (
 )
 
 const attachSource = `-- name: AttachSource :exec
-INSERT INTO statement_source (statement_id, source_id, role, locator, independence_group, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO statement_source (statement_id, source_id, role, locator, independence_group, created_by, group_id)
+VALUES ($1, $2, $3, $4, $5, $6, source_group($1, $6, now()))
 `
 
 type AttachSourceParams struct {
@@ -27,6 +27,7 @@ type AttachSourceParams struct {
 	CreatedBy         uuid.NullUUID   `json:"created_by"`
 }
 
+// It stays in the group of who adds it when they debate this claim in private.
 func (q *Queries) AttachSource(ctx context.Context, arg AttachSourceParams) error {
 	_, err := q.db.Exec(ctx, attachSource,
 		arg.StatementID,
@@ -93,22 +94,32 @@ func (q *Queries) CreateSource(ctx context.Context, arg CreateSourceParams) (Sou
 }
 
 const listSourcesForStatements = `-- name: ListSourcesForStatements :many
-SELECT ss.statement_id, ss.role, ss.locator, ss.independence_group, source.id, source.source_type, source.hierarchy_level, source.title, source.publisher, source.uri, source.published_at, source.retrieved_at, source.citation, source.correction_status, source.created_by, source.created_at
-FROM statement_source ss JOIN source ON source.id = ss.source_id
+SELECT ss.statement_id, ss.role, ss.locator, ss.independence_group, g.name AS group_name, source.id, source.source_type, source.hierarchy_level, source.title, source.publisher, source.uri, source.published_at, source.retrieved_at, source.citation, source.correction_status, source.created_by, source.created_at
+FROM statement_source ss JOIN source ON source.id = ss.source_id LEFT JOIN debate_group g ON g.id = ss.group_id
 WHERE ss.statement_id = ANY($1::uuid[])
+  AND CASE WHEN $2::uuid IS NULL THEN source_shown_to(ss.group_id, $3::uuid)
+           ELSE source_shown_in(ss.group_id, $2::uuid) END
 ORDER BY ss.created_at
 `
+
+type ListSourcesForStatementsParams struct {
+	StatementIds []uuid.UUID   `json:"statement_ids"`
+	Debate       uuid.NullUUID `json:"debate"`
+	Viewer       uuid.NullUUID `json:"viewer"`
+}
 
 type ListSourcesForStatementsRow struct {
 	StatementID       uuid.UUID       `json:"statement_id"`
 	Role              string          `json:"role"`
 	Locator           json.RawMessage `json:"locator"`
 	IndependenceGroup pgtype.Text     `json:"independence_group"`
+	GroupName         pgtype.Text     `json:"group_name"`
 	Source            Source          `json:"source"`
 }
 
-func (q *Queries) ListSourcesForStatements(ctx context.Context, statementIds []uuid.UUID) ([]ListSourcesForStatementsRow, error) {
-	rows, err := q.db.Query(ctx, listSourcesForStatements, statementIds)
+// As a debate has them, or as the viewer can see them when none is given.
+func (q *Queries) ListSourcesForStatements(ctx context.Context, arg ListSourcesForStatementsParams) ([]ListSourcesForStatementsRow, error) {
+	rows, err := q.db.Query(ctx, listSourcesForStatements, arg.StatementIds, arg.Debate, arg.Viewer)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +132,7 @@ func (q *Queries) ListSourcesForStatements(ctx context.Context, statementIds []u
 			&i.Role,
 			&i.Locator,
 			&i.IndependenceGroup,
+			&i.GroupName,
 			&i.Source.ID,
 			&i.Source.SourceType,
 			&i.Source.HierarchyLevel,

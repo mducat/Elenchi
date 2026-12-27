@@ -173,11 +173,14 @@ func (r *Reading) verb(w frame.Word) bool {
 // denies are the words that turn a sentence round, "pas" being left out: it comes with "ne".
 var denies = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:ne|n['’]|sans|aucune?|non)(?:$|[^\pL])`)
 
+// minAsked is how many words with a meaning a question needs before one of them makes little difference.
+const minAsked = 4
+
 // SameQuestion tells whether two texts ask about the same point: only one word can differ, and it can be neither a
 // verb, a name nor a number. Whoever agrees with one agrees with the other.
 func (r *Reading) SameQuestion(o *Reading) bool {
 	x, y := r.weighty(), o.weighty()
-	if len(x) < minTold || len(y) < minTold || len(denies.FindAllString(string(r.text), -1)) != len(denies.FindAllString(string(o.text), -1)) {
+	if len(x) < minAsked || len(y) < minAsked || len(denies.FindAllString(string(r.text), -1)) != len(denies.FindAllString(string(o.text), -1)) {
 		return false
 	}
 	return r.close(x, y) && o.close(y, x) && r.a.Compare(string(r.text), string(o.text)).Verdict != match.Opposite

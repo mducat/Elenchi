@@ -422,7 +422,7 @@
 								{#if g.argument.openQuestions}<button class="linkish" onclick={onquestions}>{t('count.openQuestions', { n: g.argument.openQuestions })}</button>{/if}
 							</p>
 						{/if}
-						{#each hints.filter((h) => h.argument === g.argument?.id) as h (h.kind)}<p class="note">{t(`hint.${h.kind}`, { x: h.words ?? '' })}</p>{/each}
+						{#each hints.filter((h) => h.argument === g.argument?.id) as h (h.kind)}<p class="note">{t(`hint.${h.kind}`, { x: h.words })}</p>{/each}
 						{#if g.argument && session.handle}<div class="accept"><AcceptButton kind="inferences" id={g.argument.id} /></div>{/if}
 						{#each g.points as p (p.key)}
 							<button class="next" style={tint(lookOf(p))} onclick={() => go(p, true)}>

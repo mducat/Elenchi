@@ -159,7 +159,8 @@ WITH said AS (
   WHERE o.contribution_id = ANY(sqlc.arg('ids')::uuid[]) AND NOT claim_withdrawn(s.id)
 )
 SELECT c.id,
-  EXISTS (SELECT 1 FROM said x JOIN statement_source ss ON ss.statement_id = x.id WHERE x.contribution_id = c.id) AS sourced,
+  EXISTS (SELECT 1 FROM said x JOIN statement_source ss ON ss.statement_id = x.id
+          WHERE x.contribution_id = c.id AND source_shown_in(ss.group_id, c.debate_id)) AS sourced,
   EXISTS (SELECT 1 FROM said x JOIN critical_question cq ON cq.answer_statement_id = x.id WHERE x.contribution_id = c.id) AS answers_cq,
   EXISTS (SELECT 1 FROM said x JOIN conflict cf ON cf.source_statement_id = x.id
           WHERE x.contribution_id = c.id AND cf.review_status <> 'RETRACTED') AS objection,

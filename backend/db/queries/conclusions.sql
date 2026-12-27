@@ -38,7 +38,7 @@ FROM (
   UNION ALL SELECT s.created_by, s.created_at FROM statement s JOIN debate_statement ds ON ds.statement_id = s.id
     WHERE ds.debate_id = sqlc.arg('debate_id')
   UNION ALL SELECT ss.created_by, ss.created_at FROM statement_source ss JOIN debate_statement ds ON ds.statement_id = ss.statement_id
-    WHERE ds.debate_id = sqlc.arg('debate_id')
+    WHERE ds.debate_id = sqlc.arg('debate_id') AND source_shown_in(ss.group_id, ds.debate_id)
   UNION ALL SELECT i.created_by, i.created_at FROM inference i WHERE i.debate_id = sqlc.arg('debate_id')
   UNION ALL SELECT k.created_by, k.created_at FROM conflict k WHERE k.debate_id = sqlc.arg('debate_id')
   UNION ALL SELECT q.answered_by, q.created_at FROM critical_question q JOIN inference i ON i.id = q.inference_id

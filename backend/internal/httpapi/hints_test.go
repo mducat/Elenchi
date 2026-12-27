@@ -12,7 +12,7 @@ func TestArgumentHints(t *testing.T) {
 	for _, c := range []struct {
 		lang string
 		want int
-	}{{"fr", 2}, {"en", 0}} {
+	}{{"fr", 1}, {"en", 0}} {
 		var d idOnly
 		call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Hints", "question": "Faut-il un péage urbain ?", "kind": "DELIBERATION", "language": c.lang}), 201, &d)
 		debate := "/api/v1/debates/" + d.ID
@@ -28,17 +28,15 @@ func TestArgumentHints(t *testing.T) {
 			call(t, h, ana, "POST", debate+"/inferences", js(map[string]any{"scheme": "sign", "premise_ids": []string{reason}, "conclusion_id": claim}), 201, nil)
 		}
 		argue(say("Les conducteurs renoncent au trajet quand le péage est cher."))
-		argue(say("À Stockholm, le péage a réduit le trafic d'un cinquième."))
-		apart := say("Les cantines scolaires servent des repas chauds aux enfants.")
-		argue(apart)
+		stockholm := say("À Stockholm, le péage a réduit le trafic d'un cinquième.")
+		argue(stockholm)
 		var got []hint
 		call(t, h, "", "GET", debate+"/argument-hints", "", 200, &got)
 		if len(got) != c.want {
 			t.Fatalf("%s: %+v", c.lang, got)
 		}
 		for _, x := range got {
-			fits := x.Kind == "NO_LINK" && x.Words == "" && x.Premises[0] == apart || x.Kind == "EXAMPLE" && x.Words == "À Stockholm" && x.Premises[0] != apart
-			if !fits || x.Conclusion != claim || len(x.Premises) != 1 {
+			if x.Kind != "EXAMPLE" || x.Words != "À Stockholm" || x.Conclusion != claim || len(x.Premises) != 1 || x.Premises[0] != stockholm {
 				t.Errorf("%s: %+v", c.lang, x)
 			}
 		}

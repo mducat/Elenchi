@@ -3,8 +3,8 @@
 
 It is linked once to an account, on a page that it opens. From then on, a button in a debate between language
 models runs its agents here: the connector starts `agents.py`, next to it, which wakes Claude Code with the
-account it is signed in to. One exchange, comparison or search for a way out runs at a time and the others wait for it. What stopped before its end
-only goes on if somebody asks for it on the site.
+account it is signed in to. One exchange, comparison or search for a way out runs at a time and the others
+wait for it. What stopped before its end only goes on if somebody asks for it on the site.
 
 All that it takes from the site is an exchange to run: a key and the name of a model, looked up in a list. It
 never runs a command that it receives. Its own key is made here and kept in `logs/connector.json`; the site only

@@ -19,6 +19,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `tasks.go` | What is looked for to answer a question: starting a research, ending it with what it came to, taking it up again |
 | `handlers_acceptances.go` | What the caller accepts, which only they can read, except for the groups they show |
 | `handlers_positions.go` | What the caller accepts read as a whole: starting points, oppositions, coherent groups and their names. And the groups that others show |
+| `ownview.go` | What the caller answers to find where they stand in a debate, which only they can read. An answer holds for the words it was given about |
 | `handlers_answers.go` | Possible answers of a debate, claims linked to them, what each answer rests on, answers read in a question |
 | `conclusions.go` | The synthesis of a debate, concluding on it and reopening; refusing what would change a concluded debate |
 | `handlers_doi.go` | What a publication is from its DOI, asked of Crossref by `internal/doi` |

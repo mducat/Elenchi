@@ -565,6 +565,25 @@ export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; c
 export interface AnswerRelation { first: UUID; second: UUID; exclusive: boolean; reason: string; model: string }
 export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRelation[]; checks: FactCheck[]; open_questions: number; awaiting_review: number }
 
+/** What becomes of an answer with what the reader said. DOUBTFUL: an objection is still open. UNSUPPORTED: they refuse its reasons. */
+export type OwnFate = 'FOLLOWS' | 'FOLLOWS_WITH_LIMITS' | 'DOUBTFUL' | 'SET_ASIDE' | 'UNSUPPORTED' | 'OPEN';
+/** What the reader answered in a debate, for them only. No `agrees`: they do not know. */
+export interface OwnChoices {
+	lean?: UUID; claims: { id: UUID; agrees?: boolean }[]; objections: { id: UUID; effect: 'FELLS' | 'LIMITS' | 'UNSURE' }[];
+	pairs: { first: UUID; second: UUID; together: boolean }[];
+}
+/** `reasoning`: it objects to what is drawn from `to`. No `effect`: they have not said it. */
+export interface OwnMove { id: UUID; claims: UUID[]; to: UUID; reasoning?: boolean; state: 'AGREED' | 'REFUSED' | 'OPEN'; effect?: OwnChoices['objections'][number]['effect'] }
+export interface OwnAnswer { statement_id: UUID; fate: OwnFate; reasons: OwnMove[]; objections: OwnMove[] }
+export interface OwnView {
+	/** Who wrote a claim is told once the reader answered about it. */
+	choices: OwnChoices; claims: { id: UUID; text: string; author?: string; llm?: string }[];
+	answers: OwnAnswer[]; replies: OwnMove[]; weigh?: OwnMove; next?: { claim: UUID; reply_to?: UUID };
+	hinges: { claim: UUID; answer: UUID; fate: OwnFate }[]; exclusive: AnswerRelation[]; checks: FactCheck[];
+	/** Worded again since they answered. */
+	asked_again: ClaimRef[];
+}
+
 /** What people take a word to mean: a claim, with what is said of it and what follows from it. */
 export interface ConceptMeaning {
 	statement_id: UUID; canonical_id: UUID; text: string; author?: string; model?: string; reasons: AnswerMove[]; objections: AnswerMove[];

@@ -3543,6 +3543,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/own-view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Where the caller stands in a debate, from what they answered about its points: what becomes of each answer for them, what to ask them next, and what would change the result. What they did not answer stays open, whatever the debate says of it. Only they can read it. */
+        get: operations["getOwnView"];
+        /** @description Replaces what the caller answered, and tells where they stand. It is written even in a concluded debate, where it changes nothing. What bears on claims that are not in the debate, or that were worded again since, is left out. */
+        put: operations["setOwnView"];
+        post?: never;
+        delete: operations["deleteOwnView"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/shown-sets": {
         parameters: {
             query?: never;
@@ -6303,6 +6321,119 @@ export interface components {
             /** @description What was named and is not in it any more */
             missing: components["schemas"]["ClaimRef"][];
         };
+        OwnChoices: {
+            /**
+             * Format: uuid
+             * @description The answer they leaned towards before the first question
+             */
+            lean?: string;
+            /** @description In the order in which they were asked */
+            claims: components["schemas"]["OwnClaimChoice"][];
+            /** @description What the objections that they agree with do to what they bear on, for them */
+            objections: components["schemas"]["OwnObjectionChoice"][];
+            /** @description Whether two answers that a moderator said exclude each other can go together, for them */
+            pairs: components["schemas"]["OwnPairChoice"][];
+        };
+        OwnClaimChoice: {
+            /** Format: uuid */
+            id: string;
+            /** @description Left out when they do not know */
+            agrees?: boolean;
+        };
+        OwnObjectionChoice: {
+            /** Format: uuid */
+            id: string;
+            effect: components["schemas"]["OwnEffect"];
+        };
+        OwnPairChoice: {
+            /** Format: uuid */
+            first: string;
+            /** Format: uuid */
+            second: string;
+            together: boolean;
+        };
+        OwnQuestion: {
+            /** Format: uuid */
+            claim: string;
+            /**
+             * Format: uuid
+             * @description The claim that they agree with and that it answers
+             */
+            reply_to?: string;
+        };
+        OwnHinge: {
+            /** Format: uuid */
+            claim: string;
+            /** Format: uuid */
+            answer: string;
+            fate: components["schemas"]["OwnFate"];
+        };
+        OwnViewExport: {
+            /** Format: uuid */
+            debate_id: string;
+            choices: components["schemas"]["OwnChoices"];
+        };
+        /** @enum {string} */
+        OwnEffect: "FELLS" | "LIMITS" | "UNSURE";
+        /**
+         * @description What becomes of an answer. DOUBTFUL has a reason that they agree with and an objection still open; UNSUPPORTED has only reasons that they refuse
+         * @enum {string}
+         */
+        OwnFate: "FOLLOWS" | "FOLLOWS_WITH_LIMITS" | "DOUBTFUL" | "SET_ASIDE" | "UNSUPPORTED" | "OPEN";
+        OwnMove: {
+            /**
+             * Format: uuid
+             * @description The argument or the objection
+             */
+            id: string;
+            claims: string[];
+            /**
+             * Format: uuid
+             * @description The claim it bears on
+             */
+            to: string;
+            /** @description It objects to the reasoning that starts from `to`, not to the claim */
+            reasoning?: boolean;
+            /** @enum {string} */
+            state: "AGREED" | "REFUSED" | "OPEN";
+            effect?: components["schemas"]["OwnEffect"];
+        };
+        OwnAnswer: {
+            /** Format: uuid */
+            statement_id: string;
+            fate: components["schemas"]["OwnFate"];
+            reasons: components["schemas"]["OwnMove"][];
+            objections: components["schemas"]["OwnMove"][];
+        };
+        OwnClaim: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            /** @description Who wrote it, once the caller answered about it */
+            author?: string;
+            /** @description The model that wrote it, and for which side, once the caller answered about it */
+            llm?: string;
+        };
+        OwnView: {
+            choices: components["schemas"]["OwnChoices"];
+            /** @description Every claim named below */
+            claims: components["schemas"]["OwnClaim"][];
+            answers: components["schemas"]["OwnAnswer"][];
+            /** @description The objections to the claims that the answers rest on */
+            replies: components["schemas"]["OwnMove"][];
+            /** @description To ask first. An objection that they agree with, and whose effect they have not said */
+            weigh?: components["schemas"]["OwnMove"];
+            /** @description The claim to ask about. None when nothing more would change the result */
+            next?: components["schemas"]["OwnQuestion"];
+            /** @description The claims about which another answer, alone, would change what becomes of an answer */
+            hinges: components["schemas"]["OwnHinge"][];
+            /** @description The answers that a moderator said exclude each other */
+            exclusive: components["schemas"]["AnswerRelation"][];
+            /** @description What was found online about these claims */
+            checks: components["schemas"]["FactCheck"][];
+            /** @description Those that were worded again since the caller answered */
+            asked_again: components["schemas"]["ClaimRef"][];
+        };
         ClaimSet: {
             /** Format: uuid */
             id: string;
@@ -7652,6 +7783,8 @@ export interface components {
         UserExport: {
             /** @description The groups of claims they named */
             claim_sets: components["schemas"]["ClaimSet"][];
+            /** @description What they answered to find where they stand in debates, which nobody else can read */
+            own_views: components["schemas"]["OwnViewExport"][];
             /** @description The claims and the arguments they accept, which nobody else can read */
             accepted: components["schemas"]["AcceptedInDebate"][];
             user: components["schemas"]["User"];
@@ -13720,6 +13853,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Position"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getOwnView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the caller stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setOwnView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnChoices"];
+            };
+        };
+        responses: {
+            /** @description Where the caller stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnView"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteOwnView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the caller answered is erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

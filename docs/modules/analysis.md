@@ -238,6 +238,23 @@ kind or a part of the other, no link in the definitions. The debate then asks wh
 - **Silence proves nothing**: four reasons in five placed under the wrong claim of their debate go unnoticed.
 - In the two test debates between people, 1 argument of 19 is noticed.
 
+## Arguments from a real case
+
+`Case` gives the words by which a claim rests on a real case: "En Norvège", "comme à Pontevedra", "La Suède montre…",
+"l'exemple allemand". When a reason of an argument does, the debate asks the critical question of that type of argument:
+does the case hold here too, and do others say otherwise?
+
+- Six debates about policies, which the rules were written on: 85 of 836 claims, all right. 18 of them are reasons of an
+  argument.
+- Eight debates about philosophy and democracy, 1,042 claims: 25 at first, 23 of them wrong ("Dans l'expérience", "Qui a").
+  Once corrected, 2, both right, and about 3 missed. It was never measured on policy texts that the rules had not seen.
+- An objection from a case gets no question: one counterexample may be enough.
+
+Other types of argument were tried and are not guessed:
+
+- **Analogy**: "comme" is in 80 of 1,124 texts, and only about 8 are analogies. Words do not tell them apart.
+- **Authority**: none in these texts, so nothing could be measured.
+
 ## Deducing new statements (trial)
 
 `analyze deduce STATEMENTS.json` lists what follows from statements and none of them says. The

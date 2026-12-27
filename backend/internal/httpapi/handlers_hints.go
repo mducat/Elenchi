@@ -40,7 +40,7 @@ func (s *Server) ListArgumentHints(ctx context.Context, req api.ListArgumentHint
 		}
 		conclusion := find(inf.ConclusionID)
 		var reasons []string
-		hint := api.ArgumentHint{Argument: uuid.MustParse(inf.ID), Kind: api.NOLINK, Premises: []uuid.UUID{}}
+		hint := api.ArgumentHint{Argument: uuid.MustParse(inf.ID), Premises: []uuid.UUID{}}
 		readable := statements[conclusion].Text != "" && statements[conclusion].Text != hiddenText(ctx)
 		for _, p := range inf.Premises {
 			id := find(p)
@@ -51,11 +51,21 @@ func (s *Server) ListArgumentHints(ctx context.Context, req api.ListArgumentHint
 			reasons = append(reasons, text)
 			hint.Premises = append(hint.Premises, uuid.MustParse(id))
 		}
-		if !readable || !a.Unlinked(reasons, statements[conclusion].Text) {
+		if !readable {
 			continue
 		}
 		hint.Conclusion = uuid.MustParse(conclusion)
-		out = append(out, hint)
+		if a.Unlinked(reasons, statements[conclusion].Text) {
+			hint.Kind = api.NOLINK
+			out = append(out, hint)
+		}
+		for _, r := range reasons {
+			if words := a.Case(r); words != "" {
+				hint.Kind, hint.Words = api.EXAMPLE, &words
+				out = append(out, hint)
+				break
+			}
+		}
 	}
 	return out, nil
 }

@@ -30,25 +30,35 @@ UPDATE llm_exchange SET run_state = 'RUNNING' WHERE id = (
 RETURNING *;
 
 -- name: HaltRun :exec
-UPDATE llm_exchange SET run_state = 'HALTED', halted = sqlc.narg('reason')
-WHERE id = $1 AND connector_id = sqlc.arg('connector')::uuid AND run_state = 'RUNNING' AND ended_at IS NULL;
+-- An exchange, or a comparison.
+WITH compared AS (
+  UPDATE debate_comparison c SET run_state = 'HALTED', halted = sqlc.narg('reason')
+  WHERE c.id = $1 AND c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL)
+UPDATE llm_exchange x SET run_state = 'HALTED', halted = sqlc.narg('reason')
+WHERE x.id = $1 AND x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL;
 
 -- name: HaltOtherRuns :exec
 -- What a connector was running and is not any more, with what waits for it if it was closed meanwhile.
-UPDATE llm_exchange SET run_state = 'HALTED', halted = NULL
-WHERE connector_id = sqlc.arg('connector')::uuid AND ended_at IS NULL AND id IS DISTINCT FROM sqlc.narg('running')::uuid
-  AND (run_state = 'RUNNING' OR run_state = 'ASKED' AND sqlc.arg('waiting')::bool);
+WITH compared AS (
+  UPDATE debate_comparison c SET run_state = 'HALTED', halted = NULL
+  WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.ended_at IS NULL AND c.id IS DISTINCT FROM sqlc.narg('running')::uuid
+    AND (c.run_state = 'RUNNING' OR c.run_state = 'ASKED' AND sqlc.arg('waiting')::bool))
+UPDATE llm_exchange x SET run_state = 'HALTED', halted = NULL
+WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.ended_at IS NULL AND x.id IS DISTINCT FROM sqlc.narg('running')::uuid
+  AND (x.run_state = 'RUNNING' OR x.run_state = 'ASKED' AND sqlc.arg('waiting')::bool);
 
 -- name: EraseConnectorsByUser :exec
 UPDATE llm_connector SET name = '', revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1;
 
 -- name: EraseHaltsByUser :exec
-UPDATE llm_exchange SET halted = NULL WHERE connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1);
+WITH compared AS (UPDATE debate_comparison d SET halted = NULL WHERE d.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1))
+UPDATE llm_exchange x SET halted = NULL WHERE x.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1);
 
 -- name: GetLLMKey :one
 SELECT * FROM llm_key WHERE id = $1;
 
 -- name: LockOutConnector :exec
--- The secrets that a connector was given for exchanges that go on open nothing any more.
+-- The secrets that a connector was given for what goes on open nothing any more.
 UPDATE llm_key SET key_hash = encode(sha256(gen_random_uuid()::text::bytea), 'hex')
-WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL);
+WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL
+  UNION ALL SELECT c.key_id FROM debate_comparison c WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL);

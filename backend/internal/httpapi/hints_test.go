@@ -6,13 +6,13 @@ func TestArgumentHints(t *testing.T) {
 	ana := handles("ana")[0]
 	h := devServer(t)
 	type hint struct {
-		Argument, Conclusion, Kind string
-		Premises                   []string
+		Argument, Conclusion, Kind, Words string
+		Premises                          []string
 	}
 	for _, c := range []struct {
 		lang string
 		want int
-	}{{"fr", 1}, {"en", 0}} {
+	}{{"fr", 2}, {"en", 0}} {
 		var d idOnly
 		call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Hints", "question": "Faut-il un péage urbain ?", "kind": "DELIBERATION", "language": c.lang}), 201, &d)
 		debate := "/api/v1/debates/" + d.ID
@@ -28,12 +28,19 @@ func TestArgumentHints(t *testing.T) {
 			call(t, h, ana, "POST", debate+"/inferences", js(map[string]any{"scheme": "sign", "premise_ids": []string{reason}, "conclusion_id": claim}), 201, nil)
 		}
 		argue(say("Les conducteurs renoncent au trajet quand le péage est cher."))
+		argue(say("À Stockholm, le péage a réduit le trafic d'un cinquième."))
 		apart := say("Les cantines scolaires servent des repas chauds aux enfants.")
 		argue(apart)
 		var got []hint
 		call(t, h, "", "GET", debate+"/argument-hints", "", 200, &got)
-		if len(got) != c.want || c.want == 1 && (got[0].Kind != "NO_LINK" || got[0].Conclusion != claim || len(got[0].Premises) != 1 || got[0].Premises[0] != apart) {
-			t.Errorf("%s: %+v", c.lang, got)
+		if len(got) != c.want {
+			t.Fatalf("%s: %+v", c.lang, got)
+		}
+		for _, x := range got {
+			fits := x.Kind == "NO_LINK" && x.Words == "" && x.Premises[0] == apart || x.Kind == "EXAMPLE" && x.Words == "À Stockholm" && x.Premises[0] != apart
+			if !fits || x.Conclusion != claim || len(x.Premises) != 1 {
+				t.Errorf("%s: %+v", c.lang, x)
+			}
 		}
 	}
 }

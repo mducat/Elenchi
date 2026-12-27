@@ -9,7 +9,8 @@ nothing is spent, between two turns. An agent gets an outline of the debate with
 answer, and reads the branches it chooses with two tools that this script serves to it (`--read`, over
 MCP). It has no others. Before some turns, one more agent that takes no side looks up online the real cases that
 the others cite: it only has a search and a reader of pages, and what it finds is kept with the page that it opened. What the script shows, and what each agent received, read and answered, is kept
-in `logs/agents`, one file for each exchange. Standard library only.
+in `logs/agents`, one file for each exchange. With a key made to compare two debates,
+`compare.py` does it instead. Standard library only.
 """
 import argparse
 import json
@@ -437,7 +438,7 @@ class Log:
     def __init__(self):
         self.path, self.keys = None, []
 
-    def open(self, exchange, key):
+    def open(self, exchange, key, title=None):
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "agents")
         self.path, self.keys = os.path.join(folder, f"{exchange['created_at'][:10]}-{exchange['id'][:8]}.md"), [key]
         try:
@@ -445,7 +446,7 @@ class Log:
         except OSError as e:
             self._fails(e)
         if self.path and not os.path.exists(self.path):
-            self.write(f"# Échange du {exchange['created_at'][:10]}\n\nModèle : {exchange['model']}. {exchange['max_turns']} tours au plus. Débat {exchange['debate_id']}.")
+            self.write(title or f"# Échange du {exchange['created_at'][:10]}\n\nModèle : {exchange['model']}. {exchange['max_turns']} tours au plus. Débat {exchange['debate_id']}.")
 
     def write(self, text):
         if self.path:
@@ -491,7 +492,8 @@ class Elenchi:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             with opener.open(req, timeout=60) as r:
-                return r.status, json.load(r)
+                raw = r.read()
+                return r.status, json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
             try:
                 return e.code, json.load(e)
@@ -1403,7 +1405,7 @@ def read_json(text):
 
 class Agent:
     def __init__(self, program, model):
-        self.program, self.model = shutil.which(program), model
+        self.program, self.model, self.system = shutil.which(program), model, SYSTEM
         self.given = {}  # by each side: see Reading
         self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
         if not self.program:
@@ -1412,7 +1414,7 @@ class Agent:
     def ask(self, prompt, reading):
         """Gives a prompt to Claude, and a debate to read with tools, if any."""
         # In an empty folder, without other tools nor settings: the instructions of a project are not for it.
-        args = [self.program, "-p", "--system-prompt", SYSTEM, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+        args = [self.program, "-p", "--system-prompt", self.system, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--no-session-persistence", "--output-format", "json"] + (["--model", self.model] if self.model else [])
         LOG.quote("Reçu", prompt)
         with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as kept:
@@ -1635,7 +1637,12 @@ def main():
         ap.error("il manque --key")
     try:
         elenchi, agent = Elenchi(args.url, args.key), Agent(args.claude, args.model)
-        exchange = elenchi.must("GET", "/exchange")
+        code, exchange = elenchi.call("GET", "/exchange")
+        if exchange.get("code") == "comparison_key":  # it was made to compare two debates
+            import compare
+            return compare.main(args)
+        if code >= 400:
+            raise Stop(f"Elenchi refuse : {exchange.get('message', code)}")
         LOG.open(exchange, args.key)
         if LOG.path:
             print(f"Journal : {LOG.path}")

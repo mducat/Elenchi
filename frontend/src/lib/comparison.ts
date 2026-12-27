@@ -56,8 +56,8 @@ export function sortOut(debates: [ComparedDebate, ComparedDebate], found?: Compa
 	return { both: listed(placed.filter((p): p is [Group, Met] => p[0] !== 'mixed')), mixed: placed.filter(([g]) => g === 'mixed').map(([, m]) => m), unsure, refused, alone };
 }
 
-/** About how many tokens a comparison takes: the debates are read once, the pairs once more, and both answers are written. Measured once with Claude Sonnet: 53,000 where this gives 55,000. */
+/** About how many tokens a comparison takes: the debates are read once, the pairs once more, and both answers are written. Measured twice with Claude Sonnet on one pair: 53,000 and 60,000. */
 export function costOf(debates: ComparedDebate[]): number {
 	const letters = debates.flatMap((d) => d.points).reduce((n, p) => n + p.text.length + 40, 0);
-	return Math.ceil((letters / 3 * 1.3 + 28_000) / 5000) * 5000;
+	return Math.ceil((letters / 3 * 1.3 + 33_000) / 5000) * 5000;
 }

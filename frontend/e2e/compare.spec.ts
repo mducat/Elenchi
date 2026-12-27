@@ -7,17 +7,17 @@ import json, re, sys
 asked = sys.stdin.read()
 if "<debates>" in asked:
     at = lambda side, words: re.search(rf"- ({side}\\d+)[^\\n]*{words}", asked)[1]
-    out = {"points": [{"first": at("a", "un péage dure"), "second": at("b", "un péage tient"), "relation": "same", "difference": None},
-                      {"first": at("a", "Le péage chasse"), "second": at("b", "Le péage attire"), "relation": "opposite", "difference": None},
-                      {"first": at("a", "un péage dure"), "second": at("b", "Il faut un péage"), "relation": "close", "difference": None},
-                      {"first": at("a", "Il faut un péage"), "second": at("b", "Il faut un péage"), "relation": "same", "difference": None},
-                      {"first": "a99", "second": "b1", "relation": "same", "difference": None}],
+    out = {"points": [{"first": at("a", "un péage dure"), "second": at("b", "un péage tient"), "relation": "same"},
+                      {"first": at("a", "Le péage chasse"), "second": at("b", "Le péage attire"), "relation": "opposite"},
+                      {"first": at("a", "un péage dure"), "second": at("b", "Il faut un péage"), "relation": "close"},
+                      {"first": at("a", "Il faut un péage"), "second": at("b", "Il faut un péage"), "relation": "same"},
+                      {"first": "a99", "second": "b1", "relation": "same"}],
            "cases": [{"name": "Le péage de Londres", "first": [at("a", "un péage dure")], "second": [at("b", "un péage tient")]},
                      {"name": "Le tramway de Nantes", "first": [], "second": [at("b", "Il faut un tramway")]}], "measures": [{"name": "Rendre l’argent du péage", "first": [at("a", "Il faut un péage")], "second": [at("b", "Il faut un péage")], "relation": "same"}]}
 else:
     pairs = re.findall(r"^(\\d+)\\.(.*)\\n +First: (.*)", asked, re.M)
     verdict = lambda first: "opposite" if "chasse" in first else "close" if "Il faut" in first else "same"
-    out = {"pairs": [{"n": int(n), "verdict": verdict(first), "difference": "Un seul parle des livraisons." if "Il faut" in first else None} for n, _, first in pairs]}
+    out = {"pairs": [{"n": int(n), "verdict": verdict(first), "difference": "Un seul parle des livraisons." if "Il faut" in first else "b2 le dit autrement" if "dure" in first else None} for n, _, first in pairs]}
 print(json.dumps({"result": json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
 
@@ -55,7 +55,7 @@ test('two debates on one question side by side: what both have, what is unsure, 
 	await expect(page.getByText('À Londres, un péage dure depuis longtemps')).toBeVisible(); // what each has can be read without it
 	await start.getByRole('button', { name: 'Préparer la comparaison' }).click();
 	const command = await start.getByLabel('Commande à lancer').inputValue();
-	expect(await runAgents(command, CLAUDE)).toContain('Comparaison terminée : 3 rapprochements sûrs, 3 à vérifier');
+	expect(await runAgents(command, CLAUDE)).toContain('Comparaison terminée : 3 rapprochements sûrs, 2 à vérifier');
 
 	const both = page.getByRole('region', { name: 'Ce qui revient dans les deux' });
 	const agreed = both.getByRole('listitem').filter({ hasText: 'accordé par' }).first();
@@ -75,10 +75,8 @@ test('two debates on one question side by side: what both have, what is unsure, 
 	await expect(unsure(other)).toContainText('Un seul parle des livraisons.');
 	await expect(other.getByRole('button', { name: 'C’est bien la même chose' })).toHaveCount(0); // for who started it
 	await expect(unsure(page).getByRole('listitem').filter({ hasText: 'Rendre l’argent du péage' })).toContainText('Un seul parle des livraisons.');
-	const twice = unsure(page).getByRole('listitem').filter({ hasText: 'un péage dure' }); // it has another match, which is sure
-	await twice.getByRole('button', { name: 'Ce n’est pas la même chose' }).click();
-	await expect(twice).toHaveCount(0);
-	await expect(agreed).toContainText('À Londres, un péage dure depuis longtemps');
+	await expect(unsure(page).getByRole('listitem')).toHaveCount(2); // one more only repeated a point that has a sure match
+	await expect(page.getByText('le dit autrement')).toHaveCount(0); // it names a point by an id that nobody else knows
 	await unsure(page).getByRole('listitem').filter({ hasText: 'Défendu par Péage' }).filter({ hasNotText: 'Rendre' }).getByRole('button', { name: 'C’est bien la même chose' }).click();
 	await expect(both).toContainText('Il faut un péage, livraisons comprises');
 	await expect(unsure(page).getByRole('listitem')).toHaveCount(1);

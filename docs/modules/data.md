@@ -63,6 +63,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0067` | What the agents of an exchange between camps did about the calculation of their debate, step by step |
 | `0068` | What each side of a debate expects a published figure to be by some date, the objections to how it is counted, and what came of it |
 | `0069` | The pages that the facts of a debate come from, and what each said when it was read again |
+| `0071` | What becomes of a fact found online: the claims said to use it or not, the day when it can change, what somebody decided, and who follows a debate |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

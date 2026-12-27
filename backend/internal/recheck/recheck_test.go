@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"elenchi/internal/doi"
 	"elenchi/internal/webpage"
@@ -28,6 +29,34 @@ func TestFigures(t *testing.T) {
 		if got := strings.Join(Figures(text), " "); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
+	}
+}
+
+func TestDue(t *testing.T) {
+	after := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+	for text, want := range map[string]string{
+		"Voté le 16 décembre 2026. La règle change au 1er janvier 2027. Elle vaut jusqu'en 2030.": "2027-01-01 La règle change au 1er janvier 2027.",
+		"Interdit depuis 2025. Les F le seront en 2028, les E en 2034.":                           "2028-01-01 Les F le seront en 2028, les E en 2034.",
+		"The vote is on March 3, 2027, not before.":                                               "2027-03-03 The vote is on March 3, 2027, not before.",
+		"A report is planned for 4 June 2027":                                                     "2027-06-04 A report is planned for 4 June 2027",
+		"Le guichet rouvre en février 2027.":                                                      "2027-02-01 Le guichet rouvre en février 2027.",
+		"Le 31 février 2027, 2050 logements":                                                      "",
+		"Voté en 2024":                                                                            "",
+	} {
+		day, why := Due(text, after)
+		got := ""
+		if !day.IsZero() {
+			got = day.Format(time.DateOnly) + " " + why
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	if got := Sentences("Il y a 3.1 millions de cas. « Oui. » Et cf. annexe !\nFin"); len(got) != 4 {
+		t.Errorf("sentences: %q", got)
+	}
+	if got := Shared(Figures("38 villes en 2025"), Figures("En 2025, 38 cas")); len(got) != 1 {
+		t.Errorf("shared: %v", got)
 	}
 }
 

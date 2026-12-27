@@ -1812,9 +1812,10 @@ def together(facts, read, most):
     the same matter but never push it out. Of these, the kinds that have the fewest go first, and few come from one document."""
     facts, added = list(facts), []
     was = {f"s{n}": f for n, f in enumerate(facts, 1)}
+    enough = lambda f, among: sum(same_page(k["url"]) == same_page(f["url"]) for k in among) >= FROM_ONE
     for f in read:
         old = was.get(f["instead_of"])
-        if old in facts and old["kind"] == f["kind"]:
+        if old in facts and old["kind"] == f["kind"] and not enough(f, facts):
             say(f"   écarté (remplacé par ce qu’un document dit mieux) {old['text']}")
             facts[facts.index(old)] = f
         else:
@@ -1823,7 +1824,7 @@ def together(facts, read, most):
     while added:
         f = min(added, key=lambda f: sum(k["kind"] == f["kind"] for k in kept))
         added.remove(f)
-        if sum(same_page(k["url"]) == same_page(f["url"]) for k in kept) >= FROM_ONE:
+        if enough(f, kept):
             say(f"   écarté (déjà {FROM_ONE} faits de ce document) {f['text']}")
         elif len(kept) < most:
             kept.append(f)

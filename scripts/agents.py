@@ -37,7 +37,9 @@ ENDS = {"DONE": "le modérateur a clos l’échange, ou plus personne n’avait 
 MOVES = {"support": "REASON", "object": "OBJECTION", "imply": "IMPLICATION", "reply": "QUESTION"}
 SIDES = {"pour": "FOR", "for": "FOR", "contre": "AGAINST", "against": "AGAINST"}
 KINDS = {"SCALE": "ampleur", "POLICY": "en place", "TRIED": "essayé", "COST": "coût", "DISPUTED": "chiffre discuté", "POSITION": "position connue"}  # of the facts that a debate starts from
-STARTING = 8  # of these facts, at most
+STARTING = 10  # of these facts, at most
+SOUGHT = 8  # of them, before the PDF are read: these can still add some
+FROM_ONE = 3  # of them from one PDF
 POSITIONS = 4  # of them, when a question has no figures
 SEARCHES = 12  # searches and pages to find them
 MOST = 4  # texts of a side in a turn
@@ -476,7 +478,7 @@ words suggest, and say in each fact which one it is about. Look for these, the f
 If the question is only about what is true or right in principle, so that no figure bears on it, look instead for {positions} "position" at most: a
 known answer to it, who holds it, and since when, or how those who study it divide. If nothing would help, give no fact.
 Rules:
-- {most} facts at most, each with one page that you opened and that says it. Rather five that everybody needs than eight. The latest figure there is.
+- {most} facts at most, three at most from the same page, each with one page that you opened and that says it. Rather five that everybody needs than eight. Cover what is in force before a second figure on how big it is. The latest figure there is.
 - "text": one or two sentences, 300 characters at most, with the figure, its date, and exactly what it counts.
 - "caveat": what limits it, that the page says or that its method shows: who is not counted, an estimate, an old year, an interested source. null if nothing does.
 - Report, never judge: no advice, no opinion, no "only", "alarming" or "success", and not what a fact proves. If you give a
@@ -498,13 +500,14 @@ What you found so far:
 <documents>
 {passages}
 </documents>
-Give in "facts" only what these passages add that every side should know, {most} at most, or what they say better than a fact above, with the same rules: the figure,
-its date and exactly what it counts, 300 characters at most, then what limits it in "caveat". Report, never judge. Name the page of the document in "source". None is
-a good answer. Give "missing" again, without what was found here. Never rely on your memory.
+The facts above are kept. Give in "facts" only what these passages add that every side should know, {each} at most from one document, the most useful first,
+and rather on what the facts above leave out. If a passage says the same thing as one of them better, give it with the id of that fact in "instead_of", which it then replaces.
+The same rules hold: the figure, its date and exactly what it counts, 300 characters at most, then what limits it in "caveat". Report, never judge. Name the page of the
+document in "source". None is a good answer. Give "missing" again, without what was found here. Never rely on your memory.
 
 Answer with this JSON only, with "text", "caveat" and "missing" in the language "{language}":
 {{"facts": [{{"kind": "scale", "policy", "tried", "cost", "disputed" or "position", "text": "<one or two sentences>", "caveat": "<one sentence>" or null,
-  "url": "<the address of the document>", "source": "<who publishes it, its title and the page>"}}], "missing": ["<sentence>"]}}"""
+  "url": "<the address of the document>", "source": "<who publishes it, its title and the page>", "instead_of": "<id, like s1>" or null}}], "missing": ["<sentence>"]}}"""
 
 SITUATION = """
 Under "Where things stand" is what was looked up online before the debate, the same for every side. It is where you all start from. When your point
@@ -1785,7 +1788,7 @@ def known_there(text, page):
     return not own or bool(({f for f in own if not re.fullmatch("(1[5-9]|20)\\d\\d", f)} or own) & figures(page))
 
 
-def starting(found, opened, most):
+def starting(found, opened):
     """What was found of the state of things, as Elenchi takes it: each fact with a page that was opened and that has its figures."""
     out = []
     for f in found if isinstance(found, list) else []:
@@ -1797,9 +1800,38 @@ def starting(found, opened, most):
             say(f"   écarté (la page citée n’a pas été ouverte) {v['text']}")
         elif not known_there(v["text"], opened[same_page(v["url"])]):
             say(f"   écarté (la page citée ne donne pas ces chiffres) {v['text']}")
-        elif v["text"] not in [o["text"] for o in out]:
-            out.append(v | ({"caveat": caveat} if len(caveat := whole(f.get("caveat"), 300)) >= 3 else {}))
-    return out[:most]
+        elif v["text"] in [o["text"] for o in out]:
+            say(f"   écarté (déjà donné) {v['text']}")
+        else:
+            out.append(v | ({"caveat": caveat} if len(caveat := whole(f.get("caveat"), 300)) >= 3 else {}) | {"instead_of": str(f.get("instead_of"))})
+    return out
+
+
+def together(facts, read, most):
+    """The facts that a debate starts from: those found on pages, then what was read in documents, which can replace one of them on
+    the same matter but never push it out. Of these, the kinds that have the fewest go first, and few come from one document."""
+    facts, added = list(facts), []
+    was = {f"s{n}": f for n, f in enumerate(facts, 1)}
+    for f in read:
+        old = was.get(f["instead_of"])
+        if old in facts and old["kind"] == f["kind"]:
+            say(f"   écarté (remplacé par ce qu’un document dit mieux) {old['text']}")
+            facts[facts.index(old)] = f
+        else:
+            added.append(f)
+    kept, left = facts[:most], facts[most:]
+    while added:
+        f = min(added, key=lambda f: sum(k["kind"] == f["kind"] for k in kept))
+        added.remove(f)
+        if sum(same_page(k["url"]) == same_page(f["url"]) for k in kept) >= FROM_ONE:
+            say(f"   écarté (déjà {FROM_ONE} faits de ce document) {f['text']}")
+        elif len(kept) < most:
+            kept.append(f)
+        else:
+            left.append(f)
+    for f in left:
+        say(f"   écarté ({most} faits au plus) {f['text']}")
+    return sorted(({k: v for k, v in f.items() if k != "instead_of"} for f in kept), key=lambda f: list(KINDS).index(f["kind"]))
 
 
 def situate(elenchi, agent, exchange, debate):
@@ -1807,23 +1839,32 @@ def situate(elenchi, agent, exchange, debate):
     if not exchange.get("may_situate") or exchange.get("private"):
         return exchange
     say("État des faits en ligne, avant le premier tour", title=True)
-    asked = {"question": debate["question"], "language": debate["language"], "most": STARTING}
+    asked = {"question": debate["question"], "language": debate["language"], "most": SOUGHT}
     listed = lambda key, out: out[key] if isinstance(out.get(key), list) else []
     try:
         out, opened, documents = agent.look_up(SITUATE.format(**asked, today=time.strftime("%Y-%m-%d"), steps=SEARCHES, positions=POSITIONS), SEARCHES + 4)
         unread = set(map(same_page, documents))  # what is said of these so far was not read there
-        facts, missing = starting([f for f in listed("facts", out) if not isinstance(f, dict) or same_page(str(f.get("url"))) not in unread], opened, STARTING), listed("missing", out)
+        first, read, missing = [], [], listed("missing", out)
+        for f in listed("facts", out):
+            if isinstance(f, dict) and same_page(str(f.get("url"))) in unread:
+                say(f"   écarté (donné avant que le PDF soit lu) {f.get('text')}")
+            else:
+                first.append(f)
+        facts = starting(first, opened)
         wanted = [str(u.get("wanted")) for u in listed("unread", out) if isinstance(u, dict)]
         if documents and (text := passages(documents, wanted or [debate["question"]])):
             say("   (lit les passages utiles des PDF)")
-            more = agent.answer(SITUATE_AGAIN.format(**asked, passages=text, found="\n".join(f"- [{f['kind'].lower()}] {f['text']}" for f in facts) or "(nothing)"), system=CHECKER)
-            facts = (starting(listed("facts", more), {p: opened[p] for p in unread}, STARTING) + facts)[:STARTING]
+            more = agent.answer(SITUATE_AGAIN.format(**asked, each=FROM_ONE, passages=text, found="\n".join(f"- s{n} [{f['kind'].lower()}] {f['text']}" for n, f in enumerate(facts, 1)) or "(nothing)"), system=CHECKER)
+            read = starting(listed("facts", more), {p: opened[p] for p in unread})
             missing = listed("missing", more) if "missing" in more else missing
     except Stop as e:  # the debate goes on without it
         say(f"   (pas d’état des faits : {e})")
         return exchange
-    facts.sort(key=lambda f: list(KINDS).index(f["kind"]))
-    missing = [m for m in (whole(m, 300) for m in missing) if len(m) >= 3][:3]
+    facts = together(facts, read, STARTING)
+    missing = [m for m in (whole(m, 300) for m in missing) if len(m) >= 3]
+    for m in missing[3:]:
+        say(f"   écarté (trois manques au plus) {m}")
+    missing = missing[:3]
     code, after = elenchi.call("POST", "/exchange/situation", {"facts": facts, "missing": missing})
     if code >= 400:
         say(f"   refusé ({after.get('code', code)})")

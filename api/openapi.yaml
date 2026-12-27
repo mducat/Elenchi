@@ -455,7 +455,7 @@ paths:
               type: object
               required: [facts, missing]
               properties:
-                facts: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/StartingFactCreate'}}
+                facts: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/StartingFactCreate'}}
                 missing: {type: array, maxItems: 3, items: {type: string, minLength: 3, maxLength: 300}, description: What was looked for and not found}
       responses:
         '200':

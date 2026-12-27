@@ -1706,7 +1706,7 @@ export const en = {
 	'facts.cancel': 'Cancel',
 	'rules.start': 'Where things stand at the start',
 	'rules.start.on': 'Look up online where things stand before the first turn, and give it to every side',
-	'rules.start.hint': 'How big it is, what is in place, what was tried elsewhere, what it costs: eight facts at most, each with its page. One search for a debate, that its sub-questions take up. It counts in the subscription of whoever starts the agents: around 60,000 tokens, an estimate.',
+	'rules.start.hint': 'How big it is, what is in place, what was tried elsewhere, what it costs: ten facts at most, each with its page. One search for a debate, that its sub-questions take up. It counts in the subscription of whoever starts the agents: around 60,000 tokens, an estimate.',
 	'rules.checks': 'Look up online the real cases that are cited',
 	'rules.checks.hint': 'Before the moderator speaks, an agent searches the web for the cases that the others just cited. A third of the checks is kept for the end of the debate. They count in the subscription of whoever starts the agents: about 20,000 tokens each, more than two thirds of them read again from memory (measured on one debate).',
 	'rules.checks.none': 'No',

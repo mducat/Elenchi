@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { api, handle, newDebate, pageAs, runAgents } from './helpers';
@@ -26,7 +27,7 @@ if "WebSearch,WebFetch" in args:
     sys.exit()
 if "<documents>" in asked:
     assert "343 000 personnes" in asked and "99 millions" not in asked and re.search(r"rapport.pdf, page 2\\\\]\\\\s+Le coût annuel de la gratuité est de 14,5 millions", asked), asked
-    print(json.dumps({"is_error": False, "result": json.dumps({"facts": [{"kind": "cost", "text": "La gratuité coûte 14,5 millions d’euros par an.", "url": pdf, "source": "Rapport de la ville, page 2"}], "missing": []})}))
+    print(json.dumps({"is_error": False, "result": json.dumps({"facts": [{"kind": "cost", "text": "La gratuité coûte 14,5 millions d’euros par an.", "url": pdf, "source": "Rapport de la ville, page 2"}, {"kind": "tried", "text": "Le coût annuel des essais était de 14,5 millions.", "url": pdf, "source": "Rapport de la ville", "instead_of": "s1"}] + [{"kind": "cost", "text": f"Poste {n} : 14,5 millions.", "url": pdf, "source": "Rapport de la ville"} for n in range(9)], "missing": []})}))
     sys.exit()
 stands = re.search(r"Where things stand, looked up.*?\\\\n\\\\n", asked, re.S)
 assert stands and "s1 [scale] 343 000" in stands[0] and "Limit: Sans les villes" in stands[0], asked
@@ -56,15 +57,18 @@ test('a debate starts from facts that were looked up online, the same for every 
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE.replace('open(PDF,', `open(${JSON.stringify(pdf)},`));
 	expect(said).toMatch(/n’a pas été ouverte\) Jamais ouverte.*ne donne pas ces chiffres\) En 2025, 512 000/s);
+	expect(said).toContain('écarté (remplacé par ce qu’un document dit mieux) Trois villes');
+	expect(said).toContain('écarté (donné avant que le PDF soit lu) Le PDF dit 99 millions');
+	expect(said.match(/écarté \(déjà 3 faits de ce document\) Poste/g)).toHaveLength(8);
 	expect(said).toContain('conteste un fait de départ : Ce coût oublie');
 	expect(said).toContain('Échange terminé');
 
 	const [x] = await api(request, ana, 'GET', `/debates/${d.id}/exchanges`);
-	expect(x.situation.map((f: { text: string }) => f.text)).toEqual(['343 000 personnes vivaient en 2025 dans une ville aux trams gratuits.', 'Trois villes ont arrêté la gratuité.', 'La gratuité coûte 14,5 millions d’euros par an.']);
+	expect(x.situation.map((f: { text: string }) => f.text)).toEqual(['343 000 personnes vivaient en 2025 dans une ville aux trams gratuits.', 'Le coût annuel des essais était de 14,5 millions.', 'La gratuité coûte 14,5 millions d’euros par an.', 'Poste 0 : 14,5 millions.']);
 	const facts = page.getByRole('region', { name: 'État des faits au départ' });
-	await expect(facts.getByText('Lire les 3 faits et leurs sources (1 contesté)')).toBeVisible();
+	await expect(facts.getByText('Lire les 4 faits et leurs sources (1 contesté)')).toBeVisible();
 	await expect(facts.getByText('343 000')).toBeHidden();
-	await facts.getByText('Lire les 3 faits').click();
+	await facts.getByText('Lire les 4 faits').click();
 	const first = facts.getByRole('listitem').first();
 	await expect(first).toContainText('Réserve : Sans les villes de moins de 5 000 habitants.');
 	await expect(first.getByRole('link', { name: 'Office des transports' })).toHaveAttribute('href', 'https://www.stats.example.org/trams');
@@ -80,6 +84,22 @@ test('a debate starts from facts that were looked up online, the same for every 
 	const reader = await pageAs(browser, handle('ben'), 'fr');
 	await reader.goto(`/debates/${d.id}`);
 	const read = reader.getByRole('region', { name: 'État des faits au départ' });
-	await read.getByText('Lire les 3 faits').click();
+	await read.getByText('Lire les 4 faits').click();
 	await expect(read.getByRole('button', { name: 'Contester' })).toHaveCount(0);
+});
+
+test('what a document says does not push out what was found before', () => {
+	const said = execFileSync('python3', ['-c', `
+import sys
+sys.path.insert(0, "../scripts")
+from agents import together
+sys.stdout.reconfigure(encoding="utf-8")
+web = [{"kind": k, "text": f"Page {n}", "url": f"https://example.org/{n}", "instead_of": "None"} for n, k in enumerate(["SCALE", "POLICY", "POLICY", "POLICY", "TRIED", "TRIED", "COST", "DISPUTED"])]
+pdf = [{"kind": k, "text": f"Note {n}", "url": "https://example.org/note.pdf", "instead_of": i} for n, (k, i) in enumerate([("POLICY", "s1"), ("SCALE", "None"), ("SCALE", "None"), ("COST", "None"), ("TRIED", "None"), ("SCALE", "s1")])]
+kept = together(web, pdf, 10)
+print([f["text"] for f in kept], "instead_of" in kept[0])
+`], { encoding: 'utf8' });
+	expect(said).toContain("['Note 5', 'Note 1', 'Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5', 'Page 6', 'Note 3', 'Page 7'] False");
+	expect(said).toContain('écarté (remplacé par ce qu’un document dit mieux) Page 0');
+	expect(said.match(/écarté \(déjà 3 faits de ce document\)/g)).toHaveLength(3);
 });

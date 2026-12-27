@@ -1704,7 +1704,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'facts.cancel': 'Annuler',
 	'rules.start': 'État des faits au départ',
 	'rules.start.on': 'Chercher en ligne un état des faits avant le premier tour, et le donner à tous les camps',
-	'rules.start.hint': 'Ampleur, mesures en place, essais ailleurs, coûts : huit faits au plus, chacun avec sa page. Une seule recherche par débat, reprise par ses sous-questions. Elle compte dans l’abonnement de qui lance les agents : environ 60 000 jetons, une estimation.',
+	'rules.start.hint': 'Ampleur, mesures en place, essais ailleurs, coûts : dix faits au plus, chacun avec sa page. Une seule recherche par débat, reprise par ses sous-questions. Elle compte dans l’abonnement de qui lance les agents : environ 60 000 jetons, une estimation.',
 	'rules.checks': 'Vérifier en ligne les cas réels cités',
 	'rules.checks.hint': 'Avant que le modérateur parle, un agent cherche sur le web les cas que les autres viennent de citer. Un tiers des vérifications est gardé pour la fin du débat. Elles comptent dans l’abonnement de qui lance les agents : environ 20 000 jetons chacune, dont plus des deux tiers relus en mémoire (mesuré sur un seul débat).',
 	'rules.checks.none': 'Non',

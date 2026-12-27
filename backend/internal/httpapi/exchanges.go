@@ -471,6 +471,11 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			next.Person = next.Person && v.Aside == nil
 			v.CanDefend = mayRun && !d.ConcludedAt.Valid && modelsOnly(d) && v.Led == nil // agents answer what a moderator asks by itself
 		}
+		if len(out) == 0 && x.Camps { // the latest
+			if err := setCalculation(ctx, q, d, x, his, sidesOf(x, theirs), held, &v); err != nil {
+				return nil, err
+			}
+		}
 		out = append(out, v)
 	}
 	return out, nil

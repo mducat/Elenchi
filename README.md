@@ -44,6 +44,7 @@ elenchi/
 ├── scripts/pdf_text.py        the text of a PDF, for the agent that checks facts online (standard library only)
 ├── scripts/compare.py         what comes back in two debates between agents (run by agents.py when its key was made for that)
 ├── scripts/resolve.py         looks for a way out of a debate that agents had, once it is over (run by agents.py in the same way)
+├── scripts/calculate.py       the calculation of a debate between camps, written by its agents (run by agents.py before a turn)
 ├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher)
 ├── .run/                       shared GoLand/WebStorm run configurations · go.work at the root
 ├── api/requests.http           JetBrains HTTP Client walkthrough of the API

@@ -126,6 +126,12 @@ not said or changed its mind, and in its `closing` turn also where it still stan
 limits that `reason` tells. Send with each proposal the `issues` that its claim bears on, two ids at most, or none: a reader opens an
 issue to see what each camp says about it, in its `claims`. `granted` and `step` work as above, between any two camps.
 
+Such a debate can have a calculation, that its camps share. When the exchange has a `calculation_step`, do it before the next turn, or leave it: no turn waits
+for it. `GET /exchange/calculation` gives the calculation, its versions and critiques, and what each version comes to. `POST /exchange/calculation`
+takes the `step` with its `camp`, and what it is about: `shared` for `SHARED`, `version` for `VERSION`, one `critique` at a time for `CRITIQUE`, a `critique_id` with a
+`reply` for `REPLY`. `"done": true` ends the step, with or without anything, and `"trial": true` keeps nothing and tells the `result`. Formulas know numbers, ids,
+`year`, `+ - * / **`, comparisons, `min`, `max`, `when(condition, then, otherwise)` and `delay(x, years)`. A critique changes nothing until its reply does.
+
 A debate can have sub-questions, each a debate of its own. The moderator proposes some with its summary: `questions`,
 three at most, `{"question", "why"}`. `may_ask` says how many still can wait, `asked` which were opened or proposed. A
 person opens them. The exchange of a sub-question has a `parent`: the larger `question`, the `camps` that come from it,

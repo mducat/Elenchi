@@ -1842,6 +1842,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'resolve.ACCEPT': '{x} accepte',
 	'resolve.answered': { one: '{n} objection à laquelle l’agent répond', other: '{n} objections auxquelles l’agent répond' },
 	'resolve.reply': 'Réponse de l’agent :',
+	'resolve.unsourced': 'Donné de mémoire, sans source :',
 	'resolve.failsIf': 'Le signe que c’était une erreur',
 	'resolve.weighed': 'Les faits trouvés, et ce qu’ils changent',
 	'resolve.effect': 'Ce que cela change :',

@@ -28,16 +28,18 @@ elif "You leave it now" in asked:
         out["losses"]["Tramway"] = "La ligne nouvelle, repoussée de dix ans"
 elif "Try to refuse each" in asked:
     assert "Proposal 1: Un péage" in asked and "Proposal 2: Une ligne" in asked
-    out = {"judgements": [{"proposal": 1, "verdict": "accept", "text": None}, {"proposal": 2, "verdict": "refuse", "text": "Une ligne coûte dix fois plus et n’ouvre qu’en 2035."}]}
+    out = {"judgements": [{"proposal": 1, "verdict": "accept", "text": None}, {"proposal": 2, "verdict": "refuse", "text": "Une ligne coûte 480 millions et n’ouvre qu’en 2035. Il faudrait un seuil de 12 %.",
+           "new": [{"what": "12 %", "is": "asked"}]}]}
 elif "You check a recommendation" in asked:
     draft = json.loads(asked.split("<recommendation>")[1].split("</recommendation>")[0])
     assert "la seule issue" in draft["text"] and "Measure 1: 2 €" in asked and "The debate, written by" not in asked
+    assert "in nothing that was read before the sides judged the proposals: 480 millions." in asked and "(from memory, without a source: 480 millions" in asked
     draft["text"] = draft["text"].replace("C’est la seule issue qui agit avant dix ans.", "Il agit dès la première année.")
     out = {"mistakes": ["Une autre proposition agit aussi avant dix ans."], "recommendation": draft}
 else:
     assert "Tramway: condition. Que le tarif" in asked
     by_value = "CHOIX" in asked
-    out = {"text": "Mettez en place un péage à l’heure de pointe, et donnez-en toute la recette aux bus. C’est la seule issue qui agit avant dix ans. Elle reste faible pour ceux qui commencent tôt et n’ont pas de bus.",
+    out = {"text": "Mettez en place un péage à l’heure de pointe, et donnez-en toute la recette aux bus. C’est la seule issue qui agit avant dix ans. Une ligne coûte 480 millions. Elle reste faible pour ceux qui commencent tôt et n’ont pas de bus.",
            "proposal": None if by_value else 1, "choices": [{"value": "agir vite", "proposal": 1, "why": "Le péage agit dès la première année."}, {"value": "ne faire payer personne", "proposal": 2, "why": "La ligne est gratuite pour qui roule."}] if by_value else None,
            "confidence": "high" if by_value else "medium", "because": "La baisse durable du trafic a été montrée, mais dans une seule ville.",
            "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "facts": [{"finding": "f1", "text": "Il soutient le péage, pas la ligne."}], "left_out": [{"proposal": 1, "measure": 3, "text": "Les habitants sans bus attendent la première année."}],
@@ -114,7 +116,8 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	await expect(found).toContainText('Tramway : La ligne nouvelle, repoussée de dix ans');
 	await found.getByText('Comment les agents y sont arrivés').click();
 	await expect(found).toContainText('Démenti par une page. Le trafic y a baissé de 18 %, et la baisse a duré dix ans. Bilan de la ville');
-	await expect(found).toContainText('Péage refuse. Une ligne coûte dix fois plus');
+	await expect(found).toContainText('Péage refuse. Une ligne coûte 480 millions');
+	await expect(found).toContainText('Donné de mémoire, sans source : 480 millions');
 	await expect(reader.getByRole('region', { name: 'Chercher une issue' })).toHaveCount(0);
 
 	const before = await found.boundingBox();

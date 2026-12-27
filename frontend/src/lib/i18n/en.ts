@@ -1844,6 +1844,7 @@ export const en = {
 	'resolve.ACCEPT': '{x}: accepts',
 	'resolve.answered': { one: '{n} objection that the agent answers', other: '{n} objections that the agent answers' },
 	'resolve.reply': 'The agent answers:',
+	'resolve.unsourced': 'From memory, without a source:',
 	'resolve.failsIf': 'The sign that it was a mistake',
 	'resolve.weighed': 'The facts found, and what they change',
 	'resolve.effect': 'What it changes:',

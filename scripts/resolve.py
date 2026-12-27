@@ -107,9 +107,13 @@ the thesis of your side: a proposal that your side can live with is accepted eve
 Keep to what your side said would change its mind: if a fact was found that it asked for, it holds to its word. Do not accept to be
 polite, nor refuse to look firm.
 """ + DECIDES + """ Refuse one that decides nothing.
+Nobody looks up what you say now. If "text" gives a figure, a case or a fact that is not above, name it in "new": "memory" when you say that
+it is so, because you remember it, and "asked" when it is only a threshold or a date that you would want. Readers are told that what comes
+from memory has no source, so rest your reason on what is above whenever you can. "new" is [] if there is nothing of the kind.
 
 Answer with this JSON only, with every proposal ({numbers}), in the language "{language}":
-{{"judgements": [{{"proposal": <number>, "verdict": "accept", "condition" or "refuse", "text": "<one or two sentences>" or null}}]}}"""
+{{"judgements": [{{"proposal": <number>, "verdict": "accept", "condition" or "refuse", "text": "<one or two sentences>" or null,
+  "new": [{{"what": "<the figure, the case or the fact, in a few words>", "is": "memory" or "asked"}}]}}]}}"""
 
 CONCLUSION = """You take no side, and you wrote none of this. Recommend what somebody who has to decide should do, or hold, after this debate. They read
 your text first, before the debate and perhaps instead of it.
@@ -123,7 +127,8 @@ refuses a proposal, or that one does, is never a reason in "text" nor in "becaus
 - "text": three to six sentences. Start with what to do or to hold, not with the debate. Then why this rather than the others, with the
   facts found that count the most, also when they speak for another proposal. Say where it stays weak. Call proposals by what they
   say, never by their number. Before you write that a proposal is the only one, the first or the one that does the most of something,
-  read each of the others for it: write it only if it is true, and otherwise say what this one does.
+  read each of the others for it: write it only if it is true, and otherwise say what this one does. What is marked “from memory” was
+  looked up by nobody: do not rest your recommendation on it, and if you cite it, say that no source was given. Add no figure of your own.
 - "facts": for each finding above that comes with a page ({found}), one sentence on what it changes: which proposal it makes
   stronger or weaker, and how. If it changes nothing, why. Do not leave out one that speaks against what you recommend.
 - "left_out": whoever follows you does all that the proposal says, measure by measure. If you would not do one of its measures, or
@@ -152,6 +157,8 @@ Compare it with what is above, line by line, and look for these mistakes only:
 3. It says something of a proposal, a side or a finding that is not above, or forgets in "facts" that a finding speaks for another proposal.
 4. A measure of what it recommends is replaced, weakened or contradicted by "text", and is not in "left_out" with why.
 5. An objection is said not to hold, or to be taken up, but "text" does not do what it asks for, or the answer misses its point.
+6. It gives as established what is marked “from memory” above, or a figure that is nowhere above. Take it out, or say in the same sentence
+   that no source was given for it. {figures}
 Write what you found in "mistakes", one sentence each, then the whole recommendation again with these mistakes corrected and all the rest
 word for word. If there is none, "mistakes" is [] and the recommendation is the same.
 
@@ -240,8 +247,13 @@ class Case:
             out += [f"Proposal {n}: {p['title']}", f"  {p['text']}"] + [f"  Measure {i}: {m}" for i, m in enumerate(p["measures"], 1)]
             out += [f"  Only if: {c}" for c in p["conditions"]] + [f"  {l['side']} gives up: {l['text']}" for l in p["losses"]] + [f"  It was a mistake if: {p['fails_if']}"]
             for side, judged in self.judged.items() if trial else []:
-                out += [f"  {side}: {j['verdict'].lower()}" + (f". {j['text']}" if j.get("text") else "") for j in judged if j["proposal"] == n]
+                out += [f"  {side}: {j['verdict'].lower()}" + (f". {j['text']}" if j.get("text") else "")
+                        + (f" (from memory, without a source: {'; '.join(j['unsourced'])})" if j.get("unsourced") else "") for j in judged if j["proposal"] == n]
         return "\n".join(out)
+
+    def read(self):
+        """All that was written before the sides judge the proposals."""
+        return "\n".join([self.told(), self.since(trial=False)] + [c["text"] for c in self.debate["claims"]])
 
     def prompt(self, turn):
         """What the agent whose turn it is gets."""
@@ -273,6 +285,17 @@ def needed(value, long, what):
 
 def dicts(value):
     return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def figures(text):
+    """The figures of a text, each with the word after it, by their value: 1 200,5 and 1200.5 are the same. A lone digit counts
+    nothing, unless it is a percentage."""
+    out = {}
+    for m in re.finditer(r"(?<![\w.,])(\d{1,3}(?:[ .,\u00a0\u202f]\d{3})+(?!\d)|\d+)([.,]\d+)?(\s?%|\s\w+)?", text):
+        whole_part, rest, after = re.sub(r"\D", "", m[1]), (m[2] or "")[1:].rstrip("0"), m[3] or ""
+        if len(whole_part) > 1 or rest or "%" in after:
+            out.setdefault(whole_part + (f".{rest}" if rest else ""), m.group().strip())
+    return out
 
 
 def pivots(out, case):
@@ -319,14 +342,18 @@ def proposal(out, case):
 
 
 def judgements(out, case):
-    kept = {}
+    kept, known = {}, figures(case.read())
     for j in dicts(out.get("judgements")):
         n, verdict, text = case.number(j.get("proposal")), VERDICTS.get(str(j.get("verdict")).lower()), whole(j.get("text"), 500)
         if n is None or verdict is None or n in kept:
             continue
         if verdict != "ACCEPT" and len(text) < 3:
             raise Unusable(f"\"text\" is missing for proposal {n}: which condition, or why not")
-        kept[n] = {"proposal": n, "verdict": verdict} | ({"text": text} if text else {})
+        new = [(text_of(x.get("what"), 200), str(x.get("is")).lower()) for x in dicts(j.get("new"))]
+        said = {f for what, _ in new for f in figures(what)}
+        unsourced = [what for what, how in new if len(what) >= 2 and how != "asked"]
+        unsourced += [f for value, f in figures(text).items() if value not in known and value not in said]  # it did not tell
+        kept[n] = {"proposal": n, "verdict": verdict} | ({"text": text} if text else {}) | ({"unsourced": unsourced[:6]} if text and unsourced else {})
     if missing := [str(n) for n in case.proposals if n not in kept]:
         raise Unusable(f"judge these proposals too: {', '.join(missing)}")
     return {"judgements": list(kept.values())}
@@ -382,9 +409,12 @@ def reread(agent, out, content, case):
     recommended: otherwise, or if its answer cannot be used, the first one is kept."""
     say("   (relecture de la recommandation)")
     first = content["conclusion"]
+    known = figures(case.read())
+    doubtful = [f for value, f in figures(json.dumps(out, ensure_ascii=False)).items() if value not in known]
+    told = f"In it, these figures are in nothing that was read before the sides judged the proposals: {'; '.join(doubtful)}." if doubtful else ""
     prompt = f"What was said to get out of a debate about “{case.debate['question']}”.\n<said>\n{case.since()}\n</said>\n"
     try:
-        again = agent.answer(prompt + REREAD.format(draft=json.dumps(out, ensure_ascii=False, indent=1), language=case.language))
+        again = agent.answer(prompt + REREAD.format(figures=told, draft=json.dumps(out, ensure_ascii=False, indent=1), language=case.language))
         after = conclusion(again["recommendation"] if isinstance(again.get("recommendation"), dict) else {}, case)["conclusion"]
     except (Unusable, Stop) as e:
         say(f"   (relecture inutilisable, le texte reste le même : {e})")
@@ -410,7 +440,7 @@ def show(content):
     if p := content.get("proposal"):
         say("\n".join([f"   {p['title']}"] + [f"   - {m}" for m in p["measures"]] + [f"   {NAMES.get(l['side'], l['side'])} y perd : {l['text']}" for l in p["losses"]]))
     for j in content.get("judgements", []):
-        say(f"   proposition {j['proposal']} : {({'ACCEPT': 'acceptée', 'CONDITION': 'acceptée à une condition', 'REFUSE': 'refusée'})[j['verdict']]}. {j.get('text', '')}")
+        say(f"   proposition {j['proposal']} : {({'ACCEPT': 'acceptée', 'CONDITION': 'acceptée à une condition', 'REFUSE': 'refusée'})[j['verdict']]}. {j.get('text', '')}" + (f" (de mémoire, sans source : {'; '.join(j['unsourced'])})" if j.get("unsourced") else ""))
     if c := content.get("conclusion"):
         say(f"   {c['text']}")
 

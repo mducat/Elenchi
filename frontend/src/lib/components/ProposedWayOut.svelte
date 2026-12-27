@@ -15,7 +15,7 @@
 </script>
 
 {#snippet objection(j: Judged)}
-	<li><strong class={j.verdict}>{t(`resolve.${j.verdict}`, { x: name(j.side, j.person) })}.</strong> {spaced(j.text ?? '')}{#if j.answer}<br /><span class="muted">{t('resolve.reply')}</span> {spaced(j.answer)}{/if}</li>
+	<li><strong class={j.verdict}>{t(`resolve.${j.verdict}`, { x: name(j.side, j.person) })}.</strong> {spaced(j.text ?? '')}{#if j.unsourced?.length}<br /><span class="muted">{t('resolve.unsourced')} {spaced(j.unsourced.join(' ; '))}</span>{/if}{#if j.answer}<br /><span class="muted">{t('resolve.reply')}</span> {spaced(j.answer)}{/if}</li>
 {/snippet}
 
 <div class="proposal">

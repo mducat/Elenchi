@@ -4,8 +4,9 @@
 	import { spaced } from '$lib/prose';
 	import type { Judged, Proposed } from '$lib/resolution';
 
-	/** `trial`: whether what the sides say of it is shown. */
-	let { of, trial = true }: { of: Proposed; trial?: boolean } = $props();
+	/** `trial`: whether what the sides say of it is shown. `leftOut`: the measures that the recommendation does not keep as they are. */
+	let { of, trial = true, leftOut = [] }: { of: Proposed; trial?: boolean; leftOut?: { proposal: number; measure: number; text: string }[] } = $props();
+	const without = (i: number) => leftOut.find((l) => l.proposal === of.number && l.measure === i + 1);
 	const name = (x: string, person = false) => (x === 'FOR' || x === 'AGAINST' ? t(`seat.${x}`) : x) + (person ? ` (${t('resolve.person')})` : '');
 	const against = $derived(of.judged.filter((j) => j.verdict !== 'ACCEPT'));
 	const standing = $derived(against.filter((j) => !j.answer).sort((a, b) => Number(b.verdict === 'REFUSE') - Number(a.verdict === 'REFUSE')));
@@ -14,7 +15,7 @@
 </script>
 
 {#snippet objection(j: Judged)}
-	<li><strong class={j.verdict}>{t(`resolve.${j.verdict}`, { x: name(j.side, j.person) })}.</strong> {spaced(j.text ?? '')}{#if j.answer}<br /><span class="muted">{t('resolve.reply')}</span> {spaced(j.answer)}{/if}</li>
+	<li><strong class={j.verdict}>{t(`resolve.${j.verdict}`, { x: name(j.side, j.person) })}.</strong> {spaced(j.text ?? '')}{#if j.unsourced?.length}<br /><span class="muted">{t('resolve.unsourced')} {spaced(j.unsourced.join(' ; '))}</span>{/if}{#if j.answer}<br /><span class="muted">{t('resolve.reply')}</span> {spaced(j.answer)}{/if}</li>
 {/snippet}
 
 <div class="proposal">
@@ -25,7 +26,7 @@
 			<p class="muted">{t('resolve.numbered', { x: name(of.side, of.person) })}</p>
 		</div>
 		<p>{spaced(p.text)}</p>
-		<ul>{#each p.measures as m, i (i)}<li>{spaced(m)}</li>{/each}</ul>
+		<ul>{#each p.measures as m, i (i)}{@const l = without(i)}<li>{spaced(m)}{#if l}<br /><strong>{t('resolve.leftOut')}</strong> {spaced(l.text)}{/if}</li>{/each}</ul>
 		{#if p.conditions.length}<div><h5>{t('resolve.conditions')}</h5><ul>{#each p.conditions as c, i (i)}<li>{spaced(c)}</li>{/each}</ul></div>{/if}
 		<div><h5>{t('resolve.losses')}</h5><ul>{#each p.losses as l (l.side)}<li><strong>{name(l.side)}{' : '}</strong>{spaced(l.text)}</li>{/each}</ul></div>
 	{:else}<p class="muted">{t('resolve.erased')}</p>{/if}

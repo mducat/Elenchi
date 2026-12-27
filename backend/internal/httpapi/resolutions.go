@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -202,7 +203,34 @@ func (s resolutionSteps) checkConclusion(c api.ResolutionConclusion) error {
 			return errContent("what is answered is an objection or a condition that a side gave")
 		}
 	}
+	if c.Weighed != nil {
+		seen := map[string]bool{}
+		for _, w := range *c.Weighed {
+			key := w.Side + "\x00" + strconv.Itoa(w.Pivot)
+			if !s.found(w.Side, w.Pivot) || seen[key] {
+				return errContent("each finding is weighed once, among those that were made")
+			}
+			seen[key] = true
+		}
+	}
+	if c.LeftOut != nil {
+		seen := map[[2]int]bool{}
+		for _, l := range *c.LeftOut {
+			key := [2]int{l.Proposal, l.Measure}
+			if !slices.Contains(chosen, l.Proposal) || l.Measure > len(s.proposals[l.Proposal].Measures) || seen[key] {
+				return errContent("what is left out is a measure of what is recommended")
+			}
+			seen[key] = true
+		}
+	}
 	return nil
+}
+
+// found tells whether a fact that a side asked for was looked up, whatever came of it.
+func (s resolutionSteps) found(side string, pivot int) bool {
+	return slices.ContainsFunc(s.said, func(c api.ResolutionContent) bool {
+		return c.Findings != nil && slices.ContainsFunc(*c.Findings, func(f api.ResolutionFinding) bool { return f.Side == side && f.Pivot == pivot })
+	})
 }
 
 // objects tells whether a side, or any for "", refuses a proposal, or only accepts it under a condition unless `outright`.

@@ -142,14 +142,20 @@
 					<div class="choice">
 						<h4>{t('resolve.ifValue', { x: o.value })}</h4>
 						<p>{#if p?.proposal}<strong>{t('resolve.choose', { x: p.proposal.title })}</strong>{' '}{/if}{spaced(o.why)}</p>
-						{#if p}<ProposedWayOut of={p} />{/if}
+						{#if p}<ProposedWayOut of={p} leftOut={c.left_out} />{/if}
 					</div>
 				{/each}
 			</div>
 		{:else}
 			<div class="stage">
 				<h3>{t('resolve.recommended')}</h3>
-				{#each read.recommended as p (p.number)}<ProposedWayOut of={p} />{/each}
+				{#each read.recommended as p (p.number)}<ProposedWayOut of={p} leftOut={c.left_out} />{/each}
+			</div>
+		{/if}
+		{#if read.weighed.length}
+			<div>
+				<h3>{t('resolve.weighed')}</h3>
+				<ul>{#each read.weighed as w, i (i)}<li><p>{spaced(w.finding.finding)}{#if w.finding.url}{' '}<a href={w.finding.url} target="_blank" rel="noopener noreferrer nofollow">{w.finding.source || site(w.finding.url)}</a>{/if}</p><p><strong>{t('resolve.effect')}</strong> {spaced(w.text)}</p></li>{/each}</ul>
 			</div>
 		{/if}
 		<div><h3>{t('resolve.changes')}</h3><ul>{#each c.changes as x, i (i)}<li>{spaced(x)}</li>{/each}</ul></div>

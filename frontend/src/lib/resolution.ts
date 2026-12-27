@@ -24,12 +24,16 @@ export function readResolution({ sides, steps }: Resolution) {
 		})));
 		return [{ number, side: s.side!, person: s.person, proposal: s.content.proposal, judged }];
 	});
+	const weighed = (conclusion?.weighed ?? []).flatMap((w) => {
+		const finding = findings.find((f) => f.side === w.side && f.pivot === w.pivot);
+		return finding ? [{ ...w, finding }] : [];
+	});
 	return {
-		conclusion, pivots, proposals,
+		conclusion, pivots, proposals, weighed,
 		recommended: chosen.map((n) => proposals.find((p) => p.number === n)!).filter(Boolean),
 		others: proposals.filter((p) => !chosen.includes(p.number))
 	};
 }
 
-/** About how many tokens the turns take, at least and at most: from the size of what agents read in the debates held so far. */
-export const costOf = (turns: number) => [10_500, 18_000].map((n) => Math.round((turns * n) / 10_000) * 10_000);
+/** About how many tokens the turns take, at least and at most: from the first search with Claude: 259,000 for 11 turns. */
+export const costOf = (turns: number) => [18_000, 28_000].map((n) => Math.round((turns * n) / 10_000) * 10_000);

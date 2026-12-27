@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
-// Stands for Claude Code. The camp that proposes first forgets what the other one loses, and the last agent is too sure.
+// Stands for Claude Code. The camp that proposes first forgets what the other one loses, and the last agent is too sure, forgets an
+// objection, and says that its proposal is the only one to do something: the agent that reads it again corrects this.
 const CLAUDE = `#!/usr/bin/env python3
 import json, sys
 asked, args = sys.stdin.read(), sys.argv
@@ -27,14 +28,25 @@ elif "You leave it now" in asked:
         out["losses"]["Tramway"] = "La ligne nouvelle, repoussée de dix ans"
 elif "Try to refuse each" in asked:
     assert "Proposal 1: Un péage" in asked and "Proposal 2: Une ligne" in asked
-    out = {"judgements": [{"proposal": 1, "verdict": "accept", "text": None}, {"proposal": 2, "verdict": "refuse", "text": "Une ligne coûte dix fois plus et n’ouvre qu’en 2035."}]}
+    out = {"judgements": [{"proposal": 1, "verdict": "accept", "text": None}, {"proposal": 2, "verdict": "refuse", "text": "Une ligne coûte 480 millions et n’ouvre qu’en 2035. Il faudrait un seuil de 12 %.",
+           "new": [{"what": "12 %", "is": "asked"}]}]}
+elif "You check a recommendation" in asked:
+    draft = json.loads(asked.split("<recommendation>")[1].split("</recommendation>")[0])
+    assert "la seule issue" in draft["text"] and "Measure 1: 2 €" in asked and "The debate, written by" not in asked
+    assert "in nothing that was read before the sides judged the proposals: 480 millions." in asked and "(from memory, without a source: 480 millions" in asked
+    draft["text"] = draft["text"].replace("C’est la seule issue qui agit avant dix ans.", "Il agit dès la première année.")
+    out = {"mistakes": ["Une autre proposition agit aussi avant dix ans."], "recommendation": draft}
 else:
     assert "Tramway: condition. Que le tarif" in asked
     by_value = "CHOIX" in asked
-    out = {"text": "Mettez en place un péage à l’heure de pointe, et donnez-en toute la recette aux bus. C’est la seule issue qui agit avant dix ans. Elle reste faible pour ceux qui commencent tôt et n’ont pas de bus.",
+    out = {"text": "Mettez en place un péage à l’heure de pointe, et donnez-en toute la recette aux bus. C’est la seule issue qui agit avant dix ans. Une ligne coûte 480 millions. Elle reste faible pour ceux qui commencent tôt et n’ont pas de bus.",
            "proposal": None if by_value else 1, "choices": [{"value": "agir vite", "proposal": 1, "why": "Le péage agit dès la première année."}, {"value": "ne faire payer personne", "proposal": 2, "why": "La ligne est gratuite pour qui roule."}] if by_value else None,
            "confidence": "high" if by_value else "medium", "because": "La baisse durable du trafic a été montrée, mais dans une seule ville.",
-           "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "answered": [{"proposal": 1, "side": "Péage", "text": "Personne ne l’a dit"}]}
+           "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "facts": [{"finding": "f1", "text": "Il soutient le péage, pas la ligne."}], "left_out": [{"proposal": 1, "measure": 3, "text": "Les habitants sans bus attendent la première année."}],
+           "objections": [{"proposal": 1, "side": "Péage", "holds": "no", "text": "Personne ne l’a dit"}, {"proposal": 2, "side": "Tramway", "holds": "yes", "text": "Trop cher"}, {"proposal": 2, "side": "Péage", "holds": "yes", "text": "Trop cher"}]}
+    if "could not be taken" in asked:
+        assert '"objections" has to say whether these hold: the one of Tramway to proposal 1' in asked
+        out["objections"].append({"proposal": 1, "side": "the camp “Tramway”", "holds": "yes", "text": "Il faut choisir un tarif"})
 print(json.dumps({"result": json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
 
@@ -58,7 +70,7 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	const page = await pageAs(browser, ana, 'fr');
 	await page.goto(`/debates/${d.id}`);
 	const start = page.getByRole('region', { name: 'Chercher une issue' });
-	await expect(start).toContainText(/8 tours au plus, environ 80\s000 à 140\s000 jetons/); // told before anything is spent
+	await expect(start).toContainText(/8 tours au plus, environ 140\s000 à 220\s000 jetons/); // told before anything is spent
 	await start.getByLabel('Qui parle').selectOption('Moi pour ce côté : Tramway');
 	await start.getByRole('button', { name: 'Préparer la recherche' }).click();
 	const going = page.getByRole('region', { name: 'Les agents cherchent une issue' });
@@ -86,7 +98,7 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	await judge.first().getByLabel('Quelle condition ?').fill('Que le tarif soit nul pour les bas revenus.');
 	await judge.last().getByLabel('Votre réponse').selectOption('Je peux vivre avec');
 	await turn.getByRole('button', { name: 'Publier et passer la main' }).click();
-	expect(await said).toMatch(/écarté \(la page citée n’a pas été ouverte\) Rien de tel.*démenti : Le trafic.*réponse à reprendre.*Recommandation écrite/s);
+	expect(await said).toMatch(/écarté \(la page citée n’a pas été ouverte\) Rien de tel.*démenti : Le trafic.*réponse à reprendre.*corrigé : Une autre.*Recommandation écrite/s);
 
 	// The conclusion comes first, with what is still held against it, for anybody.
 	const reader = await pageAs(browser, handle('ben'), 'fr');
@@ -95,12 +107,17 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	await expect(reader.getByRole('tabpanel').getByRole('heading', { level: 2 }).first()).toHaveText('Ce que des agents recommandent');
 	await expect(found).toContainText('pas une vérité');
 	await expect(found).toContainText('Mettez en place un péage à l’heure de pointe');
+	await expect(found).toContainText('Il agit dès la première année.');
+	await expect(found).not.toContainText('la seule issue');
 	await expect(found).toContainText('Confiance moyenne.');
+	await expect(found).toContainText('Ce que cela change : Il soutient le péage, pas la ligne.');
+	await expect(found).toContainText('Pas repris tel quel : Les habitants sans bus attendent la première année.');
 	await expect(found).toContainText('Tramway (une personne) accepte à une condition. Que le tarif soit nul pour les bas revenus.');
 	await expect(found).toContainText('Tramway : La ligne nouvelle, repoussée de dix ans');
 	await found.getByText('Comment les agents y sont arrivés').click();
 	await expect(found).toContainText('Démenti par une page. Le trafic y a baissé de 18 %, et la baisse a duré dix ans. Bilan de la ville');
-	await expect(found).toContainText('Péage refuse. Une ligne coûte dix fois plus');
+	await expect(found).toContainText('Péage refuse. Une ligne coûte 480 millions');
+	await expect(found).toContainText('Donné de mémoire, sans source : 480 millions');
 	await expect(reader.getByRole('region', { name: 'Chercher une issue' })).toHaveCount(0);
 
 	const before = await found.boundingBox();

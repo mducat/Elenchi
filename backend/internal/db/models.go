@@ -1229,6 +1229,15 @@ type CalculationCritique struct {
 	RepliedAt    pgtype.Timestamptz `json:"replied_at"`
 }
 
+type CalculationStep struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	DebateID   uuid.UUID          `json:"debate_id"`
+	Step       string             `json:"step"`
+	Camp       string             `json:"camp"`
+	Note       pgtype.Text        `json:"note"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type CalculationVersion struct {
 	ID           uuid.UUID          `json:"id"`
 	DebateID     uuid.UUID          `json:"debate_id"`

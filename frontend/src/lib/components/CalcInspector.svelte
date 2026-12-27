@@ -114,7 +114,7 @@
 	{#if node.low !== undefined && node.high !== undefined && node.kind !== 'decision'}
 		<p>{t('calc.range', { a: amount(node.low, node.unit), b: amount(node.high, node.unit) })}{#if weights.get(id)}{' '}{t('calc.rangeWeight', { ...range(weights.get(id)!), y: outcome.year })}{/if}</p>
 	{/if}
-	{#if node.quote || node.url}<p>{#if node.quote}<q>{node.quote}</q>{' '}{/if}{#if node.url}<a href={node.url} target="_blank" rel="noopener noreferrer nofollow">{t('calc.openPage')}</a>{/if}</p>{/if}
+	{#if node.quote || node.url}<p>{#if node.quote}{t('calc.says', { x: node.quote })}{' '}{/if}{#if node.url}<a href={node.url} target="_blank" rel="noopener noreferrer nofollow">{t('calc.openPage')}</a>{/if}</p>{/if}
 	{#if node.kind === 'assumed' && !node.url}<p class="soft">{t('calc.noSource')}</p>{/if}
 {:else if formula}
 	<label class="wide">{t('calc.inThe', { y: year })}<input type="range" min={first} max={last} step="1" bind:value={year} /></label>

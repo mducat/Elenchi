@@ -55,6 +55,29 @@ func (q *Queries) AddCalculationCritique(ctx context.Context, arg AddCalculation
 	return err
 }
 
+const addCalculationStep = `-- name: AddCalculationStep :exec
+INSERT INTO calculation_step (exchange_id, debate_id, step, camp, note) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING
+`
+
+type AddCalculationStepParams struct {
+	ExchangeID uuid.UUID   `json:"exchange_id"`
+	DebateID   uuid.UUID   `json:"debate_id"`
+	Step       string      `json:"step"`
+	Camp       string      `json:"camp"`
+	Note       pgtype.Text `json:"note"`
+}
+
+func (q *Queries) AddCalculationStep(ctx context.Context, arg AddCalculationStepParams) error {
+	_, err := q.db.Exec(ctx, addCalculationStep,
+		arg.ExchangeID,
+		arg.DebateID,
+		arg.Step,
+		arg.Camp,
+		arg.Note,
+	)
+	return err
+}
+
 const addCalculationVersion = `-- name: AddCalculationVersion :exec
 INSERT INTO calculation_version (id, debate_id, name, answer, reading, left_out, changes, first_changes, author_id, model)
 VALUES ($1, $2, $3, $4, $5, $6, $9, $9, $7, $8)
@@ -249,6 +272,37 @@ func (q *Queries) ListCalculationCritiques(ctx context.Context, debateID uuid.UU
 			&i.CalculationCritique.RepliedAt,
 			&i.Handle,
 			&i.Replier,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCalculationSteps = `-- name: ListCalculationSteps :many
+SELECT exchange_id, debate_id, step, camp, note, created_at FROM calculation_step WHERE exchange_id = $1 ORDER BY created_at
+`
+
+func (q *Queries) ListCalculationSteps(ctx context.Context, exchangeID uuid.UUID) ([]CalculationStep, error) {
+	rows, err := q.db.Query(ctx, listCalculationSteps, exchangeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CalculationStep{}
+	for rows.Next() {
+		var i CalculationStep
+		if err := rows.Scan(
+			&i.ExchangeID,
+			&i.DebateID,
+			&i.Step,
+			&i.Camp,
+			&i.Note,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

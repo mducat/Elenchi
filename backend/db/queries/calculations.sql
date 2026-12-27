@@ -53,3 +53,9 @@ UPDATE calculation_critique SET reply = NULL WHERE replied_by = sqlc.arg('author
 -- name: DeleteCalculationsByUser :exec
 DELETE FROM calculation c WHERE c.author_id = $1 AND c.model IS NULL AND NOT EXISTS (SELECT 1 FROM calculation_version v WHERE v.debate_id = c.debate_id)
   AND NOT EXISTS (SELECT 1 FROM calculation_critique k WHERE k.debate_id = c.debate_id);
+
+-- name: ListCalculationSteps :many
+SELECT * FROM calculation_step WHERE exchange_id = $1 ORDER BY created_at;
+
+-- name: AddCalculationStep :exec
+INSERT INTO calculation_step (exchange_id, debate_id, step, camp, note) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING;

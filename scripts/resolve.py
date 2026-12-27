@@ -216,6 +216,8 @@ class Case:
             out += ["", "Granted:"] + [f"- {r.line(c)}" for c in r.granted]
         if r.facts:
             out += ["", "Facts checked online:"] + [r.fact(f) for f in r.facts]
+        if stand := r.starting_facts():
+            out += [""] + stand
         for n, q in enumerate(x.get("sub_questions") or []):
             out += ["", "What the sub-questions came to:"] if not n else []
             out += [f"- “{q['question']}” {q['summary'].strip().split(chr(10) * 2)[0]}"]

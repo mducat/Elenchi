@@ -14,7 +14,7 @@
 	import YourTurn from './YourTurn.svelte';
 
 	/** `parent`: the debate that this one is a sub-question of. `documents`: those of a private debate, for its members. `known`: what the page read, so that nothing moves once it is read again. */
-	let { debateId, version, open, answers, known, checks, parent, documents, isPrivate = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; checks: number; parent?: DebateRef; documents?: DebateDocument[]; isPrivate?: boolean } = $props();
+	let { debateId, version, open, answers, known, checks, starts, parent, documents, isPrivate = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; starts: boolean; checks: number; parent?: DebateRef; documents?: DebateDocument[]; isPrivate?: boolean } = $props();
 	const sub = $derived(!!parent);
 
 	let all = $state<Exchange[] | null>(untrack(() => (known.length ? known : null)));
@@ -221,7 +221,7 @@
 					<p>{t('given.offline')}</p>
 				</div>
 			{/if}
-			<p class="muted wide">{t('agents.cost')}{#if !isPrivate}{' '}{checks ? t('agents.checks', { n: checks }) : t('agents.noChecks')} <a href="/debates/{debateId}/settings">{t('agents.setChecks')}</a>{/if}</p>
+			<p class="muted wide">{t('agents.cost')}{#if !isPrivate}{' '}{#if starts && !parent && !known.some((x) => x.situation_missing)}{t('agents.starts')}{' '}{/if}{checks ? t('agents.checks', { n: checks }) : t('agents.noChecks')} <a href="/debates/{debateId}/settings">{t('agents.setChecks')}</a>{/if}</p>
 			<button class="primary" type="submit" disabled={busy || (isPrivate && !!parent && !larger)}>{t(isPrivate ? (connector ? 'given.launch' : 'given.start') : connector ? 'agents.launch' : 'agents.start')}</button>
 			<p class="muted wide">{#if connector}{t('agents.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
 		</form>

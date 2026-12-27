@@ -41,6 +41,8 @@ export interface DebateSettings {
 	repeats: 'RULES' | 'TWO' | 'ONE'; llm_gaps: (typeof LLM_GAPS)[number][];
 	/** Among models only: how many of the real cases that they cite are looked up online, at most. */
 	fact_checks: number;
+	/** Among models only: where things stand is looked up online before the first turn. */
+	starting_facts: boolean;
 }
 /** How the question of a debate was worded, oldest first, and what is proposed for it or for an answer. */
 export interface DebateWordings {
@@ -188,6 +190,12 @@ export interface LlmProposal {
 	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
+export const STARTING_KINDS = ['SCALE', 'POLICY', 'TRIED', 'COST', 'DISPUTED', 'POSITION'] as const;
+/** What agents know before they debate. `caveat`: what limits it. `side`: FOR, AGAINST or a camp. A person otherwise. */
+export interface StartingFact {
+	id: UUID; kind: (typeof STARTING_KINDS)[number]; text: string; caveat?: string; url: string; source: string;
+	disputes: { side?: string; by?: string; text: string }[];
+}
 export const FACT_VERDICTS = ['CONTRADICTED', 'PARTLY', 'CONFIRMED', 'NOT_FOUND'] as const;
 /** What a page says of something that a claim holds to have happened. `said`: the claim then, if it was worded again since. */
 export interface FactCheck {
@@ -214,6 +222,8 @@ export interface Exchange {
 	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[]; claims: UUID[] }[];
 	/** The real cases that were looked up online. `can_contest`: the reader may say that one is wrong. */
 	checks: FactCheck[]; can_contest: boolean;
+	/** Where things stood before the debate, looked up online: a sub-question has those of the larger debate. No `situation_missing`: it was not looked up. */
+	situation: StartingFact[]; situation_missing?: string[]; may_situate?: boolean;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */

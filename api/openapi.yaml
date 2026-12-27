@@ -4794,6 +4794,12 @@ components:
       properties:
         estimate: {type: string, minLength: 3, maxLength: 1400}
         basis: {type: string, minLength: 3, maxLength: 1400, description: 'How it was worked out, and what it leaves out'}
+    ResolutionAmount:
+      type: object
+      required: [amount, why]
+      properties:
+        amount: {type: string, minLength: 2, maxLength: 600, description: 'An amount, a share or a threshold that is recommended, with what it is for'}
+        why: {type: string, minLength: 2, maxLength: 600, description: 'Where it comes from, or that it is a choice, with what to adjust it by'}
     ResolutionPlan:
       type: object
       description: What somebody needs to act on a recommendation. None for a question that is not about what to do
@@ -4803,6 +4809,8 @@ components:
         goals: {type: array, maxItems: 4, items: {$ref: '#/components/schemas/ResolutionGoal'}}
         steps: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionAction'}, description: In the order in which they are done}
         cost: {$ref: '#/components/schemas/ResolutionCost'}
+        reach: {type: string, minLength: 3, maxLength: 1400, description: 'How much of the goals the means bring about, and what is missing'}
+        amounts: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/ResolutionAmount'}, description: The amounts that no page gives}
         priorities: {type: array, maxItems: 5, items: {type: string, minLength: 3, maxLength: 600}, description: 'What to keep first if money or time is short, in order'}
     ResolutionConclusion:
       type: object

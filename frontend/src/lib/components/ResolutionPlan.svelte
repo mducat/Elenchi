@@ -27,6 +27,13 @@
 		<p class="muted">{t('resolve.plan.basis')} <Cited text={plan.cost.basis} {sources} /></p>
 	</div>
 {/if}
+{#if plan.reach}<div><h3>{t('resolve.plan.reach')}</h3><p><Cited text={plan.reach} {sources} /></p></div>{/if}
+{#if plan.amounts?.length}
+	<div>
+		<h3>{t('resolve.plan.amounts')}</h3>
+		<ul>{#each plan.amounts as a, i (i)}<li><Cited text={a.amount} {sources} /><br /><span class="muted"><Cited text={a.why} {sources} /></span></li>{/each}</ul>
+	</div>
+{/if}
 {#if plan.priorities.length}
 	<div><h3>{t('resolve.plan.priorities')}</h3><ol>{#each plan.priorities as p, i (i)}<li><Cited text={p} {sources} /></li>{/each}</ol></div>
 {/if}

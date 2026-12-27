@@ -226,7 +226,7 @@ func TestResolution(t *testing.T) {
 	say(concluded("MEDIUM", obj{"proposal": 2, "answered": []any{obj{"proposal": 2, "side": "AGAINST", "text": "C’est écrit"}},
 		"weighed": []any{weighed("FOR", 1)}, "left_out": []any{left(2, 1)}, "sources": []any{cited("https://example.org/b")},
 		"plan": obj{"start": "343 000 [1]", "goals": []any{obj{"goal": "240 000 en 2031", "start": "343 000 [1]"}}, "steps": []any{obj{"when": "2028", "who": "L’État", "what": "Il finance"}},
-			"cost": obj{"estimate": "Un milliard par an", "basis": "Une supposition"}, "priorities": []string{"Les enfants"}}}), 200, "")
+			"cost": obj{"estimate": "Un milliard par an", "basis": "Une supposition"}, "reach": "La moitié", "amounts": []any{obj{"amount": "10 %", "why": "Un choix"}}, "priorities": []string{"Les enfants"}}}), 200, "")
 	v := view(ben)
 	if v.Found == nil || v.Waiting != nil || v.Found.Outdated || v.Found.EndedAt == nil || v.Found.MaxTurns != 8 || v.Found.By != ana {
 		t.Fatalf("found: %+v", v)

@@ -19,6 +19,7 @@ TITLES = {"PIVOT": "ce qui ferait changer d’avis", "FACTS": "les faits attendu
           "TRIAL": "l’épreuve des propositions", "CONCLUSION": "la recommandation, par un agent sans camp"}
 VERDICTS = {"accept": "ACCEPT", "condition": "CONDITION", "refuse": "REFUSE"}
 LOOKED_UP = 4  # facts, at most
+TODAY = lambda: time.strftime("%Y-%m-%d")
 STANDS = 8  # facts on where things stand, at most
 OUTLINE = 12000  # characters of the debate that an agent reads
 
@@ -47,6 +48,7 @@ Answer with this JSON only, in the language "{language}":
 {{"sides": [{{"side": "<side>", "pivots": [{{"point": "<sentence>", "kind": "fact" or "value", "change": "<one or two sentences>"}}]}}]}}"""
 
 FACTS = """A debate is over, and a recommendation is about to be written from it. Look up online what it needs.
+Today: {today}.
 Question of the debate: {question}
 What the sides defend:
 {defended}
@@ -74,7 +76,8 @@ When exactly what a side asked for is not published, do not stop there: open a p
 
 SITUATION = """
 "situation": where things stand today, {most} facts at most. Nobody can judge an aim, a share or a budget without knowing where it starts
-from. Look for the size of the problem and which way it goes, what is already done about it and what came of it, and what the main
+from. Look for the size of the problem and which way it goes, what is already done about it and what came of it, what was decided
+in the last months or is about to be, such as a budget or a law, with its date, and what the main
 measures that the sides defend cost, for one person, one place or one year. Take the latest official figure. One sentence each, with the
 figure, its date, the country or the place that it is about, and what it counts or leaves out. If the question asks what is true, or what one should think, and not what
 to do, "situation" is [].
@@ -100,7 +103,7 @@ Answer with this JSON only, with "text", "finding" and "source" in the language 
 
 PROPOSAL = """You spoke for {side} in this debate. You leave it now. Nobody asks you to win, nor to please everybody: write the answer to the question that
 you would defend in front of all the sides, knowing what was granted, what was never answered, what each side said would change its mind,
-and what was found since. It is not the thesis of your side with nicer words, nor a middle point between two theses.
+and what was found since. Today is {today}: propose nothing that had to be decided before. It is not the thesis of your side with nicer words, nor a middle point between two theses.
 """ + DECIDES + """
 {others}Write:
 - "title": what it is, in 100 characters at most, so that one can tell it from the others.
@@ -137,7 +140,7 @@ Answer with this JSON only, with every proposal ({numbers}), in the language "{l
 {{"judgements": [{{"proposal": <number>, "verdict": "accept", "condition" or "refuse", "text": "<one or two sentences>" or null,
   "new": [{{"what": "<the figure, the case or the fact, in a few words>", "is": "memory" or "asked"}}]}}]}}"""
 
-CONCLUSION = """You take no side, and you wrote none of this. Recommend what somebody who has to decide should do, or hold, after this debate. They read
+CONCLUSION = """Today is {today}. You take no side, and you wrote none of this. Recommend what somebody who has to decide should do, or hold, after this debate. They read
 your text first, before the debate and perhaps instead of it.
 Do not count votes: a proposal that everybody accepts can be the one that says the least, and one that is refused can be right. Weigh the
 reasons that were given, what was found out, what each side said would change its mind, and what each proposal costs. That no side
@@ -153,7 +156,8 @@ without an id is an aim, or an estimate that you call one.
   facts found that count the most, also when they speak for another proposal. Say where it stays weak. Call proposals by what they
   say, never by their number. Before you write that a proposal is the only one, the first or the one that does the most of something,
   read each of the others for it: write it only if it is true, and otherwise say what this one does. What is marked “from memory” was
-  looked up by nobody: do not rest your recommendation on it, and if you cite it, say that no source was given. Add no figure of your own.
+  looked up by nobody: do not rest your recommendation on it, and if you cite it, say that no source was given. Add no figure of your own,
+  unless it is an aim or a choice that you call one.
   It is read alone: a share, a threshold or an amount that you recommend is given with its figure where you first speak of it, here or
   in "plan", even when an objection brought it. “A part of the price” tells nobody what to do. A figure from another country or
   another year than one would think says which.
@@ -162,12 +166,17 @@ without an id is an aim, or an estimate that you call one.
   - "goals": one to four, each with a figure and a date in "goal", and in "start" the same figure as it is today. If nobody found
     it, say so in "start", and that measuring it comes first: an aim whose start is unknown cannot be judged.
   - "steps": three to eight, in the order in which they are done: "when", "who" does it, "what". Name the one who acts, not only the law:
-    towns, landlords, firms, associations, people too, when they can. Keep what the measures say.
+    towns, landlords, firms, associations, people too, when they can. Keep what the measures say. Each step can still be done today: when a budget was voted or a law
+    passed already, say what comes next, such as an amending law or the budget of the year after.
+  - "amounts": each amount, share or threshold that you recommend and that no page gives as it is: "why" says where it comes from, such as
+    a sum, a case that worked or what a side asked for. If it is only a choice, say so, and what to look at to raise or lower it. [] if there is none.
   - "cost": "estimate" is what it costs a year or in all, even roughly, as a range, and who pays. "basis" shows the sum: what
     was multiplied by what, from which pages, what you assumed, and what is not counted. It is about this plan: count what the goals
     and the steps say, over their own years. Never divide or stretch a total that was worked out for something else, such as another aim
     or all that would be needed. If there is only such a total, say what it measures, and that the cost of this plan is not known. If
     nothing allows any sum, say in "estimate" what would have to be known first.
+  - "reach": how much of the goals these means pay for or bring about: do the sum, and set it beside the figure aimed for. If they fall short,
+    say by how much, and who or what would do the rest, or that nothing does yet: then lower the goal or raise the means.
   - "priorities": if money or time is short, what to keep first, then second, and so on, two to five, each with why in a few words.
 - "facts": for each finding above on what a side asked for ({found}), one sentence on what it changes: which proposal it makes
   stronger or weaker, and how. If it changes nothing, why. Do not leave out one that speaks against what you recommend.
@@ -183,7 +192,8 @@ without an id is an aim, or an estimate that you call one.
 Answer with this JSON only, in the language "{language}":
 {{"practical": true or false, "text": "<text>", "proposal": <number> or null, "choices": [{{"value": "<value>", "proposal": <number>, "why": "<sentence>"}}] or null, "confidence": "high", "medium" or "low",
   "because": "<sentence>", "plan": {{"start": "<sentences>", "goals": [{{"goal": "<sentence>", "start": "<sentence>"}}], "steps": [{{"when": "<date or delay>", "who": "<who>", "what": "<sentence>"}}],
-    "cost": {{"estimate": "<sentence>", "basis": "<one to three sentences>"}}, "priorities": ["<sentence>"]}} or null,
+    "cost": {{"estimate": "<sentence>", "basis": "<one to three sentences>"}}, "reach": "<one to three sentences>",
+    "amounts": [{{"amount": "<the amount and what it is for>", "why": "<sentence>"}}], "priorities": ["<sentence>"]}} or null,
   "facts": [{{"finding": "<id, like s1>", "text": "<sentence>"}}], "left_out": [{{"proposal": <number>, "measure": <number>, "text": "<why>"}}],
   "changes": ["<sentence>"], "objections": [{{"proposal": <number>, "side": "<side>", "holds": "yes", "no" or "taken", "text": "<sentence>"}}]}}"""
 
@@ -192,7 +202,7 @@ what was said and found before it, and here it is:
 <recommendation>
 {draft}
 </recommendation>
-Compare it with what is above, line by line, and look for these mistakes only:
+Today is {today}. Compare it with what is above, line by line, and look for these mistakes only:
 1. It says that a proposal is the only one, the first or the one that does the most of something. Read every other proposal for it, its
    measures and its conditions too. If one of them does it as well, this is false: say what this one does instead.
 2. It uses as a reason that sides accept a proposal, or that none refuses it. Take it out, or give the reason that they had.
@@ -207,6 +217,8 @@ Compare it with what is above, line by line, and look for these mistakes only:
    in "cost" is wrong, or rests on a total that was worked out for something else than this plan: do it again, or say what it measures.
 9. A share, a threshold or an amount that is recommended is only given in "objections" or "left_out": put it where "text" or "plan" first
    speaks of it. Or a figure about another country or place does not say so.
+10. In "plan", a step had to be done before today, or changes what is decided already without saying how. "reach" leaves out that the means
+   fall short of a goal, or its sum is wrong. A recommended amount that no page gives is not in "amounts", or its "why" gives no reason.
 Write what you found in "mistakes", one sentence each, then the whole recommendation again with these mistakes corrected and all the rest
 word for word. If there is none, "mistakes" is [] and the recommendation is the same.
 
@@ -343,9 +355,9 @@ class Case:
                 tasks += [ASKED.format(facts=facts, most=LOOKED_UP)]
             if not self.situation:
                 tasks += [SITUATION.format(most=STANDS)]
-            return FACTS.format(question=self.debate["question"], defended="\n".join(self.defended()), tasks="".join(tasks), steps=self.searches() - 2, language=self.language)
+            return FACTS.format(today=TODAY(), question=self.debate["question"], defended="\n".join(self.defended()), tasks="".join(tasks), steps=self.searches() - 2, language=self.language)
         speaks = "; ".join(self.side(s) for s in self.sides[self.sides.index(side):] if s != self.resolution.get("held_side")) if kind == "PIVOT" else ""
-        more = {"language": self.language, "speaks": speaks, "side": side and self.side(side), "sides": ", ".join(self.sides), "numbers": ", ".join(map(str, self.proposals)), "found": ", ".join(self.weighable()) or "none here",
+        more = {"language": self.language, "today": TODAY(), "speaks": speaks, "side": side and self.side(side), "sides": ", ".join(self.sides), "numbers": ", ".join(map(str, self.proposals)), "found": ", ".join(self.weighable()) or "none here",
                 "others": ANOTHER if self.proposals else "", "losses": ", ".join(f"{json.dumps(s, ensure_ascii=False)}: \"<sentence>\"" for s in self.sides)}
         told = {"PIVOT": PIVOT, "PROPOSAL": PROPOSAL, "TRIAL": TRIAL, "CONCLUSION": CONCLUSION}[kind].format(**more)
         # What another side said is not told to one that judges, so that each finds its own reasons.
@@ -483,11 +495,12 @@ def plan(out, strict):
     kept = {"start": whole(given.get("start"), 800), "goals": [g for g in goals if len(g["goal"]) >= 3 and len(g["start"]) >= 3][:4],
             "steps": [s for s in steps if min(map(len, s.values())) >= 2][:8], "priorities": texts(given.get("priorities"), 5, 300)}
     kept |= {"cost": cost} if min(map(len, cost.values())) >= 3 else {}
-    missing = [f"“{k}”" for k in ("start", "goals", "steps", "cost", "priorities") if not kept.get(k)]
+    amounts = [{k: whole(a.get(k), 300) for k in ("amount", "why")} for a in dicts(given.get("amounts"))]
+    kept |= {"amounts": [a for a in amounts if min(map(len, a.values())) >= 2][:6], "reach": whole(given.get("reach"), 700)}
+    missing = [f"“{k}”" for k in ("start", "goals", "steps", "cost", "reach", "priorities") if not kept.get(k)]
     if strict and practical and (missing or len(kept["goals"]) < min(4, len(goals))):
         raise Unusable("\"plan\" lacks " + (", ".join(missing) or "the start of a goal"))
-    if not kept["start"]:
-        del kept["start"]
+    kept = {k: v for k, v in kept.items() if v or k in ("goals", "steps", "priorities")}
     return kept if any(kept.values()) else None
 
 
@@ -571,7 +584,7 @@ def reread(agent, out, content, case):
     told = f"In it, these figures are in nothing that was read before the sides judged the proposals: {'; '.join(doubtful)}." if doubtful else ""
     prompt = f"What was said to get out of a debate about “{case.debate['question']}”.\n<said>\n{chr(10).join(case.pages())}\n{case.since()}\n</said>\n"
     try:
-        again = agent.answer(prompt + REREAD.format(figures=told, draft=json.dumps(out, ensure_ascii=False, indent=1), language=case.language))
+        again = agent.answer(prompt + REREAD.format(today=TODAY(), figures=told, draft=json.dumps(out, ensure_ascii=False, indent=1), language=case.language))
         TOO_LONG.clear()
         after = conclusion(again["recommendation"] if isinstance(again.get("recommendation"), dict) else {}, case)["conclusion"]
         in_full()

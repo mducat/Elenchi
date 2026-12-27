@@ -30,16 +30,29 @@ Good to know:
   the site. Closing it during an exchange interrupts that one, which the page of the debate can resume.
 - Closing the window stops the frontend, API, worker and connector, and asks about the database. Docker Desktop stays open.
 
-## Rebuilding from a command
+## From a command
 
-`python scripts/rebuild.py api worker connector` (or only some of them) does what *Recompiler* does, or *Relancer* for the connector, through
-the open launcher, and prints the log. It is there for Claude, when it works on this machine: the
-window shows that Claude asked, and when.
+`scripts/launcher_ctl.py` does what the buttons do, through the open launcher, and prints the log. It is there
+for Claude, when it works on this machine: the window shows that Claude asked, and when.
 
-- It refuses while agents debate (`scripts/agents.py`), before compiling and again before swapping.
-- It does not restart the connector while a debate waits for a person who holds a side either: that debate
-  goes on there as soon as they have written. *Relancer*, in the window, always works.
-- It only rebuilds a part that runs in the launcher, or that failed there. It never starts one that
-  was stopped, and never touches one started elsewhere.
+```
+python scripts/launcher_ctl.py status                        # the state of each part
+python scripts/launcher_ctl.py start|stop|restart api web    # db, keycloak, api, worker, web, connector
+python scripts/launcher_ctl.py rebuild api worker connector  # also: python scripts/rebuild.py api worker connector
+python scripts/launcher_ctl.py restart launcher              # the launcher itself, after its code changed
+```
+
+- Everything but `status` is refused while agents debate (`scripts/agents.py`). A rebuild looks again before swapping.
+- Restarting the connector or the launcher, and stopping any part, is also refused while a debate waits for a
+  person who holds a side: that debate goes on in the connector as soon as they have written. This needs
+  an API that answers. The buttons of the window always work.
+- `restart` and `rebuild` only concern a part that runs in the launcher, or that failed there. A part started
+  elsewhere is never touched. `rebuild` only restarts the connector, which has nothing to compile.
 - The launcher listens on `127.0.0.1` only, with a key that changes each time it opens, kept in
-  `logs/launcher.json` (ignored by Git).
+  `logs/launcher.json` (ignored by Git). It knows these actions and nothing else.
+
+`restart launcher` opens a second launcher with the code as it is now, hidden, and changes nothing until its window
+is ready. The first one then stops its parts, except the containers, and closes; the second starts the same parts
+again, without compiling, and shows up in the same place. Its log starts empty. If the new code does not open,
+nothing has changed. If it fails after that, the first launcher starts its parts again and says why. If the
+first one disappears halfway, the second takes over.

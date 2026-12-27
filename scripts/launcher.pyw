@@ -4,6 +4,7 @@ the project needs on a Windows development machine. Standard library only.
 Double-click Elenchi.cmd at the repository root. See docs/LAUNCHER.md.
 """
 import collections
+import contextlib
 import ctypes
 import hmac
 import json
@@ -18,6 +19,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import traceback
 import urllib.request
 import webbrowser
 from ctypes import wintypes
@@ -28,7 +30,8 @@ from urllib.parse import urlparse
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND, ANALYSIS, FRONTEND = ROOT / "backend", ROOT / "analysis", ROOT / "frontend"
 BIN = BACKEND / "bin"
-CALL = ROOT / "logs/launcher.json"  # how scripts/rebuild.py reaches this window
+CALL = ROOT / "logs/launcher.json"  # how scripts/launcher_ctl.py reaches this window
+OPENED = time.time()
 
 NO_WINDOW = 0x08000000
 NEW_GROUP = 0x00000200
@@ -327,8 +330,8 @@ class Service:
     def needed(self):
         return True
 
-    def refuse_rebuild(self):
-        """Fails when something of its own keeps it from being rebuilt from a command now."""
+    def refuse_restart(self):
+        """Fails when something of its own keeps a command from stopping or restarting it now."""
 
     def hint(self):
         return ""
@@ -692,7 +695,7 @@ class Connector(Program):
             return "Code modifié : à relancer"
         return ""
 
-    def refuse_rebuild(self):
+    def refuse_restart(self):
         """A debate can wait for a person while no agent runs: it goes on here as soon as they have written."""
         if not self.owned() or not self.linked():
             return
@@ -703,16 +706,16 @@ class Connector(Program):
                 held = json.load(r)
             running, waiting = held["running"], held["waiting"]
         except (OSError, ValueError, KeyError, TypeError):
-            raise Failure("Impossible de savoir ce que fait le connecteur : il n'a pas été relancé. L'API doit tourner et être à jour") from None
+            raise Failure("Impossible de savoir ce que fait le connecteur : rien n'a été changé. L'API doit tourner et être à jour") from None
         if running:
             raise Failure("Le connecteur mène un débat : attends sa fin")
         if waiting:
-            raise Failure("Un débat attend qu'une personne écrive, et reprendra ensuite sur le connecteur : il n'a pas été relancé")
+            raise Failure("Un débat attend qu'une personne écrive, et reprendra ensuite sur le connecteur : rien n'a été changé")
 
     def rebuild(self, check=lambda: None):
         """Nothing to compile: it starts again with the script as it is now."""
         check()
-        self.refuse_rebuild()
+        self.refuse_restart()
         self.restart()
 
 
@@ -749,6 +752,14 @@ class Stack:
                 if s.alive():
                     s.do("stop")
 
+    def resume(self, keys, asked):
+        """Starts again, as they were, the parts that the launcher before this one had: nothing is compiled."""
+        def go(*services):
+            for s in services:
+                if s.key in keys:
+                    s.do("go", asked=asked)
+        self._parallel([lambda: go(self.api, self.worker), lambda: go(self.web, self.connector)])
+
     @staticmethod
     def _parallel(jobs):
         threads = [threading.Thread(target=j, daemon=True) for j in jobs]
@@ -774,18 +785,21 @@ class Stack:
 # ---------------------------------------------------------------- local command
 
 class Remote:
-    """Lets Claude, working on this machine, rebuild the API and the worker and restart the connector: scripts/rebuild.py.
+    """Lets Claude, working on this machine, use the launcher: scripts/launcher_ctl.py and scripts/rebuild.py.
 
     It listens on the loopback address only, and wants the key written in logs/launcher.json, new each
-    time: a web page can send bytes to a local port, but cannot read that file. It can rebuild what runs
-    here and nothing else: it neither stops a part for good nor starts one that was stopped."""
+    time: a web page can send bytes to a local port, but cannot read that file. It only knows the parts
+    of the window and the actions below, never touches a part started elsewhere, and changes nothing
+    while agents debate."""
+    ACTIONS = {"start": "démarrage", "stop": "arrêt", "restart": "relance", "rebuild": "recompilation"}
 
-    def __init__(self, stack):
-        self.stack, self.key, self.busy = stack, secrets.token_hex(32), threading.Lock()
+    def __init__(self, stack, renew):
+        self.stack, self.renew, self.key, self.busy = stack, renew, secrets.token_hex(32), threading.Lock()
         self.socket = socket.create_server(("127.0.0.1", 0))
         CALL.parent.mkdir(exist_ok=True)
-        self.parts = (stack.api, stack.worker, stack.connector)
-        CALL.write_text(json.dumps({"port": self.socket.getsockname()[1], "key": self.key, "parts": [s.key for s in self.parts]}), "utf-8")
+        self.rebuilt = (stack.api, stack.worker, stack.connector)
+        CALL.write_text(json.dumps({"port": self.socket.getsockname()[1], "key": self.key, "parts": [s.key for s in self.rebuilt],
+                                    "actions": ["status", *self.ACTIONS]}), "utf-8")
         threading.Thread(target=self._listen, daemon=True).start()
 
     def close(self):
@@ -801,56 +815,134 @@ class Remote:
             threading.Thread(target=self._answer, args=(conn,), daemon=True).start()
 
     def _answer(self, conn):
+        leave = None
         with conn:
             try:
                 conn.settimeout(5)
                 ask = json.loads(conn.makefile("rb").readline(4096))
                 if not hmac.compare_digest(str(ask["key"]).encode(), self.key.encode()):
                     return
-                wanted = [s for s in self.parts if s.key in ask["rebuild"]]
-            except (OSError, ValueError, KeyError, TypeError):
+                action = str(ask.get("do", "rebuild"))
+                wanted = [str(k) for k in (ask["rebuild"] if action == "rebuild" else ask.get("parts", []))]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 return
-            log = []
+            log, out = [], {}
             try:
-                self.rebuild(wanted, log.append)
+                if action == "status":
+                    out = self.status()
+                elif action == "restart" and wanted == ["launcher"]:
+                    with self._alone():
+                        out["resumed"], leave = self.renew(log.append)
+                else:
+                    with self._alone():
+                        self.act(action, wanted, log.append)
                 ok = True
             except Failure as e:
                 ok = False
                 log.append(f"✗ {e}")
             try:
                 conn.settimeout(30)
-                conn.sendall(json.dumps({"ok": ok, "log": log}).encode() + b"\n")
+                conn.sendall(json.dumps({"ok": ok, "log": log, **out}).encode() + b"\n")
             except OSError:
                 pass  # nobody waits for the answer any more
+        if leave:
+            leave()
 
-    def _runs(self, s):
-        if self.stack.closing or s.state not in (RUNNING, ERROR):
-            raise Failure(f"{s.name} : {LABELS[s.state].lower()}. Seul ce qui tourne dans le lanceur peut être relancé d'ici")
-
-    def rebuild(self, services, tell):
-        if not services:
-            raise Failure("Rien à relancer : api, worker ou connector")
+    @contextlib.contextmanager
+    def _alone(self):
         if not self.busy.acquire(blocking=False):
-            raise Failure("Une recompilation est déjà en cours")
+            raise Failure("Une autre commande est déjà en cours")
         try:
-            for s in services:
-                self._runs(s)
-            refuse_during_agents()
-            for s in services:  # the API first: it is the one that the site needs
-                what = "recompilation" if isinstance(s, GoProgram) else "relance"
-                asked = f"{what} demandée par Claude à {time.strftime('%H:%M')}"
-                with s.lock:
-                    self._runs(s)  # it can have been stopped from the window meanwhile
-                    s.refuse_rebuild()
-                    s.listener = lambda text, name=s.name: tell(f"[{name}] {text}")
-                    try:
-                        s.say("› " + asked)
-                        if not s.do("rebuild", refuse_during_agents, asked=asked):
-                            raise Failure(f"{s.name} : la {what} a échoué" + (", la version d'avant tourne toujours" if s.alive() else ""))
-                    finally:
-                        s.listener = None
+            yield
         finally:
             self.busy.release()
+
+    def status(self):
+        parts = [{"key": s.key, "name": s.name, "state": s.state, "label": LABELS[s.state], "detail": s.detail, "asked": s.asked,
+                  "hint": "" if s.state == BUSY else s.hint()} for s in self.stack.active()]
+        return {"parts": parts, "outdated": mtime(__file__) > OPENED}
+
+    def _useful(self, action, s):
+        """False when there is nothing to do."""
+        if self.stack.closing:
+            raise Failure("Le lanceur se ferme")
+        if s.state == BUSY:
+            raise Failure(f"{s.name} : une opération est déjà en cours")
+        if s.state == EXTERNAL:
+            raise Failure(f"{s.name} : lancé hors du lanceur, qui n'y touche pas")
+        if action in ("restart", "rebuild") and s.state == STOPPED:
+            raise Failure(f"{s.name} : arrêté. Seul ce qui tourne dans le lanceur peut être relancé")
+        return not (action == "start" and s.state == RUNNING or action == "stop" and s.state == STOPPED)
+
+    def act(self, action, keys, tell):
+        known = self.rebuilt if action == "rebuild" else self.stack.active()
+        services = [s for s in known if s.key in keys]
+        if action not in self.ACTIONS or not services or len(services) != len(set(keys)):
+            raise Failure("Commande inconnue, ou partie que cette commande ne concerne pas")
+        for s in services:
+            self._useful(action, s)
+        refuse_during_agents()
+        if action == "stop":  # without the API or the site, the person that a debate waits for cannot write
+            self.stack.connector.refuse_restart()
+            services.reverse()
+        for s in services:  # the API before the worker: it is the one that the site needs
+            what = "relance" if s is self.stack.connector and action == "rebuild" else self.ACTIONS[action]
+            asked = f"{what} demandé{'' if action in ('start', 'stop') else 'e'} par Claude à {time.strftime('%H:%M')}"
+            with s.lock:
+                if not self._useful(action, s):  # looked at again: the window can have been used meanwhile
+                    tell(f"[{s.name}] {LABELS[s.state].lower()}, rien à faire")
+                    continue
+                if action in ("restart", "rebuild"):
+                    s.refuse_restart()
+                s.listener = lambda text, name=s.name: tell(f"[{name}] {text}")
+                try:
+                    s.say("› " + asked)
+                    if not s.do(action, *([refuse_during_agents] if action == "rebuild" else []), asked=asked):
+                        raise Failure(f"{s.name} : échec ({what})" + (", la version d'avant tourne toujours" if s.alive() else ""))
+                finally:
+                    s.listener = None
+
+
+# ---------------------------------------------------------------- the next launcher
+
+class Successor:
+    """A launcher with the code as it is now, started by the one it replaces.
+
+    It builds its window, hidden, and says "ready": until then nothing has changed here. It opens when it is
+    told to, or when this launcher is gone, whatever the reason, and then says "open"."""
+
+    def __init__(self, plan):
+        # Not with spawn(): what is in the job dies with this launcher.
+        self.proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--take-over", json.dumps(plan)], cwd=ROOT,
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.said, self.last = queue.Queue(), ""
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        for raw in self.proc.stdout:
+            self.said.put(raw.decode("utf-8", "replace").strip())
+        self.said.put(None)
+
+    def wait(self, word, seconds):
+        deadline = time.time() + seconds
+        while True:
+            try:
+                line = self.said.get(timeout=max(0, deadline - time.time()))
+            except queue.Empty:
+                raise Failure(f"pas de réponse après {seconds} s") from None
+            if line == word:
+                return
+            if line is None:
+                raise Failure(self.last or "il s'est arrêté")
+            self.last = line or self.last
+
+    def open(self):
+        try:
+            self.proc.stdin.write(b"go\n")
+            self.proc.stdin.flush()
+        except OSError:
+            pass  # wait() tells why
+        self.wait("open", 30)
 
 
 # ---------------------------------------------------------------- window
@@ -962,25 +1054,36 @@ class App:
         self.text.tag_config("cmd", foreground="#8fc7ff")
 
         self.history = collections.deque(maxlen=5000)  # (key, line), for the "Tout" view
-        self.layout = None
+        self.layout = self.remote = None
+        self.calls = queue.Queue()  # what other threads want done by the one of the window
+        self.renewing = False
+        self.tick()
+
+    def open(self):
+        self.listen()
+        threading.Thread(target=self.stack.watch, daemon=True).start()
+
+    def listen(self):
         try:
-            self.remote = Remote(self.stack)
+            self.remote = Remote(self.stack, self.renew)
         except OSError as e:  # the window is useful without it
             self.remote = None
-            self.stack.api.say(f"✗ scripts/rebuild.py ne marchera pas : {e}")
-        threading.Thread(target=self.stack.watch, daemon=True).start()
-        self.tick()
+            self.stack.api.say(f"✗ scripts/launcher_ctl.py ne marchera pas : {e}")
 
     def px(self, n):
         return int(n * self.root.winfo_fpixels("1i") / 96)
 
     # -- actions
     def act(self, service, action):
+        if self.renewing:
+            return
         service.set(BUSY, "En cours…")  # immediate feedback; the operation overwrites it
         threading.Thread(target=service.do, args=(action,), daemon=True).start()
         self.refresh()
 
     def everything(self, job):
+        if self.renewing:
+            return
         self.global_busy = True
 
         def work():
@@ -991,7 +1094,90 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         self.refresh()
 
+    # -- replacing this launcher by one with the code as it is now
+    def renew(self, tell):
+        """Called from a command. Gives what the next launcher starts again, and what closes this one."""
+        stack = self.stack
+        with contextlib.ExitStack() as held:  # the buttons wait
+            for s in stack.services:
+                if not s.lock.acquire(blocking=False):
+                    raise Failure(f"{s.name} : une opération est déjà en cours")
+                held.callback(s.lock.release)
+            if self.global_busy or stack.closing or any(s.state == BUSY for s in stack.services):
+                raise Failure("Une opération est déjà en cours dans le lanceur")
+
+            def refuse():
+                refuse_during_agents()
+                stack.connector.refuse_restart()
+            refuse()
+            programs = [s for s in stack.services if isinstance(s, Program) and s.owned()]
+            plan = {"resume": [s.key for s in programs], "asked": f"lanceur relancé par Claude à {time.strftime('%H:%M')}",
+                    "containers": [s.key for s in stack.services if isinstance(s, Container) and s.state == RUNNING], **self.place()}
+            self.renewing = True
+            following = None
+            try:
+                tell("› ouverture du nouveau lanceur")
+                try:
+                    following = Successor(plan)
+                    following.wait("ready", 60)
+                except (Failure, OSError) as e:
+                    raise Failure(f"Le nouveau lanceur ne s'ouvre pas : {e}. Rien n'a été changé") from None
+                refuse()  # opening it took a while
+                self.hand_over(following, programs, tell)
+            except BaseException:
+                self.renewing = False
+                if following:
+                    terminate(following.proc)
+                raise
+        return plan["resume"], lambda: self.calls.put(lambda: self.root.after(0, self.root.destroy))
+
+    def hand_over(self, following, programs, tell):
+        """From here on parts are stopped: a failure starts them again in this window."""
+        if self.remote:
+            self.remote.close()
+        try:
+            for s in reversed(programs):
+                tell(f"[{s.name}] › arrêt, le temps de changer de lanceur")
+                if not s.do("stop"):
+                    raise Failure(f"{s.name} ne s'arrête pas")
+            following.open()
+        except Exception as e:
+            terminate(following.proc)  # first, so that two launchers never run the same parts
+            self.listen()
+            why = f"Le nouveau lanceur n'a pas pris la suite : {e}"
+            for s in programs:
+                s.say("✗ " + why)
+                if not s.owned():
+                    s.do("go")
+            down = [s.name for s in programs if not s.owned()]
+            raise Failure(why + (f". À relancer dans la fenêtre : {', '.join(down)}" if down else ". L'ancien continue, tout y tourne")) from None
+
+    def place(self):
+        """Where the window is, for the next one."""
+        got = queue.Queue()
+        self.calls.put(lambda: got.put({"geometry": self.root.geometry(), "window": self.root.state()}))
+        try:
+            return got.get(timeout=5)
+        except queue.Empty:
+            return {}
+
+    def take_over(self, plan):
+        """What the new launcher does once the one before has stopped its parts."""
+        resume = [s for s in self.stack.services if s.key in plan["resume"]]
+        for s in self.stack.services:
+            if s.key in plan["containers"]:
+                s.set(RUNNING)
+        for s in resume:
+            s.set(BUSY, "Attend son tour…")
+        self.open()
+        self.root.deiconify()
+        if plan.get("window") in ("iconic", "zoomed"):
+            self.root.state(plan["window"])
+        self.everything(lambda: self.stack.resume(plan["resume"], plan["asked"]))
+
     def quit(self):
+        if self.renewing:  # a few seconds, then this window closes by itself or works again
+            return
         busy = [s for s in self.stack.services if s.state == BUSY]
         if busy and not messagebox.askyesno("Elenchi", "Une opération est en cours. Quitter quand même ?", parent=self.root):
             return
@@ -1062,6 +1248,8 @@ class App:
         self.open_btn.state(["!disabled" if self.stack.web.state in (RUNNING, EXTERNAL) else "disabled"])
 
     def tick(self):
+        while not self.calls.empty():
+            self.calls.get()()
         items = []
         while len(items) < 500:
             try:
@@ -1078,7 +1266,32 @@ class App:
         self.root.after(250, self.tick)
 
 
+def follow(app, plan):
+    """The new launcher's side of Successor."""
+    def opened(told):
+        try:
+            app.take_over(plan)
+        except Exception as e:
+            if told:  # the launcher before this one goes on, and tells why
+                traceback.print_exc()
+                os._exit(1)
+            app.root.deiconify()
+            messagebox.showerror("Elenchi", f"Le lanceur n'a pas pu reprendre : {e}\n\nFerme-le et rouvre Elenchi.cmd.", parent=app.root)
+        try:
+            print("open", flush=True)
+        except OSError:
+            pass  # the launcher before this one is gone
+        sys.stdout = sys.stderr = None  # as with a double click: nobody reads them any more
+
+    def wait():
+        told = bool(sys.stdin.readline())  # "go", or the end: the launcher before this one is gone
+        app.calls.put(lambda: opened(told))
+    threading.Thread(target=wait, daemon=True).start()
+    print("ready", flush=True)
+
+
 def main():
+    plan = json.loads(sys.argv[2]) if sys.argv[1:2] == ["--take-over"] else None
     ctypes.set_last_error(0)
     mutex = k32.CreateMutexW(None, False, "Local\\ElenchiLauncher")
     already = ctypes.get_last_error() == 183  # ERROR_ALREADY_EXISTS
@@ -1087,11 +1300,19 @@ def main():
     except (AttributeError, OSError):
         pass
     root = tk.Tk()
-    if already:
+    if already and not plan:
         root.withdraw()
         messagebox.showinfo("Elenchi", "Le lanceur est déjà ouvert.")
         return
-    App(root)
+    if plan:
+        root.withdraw()
+    app = App(root)
+    if plan:
+        if plan.get("geometry"):
+            root.geometry(plan["geometry"])
+        follow(app, plan)
+    else:
+        app.open()
     root.mainloop()
     del mutex
 

@@ -361,6 +361,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 			q.DeleteAcceptancesByUser, q.DeleteReconciliationsByUser, q.DeleteClaimSetsByUser,
 			q.DeleteLLMProposalsByUser, q.DeleteLLMRefusalsByUser, q.DeleteWordingProposalsByUser, q.StopExchangesByUser, q.StopComparisonsByUser, q.StopResolutionsByUser, q.EraseResolutionStepsByAuthor, q.EraseTurnNotesByAuthor, q.EraseStanceReasonsByAuthor, q.EraseLLMKeysByUser, q.EraseHaltsByUser, q.EraseConnectorsByUser, q.DeleteFactCheckAnswersByUser, q.DeleteStartingFactDisputesByUser, q.EraseIdeaDefinitionsByUser,
 			q.DeleteCalculationCritiquesByUser, q.DeleteCalculationVersionsByUser, q.EraseCalculationRepliesByUser, q.DeleteCalculationsByUser,
+			q.DeletePredictionObjectionsByUser, q.ErasePredictionRepliesByUser, q.DeleteForecastsByUser, q.EraseForecastsByUser, q.ErasePredictionResultsByUser, q.DeletePredictionsByUser,
 			q.AnonymizeUser, q.DeleteUserSessions,
 		} {
 			if err := erase(ctx, u.ID); err != nil {
@@ -396,6 +397,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 		"how the questions of debates were reworded, and why (anonymized authorship)",
 		"why debates were reopened, and the synthesis of those that were concluded (anonymized authorship)",
 		"the calculations that others changed or criticised (anonymized authorship)",
+		"the predictions that were sealed or that others answered (anonymized authorship)",
 		"append-only audit events (identifiers only, no free text)",
 	}
 	return api.DeleteMe202JSONResponse(api.DeletionResult{Status: "ANONYMIZED", RedactedContributions: n, Retained: &retained}), nil

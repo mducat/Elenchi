@@ -149,6 +149,13 @@ SELECT x.* FROM (
     WHERE v.author_id = sqlc.arg('author') AND v.model IS NULL
   UNION ALL SELECT 'CALCULATION', k.debate_id, k.text, k.created_at FROM calculation_critique k WHERE k.author_id = sqlc.arg('author') AND k.model IS NULL
   UNION ALL SELECT 'CALCULATION', k.debate_id, k.reply, k.replied_at FROM calculation_critique k WHERE k.replied_by = sqlc.arg('author') AND k.reply IS NOT NULL AND k.reply_model IS NULL
+  UNION ALL SELECT 'PREDICTION', p.debate_id, concat_ws(E'\n', p.measure, p.start, p.void_if), p.created_at FROM prediction p WHERE p.author_id = sqlc.arg('author') AND p.model IS NULL
+  UNION ALL SELECT 'PREDICTION', p.debate_id, p.result_note, p.result_at FROM prediction p WHERE p.result_by = sqlc.arg('author') AND p.result_note IS NOT NULL AND p.result_model IS NULL
+  UNION ALL SELECT 'PREDICTION', p.debate_id, p.settled_why, p.settled_at FROM prediction p WHERE p.settled_by = sqlc.arg('author') AND p.settled_why IS NOT NULL
+  UNION ALL SELECT 'PREDICTION', f.debate_id, concat_ws(E'\n', f.side, f.why), f.written_at FROM prediction_forecast f WHERE f.author_id = sqlc.arg('author') AND f.model IS NULL
+  UNION ALL SELECT 'PREDICTION', f.debate_id, f.afterwards, f.written_at FROM prediction_forecast f WHERE f.author_id = sqlc.arg('author') AND f.afterwards IS NOT NULL
+  UNION ALL SELECT 'PREDICTION', o.debate_id, o.text, o.created_at FROM prediction_objection o WHERE o.author_id = sqlc.arg('author') AND o.model IS NULL
+  UNION ALL SELECT 'PREDICTION', o.debate_id, o.reply, o.replied_at FROM prediction_objection o WHERE o.replied_by = sqlc.arg('author') AND o.reply IS NOT NULL AND o.reply_model IS NULL
 ) x
 ORDER BY x.written_at;
 

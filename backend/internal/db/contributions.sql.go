@@ -651,6 +651,11 @@ SELECT x.kind, x.about, x.text, x.written_at FROM (
   UNION ALL SELECT 'FACT', a.debate_id, a.text, a.created_at FROM fact_check_answer a WHERE $1 IN (a.user_id, a.author_id)
   UNION ALL SELECT 'FACT', a.debate_id, a.text, a.created_at FROM starting_fact_dispute a WHERE $1 IN (a.user_id, a.author_id)
   UNION ALL SELECT 'IDEA', i.id, i.definition, i.defined_at FROM idea i WHERE i.defined_by = $1 AND i.definition <> ''
+  UNION ALL SELECT 'CALCULATION', c.debate_id, c.first::text, c.created_at FROM calculation c WHERE c.author_id = $1 AND c.model IS NULL
+  UNION ALL SELECT 'CALCULATION', v.debate_id, concat_ws(E'\n', v.name, v.answer, v.reading, v.first_changes::text), v.created_at FROM calculation_version v
+    WHERE v.author_id = $1 AND v.model IS NULL
+  UNION ALL SELECT 'CALCULATION', k.debate_id, k.text, k.created_at FROM calculation_critique k WHERE k.author_id = $1 AND k.model IS NULL
+  UNION ALL SELECT 'CALCULATION', k.debate_id, k.reply, k.replied_at FROM calculation_critique k WHERE k.replied_by = $1 AND k.reply IS NOT NULL AND k.reply_model IS NULL
 ) x
 ORDER BY x.written_at
 `

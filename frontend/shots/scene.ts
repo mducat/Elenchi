@@ -69,6 +69,13 @@ test('the scene', async ({ request }) => {
 	await api(request, 'hugo', 'PUT', `/users/me/claim-sets/${named}`, { shown: true });
 	for (const c of [tram.pro, tram.con, tram.thesis]) await api(request, 'lea', 'PUT', `/statements/${c}/acceptance`);
 
+	const { model, versions } = JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', 'backend', 'internal', 'calc', 'testdata', 'cases.json'), 'utf8'));
+	await api(request, 'lea', 'POST', `/debates/${posts}/calculation`, model);
+	for (const [who, name, from] of [['hugo', 'Plus de médecins', 'nombre v2'], ['amina', 'Mieux répartir', 'repartition v2']]) {
+		const { answer, reading, changes } = versions.find((v: { name: string }) => v.name === from);
+		await api(request, who, 'POST', `/debates/${posts}/calculation/versions`, { name, answer, reading, changes });
+	}
+
 	const { secret } = await api(request, 'lea', 'POST', '/users/me/llm-keys', { model: 'Modèle X' });
 	const headers = { Authorization: `Bearer ${secret}` };
 	const { gaps } = await (await request.get(`/api/v1/llm/debates/${tram.id}`, { headers })).json();

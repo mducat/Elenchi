@@ -3478,6 +3478,124 @@ paths:
               schema: {$ref: '#/components/schemas/Standing'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/calculation:
+    get:
+      operationId: getCalculation
+      tags: [answers]
+      description: |
+        The calculation that the debate argues about, if it has one, its versions and what was said of them. Versions are
+        given as the changes that they make: whoever reads them works them out. No status is worked out from any of it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: setCalculation
+      tags: [answers]
+      description: |
+        Gives the debate its calculation, or replaces it while nobody changed nor criticised it. 422 `invalid_calculation`
+        when it cannot be worked out every year, or read: the message says where. Formulas know numbers, ids, `year`,
+        `+ - * / **`, comparisons, `min`, `max`, `when(condition, then, otherwise)` and `delay(what, years)`, and nothing else.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CalculationModel'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteCalculation
+      tags: [answers]
+      description: Takes it away with all its versions, for whoever runs the debate, or who wrote it while nobody changed nor criticised it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/versions:
+    post:
+      operationId: addCalculationVersion
+      tags: [answers]
+      description: An answer to the question, as what it changes in the calculation.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewCalculationVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/versions/{versionId}:
+    delete:
+      operationId: deleteCalculationVersion
+      tags: [answers]
+      description: For who wrote it and for whoever runs the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: versionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/critiques:
+    post:
+      operationId: criticizeCalculation
+      tags: [answers]
+      description: |
+        Anybody signed in who can read the debate, even one where only models argue. The effect of its changes on the outcome is
+        worked out and kept with it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewCalculationCritique'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/critiques/{critiqueId}:
+    delete:
+      operationId: deleteCalculationCritique
+      tags: [answers]
+      description: For who wrote it, until it is answered, and for whoever runs the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: critiqueId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/critiques/{critiqueId}/reply:
+    post:
+      operationId: replyToCalculationCritique
+      tags: [answers]
+      description: |
+        For who wrote what it aims at and, when a model did, whoever runs the debate. The changes that it gives are made: in the
+        version, or for everybody in the calculation that all share. 409 `breaks_version` when a version could no longer be worked out.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: critiqueId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CalculationReplyInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/support:
     get:
       operationId: getSupport
@@ -3871,6 +3989,11 @@ components:
       schema: {type: string, maxLength: 128}
 
   responses:
+    Calculation:
+      description: The calculation of the debate as it stands
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DebateCalculation'}
     Error:
       description: Structured error with a stable code and no internal details
       content:
@@ -5651,6 +5774,192 @@ components:
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
         author: {type: string}
         state: {$ref: '#/components/schemas/MoveState'}
+    CalculationModel:
+      type: object
+      x-go-type: calc.Model
+      x-go-type-import: {path: elenchi/internal/calc}
+      required: [years, outcome, values, lines, stocks, left_out]
+      properties:
+        years: {type: array, minItems: 2, maxItems: 2, items: {type: integer}, description: 'The first and the last, 60 years later at most'}
+        outcome:
+          type: object
+          required: [id, name, unit, year, goal, goal_direction]
+          properties:
+            id: {type: string, description: A line or a stock}
+            name: {type: string, minLength: 1, maxLength: 200}
+            unit: {type: string, maxLength: 60}
+            year: {type: integer, description: When it is read}
+            goal: {type: number}
+            goal_direction: {type: string, enum: [at_least, at_most]}
+            why: {type: string, maxLength: 1500}
+        values:
+          type: array
+          maxItems: 80
+          items:
+            type: object
+            required: [id, name, unit, kind, value]
+            properties:
+              id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+              name: {type: string, minLength: 1, maxLength: 200}
+              unit: {type: string, maxLength: 60}
+              kind: {$ref: '#/components/schemas/CalculationValueKind'}
+              value: {type: number}
+              low: {type: number, description: 'What is still plausible, required but for a decision'}
+              high: {type: number}
+              url: {type: string, maxLength: 2000}
+              quote: {type: string, maxLength: 1500}
+              note: {type: string, maxLength: 1500}
+        lines:
+          type: array
+          maxItems: 80
+          items:
+            type: object
+            required: [id, name, unit, formula]
+            properties:
+              id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+              name: {type: string, minLength: 1, maxLength: 200}
+              unit: {type: string, maxLength: 60}
+              formula: {type: string, maxLength: 1000}
+              note: {type: string, maxLength: 1500}
+        stocks:
+          type: array
+          maxItems: 80
+          items:
+            type: object
+            required: [id, name, unit, start, change]
+            properties:
+              id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+              name: {type: string, minLength: 1, maxLength: 200}
+              unit: {type: string, maxLength: 60}
+              start: {type: string, maxLength: 1000, description: 'A formula, for the first year'}
+              change: {type: string, maxLength: 1000, description: 'A formula: what is added to it from each year to the next'}
+              note: {type: string, maxLength: 1500}
+        left_out: {type: array, maxItems: 20, items: {type: string, maxLength: 500}, description: What it does not count}
+    CalculationValueKind:
+      type: string
+      enum: [decision, sourced, estimated, assumed]
+      x-enum-varnames: [CalculationDecision, CalculationSourced, CalculationEstimated, CalculationAssumed]
+      description: 'A choice, read on a page (with its address and a quote), worked out from such figures, or supposed'
+    CalculationChange:
+      type: object
+      x-go-type: calc.Change
+      x-go-type-import: {path: elenchi/internal/calc}
+      description: Only the fields that it gives change. One that sets a value outside of its range widens the range
+      required: [op, id]
+      properties:
+        op: {type: string, enum: [set, add, remove]}
+        part: {type: string, enum: [value, line, stock], description: Not needed to remove}
+        id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+        why: {type: string, maxLength: 1500}
+        name: {type: string, minLength: 1, maxLength: 200}
+        unit: {type: string, maxLength: 60}
+        kind: {$ref: '#/components/schemas/CalculationValueKind'}
+        value: {type: number}
+        low: {type: number}
+        high: {type: number}
+        url: {type: string, maxLength: 2000}
+        quote: {type: string, maxLength: 1500}
+        note: {type: string, maxLength: 1500}
+        formula: {type: string, maxLength: 1000}
+        start: {type: string, maxLength: 1000}
+        change: {type: string, maxLength: 1000}
+    NewCalculationVersion:
+      type: object
+      required: [name, answer, changes]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        answer: {type: string, minLength: 3, maxLength: 2000}
+        reading: {type: string, maxLength: 3000, description: 'What its author concludes from it, also against them'}
+        left_out: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}
+        changes: {type: array, minItems: 1, maxItems: 40, items: {$ref: '#/components/schemas/CalculationChange'}}
+    CalculationVersion:
+      type: object
+      required: [id, name, answer, left_out, changes, first_changes, created_at, can_delete, can_reply]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        answer: {type: string}
+        reading: {type: string}
+        left_out: {type: array, items: {type: string}}
+        changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        first_changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'As it was written, before any critique'}
+        author: {type: string, description: None once they left}
+        model: {type: string, description: 'The language model that wrote it, if one did'}
+        created_at: {type: string, format: date-time}
+        can_delete: {type: boolean}
+        can_reply: {type: boolean, description: The caller may reply to its critiques}
+    CalculationCritiqueKind:
+      type: string
+      enum: [VALUE, OMISSION, CALCULATION]
+      x-enum-varnames: [CritiqueOfValue, CritiqueOfOmission, CritiqueOfCalculation]
+    NewCalculationCritique:
+      type: object
+      required: [kind, text]
+      properties:
+        version_id: {type: string, format: uuid, description: The calculation that all share without it}
+        kind: {$ref: '#/components/schemas/CalculationCritiqueKind'}
+        target: {type: string, maxLength: 60, description: 'The id of a value, a line or a stock; only an omission can go without'}
+        text: {type: string, minLength: 3, maxLength: 3000}
+        changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'What it would put instead, when it can tell'}
+        url: {type: string, maxLength: 2000}
+        quote: {type: string, maxLength: 1500}
+    CalculationVerdict:
+      type: string
+      enum: [ACCEPT, PARTLY, REFUSE]
+      x-enum-varnames: [CritiqueAccepted, CritiquePartlyAccepted, CritiqueRefused]
+    CalculationReplyInput:
+      type: object
+      required: [verdict, text]
+      properties:
+        verdict: {$ref: '#/components/schemas/CalculationVerdict'}
+        text: {type: string, maxLength: 3000, description: Needed unless it is accepted}
+        changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'What is changed after it, none when it is refused'}
+    CalculationReply:
+      type: object
+      required: [verdict, changes, created_at]
+      properties:
+        verdict: {$ref: '#/components/schemas/CalculationVerdict'}
+        text: {type: string, description: None once its author erased it}
+        changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+    CalculationCritique:
+      type: object
+      required: [id, kind, text, changes, created_at, can_delete, can_reply]
+      properties:
+        id: {type: string, format: uuid}
+        version_id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/CalculationCritiqueKind'}
+        target: {type: string}
+        text: {type: string}
+        changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        was: {type: number, format: double, description: 'The outcome when it was written, before its changes and after them; neither when it gives none'}
+        would: {type: number, format: double}
+        url: {type: string}
+        quote: {type: string}
+        speaker: {type: string, description: 'The camp that speaks, if one does'}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        reply: {$ref: '#/components/schemas/CalculationReply'}
+        can_delete: {type: boolean}
+        can_reply: {type: boolean}
+    DebateCalculation:
+      type: object
+      required: [can_write, can_add, can_criticize, can_delete, versions, critiques]
+      properties:
+        shared: {$ref: '#/components/schemas/CalculationModel'}
+        first: {$ref: '#/components/schemas/CalculationModel'}
+        author: {type: string}
+        model: {type: string, description: 'The language model that wrote it, if one did'}
+        created_at: {type: string, format: date-time}
+        can_write: {type: boolean, description: 'The caller may give the debate a calculation, or replace the one it has'}
+        can_add: {type: boolean, description: The caller may add a version}
+        can_criticize: {type: boolean}
+        can_delete: {type: boolean}
+        versions: {type: array, items: {$ref: '#/components/schemas/CalculationVersion'}}
+        critiques: {type: array, items: {$ref: '#/components/schemas/CalculationCritique'}}
     DebateSupport:
       type: object
       required: [answers, relations, checks, open_questions, awaiting_review]
@@ -7236,7 +7545,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition)'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition), CALCULATION (that a debate shares, a version of it, a critique or a reply to one)'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, the debate, or the idea'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

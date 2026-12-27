@@ -72,6 +72,9 @@
 			<a role="menuitem" href={`/debates/${debateId}/support`}>
 				<strong>{t('support.title')}</strong><span>{t('support.short')}</span>
 			</a>
+			<a role="menuitem" href={`/debates/${debateId}/calculation`}>
+				<strong>{t('calc.title')}</strong><span>{t('calc.short')}</span>
+			</a>
 			<a role="menuitem" href={`/debates/${debateId}/positions`}>
 				<strong>{t('shown.title')}</strong><span>{t('shown.short')}</span>
 			</a>

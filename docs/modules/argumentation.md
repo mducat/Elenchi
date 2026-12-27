@@ -25,6 +25,14 @@ only another debate has; validated conflicts become attacks.
 The link between a claim and an answer is not stored: it is read in the inferences and
 conflicts, so a claim linked to another one follows it.
 
+## `internal/calc`
+
+The calculation that a debate can argue about, apart from the graph: no status comes from it, and it changes none.
+
+- `calc.go`: a `Model` has values (a decision, sourced, estimated or assumed, with a range but for decisions), lines (a formula) and stocks (a start, then a change every year). An answer to the question is a list of `Change`s to the model that all share. `Check` works out every year and refuses what cannot be read; `Weights` tells which values move the outcome the most.
+- `formula.go`: the language of the formulas. Numbers, ids, `year`, `+ - * / **`, comparisons, `min`, `max`, `when` and `delay`. They come from visitors and from agents, so they are parsed here and never run as code; length, depth, nodes, years and the number of parts are bounded, and loops are found.
+- `testdata/cases.json`: results that the browser has to find as well (`frontend/src/lib/calc.ts`, `e2e/calc.spec.ts`). A change to the language changes both, and the cases.
+
 ## Related packages
 
 - `snapshot`: the immutable input. Normalised and hashed, so equal graphs share a hash.

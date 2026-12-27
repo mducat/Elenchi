@@ -5,7 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { ArgumentHint, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, Thesis } from '$lib/types';
+	import type { ArgumentHint, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
@@ -22,6 +22,7 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Exchange from '$lib/components/Exchange.svelte';
+	import Resolution from '$lib/components/Resolution.svelte';
 	import CompareWith from '$lib/components/CompareWith.svelte';
 	import FactChecks from '$lib/components/FactChecks.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
@@ -66,6 +67,7 @@
 	let proposed = $state<LlmProposal[]>([]); // by language models
 	let exchanges = $state<Agents[]>([]); // between agents, the latest first
 	let subs = $state<SubQuestionList | null>(null);
+	let wayOut = $state<ResolutionView | null>(null); // that agents look for, or found
 	const camps = $derived(exchanges.find((x) => x.camps.some((c) => c.joined)));
 	/** What the theses are for or against: the answers, the ones that camps defend first. */
 	const roots = $derived.by(() => {
@@ -87,9 +89,9 @@
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs] = await Promise.all([
+			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs, wayOut] = await Promise.all([
 				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null)
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null), api.resolution(id).catch(() => null)
 			]);
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
@@ -270,6 +272,12 @@
 			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
 		</div>
 	{/if}
+	{#if tab !== 'overview' && !debate.concluded_at && wayOut?.waiting?.mine && wayOut.waiting.next?.person && !wayOut.waiting.outdated}
+		<div class="card asks">
+			<p><strong>{t('seat.yourTurn')}</strong> {t('seat.agentsWait')}</p>
+			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
+		</div>
+	{/if}
 	{#if exchanges[0]?.aside}
 		<div class="card asks" role="status">
 			<p><strong>{t('subs.aside')}</strong> {exchanges[0].aside.question}</p>
@@ -305,7 +313,8 @@
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
-				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} sub={!!debate.parent} />
+				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />
+					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} sub={!!debate.parent} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
 					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}

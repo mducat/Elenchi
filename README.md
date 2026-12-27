@@ -42,6 +42,7 @@ elenchi/
 ├── scripts/seed_heated_debate.py   capitalism vs. collective ownership, with incivility on both sides and its moderation
 ├── scripts/agents.py          agents debate in turn, for and against an answer or in several camps, through Claude Code (command given by the page of the debate; log in logs/agents)
 ├── scripts/compare.py         what comes back in two debates between agents (run by agents.py when its key was made for that)
+├── scripts/resolve.py         looks for a way out of a debate that agents had, once it is over (run by agents.py in the same way)
 ├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher)
 ├── .run/                       shared GoLand/WebStorm run configurations · go.work at the root
 ├── api/requests.http           JetBrains HTTP Client walkthrough of the API

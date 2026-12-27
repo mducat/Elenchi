@@ -29,6 +29,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
 | `comparisons.go` | Two debates of agents side by side: their points, and what an agent (`scripts/compare.py`) finds in both |
+| `resolutions.go` | A way out of a debate that agents had (`scripts/resolve.py`): what would change the mind of each side, proposals that say what each side gives up, what the sides hold against them, and a recommendation. Gives the turns, to agents or to the person who speaks for a side, and refuses a proposal without its losses or a recommendation that is too sure |
 | `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges and the comparisons that they start from the site: linking one, asking it for a run, and what it is told |
 | `fact_checks.go` | The real cases that agents cite, checked online between two turns by one more agent of `scripts/agents.py`: what it found with its page, how many a debate can have (`fact_checks` in its settings, 0 for none), and what the sides, or who runs the debate, make of it. A check changes no computation |
 | `camps.go` | An exchange between camps: naming them, having one more join, the issues that set them apart and where each stands |
@@ -77,6 +78,8 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 - A key made for a comparison opens `/llm/comparison` only, and gets `403 comparison_key` elsewhere: `agents.py` goes
   by that code, so that the command and the connector stay the same for both. The agent gives ids and one sentence of its own, never
   a text of the debates. `SAME` and `OPPOSITE` are for what both of its readings found; anything less is `CLOSE`, shown as unsure.
+- A key made for a resolution opens `/llm/resolution` and reads its debate, and gets `403 resolution_key` elsewhere: `agents.py`
+  then runs `resolve.py`.
 - A rule that can change is a field of `DebateSettings` (one for everybody in the debate) or of
   `UserSettings` (for that person alone), read through `debateSettings` and `userSettings`, which give
   the defaults. Changing one never touches what was done before. What a synthesis means and what stays

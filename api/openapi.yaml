@@ -4203,7 +4203,7 @@ components:
         text: {type: string, minLength: 3, maxLength: 600, description: The answer that it gives to the question}
         measures: {type: array, minItems: 1, maxItems: 6, items: {type: string, minLength: 3, maxLength: 300}, description: 'What is done, or held, point by point'}
         conditions: {type: array, maxItems: 4, items: {type: string, minLength: 3, maxLength: 300}, description: Without which it does not hold}
-        losses: {type: array, minItems: 2, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionLoss'}, description: 'What each side gives up, every one of them once'}
+        losses: {type: array, minItems: 1, maxItems: 8, items: {$ref: '#/components/schemas/ResolutionLoss'}, description: 'What each side gives up, every one of them once'}
         fails_if: {type: string, minLength: 3, maxLength: 400, description: What would show that it was wrong}
     ResolutionVerdict:
       type: string

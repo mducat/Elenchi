@@ -10,7 +10,7 @@ answer, and reads the branches it chooses with two tools that this script serves
 MCP). It has no others. Before some turns, one more agent that takes no side looks up online the real cases that
 the others cite: it only has a search and a reader of pages, and what it finds is kept with the page that it opened. What the script shows, and what each agent received, read and answered, is kept
 in `logs/agents`, one file for each exchange. With a key made to compare two debates,
-`compare.py` does it instead. Standard library only.
+`compare.py` does it instead, and `resolve.py` with one made to look for a way out of a debate. Standard library only.
 """
 import argparse
 import json
@@ -1677,6 +1677,9 @@ def main():
         if exchange.get("code") == "comparison_key":  # it was made to compare two debates
             import compare
             return compare.main(args)
+        if exchange.get("code") == "resolution_key":  # or to look for a way out of one
+            import resolve
+            return resolve.main(args)
         if code >= 400:
             raise Stop(f"Elenchi refuse : {exchange.get('message', code)}")
         LOG.open(exchange, args.key)

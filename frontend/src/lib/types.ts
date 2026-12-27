@@ -270,6 +270,33 @@ export interface ComparisonMatch {
 export interface Comparison { id: UUID; model: string; created_at: string; mine: boolean; outdated?: boolean; can_run?: boolean; run?: AgentRun & { state: Exclude<AgentRun['state'], 'WAITING'> }; matches: ComparisonMatch[] }
 /** Two debates of agents side by side, the older one first. */
 export interface ComparisonView { debates: [ComparedDebate, ComparedDebate]; found?: Comparison; waiting?: Comparison }
+/** What is said in a turn of a resolution: only what its kind calls for, or nothing when it was passed or erased. */
+export interface ResolutionContent {
+	pivots?: ResolutionPivot[];
+	/** `pivot`: which one of that side, from 1. SHOWN: a page shows what would change its mind. */
+	findings?: { side: string; pivot: number; verdict: 'SHOWN' | 'REFUTED' | 'NOT_FOUND'; finding: string; url?: string; source?: string }[];
+	proposal?: ResolutionProposal; judgements?: ResolutionJudgement[]; conclusion?: ResolutionConclusion;
+}
+export interface ResolutionPivot { point: string; kind: 'FACT' | 'VALUE'; change: string }
+export interface ResolutionProposal { title: string; text: string; measures: string[]; conditions: string[]; losses: { side: string; text: string }[]; fails_if: string }
+/** `proposal`, here and below: the place of its side in the resolution, from 1. */
+export interface ResolutionJudgement { proposal: number; verdict: 'ACCEPT' | 'CONDITION' | 'REFUSE'; text?: string }
+/** Either one proposal, or a choice between several. An objection that is not `answered` still stands. */
+export interface ResolutionConclusion {
+	text: string; proposal?: number; choices?: { value: string; proposal: number; why: string }[]; confidence: 'LOW' | 'MEDIUM' | 'HIGH'; because: string;
+	changes: string[]; answered: { proposal: number; side: string; text: string }[];
+}
+export type ResolutionStepKind = 'PIVOT' | 'FACTS' | 'PROPOSAL' | 'TRIAL' | 'CONCLUSION';
+/** Agents that look for a way out of a debate that is over. `sides`: FOR and AGAINST, or the names of the camps. `mine`: the reader
+    speaks for `held_side`. `outdated`: the agents debated again since. */
+export interface Resolution {
+	id: UUID; model: string; by?: string; sides: string[]; held_side?: string; mine: boolean; max_turns: number;
+	steps: { number: number; kind: ResolutionStepKind; side?: string; person: boolean; content: ResolutionContent }[];
+	next?: { number: number; kind: ResolutionStepKind; side?: string; person: boolean };
+	outdated: boolean; can_stop: boolean; can_run?: boolean; run?: AgentRun; created_at: string; ended_at?: string;
+}
+/** `turns`: what one would take, at most. */
+export interface ResolutionView { found?: Resolution; waiting?: Resolution; can_start: boolean; turns: number }
 /** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
 export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }

@@ -199,13 +199,14 @@
 	const count = (key: MessageKey, n: number) => t(key, { n });
 </script>
 
-{#snippet words({ concepts, suggested, clashes }: DebateConcepts)}
+{#snippet words({ concepts, suggested, clashes, likely_clashes }: DebateConcepts)}
 	<section class="card words" aria-labelledby="words-h">
 		<div>
 			<h2 id="words-h">{t('concepts.title')}</h2>
 			{#if concepts.length}
 				<ul>{#each concepts as c (c.id)}<li><strong>{c.name}</strong> <span class="muted">{c.meanings.length ? t('concepts.count', { n: c.meanings.length }) : t('concepts.notYet')}</span></li>{/each}</ul>
 				{#if clashes.length}<p>{t('concepts.clashes', { n: clashes.length })}</p>{/if}
+				{#each concepts.filter((c) => likely_clashes.some((k) => k.concept_id === c.id)) as c (c.id)}<p>{t('concepts.likely', { x: c.name, n: likely_clashes.filter((k) => k.concept_id === c.id).length })}</p>{/each}
 			{:else}
 				<p>{t('concepts.invite', { x: suggested.slice(0, 3).map((s) => s.name).join(', ') })}</p>
 			{/if}
@@ -264,6 +265,12 @@
 		{/each}
 	</div>
 
+	{#if tab !== 'overview' && !debate.concluded_at && exchanges[0]?.next?.person && exchanges[0].seats.some((s) => s.by === session.handle && (!s.side || s.side === (exchanges[0].next!.camp ?? exchanges[0].next!.role)))}
+		<div class="card asks">
+			<p><strong>{t('seat.yourTurn')}</strong> {t('seat.agentsWait')}</p>
+			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
+		</div>
+	{/if}
 	{#if exchanges[0]?.aside}
 		<div class="card asks" role="status">
 			<p><strong>{t('subs.aside')}</strong> {exchanges[0].aside.question}</p>
@@ -295,7 +302,7 @@
 				{#if concepts?.can_start_arguing}<button class:primary={concepts.concepts.some((c) => c.meanings.length)} onclick={startArguing}>{t('concepts.next')}</button>{/if}
 			</div>
 		{/if}
-		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
+		{#if closed === 'models'}<p class="notice closed">{t(exchanges.some((x) => x.seats.length || x.turns.some((n) => n.person)) ? 'participants.closedBut' : 'participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}

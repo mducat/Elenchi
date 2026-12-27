@@ -5,6 +5,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { campPairs, concessions, joined, stand, type Concession } from '$lib/camps';
 	import { t } from '$lib/i18n.svelte';
+	import { session } from '$lib/session.svelte';
 	import { spaced } from '$lib/prose';
 	import { colours } from '$lib/theses';
 	import type { Exchange, Thesis } from '$lib/types';
@@ -40,27 +41,33 @@
 		return { ...p, from, to, x: from[0] + share * (to[0] - from[0]), y: from[1] + share * (to[1] - from[1]) };
 	}));
 
+	/** Whether the reader can speak for the camp that they add: they hold one at most. */
+	const canHold = $derived(!x.next ? !x.led : !x.led && !x.seats.some((s) => s.by === session.handle));
+	const holder = (camp: string) => x.next && x.seats.find((s) => s.side === camp);
 	const says = (g: Concession) => t(`camps.gave.${g.kind}`);
 
 	let busy = $state(false);
 	let error = $state('');
 	let command = $state('');
 	let entered = $state('');
+	let mine = $state(false); // the reader speaks for it
 	let again = $state(false); // it was over: somebody has to run it
 	$effect(() => (x.can_join ? watchConnectors() : undefined));
 	let name = $state('');
 	let text = $state('');
-	async function join(b: { proposed: number } | { camp: { name: string; text: string } }, who: string) {
+	let own = $state(false);
+	async function join(b: { proposed: number } | { camp: { name: string; text: string } }, who: string, defend = false) {
 		busy = true;
 		error = '';
 		try {
-			const made = await api.joinExchange(x.debate_id, x.id, b);
+			const made = await api.joinExchange(x.debate_id, x.id, { ...b, defend });
 			again = !!made.secret;
 			if (made.secret) {
 				await launch(x, made.secret);
 				command = commands[x.id] ?? '';
 			}
 			entered = who;
+			mine = defend;
 			name = text = '';
 			onchange();
 		} catch (e) {
@@ -84,6 +91,7 @@
 				<div class="camp" style="{colour(c.name)}; left: {places[i][0]}%; top: {places[i][1]}%">
 					<strong>{c.name}</strong>
 					{#if c.answer}<a href="/statements/{c.answer.id}">{c.text}</a>{/if}
+					{#if holder(c.name)}<span>{holder(c.name)!.by === session.handle ? t('seat.yours') : t('seat.heldBy', { x: holder(c.name)!.by ?? t('seat.aPerson') })}</span>{/if}
 					{#if c.after_turn > 1}<span>{t('camps.since', { n: c.after_turn })}</span>{/if}
 				</div>
 			{/each}
@@ -172,20 +180,24 @@
 		<section class="card free" aria-labelledby="free-h">
 			<h2 id="free-h">{t(free.length ? 'camps.free' : 'camps.more')}</h2>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
-			{#if entered}<p role="status">{t(command ? 'camps.enteredAgain' : again ? 'camps.enteredRuns' : 'camps.entered', { x: entered })}</p>{/if}
+			{#if entered}<p role="status">{t(command ? 'camps.enteredAgain' : again ? 'camps.enteredRuns' : 'camps.entered', { x: entered })}{#if mine}{' '}{t('camps.enteredYours')} <a href={debate}>{t('camps.toYourTurn')}</a>{/if}</p>{/if}
 			{#if command}<AgentCommand {command} />{/if}
 			{#each free as c, i (c.number)}
 				<div class="proposed">
 					{#if c.why}<p>{c.why}</p>{/if}
 					<p id="proposed-{c.number}"><strong>{c.name}</strong> : {c.text}</p>
-					{#if x.can_join}<button class:primary={!i} disabled={busy} aria-describedby="proposed-{c.number}" onclick={() => join({ proposed: c.number }, c.name)}>{t('camps.letIn')}</button>{/if}
+					{#if x.can_join}<div class="row">
+						<button class:primary={!i} disabled={busy} aria-describedby="proposed-{c.number}" onclick={() => join({ proposed: c.number }, c.name)}>{t('camps.letIn')}</button>
+						{#if canHold}<button disabled={busy} aria-describedby="proposed-{c.number}" onclick={() => join({ proposed: c.number }, c.name, true)}>{t('camps.defend')}</button>{/if}
+					</div>{/if}
 				</div>
 			{/each}
 			{#if x.can_join}
 				{#snippet form()}
-					<form onsubmit={(e) => { e.preventDefault(); join({ camp: { name, text } }, name); }}>
+					<form onsubmit={(e) => { e.preventDefault(); join({ camp: { name, text } }, name, canHold && own); }}>
 						<label>{t('camps.name')}<input required minlength="2" maxlength="40" bind:value={name} placeholder={t('camps.nameExample')} /></label>
 						<label class="wide">{t('camps.text')}<input required minlength="3" maxlength="500" bind:value={text} /></label>
+						{#if canHold}<label class="check wide"><input type="checkbox" bind:checked={own} /> {t('camps.own')}</label>{/if}
 						<button type="submit" disabled={busy}>{t('camps.add')}</button>
 					</form>
 				{/snippet}
@@ -242,6 +254,9 @@
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; width: 100%; }
 	form label { display: grid; gap: 4px; }
 	form .wide { flex: 1 1 24rem; }
+	form .check { display: flex; flex-basis: 100%; gap: 10px; align-items: center; min-height: 44px; }
+	form .check input { flex: none; width: auto; }
+	.row { display: flex; flex-wrap: wrap; gap: 10px; }
 	details { width: 100%; }
 	details form { margin-top: 14px; }
 	summary { cursor: pointer; font-weight: 600; }

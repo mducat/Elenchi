@@ -8,9 +8,9 @@ import type {
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
-import type { Participants } from './types';
+import type { IdeaMap, IdeaPage, Participants } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -151,13 +151,21 @@ export const api = {
 	theses: (id: string) => request<Thesis[]>('GET', `/debates/${id}/theses`),
 	exchanges: (id: string) => request<Exchange[]>('GET', `/debates/${id}/exchanges`),
 	/** The secret is given this once. */
-	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number; camps?: boolean; opens_questions?: boolean }) =>
+	startExchange: (id: string, b: { model: string; answer?: string; max_turns: number; camps?: boolean; opens_questions?: boolean; defend?: 'FOR' | 'AGAINST' | 'CAMP' }) =>
 		request<{ exchange: Exchange; secret: string }>('POST', `/debates/${id}/exchanges`, b, false),
 	/** Has the open connector of the reader run it. */
 	runExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/run`),
 	/** The secret comes when the exchange was over: it goes on with that one. */
-	joinExchange: (id: string, exchange: string, b: { proposed: number } | { camp: { name: string; text: string } }) =>
+	joinExchange: (id: string, exchange: string, b: ({ proposed: number } | { camp: { name: string; text: string } }) & { defend?: boolean }) =>
 		request<{ exchange: Exchange; secret?: string }>('POST', `/debates/${id}/exchanges/${exchange}/camps`, b, false),
+	/** The reader speaks for a side of it instead of an agent. */
+	takeSeat: (id: string, exchange: string, side: string) => request<Exchange>('POST', `/debates/${id}/exchanges/${exchange}/seat`, { side }),
+	/** An agent speaks for it again. `side`: one that somebody else holds. */
+	leaveSeat: (id: string, exchange: string, side?: string) => request<Exchange>('DELETE', `/debates/${id}/exchanges/${exchange}/seat${side ? `?side=${encodeURIComponent(side)}` : ''}`),
+	personTurn: (id: string, exchange: string) => request<PersonTurn>('GET', `/debates/${id}/exchanges/${exchange}/turn`),
+	/** All of it is published, or nothing: the error tells which message was refused. */
+	endPersonTurn: (id: string, exchange: string, b: { number: number; messages: TurnMessage[]; granted: string[]; stances: { issue: string; holds: boolean; reason?: string }[]; facts: { check: string; accepts: boolean; text: string }[]; note?: string; leave: boolean }) =>
+		request<Exchange>('POST', `/debates/${id}/exchanges/${exchange}/turn`, b),
 	contestCheck: (id: string, check: string, text: string) => request<void>('POST', `/debates/${id}/checks/${check}/contest`, { text }),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),
 	subQuestions: (id: string) => request<SubQuestions>('GET', `/debates/${id}/subquestions`),
@@ -184,6 +192,16 @@ export const api = {
 	addVocabulary: (id: string, b: { label: string; relation: VocabularyRelation; target?: string; place?: boolean }) =>
 		request<VocabularyTerm>('POST', `/debates/${id}/vocabulary`, b),
 	removeVocabulary: (id: string, labelId: string) => request<void>('DELETE', `/debates/${id}/vocabulary/${labelId}`),
+	ideas: () => request<IdeaMap>('GET', '/ideas'),
+	idea: (id: string) => request<IdeaPage>('GET', `/ideas/${id}`),
+	openIdea: (name: string) => request<{ id: string }>('POST', '/ideas', { name }),
+	/** Without text, the definition is that of the dictionary, if it has one. */
+	defineIdea: (id: string, definition: string) => request<void>('PUT', `/ideas/${id}`, { definition }),
+	closeIdea: (id: string) => request<void>('DELETE', `/ideas/${id}`),
+	nameIdea: (id: string, name: string) => request<{ id: string }>('POST', `/ideas/${id}/names`, { name }),
+	removeIdeaName: (id: string, name: string) => request<void>('DELETE', `/ideas/${id}/names/${name}`),
+	dismissExpression: (name: string) => request<{ id: string }>('POST', '/dismissed-expressions', { name }),
+	proposeExpressionAgain: (id: string) => request<void>('DELETE', `/dismissed-expressions/${id}`),
 	tasks: (id: string) => request<ResearchTask[]>('GET', `/debates/${id}/tasks`),
 
 	/** `to`: the post it answers, or one claim. */

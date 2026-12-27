@@ -495,24 +495,6 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 	if err != nil {
 		return nil, err
 	}
-	text, note, target := strings.TrimSpace(req.Body.Text), "", pg.UUIDPtr(req.Body.Target)
-	if req.Body.Note != nil {
-		note = strings.TrimSpace(*req.Body.Note)
-	}
-	if len([]rune(text)) < minProposal {
-		return nil, errBadRequest("invalid_text", "a proposal says something")
-	}
-	name := ""
-	if req.Body.Concept != nil {
-		name = strings.Join(strings.Fields(*req.Body.Concept), " ")
-	}
-	if (name != "") != (req.Body.Kind == api.LLMGapKindMEANING && !target.Valid) {
-		return nil, errBadRequest("concept_required", "a MEANING without a target names the concept to add, and nothing else does")
-	}
-	step := req.Body.Step
-	if step != nil && (req.Body.Kind != api.LLMGapKindREPLY || !modelsOnly(d)) {
-		return nil, errBadRequest("step_is_a_reply", "only a REPLY, in a debate of models, is a step of a thesis")
-	}
 	var p db.LlmProposal
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
@@ -521,118 +503,157 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if d.ConcludedAt.Valid { // meanwhile
 			return errDebateConcluded()
 		}
-		among := modelsOnly(d)
-		turn, err := turnOf(ctx, q, key, d)
-		if err != nil {
-			return err
-		}
-		snap, o, err := s.openingsNow(ctx, q, d)
-		if err != nil {
-			return err
-		}
-		o.gaps = leftToModels(d, o.gaps)
-		if _, there := snap.StatementByID()[target.UUID.String()]; target.Valid && !there {
-			// It may be read before a step worded it again, in the same turn for instance: what bears on it still does.
-			if st, err := q.GetStatement(ctx, target.UUID); err == nil {
-				if now := claimNow(st.CanonicalID, snap); now != "" {
-					target = pg.UUID(uuid.MustParse(now))
-				}
-			} else if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-		}
-		claim, err := claimWorded(ctx, q, snap, d, text)
-		if err != nil {
-			return err
-		}
-		if err := turn.may(req.Body.Kind, target, snap); err != nil {
-			return err
-		}
-		// A claim that leads nowhere can be linked where there is something already.
-		loose := slices.Contains(o.unlinked, claim) && (req.Body.Kind == api.LLMGapKindANSWER || req.Body.Kind == api.LLMGapKindREASON || req.Body.Kind == api.LLMGapKindOBJECTION ||
-			req.Body.Kind == api.LLMGapKindIMPLICATION)
-		at := o.at(db.LlmProposal{Gap: string(req.Body.Kind), TargetID: target, Concept: pg.Text(name)})
-		// Nor is the meaning of a concept ever settled: others can compete.
-		if at < 0 || !o.gaps[at].empty && !loose && !among && req.Body.Kind != api.LLMGapKindMEANING {
-			return errConflict("gap_closed", "this is not, or no longer, a gap of the debate: read it again")
-		}
-		if o.gaps[at].holds(snap, claim) {
-			return errConflict("already_there", "the debate already says this here")
-		}
-		proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
-		if err != nil {
-			return err
-		}
-		here, mine, published := 0, 0, 0
-		for _, x := range proposals {
-			same := x.LlmProposal.Gap == string(req.Body.Kind) && x.LlmProposal.TargetID == target && strings.EqualFold(x.LlmProposal.Concept.String, name)
-			if same && strings.EqualFold(x.LlmProposal.Text, text) {
-				return errConflict("already_proposed", "this was already proposed for this gap")
-			}
-			if x.LlmProposal.StatementID.Valid && x.LlmProposal.KeyID == key.ID {
-				published++
-			}
-			if among || x.Refused || x.LlmProposal.StatementID.Valid || !same && x.LlmProposal.KeyID != key.ID {
-				continue
-			}
-			if at, _, err := s.placeOf(ctx, q, d, snap, o, x.LlmProposal); err != nil {
-				return err
-			} else if at == nil {
-				continue // nobody sees it any more
-			}
-			if same {
-				here++
-			}
-			if x.LlmProposal.KeyID == key.ID {
-				mine++
-			}
-		}
-		if here >= maxWaitingPerGap || mine >= maxWaitingPerModel {
-			return errConflict("too_many_waiting", "enough proposals wait for somebody to read them here")
-		}
-		if among && turn == nil && published >= maxPublished {
-			return errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
-		}
-		thesis := ""
-		if step != nil {
-			if claim != "" {
-				return errConflict("already_there", "a step says something new: this is already in the debate")
-			}
-			mine := func(x db.LlmProposal) bool { return x.KeyID == key.ID }
-			if turn != nil {
-				mine = func(x db.LlmProposal) bool { return x.Role == turn.stored() && x.Camp == turn.camp() }
-			}
-			if thesis, err = stepOn(ctx, q, d, snap, o, target, *step, mine, proposals); err != nil {
-				return err
-			}
-		}
-		p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
-			Gap: string(req.Body.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored(), Camp: turn.camp()})
-		if err != nil || !among {
-			return err
-		}
-		u, err := q.GetUser(ctx, key.UserID)
-		if err != nil {
-			return err
-		}
-		var st db.Statement
-		if p, st, err = s.publish(ctx, q, d, u, p); err != nil {
-			return err
-		}
-		if step != nil {
-			if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {
-				return err
-			}
-		}
-		if turn == nil || turn.exchange.StatementID.Valid || turn.exchange.Camps {
-			return nil
-		}
-		return q.SetExchangeAnswer(ctx, db.SetExchangeAnswerParams{ID: turn.exchange.ID, StatementID: p.StatementID})
+		p, err = s.propose(ctx, q, d, key, *req.Body, nil)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return api.ProposeToDebate201JSONResponse(attemptOf(p, false)), nil
+}
+
+// propose takes a proposal made with a key, for a debate that is locked. `by` is the person who writes it instead of a
+// model, for the side that they hold in the exchange of the key.
+func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, b api.LLMProposalCreate, by *db.AppUser) (p db.LlmProposal, err error) {
+	text, note, target := strings.TrimSpace(b.Text), "", pg.UUIDPtr(b.Target)
+	if b.Note != nil {
+		note = strings.TrimSpace(*b.Note)
+	}
+	if len([]rune(text)) < minProposal {
+		return p, errBadRequest("invalid_text", "a proposal says something")
+	}
+	name := ""
+	if b.Concept != nil {
+		name = strings.Join(strings.Fields(*b.Concept), " ")
+	}
+	if (name != "") != (b.Kind == api.LLMGapKindMEANING && !target.Valid) {
+		return p, errBadRequest("concept_required", "a MEANING without a target names the concept to add, and nothing else does")
+	}
+	step := b.Step
+	if step != nil && (b.Kind != api.LLMGapKindREPLY || !modelsOnly(d)) {
+		return p, errBadRequest("step_is_a_reply", "only a REPLY, in a debate of models, is a step of a thesis")
+	}
+	among := modelsOnly(d)
+	turn, err := turnOf(ctx, q, key, d)
+	if err != nil {
+		return p, err
+	}
+	if turn != nil && b.Turn != nil && *b.Turn != turn.next.Number {
+		return p, errTurnOver()
+	}
+	if turn != nil && turn.next.Person && by == nil {
+		return p, errHeld()
+	}
+	snap, o, err := s.openingsNow(ctx, q, d)
+	if err != nil {
+		return p, err
+	}
+	o.gaps = leftToModels(d, o.gaps)
+	if _, there := snap.StatementByID()[target.UUID.String()]; target.Valid && !there {
+		// It may be read before a step worded it again, in the same turn for instance: what bears on it still does.
+		if st, err := q.GetStatement(ctx, target.UUID); err == nil {
+			if now := claimNow(st.CanonicalID, snap); now != "" {
+				target = pg.UUID(uuid.MustParse(now))
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return p, err
+		}
+	}
+	claim, err := claimWorded(ctx, q, snap, d, text)
+	if err != nil {
+		return p, err
+	}
+	if err := turn.may(b.Kind, target, snap); err != nil {
+		return p, err
+	}
+	// A claim that leads nowhere can be linked where there is something already.
+	loose := slices.Contains(o.unlinked, claim) && (b.Kind == api.LLMGapKindANSWER || b.Kind == api.LLMGapKindREASON || b.Kind == api.LLMGapKindOBJECTION ||
+		b.Kind == api.LLMGapKindIMPLICATION)
+	at := o.at(db.LlmProposal{Gap: string(b.Kind), TargetID: target, Concept: pg.Text(name)})
+	// Nor is the meaning of a concept ever settled: others can compete.
+	if at < 0 || !o.gaps[at].empty && !loose && !among && b.Kind != api.LLMGapKindMEANING {
+		return p, errConflict("gap_closed", "this is not, or no longer, a gap of the debate: read it again")
+	}
+	if o.gaps[at].holds(snap, claim) {
+		return p, errConflict("already_there", "the debate already says this here")
+	}
+	proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
+	if err != nil {
+		return p, err
+	}
+	here, mine, published := 0, 0, 0
+	for _, x := range proposals {
+		same := x.LlmProposal.Gap == string(b.Kind) && x.LlmProposal.TargetID == target && strings.EqualFold(x.LlmProposal.Concept.String, name)
+		if same && strings.EqualFold(x.LlmProposal.Text, text) {
+			return p, errConflict("already_proposed", "this was already proposed for this gap")
+		}
+		if x.LlmProposal.StatementID.Valid && x.LlmProposal.KeyID == key.ID {
+			published++
+		}
+		if among || x.Refused || x.LlmProposal.StatementID.Valid || !same && x.LlmProposal.KeyID != key.ID {
+			continue
+		}
+		if at, _, err := s.placeOf(ctx, q, d, snap, o, x.LlmProposal); err != nil {
+			return p, err
+		} else if at == nil {
+			continue // nobody sees it any more
+		}
+		if same {
+			here++
+		}
+		if x.LlmProposal.KeyID == key.ID {
+			mine++
+		}
+	}
+	if here >= maxWaitingPerGap || mine >= maxWaitingPerModel {
+		return p, errConflict("too_many_waiting", "enough proposals wait for somebody to read them here")
+	}
+	if among && turn == nil && published >= maxPublished {
+		return p, errConflict("enough_published", "this key wrote enough in this debate: leave it to others")
+	}
+	thesis := ""
+	if step != nil {
+		if claim != "" {
+			return p, errConflict("already_there", "a step says something new: this is already in the debate")
+		}
+		mine := func(x db.LlmProposal) bool { return x.KeyID == key.ID }
+		if turn != nil {
+			mine = func(x db.LlmProposal) bool { return x.Role == turn.stored() && x.Camp == turn.camp() }
+		}
+		if thesis, err = stepOn(ctx, q, d, snap, o, target, *step, mine, proposals); err != nil {
+			return p, err
+		}
+	}
+	author := uuid.NullUUID{}
+	if by != nil {
+		author = pg.UUID(by.ID)
+	}
+	p, err = q.CreateLLMProposal(ctx, db.CreateLLMProposalParams{ID: uuid.New(), DebateID: d.ID, KeyID: key.ID,
+		Gap: string(b.Kind), TargetID: target, Text: text, Note: pg.Text(note), Concept: pg.Text(name), Role: turn.stored(), Camp: turn.camp(), AuthorID: author})
+	if err != nil || !among {
+		return p, err
+	}
+	if by == nil {
+		u, err := q.GetUser(ctx, key.UserID)
+		if err != nil {
+			return p, err
+		}
+		by = &u
+	}
+	u := *by
+	var st db.Statement
+	if p, st, err = s.publish(ctx, q, d, u, p); err != nil {
+		return p, err
+	}
+	if step != nil {
+		if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {
+			return p, err
+		}
+	}
+	if turn == nil || turn.exchange.StatementID.Valid || turn.exchange.Camps {
+		return p, nil
+	}
+	return p, q.SetExchangeAnswer(ctx, db.SetExchangeAnswerParams{ID: turn.exchange.ID, StatementID: p.StatementID})
 }
 
 // publish puts what a model wrote in a debate of models, in the name of who answers for its key. Its
@@ -815,12 +836,17 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 	return st, link, err
 }
 
-// llmClaims tells which claims a model proposed, by the first version of each, with its role if it had one.
+// llmClaims tells which claims a model proposed, by the first version of each, with its role if it had one. What a
+// person wrote for a side of an exchange is among them, as the words of a person: who it is stays with the claim.
 func llmClaims(ctx context.Context, q *db.Queries, claims []uuid.UUID) (map[uuid.UUID]*string, error) {
 	rows, err := q.ListLLMClaims(ctx, claims)
 	out := map[uuid.UUID]*string{}
 	for _, r := range rows {
-		name := inRole(ctx, r.Model, r.Role.String, r.Camp.String)
+		model := r.Model
+		if r.Person {
+			model = aPerson(ctx)
+		}
+		name := inRole(ctx, model, r.Role.String, r.Camp.String)
 		out[r.CanonicalID] = &name
 	}
 	return out, err

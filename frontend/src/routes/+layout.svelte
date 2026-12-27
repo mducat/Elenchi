@@ -17,6 +17,7 @@
 	const links = $derived([
 		{ href: '/', label: t('nav.debates') },
 		{ href: '/discover', label: t('discover.nav') },
+		{ href: '/ideas', label: t('nav.ideas') },
 		{ href: '/dictionary', label: t('nav.dictionary') },
 		...(session.handle ? [{ href: '/groups', label: t('groups.title') }] : []),
 		...(session.user?.capabilities?.moderate ? [{ href: '/moderation', label: t('mod.title') }] : [])

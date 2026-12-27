@@ -104,7 +104,8 @@ WITH said AS (
   WHERE o.contribution_id = ANY($1::uuid[]) AND NOT claim_withdrawn(s.id)
 )
 SELECT c.id,
-  EXISTS (SELECT 1 FROM said x JOIN statement_source ss ON ss.statement_id = x.id WHERE x.contribution_id = c.id) AS sourced,
+  EXISTS (SELECT 1 FROM said x JOIN statement_source ss ON ss.statement_id = x.id
+          WHERE x.contribution_id = c.id AND source_shown_in(ss.group_id, c.debate_id)) AS sourced,
   EXISTS (SELECT 1 FROM said x JOIN critical_question cq ON cq.answer_statement_id = x.id WHERE x.contribution_id = c.id) AS answers_cq,
   EXISTS (SELECT 1 FROM said x JOIN conflict cf ON cf.source_statement_id = x.id
           WHERE x.contribution_id = c.id AND cf.review_status <> 'RETRACTED') AS objection,
@@ -644,6 +645,11 @@ SELECT x.kind, x.about, x.text, x.written_at FROM (
   UNION ALL SELECT 'WORDING', w.debate_id, concat_ws(E'\n', w.text, w.reason), w.since FROM question_wording w WHERE w.set_by = $1
   UNION ALL SELECT 'WORDING', p.debate_id, concat_ws(E'\n', p.text, p.reason), p.created_at FROM wording_proposal p WHERE p.created_by = $1
   UNION ALL SELECT 'GRANTED', g.statement_id, g.granted, g.created_at FROM thesis_step g WHERE g.created_by = $1 AND g.granted IS NOT NULL
+  UNION ALL SELECT 'NOTE', t.debate_id, t.note, t.created_at FROM llm_turn t WHERE t.author_id = $1 AND t.note IS NOT NULL
+  UNION ALL SELECT 'STANCE', i.debate_id, s.reason, t.created_at FROM llm_turn t JOIN llm_issue i ON i.exchange_id = t.exchange_id
+    JOIN llm_stance s ON s.issue_id = i.id AND s.camp = t.camp AND s.turn = t.number WHERE t.author_id = $1 AND s.reason IS NOT NULL
+  UNION ALL SELECT 'FACT', a.debate_id, a.text, a.created_at FROM fact_check_answer a WHERE $1 IN (a.user_id, a.author_id)
+  UNION ALL SELECT 'IDEA', i.id, i.definition, i.defined_at FROM idea i WHERE i.defined_by = $1 AND i.definition <> ''
 ) x
 ORDER BY x.written_at
 `

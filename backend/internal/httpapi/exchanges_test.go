@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -340,7 +341,21 @@ func TestExchangeDefinesFirst(t *testing.T) {
 	if x = end(3); x.Next.Phase != "ARGUE" || x.Next.Role != "FOR" {
 		t.Fatalf("once both have defined: %+v", x.Next)
 	}
-	say(map[string]string{"kind": "REASON", "target": thesis, "text": "Sans loi le plus fort décide"}, 201)
+	// The same account runs both sides: each is still taken to use the word as it defined it.
+	const reason = "Sans loi, la liberté ne dure pas"
+	say(map[string]string{"kind": "REASON", "target": thesis, "text": reason}, 201)
+	if x = end(4); x.Next.Role != "AGAINST" {
+		t.Fatalf("then %+v", x.Next)
+	}
+	said := readConcepts(t, h, "", d.ID).Concepts[0].Uses
+	at := slices.IndexFunc(said, func(u conceptUse) bool { return u.Claim.Text == reason })
+	if at < 0 {
+		t.Fatalf("uses: %+v", said)
+	}
+	say(map[string]string{"kind": "OBJECTION", "target": said[at].Claim.ID, "text": "Une loi imposée retire de la liberté"}, 201)
+	if v := readConcepts(t, h, "", d.ID); len(v.Likely) != 1 || v.Likely[0].To.ID != said[at].Claim.ID || v.Likely[0].FromMeaning == v.Likely[0].ToMeaning {
+		t.Errorf("likely: %+v", v.Likely)
+	}
 }
 
 // More requests at once than connections to the database: each has to manage with one.

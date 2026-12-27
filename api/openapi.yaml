@@ -23,6 +23,7 @@ tags:
   - name: deductions
   - name: answers
   - name: concepts
+  - name: ideas
   - name: tasks
   - name: acceptances
   - name: evaluations
@@ -486,6 +487,11 @@ paths:
                 answer: {type: string, format: uuid, description: 'The possible answer that they argue about: the first by default. The moderator words one when there is none'}
                 max_turns: {type: integer, minimum: 4, maximum: 40}
                 camps: {type: boolean, description: 'Several camps, each defending one possible answer, instead of one agent for and one against. `answer` is then left out'}
+                defend:
+                  allOf: [{$ref: '#/components/schemas/LLMRole'}]
+                  description: |
+                    The caller holds a side instead of an agent: FOR or AGAINST. With `camps`, CAMP: once the moderator
+                    has named them, nobody writes until the caller has chosen one (see /seat).
                 opens_questions: {type: boolean, description: 'Its moderator may open one sub-question by itself, once in the debate. The exchange waits for what it comes to'}
       responses:
         '201':
@@ -547,6 +553,7 @@ paths:
               properties:
                 proposed: {type: integer, description: 'Number of the camp that the moderator proposed. Otherwise, send `camp`'}
                 camp: {$ref: '#/components/schemas/LLMCampCreate'}
+                defend: {type: boolean, description: 'The caller speaks for this camp instead of an agent'}
       responses:
         '200':
           description: It takes part
@@ -558,6 +565,113 @@ paths:
                 properties:
                   exchange: {$ref: '#/components/schemas/LLMExchange'}
                   secret: {type: string, description: 'Only when the exchange was over. Given this once'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/exchanges/{exchangeId}/seat:
+    post:
+      operationId: takeSeat
+      tags: [llm]
+      description: |
+        The caller holds a side of an exchange that is not over, instead of an agent: from the turn in progress if it is
+        that side's. When it is its turn, no agent writes until the caller has. For whoever may stop the exchange, one
+        side each.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [side]
+              properties:
+                side: {type: string, minLength: 1, maxLength: 100, description: 'FOR, AGAINST or the name of a camp'}
+      responses:
+        '200':
+          description: Held
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: leaveSeat
+      tags: [llm]
+      description: |
+        An agent speaks again for the side that the caller holds, from the turn in progress if it is that side's. What the
+        caller wrote stays. With `side`, whoever may stop the exchange gives back a side that somebody else holds.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: side, in: query, schema: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: Given back
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/exchanges/{exchangeId}/turn:
+    get:
+      operationId: getPersonTurn
+      tags: [llm]
+      description: For who holds the side whose turn it is, what the others said against it and what the moderator asks of it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: What to answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PersonTurn'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: endPersonTurn
+      tags: [llm]
+      description: |
+        Publishes what the caller says for the side they hold and ends its turn: all of it, or nothing if something is
+        refused. With nothing to say, the turn is passed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: exchangeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number]
+              properties:
+                number: {type: integer, description: 'The turn that ends, so that sending this twice ends one turn'}
+                messages:
+                  type: array
+                  maxItems: 5
+                  items: {$ref: '#/components/schemas/LLMProposalCreate'}
+                  description: 'What an agent of this side could publish, in this order'
+                granted:
+                  type: array
+                  maxItems: 6
+                  items: {type: string, format: uuid}
+                  description: Claims of the others that this side holds too
+                stances:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMStanceCreate'}
+                  description: 'Between camps: where this one stands, when it had not said or changed its mind'
+                facts:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/FactCheckReply'}
+                note: {type: string, maxLength: 2000, description: 'While the summary is brought up to date: what the sub-questions change for this side'}
+                leave: {type: boolean, description: 'An agent speaks for this side from its next turn on'}
+      responses:
+        '200':
+          description: The exchange, with whose turn comes next
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/exchanges/{exchangeId}/update:
@@ -818,6 +932,158 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Debate'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /ideas:
+    get:
+      operationId: listIdeas
+      tags: [ideas]
+      description: |
+        The ideas that have a page, those that the same claims talk about, and the expressions that come back in
+        several debates and have none. Only the claims in French of the debates that the caller can read count.
+      responses:
+        '200':
+          description: The map of the ideas
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IdeaMap'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: openIdea
+      tags: [ideas]
+      description: Opens a page for an idea that at least two debates talk about.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 2, maxLength: 80}
+      responses:
+        '201':
+          description: What was made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+
+  /ideas/{ideaId}:
+    parameters: [{$ref: '#/components/parameters/IdeaId'}]
+    get:
+      operationId: getIdea
+      tags: [ideas]
+      description: What the debates that the caller can read say of an idea. Nothing in it is written for the page but its definition.
+      responses:
+        '200':
+          description: The page
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IdeaPage'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: defineIdea
+      tags: [ideas]
+      description: Says in a sentence what it is. Without text, the definition is that of the dictionary, if it has one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [definition]
+              properties:
+                definition: {type: string, maxLength: 300}
+      responses:
+        '204': {description: Defined}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: closeIdea
+      tags: [ideas]
+      description: Closes the page, for who opened it or a reviewer. The debates keep their texts.
+      responses:
+        '204': {description: Closed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /ideas/{ideaId}/names:
+    parameters: [{$ref: '#/components/parameters/IdeaId'}]
+    post:
+      operationId: nameIdea
+      tags: [ideas]
+      description: Adds another name to an idea, that at least one debate uses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 2, maxLength: 80}
+      responses:
+        '201':
+          description: What was made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+
+  /ideas/{ideaId}/names/{nameId}:
+    parameters:
+      - {$ref: '#/components/parameters/IdeaId'}
+      - {name: nameId, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      operationId: removeIdeaName
+      tags: [ideas]
+      description: Takes another name back, for who added it or a reviewer.
+      responses:
+        '204': {description: Removed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /dismissed-expressions:
+    post:
+      operationId: dismissExpression
+      tags: [ideas]
+      description: Has an expression proposed no more.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 2, maxLength: 80}
+      responses:
+        '201':
+          description: What was made
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        default: {$ref: '#/components/responses/Error'}
+
+  /dismissed-expressions/{expressionId}:
+    delete:
+      operationId: proposeExpressionAgain
+      tags: [ideas]
+      description: For who dismissed it or a reviewer.
+      parameters:
+        - {name: expressionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Proposed again}
         default: {$ref: '#/components/responses/Error'}
 
   /themes:
@@ -3046,6 +3312,11 @@ paths:
 
 components:
   parameters:
+    IdeaId:
+      name: ideaId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     SetId:
       name: setId
       in: path
@@ -3116,6 +3387,7 @@ components:
       properties:
         code: {type: string, example: not_found}
         message: {type: string}
+        item: {type: integer, description: 'When several things are sent together, which one is refused, from 0'}
 
     StatementKind: {type: string, enum: [FACT, NORM, DEF, QUAL, MODAL]}
     GranularityLayer: {type: string, enum: [SURFACE, CANONICAL, FORMAL]}
@@ -3549,7 +3821,7 @@ components:
       description: Where an exchange runs, when that was asked from the site. For whoever started it only
       required: [state, connector, open]
       properties:
-        state: {type: string, enum: [ASKED, RUNNING, HALTED], x-enum-varnames: [RunAsked, RunRunning, RunHalted], description: 'HALTED: it stopped before the end'}
+        state: {type: string, enum: [ASKED, RUNNING, WAITING, HALTED], x-enum-varnames: [RunAsked, RunRunning, RunWaiting, RunHalted], description: 'WAITING: a person has to speak, then it goes on. HALTED: it stopped before the end'}
         connector: {type: string}
         open: {type: boolean, description: The connector is open}
         reason: {type: string, description: Why it stopped}
@@ -3671,13 +3943,14 @@ components:
         gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
     ThesisThread:
       type: object
-      required: [id, text, first, about, steps, objections, created_at]
+      required: [id, text, first, person, about, steps, objections, created_at]
       description: A claim of a debate that goes on by steps, followed from what it first said to what it says now
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
         first: {type: string, description: What it said at first}
         model: {type: string, description: 'The model that wrote it, with its role in an exchange'}
+        person: {type: boolean, description: A person wrote it for this side of the exchange}
         about:
           type: array
           description: What it speaks for or against. One that it is AGAINST and that has a thread of its own faces it.
@@ -3698,11 +3971,12 @@ components:
         side: {$ref: '#/components/schemas/Side'}
     ThesisStep:
       type: object
-      required: [objection, words, text, created_at]
+      required: [objection, words, text, person, created_at]
       properties:
         objection: {$ref: '#/components/schemas/ThesisObjection'}
         words: {$ref: '#/components/schemas/ClaimRef'}
         text: {type: string, description: What the thesis says from there on}
+        person: {type: boolean, description: A person took it}
         granted: {type: string, description: What the objection was right about}
         shifts:
           type: array
@@ -3717,18 +3991,19 @@ components:
         words: {type: string, description: The words of the thesis that show it}
     ArgumentHint:
       type: object
-      required: [argument, premises, conclusion, kind]
+      required: [argument, premises, conclusion, kind, words]
       properties:
         argument: {type: string, format: uuid}
         premises: {type: array, items: {type: string, format: uuid}, description: Its reasons as they stand}
         conclusion: {type: string, format: uuid, description: The claim that it supports, as it stands}
-        kind: {type: string, enum: [NO_LINK, EXAMPLE], description: 'NO_LINK: its reasons and what they support have no notion in common. EXAMPLE: it argues from a real case'}
-        words: {type: string, description: 'EXAMPLE: the words that name the case'}
+        kind: {type: string, enum: [EXAMPLE], description: It argues from a real case}
+        words: {type: string, description: The words that name the case}
     ThesisObjection:
       type: object
-      required: [id, claim, thesis]
+      required: [id, claim, thesis, person]
       properties:
         id: {type: string, format: uuid}
+        person: {type: boolean, description: A person made it}
         claim: {$ref: '#/components/schemas/ClaimRef'}
         thesis: {type: string, format: uuid, description: 'The thesis that it comes from: the claim itself, or the one that the claim is a step of'}
         step: {type: integer, description: 'Which step of that thesis it is, from 1; none when it is how the thesis started'}
@@ -3779,6 +4054,7 @@ components:
         text: {type: string, minLength: 3, maxLength: 500, description: 'One claim, in the language of the debate'}
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
         step: {$ref: '#/components/schemas/LLMStepCreate'}
+        turn: {type: integer, description: 'In an exchange, the number of the turn that this is written for: refused once it is over'}
     LLMStepCreate:
       type: object
       description: |
@@ -3934,7 +4210,7 @@ components:
         waiting: {$ref: '#/components/schemas/Comparison'}
     LLMExchange:
       type: object
-      required: [id, debate_id, model, max_turns, turns, can_stop, between_camps, camps, issues, checks, checked_before, may_check, can_contest, created_at]
+      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, can_contest, created_at]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
@@ -3948,6 +4224,8 @@ components:
         next: {$ref: '#/components/schemas/LLMNextTurn'}
         end_reason: {type: string, enum: [DONE, LIMIT, STOPPED], x-enum-varnames: [ExchangeDone, ExchangeLimit, ExchangeStopped], description: 'None while it goes on. DONE: the moderator closed it, or nobody had anything to add'}
         can_stop: {type: boolean, description: The caller may stop it}
+        can_defend: {type: boolean, description: 'The exchange is not over, and the caller may hold a side of it instead of an agent'}
+        seats: {type: array, items: {$ref: '#/components/schemas/LLMSeat'}, description: The sides that people hold}
         can_run: {type: boolean, description: 'The caller started it, and it does not run on a connector: they can have theirs run it'}
         run: {$ref: '#/components/schemas/LLMRun'}
         between_camps: {type: boolean}
@@ -3973,6 +4251,42 @@ components:
         asked: {type: array, items: {type: string}, description: 'For its agents: the sub-questions that were opened or proposed already'}
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
+    LLMSeat:
+      type: object
+      properties:
+        side: {type: string, description: 'FOR, AGAINST or the name of a camp. None while the person has yet to choose one of the camps'}
+        by: {type: string}
+    PersonTurn:
+      type: object
+      description: What a person needs to speak for the side they hold
+      required: [number, side, asks, objections, others, mine, checks]
+      properties:
+        number: {type: integer}
+        side: {type: string, description: 'FOR, AGAINST or the name of a camp'}
+        answer: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: 'The answer that this side defends or, for AGAINST, attacks'}
+        asks: {type: array, items: {$ref: '#/components/schemas/LLMAsk'}, description: 'What the moderator asked of this side the last time it spoke. None in the last word of a side'}
+        objections: {type: array, items: {$ref: '#/components/schemas/PersonObjection'}, description: 'To the theses of this side, that wait for an answer'}
+        others: {type: array, items: {$ref: '#/components/schemas/PersonThesis'}, description: 'What the others hold, but for what this side granted or has just objected to: first what answers this side, then what aims at its answer'}
+        mine: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: The theses of this side}
+        checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'What this side said that a page contradicts, and that it did not answer'}
+    PersonObjection:
+      type: object
+      required: [id, claim, by, thesis]
+      properties:
+        id: {type: string, format: uuid, description: 'The `target` of a REPLY'}
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        by: {type: string, description: 'FOR, AGAINST or the name of a camp'}
+        thesis: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: The thesis of this side that it aims at}
+        concept: {type: string, description: 'The word that `thesis` defines, if it is a definition: answered without a `step`'}
+    PersonThesis:
+      type: object
+      required: [claim, by, worn]
+      properties:
+        claim: {$ref: '#/components/schemas/ClaimRef'}
+        by: {type: string, description: 'FOR, AGAINST or the name of a camp'}
+        concept: {type: string, description: 'The word that it defines, if it is a definition'}
+        reply: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: 'What it answered to the last objection of this side'}
+        worn: {type: boolean, description: 'It was answered enough, and is only granted or left'}
     FactVerdict:
       type: string
       enum: [CONFIRMED, CONTRADICTED, NOT_FOUND]
@@ -4100,9 +4414,10 @@ components:
         why: {type: string, description: 'Why the moderator proposed or opened it, if it did'}
     LLMTurn:
       type: object
-      required: [number, role, written, directions, asks, granted, created_at]
+      required: [number, role, written, directions, asks, granted, person, created_at]
       properties:
         number: {type: integer}
+        person: {type: boolean, description: A person spoke instead of an agent}
         role: {$ref: '#/components/schemas/LLMRole'}
         camp: {type: string, description: 'Its name, for CAMP'}
         written: {type: integer, description: Claims published}
@@ -4135,9 +4450,10 @@ components:
         said: {type: string, description: 'What the claim said when it was granted, if it was worded again since: only that was granted'}
     LLMNextTurn:
       type: object
-      required: [number, role, phase, last, closing]
+      required: [number, role, phase, last, closing, person]
       properties:
         number: {type: integer}
+        person: {type: boolean, description: 'A person has to speak for this side, or to choose theirs: no agent writes until then'}
         role: {$ref: '#/components/schemas/LLMRole'}
         camp: {type: string, description: 'Its name, for CAMP'}
         phase:
@@ -4226,12 +4542,18 @@ components:
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
     DebateConcepts:
       type: object
-      required: [concepts, clashes, suggested, can_start_arguing]
+      required: [concepts, clashes, likely_clashes, suggested, can_start_arguing]
       properties:
         concepts: {type: array, items: {$ref: '#/components/schemas/Concept'}}
         clashes:
           type: array
           description: Arguments and objections whose two sides take a word in different senses
+          items: {$ref: '#/components/schemas/ConceptClash'}
+        likely_clashes:
+          type: array
+          description: |
+            Objections between two sides that use a word, and that each gave it a meaning of their own. Nobody said in
+            which sense the claims take it: each is taken to mean what its author defined. For the reader to check.
           items: {$ref: '#/components/schemas/ConceptClash'}
         suggested:
           type: array
@@ -4849,6 +5171,7 @@ components:
         role: {type: string}
         locator: {type: object, additionalProperties: true}
         independence_group: {type: string}
+        only_group: {type: string, description: 'The group that it stays in, when one of its members added it to a claim that it debates in private'}
         source: {$ref: '#/components/schemas/Source'}
 
     Inference:
@@ -5510,7 +5833,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}
@@ -5721,12 +6044,142 @@ components:
           type: array
           items: {type: object, additionalProperties: true}
         exported_at: {type: string, format: date-time}
+    IdeaRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    IdeaMap:
+      type: object
+      required: [ideas, links, expressions]
+      properties:
+        ideas: {type: array, items: {$ref: '#/components/schemas/IdeaCount'}, description: 'The most discussed first'}
+        links: {type: array, items: {$ref: '#/components/schemas/IdeaLink'}}
+        expressions: {type: array, items: {$ref: '#/components/schemas/IdeaExpression'}, description: 'Without a page, the most used first'}
+    IdeaCount:
+      type: object
+      required: [id, name, claims, debates]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        claims: {type: integer}
+        debates: {type: integer}
+    IdeaLink:
+      type: object
+      required: [a, b, claims]
+      properties:
+        a: {type: string, format: uuid}
+        b: {type: string, format: uuid}
+        claims: {type: integer, description: 'How many talk about both'}
+    IdeaExpression:
+      type: object
+      required: [name, claims, debates]
+      properties:
+        name: {type: string}
+        claims: {type: integer}
+        debates: {type: integer}
+        like: {allOf: [{$ref: '#/components/schemas/IdeaRef'}], description: An idea that it may be another name of}
+    IdeaPage:
+      type: object
+      required: [id, name, other_names, claims, debates, neighbours, issues, cases, agreed, can_define, can_close]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        definition: {type: string}
+        other_names: {type: array, items: {$ref: '#/components/schemas/IdeaName'}}
+        broader: {type: string, description: 'The notion of the dictionary that it is a kind of'}
+        claims: {type: integer, description: 'How many talk about it'}
+        debates: {type: array, items: {$ref: '#/components/schemas/IdeaDebate'}, description: 'Where the others come from, by the number of their claims'}
+        neighbours: {type: array, items: {$ref: '#/components/schemas/IdeaNeighbour'}, description: 'The other ideas that the same claims talk about, most first'}
+        issues: {type: array, items: {$ref: '#/components/schemas/IdeaIssue'}, description: 'What some camps hold and others do not'}
+        cases: {type: array, items: {$ref: '#/components/schemas/IdeaCase'}, description: 'The countries, regions and cities that these claims cite, most first'}
+        agreed: {type: array, items: {$ref: '#/components/schemas/IdeaAgreement'}, description: 'What a camp grants to another'}
+        can_define: {type: boolean, description: 'The caller may write its definition'}
+        can_close: {type: boolean}
+    IdeaName:
+      type: object
+      required: [name, removable]
+      properties:
+        id: {type: string, format: uuid, description: 'None when it comes from the dictionary'}
+        name: {type: string}
+        removable: {type: boolean}
+    IdeaDebate:
+      type: object
+      required: [id, title, question, created_at, state, claims]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        larger: {type: string, description: 'For a sub-question: the question of the debate that it comes from'}
+        created_at: {type: string, format: date-time}
+        state: {type: string, enum: [OPEN, RUNNING, OVER, CONCLUDED], x-enum-varnames: [IdeaDebateOpen, IdeaDebateRunning, IdeaDebateOver, IdeaDebateConcluded], description: 'RUNNING and OVER: its models still exchange, or are done'}
+        claims: {type: integer, description: 'How many of its claims talk about the idea'}
+    IdeaClaim:
+      type: object
+      required: [id, debate_id, text]
+      properties:
+        id: {type: string, format: uuid}
+        debate_id: {type: string, format: uuid, description: 'The first one that has it, when several do'}
+        text: {type: string}
+        camp: {type: string, description: 'The camp that wrote it, in an exchange of models'}
+        role: {$ref: '#/components/schemas/LLMRole'}
+        check: {$ref: '#/components/schemas/IdeaCheck'}
+    IdeaCheck:
+      type: object
+      required: [id, verdict]
+      properties:
+        id: {type: string, format: uuid}
+        verdict: {$ref: '#/components/schemas/FactVerdict'}
+    IdeaNeighbour:
+      type: object
+      required: [id, name, claims, examples]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        claims: {type: integer, description: 'How many talk about both'}
+        examples: {type: array, items: {$ref: '#/components/schemas/IdeaClaim'}}
+    IdeaIssue:
+      type: object
+      required: [text, debates, stances]
+      properties:
+        text: {type: string}
+        debates: {type: array, items: {type: string, format: uuid}, description: 'Several when they ask it in the same words, or nearly'}
+        stances: {type: array, items: {$ref: '#/components/schemas/IdeaStance'}, description: 'Where each camp stands last'}
+    IdeaStance:
+      type: object
+      required: [debate_id, camp, holds]
+      properties:
+        debate_id: {type: string, format: uuid}
+        camp: {type: string}
+        holds: {type: boolean}
+        reason: {type: string}
+    IdeaCase:
+      type: object
+      required: [place, claims]
+      properties:
+        place: {type: string}
+        claims: {type: array, items: {$ref: '#/components/schemas/IdeaClaim'}}
+    IdeaAgreement:
+      type: object
+      required: [claim, debates, by]
+      properties:
+        claim: {$ref: '#/components/schemas/IdeaClaim'}
+        debates: {type: array, items: {type: string, format: uuid}}
+        by: {type: array, items: {$ref: '#/components/schemas/IdeaGrant'}}
+    IdeaGrant:
+      type: object
+      required: [debate_id]
+      properties:
+        debate_id: {type: string, format: uuid}
+        camp: {type: string}
+        role: {$ref: '#/components/schemas/LLMRole'}
     WrittenText:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis)'}
-        about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, or the debate'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition)'}
+        about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, the debate, or the idea'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}
     DeletionResult:

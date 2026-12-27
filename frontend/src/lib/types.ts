@@ -9,7 +9,7 @@ export type ReviewStatus = 'PROPOSED' | 'VALIDATED' | 'REJECTED' | 'RETRACTED';
 export type ConflictKind = 'REBUT' | 'UNDERCUT' | 'UNDERMINE';
 export type Semantics = 'GROUNDED' | 'PREFERRED' | 'STABLE';
 
-export interface ApiError { code: string; message: string }
+export interface ApiError { code: string; message: string; /** When several things are sent together, which one is refused. */ item?: number }
 
 export interface Debate {
 	id: UUID; title: string; question: string; kind: 'INQUIRY' | 'DELIBERATION';
@@ -173,7 +173,7 @@ export interface Source {
 	id: UUID; source_type: string; hierarchy_level?: number; title: string; publisher?: string; uri?: string;
 	published_at?: string; retrieved_at?: string; citation: SourceCitation; correction_status: string;
 }
-export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; source: Source }
+export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; /** The group that it stays in. */ only_group?: string; source: Source }
 export interface Occurrence { id: UUID; contribution_id: UUID; statement_id: UUID; start: number; end: number; quote: string }
 export interface StatementRelation { id: UUID; kind: 'DUPLICATE_OF' | 'REFINES'; from_id: UUID; to_id: UUID; review_status: ReviewStatus }
 export interface DeductionSource { id: UUID; text: string; disputed: boolean }
@@ -199,10 +199,12 @@ export interface FactCheck {
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
 	id: UUID; debate_id: UUID; model: string; by?: string; answer?: { id: UUID; text: string };
-	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; written: number; note?: string; not_opened?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
-	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean };
+	max_turns: number; turns: { number: number; role: LlmRole; camp?: string; person: boolean; written: number; note?: string; not_opened?: string; directions: string[]; asks: { to: string; claim?: ClaimRef; text: string }[]; granted: (ClaimRef & { said?: string })[]; created_at: string }[];
+	next?: { number: number; role: LlmRole; camp?: string; phase: 'DEFINE' | 'ARGUE'; last: boolean; closing: boolean; person: boolean };
+	/** The sides that people hold instead of an agent. No `side`: they have yet to choose a camp. */
+	seats: { side?: string; by?: string }[]; can_defend: boolean;
 	/** Where it runs, for whoever started it. `can_run`: they can have their connector run it. */
-	can_run?: boolean; run?: { state: 'ASKED' | 'RUNNING' | 'HALTED'; connector: string; open: boolean; reason?: string };
+	can_run?: boolean; run?: { state: 'ASKED' | 'RUNNING' | 'WAITING' | 'HALTED'; connector: string; open: boolean; reason?: string };
 	between_camps: boolean; can_join?: boolean; more_turns?: number;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
@@ -216,6 +218,17 @@ export interface Exchange {
 	opens_questions?: boolean; aside?: { debate_id: UUID; question: string; turns: number; max_turns: number }; led?: boolean;
 	end_reason?: 'DONE' | 'LIMIT' | 'STOPPED'; can_stop: boolean; created_at: string; ended_at?: string;
 }
+/** What a person needs to speak for the side they hold. `side` and `by`: FOR, AGAINST or the name of a camp. */
+export interface PersonTurn {
+	number: number; side: string; answer?: ClaimRef; asks: { to: string; claim?: ClaimRef; text: string }[];
+	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef; concept?: string }[];
+	/** `worn`: it was answered enough, and can only be granted. */
+	others: { claim: ClaimRef; by: string; concept?: string; reply?: ClaimRef; worn: boolean }[];
+	mine: ClaimRef[];
+	/** Said by this side, contradicted by a page, and not answered yet. */
+	checks: FactCheck[];
+}
+export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string } }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */
@@ -226,17 +239,16 @@ export interface SubQuestions {
 	can_open: boolean; can_update: boolean; update_turns?: number;
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
-export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string }
-/** What rules notice in an argument, for the reader to check. NO_LINK: its reasons and what they support share no notion.
-    EXAMPLE: it argues from a real case, named by `words`. */
-export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'NO_LINK' | 'EXAMPLE'; words?: string }
+export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean }
+/** What rules notice in an argument, for the reader to check: it argues from a real case, named by `words`. */
+export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'EXAMPLE'; words: string }
 /** It now holds under a condition, or admits a limit, as these words show. */
 export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 /** A claim followed from what it said at first to what it says now, by the steps that answer the objections to it. */
 export interface Thesis {
-	id: UUID; text: string; first: string; model?: string; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
+	id: UUID; text: string; first: string; model?: string; person: boolean; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST' }[];
 	/** `text`: what the thesis says from there on. `shifts`: how it moved from its last wording, read by rules. */
-	steps: { objection: ThesisObjection; words: ClaimRef; text: string; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
+	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
@@ -254,7 +266,7 @@ export interface ComparisonMatch {
 	number: number; kind: 'POINT' | 'CASE' | 'MEASURE'; name?: string; first: UUID[]; second: UUID[];
 	relation?: 'SAME' | 'OPPOSITE' | 'CLOSE'; note?: string; judged?: boolean;
 }
-export interface Comparison { id: UUID; model: string; created_at: string; mine: boolean; outdated?: boolean; can_run?: boolean; run?: AgentRun; matches: ComparisonMatch[] }
+export interface Comparison { id: UUID; model: string; created_at: string; mine: boolean; outdated?: boolean; can_run?: boolean; run?: AgentRun & { state: Exclude<AgentRun['state'], 'WAITING'> }; matches: ComparisonMatch[] }
 /** Two debates of agents side by side, the older one first. */
 export interface ComparisonView { debates: [ComparedDebate, ComparedDebate]; found?: Comparison; waiting?: Comparison }
 /** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
@@ -395,7 +407,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
@@ -482,10 +494,13 @@ export interface ConceptMeaning {
 /** A claim that uses the word. `follows`: nobody said in which sense, but it follows from that meaning. */
 export interface ConceptUse { claim: { id: UUID; text: string }; meaning_id?: UUID; follows: boolean; settable: boolean }
 export interface Concept { id: UUID; name: string; author?: string; meanings: ConceptMeaning[]; uses: ConceptUse[]; removable: boolean }
+export interface ConceptClash { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }
 export interface DebateConcepts {
 	concepts: Concept[];
 	/** Arguments and objections whose two sides take a word in different senses. */
-	clashes: { concept_id: UUID; kind: 'ARGUMENT' | 'OBJECTION'; id: UUID; from: { id: UUID; text: string }; from_meaning: UUID; to: { id: UUID; text: string }; to_meaning: UUID }[];
+	clashes: ConceptClash[];
+	/** Objections between two sides that each gave a word a meaning of their own, and use it. Nobody said in which sense. */
+	likely_clashes: ConceptClash[];
 	suggested: { name: string; definition?: string }[];
 	can_start_arguing: boolean;
 }
@@ -512,4 +527,24 @@ export interface Synthesis {
 	unlinked: UUID[]; research: { id: UUID; title: string }[]; people: string[];
 	counts: { claims: number; arguments: number; objections: number; pending: number };
 	claims: SynthesisClaim[]; prompts: Record<UUID, string>; sources: Source[];
+}
+
+export interface IdeaRef { id: UUID; name: string }
+export interface IdeaMap {
+	/** The most discussed first. */
+	ideas: (IdeaRef & { claims: number; debates: number })[];
+	links: { a: UUID; b: UUID; claims: number }[];
+	/** Those that come back and have no page. `like`: an idea that it may be another name of. */
+	expressions: { name: string; claims: number; debates: number; like?: IdeaRef }[];
+}
+export interface IdeaClaim { id: UUID; debate_id: UUID; text: string; camp?: string; role?: 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP'; check?: { id: UUID; verdict: (typeof FACT_VERDICTS)[number] } }
+export interface IdeaDebate { id: UUID; title: string; question: string; larger?: string; created_at: string; state: 'OPEN' | 'RUNNING' | 'OVER' | 'CONCLUDED'; claims: number }
+/** What the debates that the reader can see say of an idea. */
+export interface IdeaPage extends IdeaRef {
+	definition?: string; other_names: { id?: UUID; name: string; removable: boolean }[]; broader?: string; claims: number;
+	debates: IdeaDebate[]; neighbours: (IdeaRef & { claims: number; examples: IdeaClaim[] })[];
+	issues: { text: string; debates: UUID[]; stances: { debate_id: UUID; camp: string; holds: boolean; reason?: string }[] }[];
+	cases: { place: string; claims: IdeaClaim[] }[];
+	agreed: { claim: IdeaClaim; debates: UUID[]; by: { debate_id: UUID; camp?: string; role?: IdeaClaim['role'] }[] }[];
+	can_define: boolean; can_close: boolean;
 }

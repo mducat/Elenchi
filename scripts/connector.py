@@ -127,7 +127,7 @@ class Connector:
         if not re.fullmatch(r"elk_[\w-]+", key):
             return
         model = MODELS.get(run.get("model"))
-        args = [sys.executable, "-u", os.path.join(HERE, "agents.py"), "--url", self.url, "--key", key, "--claude", self.claude] + (["--model", model] if model else [])
+        args = [sys.executable, "-u", os.path.join(HERE, "agents.py"), "--url", self.url, "--key", key, "--claude", self.claude, "--no-wait"] + (["--model", model] if model else [])
         say(f"\nDes agents débattent : {self.url}")
         self.exchange, self.last = exchange, []
         self.runs = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")

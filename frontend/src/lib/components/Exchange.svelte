@@ -10,6 +10,7 @@
 	import type { DebateAnswers, Exchange } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
 	import Prose from './Prose.svelte';
+	import YourTurn from './YourTurn.svelte';
 
 	/** `sub`: the debate is a sub-question of another one. `known`: what the page read, so that nothing moves once it is read again. */
 	let { debateId, version, open, answers, known, checks, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; checks: number; sub?: boolean } = $props();
@@ -21,8 +22,15 @@
 	let model = $state('sonnet');
 	let turns = $state(untrack(() => (sub ? 16 : 24)));
 	let camps = $state(untrack(() => sub));
+	let defend = $state<'' | 'FOR' | 'AGAINST' | 'CAMP'>(''); // the side that the reader takes from the start
 	let opens = $state(true);
 	const last = $derived(all?.[0]);
+	/** The side that the reader holds, and those that agents do. */
+	const seat = $derived(last?.next ? last.seats.find((s) => s.by === session.handle) : undefined);
+	const others = $derived(last?.next ? last.seats.filter((s) => s !== seat && s.side) : []);
+	const free = $derived((last?.between_camps ? last.camps.filter((c) => c.joined).map((c) => c.name) : ['FOR', 'AGAINST']).filter((x) => !last?.seats.some((s) => s.side === x)));
+	const speaks = $derived(last?.next?.person ? last.seats.find((s) => !s.side || s.side === (last.next!.camp ?? last.next!.role)) : undefined);
+	const sideName = (x: string) => (x === 'FOR' || x === 'AGAINST' ? t(`seat.${x}`) : x);
 	const command = $derived(last ? commands[last.id] : undefined);
 	const moderated = $derived(last?.turns.filter((x) => x.role === 'MODERATOR' && (x.note || x.directions.length)) ?? []);
 	/** The turn of the last summary: another one may be on its way, with the sub-questions. */
@@ -31,7 +39,7 @@
 	const latest = $derived(moderated.find((x) => x.number === summary) ?? moderated.at(-1));
 	const earlier = $derived(moderated.filter((x) => x !== latest));
 	const words = $derived(last?.turns.filter((x) => x.role !== 'MODERATOR' && x.note && x.number > (last.updates_after ?? 0)) ?? []); // what the sub-questions change for each side
-	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role, camp: x.camp }))) ?? []);
+	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role, camp: x.camp, person: x.person }))) ?? []);
 	const canStart = $derived(!!session.handle && open && !last?.next && session.stale !== 'api');
 
 	let reads = 0;
@@ -66,9 +74,11 @@
 	});
 	const start = () => act(async () => {
 		const name = MODELS.find(([, id]) => id === model)![0];
-		const made = await api.startExchange(debateId, { model: name, answer: camps ? undefined : answer || undefined, max_turns: turns, camps, opens_questions: opens && !sub });
+		const made = await api.startExchange(debateId, { model: name, answer: camps ? undefined : answer || undefined, max_turns: turns, camps, opens_questions: opens && !sub, defend: defend || undefined });
 		await launch(made.exchange, made.secret);
 	});
+	const take = (x: Exchange, side: string) => act(() => api.takeSeat(debateId, x.id, side));
+	const leave = (x: Exchange, side?: string) => act(() => api.leaveSeat(debateId, x.id, side));
 	const run = (x: Exchange) => act(async () => {
 		await api.runExchange(debateId, x.id);
 		delete commands[x.id];
@@ -79,6 +89,9 @@
 	});
 </script>
 
+{#if last?.next?.person && seat && open}
+	{#key `${last.id} ${last.next.number} ${seat.side ?? ''}`}<YourTurn exchange={last} side={seat.side} onchange={load} />{/key}
+{/if}
 {#if last || canStart || error}
 <section class="card" aria-labelledby="agents-h">
 	<h2 id="agents-h">{t('agents.title')}</h2>
@@ -88,6 +101,7 @@
 		{:else if last.camps?.length}<p class="muted">{t('agents.camps', { x: last.camps.filter((c) => c.joined).map((c) => c.name).join(', '), model: last.model })} <a href="/debates/{debateId}?tab=arguments&read=camps">{t('agents.seeCamps')}</a></p>{/if}
 		<p role="status"><strong>
 			{#if last.aside}{t('agents.aside', { n: last.aside.turns + 1, max: last.aside.max_turns })}
+			{:else if last.next?.person}{t(speaks?.by === session.handle ? 'seat.waitsYou' : 'seat.waits', { n: last.next.number, max: last.max_turns, x: speaks?.by ?? t('seat.aPerson') })}
 			{:else if last.next}{t('agents.waiting', { n: last.next.number, max: last.max_turns, role: t(`agents.role.${last.next.role}`, { x: last.next.camp ?? '' }) })}
 			{:else if last.end_reason}{t(`agents.end.${last.end_reason}`, { n: last.turns.length })}{/if}
 		</strong></p>
@@ -100,6 +114,19 @@
 			{@const r = last.run}
 			<p class="muted">{t(r.state === 'HALTED' ? 'agents.run.HALTED' : r.open ? `agents.run.${r.state}` : 'agents.run.closed', { x: r.connector })}{#if r.reason}{' '}{t('agents.run.reason', { x: r.reason })}{/if}</p>
 		{:else if command && last.next}<AgentCommand {command} />{/if}
+		{#if seat?.side || others.length}
+			<ul class="seats">
+				{#if seat?.side}<li>{t('seat.youHold', { x: sideName(seat.side) })} <button disabled={busy} onclick={() => leave(last)}>{t('seat.giveBack')}</button></li>{/if}
+				{#each others as o (o.side)}<li>{t('seat.holds', { by: o.by ?? t('seat.aPerson'), x: sideName(o.side!) })}{#if last.can_stop}{' '}<button disabled={busy} onclick={() => leave(last, o.side)}>{t('seat.giveBack')}</button>{/if}</li>{/each}
+			</ul>
+		{/if}
+		{#if last.can_defend && !seat && free.length}
+			<details>
+				<summary>{t('seat.take')}</summary>
+				<p class="muted">{t('seat.takeHint')}</p>
+				<div class="row">{#each free as x (x)}<button disabled={busy} onclick={() => take(last, x)}>{t('seat.takeSide', { x: sideName(x) })}</button>{/each}</div>
+			</details>
+		{/if}
 		{#if last.next && last.can_stop}
 			{#if !command && !last.run && !last.led && !(last.can_run && connector)}<p class="muted">{t('agents.lost')}</p>{/if}
 			{#if last.can_run && !connector && linked.list}<p class="muted">{t('agents.reopen')} <a href="/llm">{t('agents.openIt')}</a></p>{/if}
@@ -113,13 +140,13 @@
 			{#if words.length}
 				<div>
 					<h3 id="words-h">{t('agents.words')}</h3>
-					<dl aria-labelledby="words-h">{#each words as w (w.number)}<dt>{w.camp ?? t(`agents.side.${w.role as 'FOR' | 'AGAINST'}`)}</dt><dd><Prose text={w.note ?? ''} /></dd>{/each}</dl>
+					<dl aria-labelledby="words-h">{#each words as w (w.number)}<dt>{w.person ? `${w.camp ?? t(`seat.${w.role as 'FOR' | 'AGAINST'}`)} (${t('seat.aPerson')})` : (w.camp ?? t(`agents.side.${w.role as 'FOR' | 'AGAINST'}`))}</dt><dd><Prose text={w.note ?? ''} /></dd>{/each}</dl>
 				</div>
 			{/if}
 			{#if granted.length}
 				<div>
 					<h3 id="granted-h">{t('agents.granted')}</h3>
-					<ul aria-labelledby="granted-h">{#each granted as g (g)}<li>{t(`agents.grants.${g.role}`, { x: g.camp ?? '' })} <a href="/statements/{g.id}">{g.said ?? g.text}</a></li>{/each}</ul>
+					<ul aria-labelledby="granted-h">{#each granted as g (g)}<li>{g.person ? t('seat.grants', { x: g.camp ?? t(`seat.${g.role as 'FOR' | 'AGAINST'}`) }) : t(`agents.grants.${g.role}`, { x: g.camp ?? '' })} <a href="/statements/{g.id}">{g.said ?? g.text}</a></li>{/each}</ul>
 				</div>
 			{/if}
 			{#if earlier.length}
@@ -144,7 +171,7 @@
 	{#snippet form()}
 		<form onsubmit={(e) => { e.preventDefault(); start(); }}>
 			<label class="wide">{t('agents.format')}
-				<select value={camps ? 'camps' : ''} onchange={(e) => { camps = !!e.currentTarget.value; turns = sub ? 16 : camps ? 40 : 24; }}>
+				<select value={camps ? 'camps' : ''} onchange={(e) => { camps = !!e.currentTarget.value; defend = ''; turns = sub ? 16 : camps ? 40 : 24; }}>
 					<option value="">{t('agents.twoSides')}</option><option value="camps">{t('agents.manyCamps')}</option>
 				</select>
 			</label>
@@ -157,6 +184,12 @@
 			{:else if !answers.length}
 				<p class="muted wide">{t('agents.noAnswer')}</p>
 			{/if}
+			<label class="wide">{t('seat.who')}
+				<select bind:value={defend}>
+					<option value="">{t('seat.agents')}</option>
+					{#if camps}<option value="CAMP">{t('seat.meCamp')}</option>{:else}<option value="FOR">{t('seat.meFOR')}</option><option value="AGAINST">{t('seat.meAGAINST')}</option>{/if}
+				</select>
+			</label>
 			<label>{t('agents.model')}
 				<select bind:value={model}>{#each MODELS as [name, id] (id)}<option value={id}>{name}</option>{/each}</select>
 			</label>
@@ -195,6 +228,9 @@
 	dl { display: grid; gap: 4px; max-width: 46rem; }
 	dt { font-weight: 650; }
 	h3 + dl { margin-top: 8px; }
+	.seats { margin: 0; padding: 0; list-style: none; }
+	.seats button { margin-left: 8px; }
+	details .row { margin-top: 12px; }
 	ul { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 1.2rem; }
 	dd { margin-bottom: 18px; overflow-wrap: anywhere; }
 </style>

@@ -55,7 +55,7 @@
 	const name = (g: Group) => g.root?.id ?? '';
 </script>
 
-{#snippet who(x: { model?: string })}{#if campOf(x)}<span class="camp" style={colour(x)}>{campOf(x)}</span>{/if}{/snippet}
+{#snippet who(x: { model?: string; person: boolean })}{#if campOf(x)}<span class="camp" style={colour(x)}>{campOf(x)}</span>{/if}{#if x.person}{' '}<span class="dim">({t('seat.aPerson')})</span>{/if}{/snippet}
 
 {#snippet checked(claim: string)}
 	{#each checks.filter((c) => c.claim.id === claim) as c (c.id)}<p class="fact {c.verdict}"><a href="?tab=overview#fact-{c.id}">{t(`facts.mark.${c.verdict}`)}</a></p>{/each}
@@ -77,7 +77,7 @@
 	{#if shown}
 		<button class="follow" onclick={() => choose('')}>← {t('threads.all')}</button>
 		<div class="top" style={colour(shown)}>
-			<p>{t(shown.text === shown.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(shown)}{' · '}<strong class="name">{campOf(shown)}</strong>{/if}</p>
+			<p>{t(shown.text === shown.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(shown)}{' · '}<strong class="name">{campOf(shown)}</strong>{#if shown.person}{' '}({t('seat.aPerson')}){/if}{/if}</p>
 			<h2 tabindex="-1">{spaced(shown.text)}</h2>
 			{@render checked(shown.id)}
 			<p>
@@ -86,7 +86,7 @@
 			{#each shown.about as a (a.claim.id)}
 				{@const answer = roots.find((r) => r.id === a.claim.id)}
 				<p>{answer || by.has(a.claim.id) ? t(a.side === 'FOR' ? 'threads.for' : 'threads.contra') : t('threads.about')}{#if answer?.name}{' '}({answer.name}){/if}{' : '}{#if by.has(a.claim.id)}<button class="inline" onclick={() => choose(a.claim.id)}>{a.claim.text}</button>{:else}<a href="/statements/{a.claim.id}">{a.claim.text}</a>{/if}</p>
-				{#if a.side === 'FOR'}{#each hints.filter((h) => h.conclusion === a.claim.id && h.premises.includes(shown.id)) as h (h.argument + h.kind)}<p>{t(`hint.${h.kind}`, { x: h.words ?? '' })}</p>{/each}{/if}
+				{#if a.side === 'FOR'}{#each hints.filter((h) => h.conclusion === a.claim.id && h.premises.includes(shown.id)) as h (h.argument + h.kind)}<p>{t(`hint.${h.kind}`, { x: h.words })}</p>{/each}{/if}
 			{/each}
 		</div>
 		{#if met.length > 1}
@@ -121,7 +121,7 @@
 							</div>
 							{#if r.step}
 								<div class="reply">
-									<p class="line">{@render who(shown)} <span class="dim">{t('threads.answers')}</span></p>
+									<p class="line">{@render who({ ...shown, person: r.step.person })} <span class="dim">{t('threads.answers')}</span></p>
 									{#if r.step.granted}<p><strong>{t('threads.grants')}</strong> {spaced(r.step.granted)}</p>{/if}
 									<p>{#if r.step.granted}<strong>{t('threads.but')}</strong>{' '}{/if}<a href="/statements/{r.step.words.id}">{spaced(r.step.words.text)}</a></p>
 									{@render checked(r.step.words.id)}

@@ -1390,6 +1390,13 @@ type DeductionReview struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type DismissedExpression struct {
+	ID        uuid.UUID          `json:"id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type DomainEvent struct {
 	Seq           int64              `json:"seq"`
 	ID            uuid.UUID          `json:"id"`
@@ -1444,6 +1451,7 @@ type FactCheckAnswer struct {
 	Accepts   bool               `json:"accepts"`
 	Text      string             `json:"text"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	AuthorID  uuid.NullUUID      `json:"author_id"`
 }
 
 type GraphProjection struct {
@@ -1460,6 +1468,23 @@ type GroupMember struct {
 	UserID   uuid.UUID          `json:"user_id"`
 	Role     GroupRole          `json:"role"`
 	JoinedAt pgtype.Timestamptz `json:"joined_at"`
+}
+
+type Idea struct {
+	ID         uuid.UUID          `json:"id"`
+	Definition string             `json:"definition"`
+	DefinedBy  uuid.NullUUID      `json:"defined_by"`
+	DefinedAt  pgtype.Timestamptz `json:"defined_at"`
+	CreatedBy  uuid.UUID          `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type IdeaName struct {
+	ID        uuid.UUID          `json:"id"`
+	IdeaID    uuid.UUID          `json:"idea_id"`
+	Name      string             `json:"name"`
+	CreatedBy uuid.UUID          `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type IdempotencyKey struct {
@@ -1610,11 +1635,20 @@ type LlmProposal struct {
 	Role        pgtype.Text        `json:"role"`
 	Concept     pgtype.Text        `json:"concept"`
 	Camp        pgtype.Text        `json:"camp"`
+	AuthorID    uuid.NullUUID      `json:"author_id"`
 }
 
 type LlmProposalRefusal struct {
 	ProposalID uuid.UUID `json:"proposal_id"`
 	UserID     uuid.UUID `json:"user_id"`
+}
+
+type LlmSeat struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	DebateID   uuid.UUID          `json:"debate_id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Side       pgtype.Text        `json:"side"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type LlmStance struct {
@@ -1640,6 +1674,7 @@ type LlmTurn struct {
 	GrantedAs  []uuid.UUID        `json:"granted_as"`
 	Asks       json.RawMessage    `json:"asks"`
 	NotOpened  pgtype.Text        `json:"not_opened"`
+	AuthorID   uuid.NullUUID      `json:"author_id"`
 }
 
 type ModerationAction struct {
@@ -1832,6 +1867,7 @@ type StatementSource struct {
 	IndependenceGroup pgtype.Text        `json:"independence_group"`
 	CreatedBy         uuid.NullUUID      `json:"created_by"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	GroupID           uuid.NullUUID      `json:"group_id"`
 }
 
 type SubQuestion struct {

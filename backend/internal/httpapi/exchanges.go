@@ -649,7 +649,12 @@ func (s *Server) myExchange(ctx context.Context) (api.LLMExchange, error) {
 		return api.LLMExchange{}, err
 	}
 	at := slices.IndexFunc(all, func(v api.LLMExchange) bool { return v.Id == x.ID })
-	return all[at], s.withSubQuestions(ctx, d, &all[at])
+	mine := all[at]
+	if err := s.withSubQuestions(ctx, d, &mine); err != nil {
+		return mine, err
+	}
+	err = s.withPrediction(ctx, d, x, &mine)
+	return mine, err
 }
 
 func (s *Server) GetMyExchange(ctx context.Context, _ api.GetMyExchangeRequestObject) (api.GetMyExchangeResponseObject, error) {
@@ -823,6 +828,9 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 				return err
 			}
 		}
+	}
+	if err := predictInTurn(ctx, q, d, key, x, b); err != nil {
+		return err
 	}
 	if moderates && b.Wordings != nil {
 		snap, err := store.LoadSnapshot(ctx, q, d.ID)

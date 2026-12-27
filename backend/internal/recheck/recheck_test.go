@@ -135,3 +135,29 @@ func TestRead(t *testing.T) {
 		t.Errorf("off: %+v", off)
 	}
 }
+
+func TestFind(t *testing.T) {
+	page := "<p>En 2030, le parc compte beaucoup de logements anciens.</p><p>En France, 91&nbsp;300 logements ont été rénovés en 2030.</p><p>Tél. 01 02 03 04 05, 12 personnes</p>"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/a" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprintf(w, "<title>x</title><main>%s</main>", page)
+	}))
+	defer server.Close()
+	r := Reader{Pages: webpage.ForTests()}
+	w := Watch{Measure: "Logements rénovés en France en 2030", URL: server.URL + "/gone", SpareURL: server.URL + "/a"}
+	if got := r.Find(context.Background(), w); got.Outcome != There || !strings.Contains(got.Passage, "300 logements ont") || got.URL != w.SpareURL {
+		t.Errorf("found: %+v", got)
+	}
+	w.Measure = "Accidents mortels sur les routes en 2030"
+	if got := r.Find(context.Background(), w); got.Outcome != There || got.Passage != "" {
+		t.Errorf("about something else: %+v", got)
+	}
+	w.SpareURL = ""
+	if got := r.Find(context.Background(), w); got.Outcome != Unverifiable || got.Trouble != Gone {
+		t.Errorf("gone: %+v", got)
+	}
+}

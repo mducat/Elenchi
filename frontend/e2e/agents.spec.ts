@@ -213,13 +213,13 @@ if "starts between several camps" in asked: out = {"note": "Que manque-t-il à u
   "issues": ["Ce qu’on ressent échappe à toute description physique", "Un esprit peut exister sans neurones", "Une lésion du cerveau change l’esprit"]}
 elif "ends now" in asked: out = {"conclusion": "Tout tient à ce qu’on ressent.", "disputed": [{"point": "Ce qu’on ressent échappe à la physique.", "why": "Personne ne sait le mesurer."}]}
 elif camp and OPENS[camp[1]][0] not in asked and "aucun langage ne dit" not in asked.lower() or camp and camp[1] == "Panpsychistes" and OPENS[camp[1]][0] not in asked:
-    out = {"messages": [{"action": "open", "text": OPENS[camp[1]][0]}], "stances": OPENS[camp[1]][1]}
+    out = {"messages": [{"action": "open", "text": OPENS[camp[1]][0], "points": ["p1", "p9"]}], "stances": OPENS[camp[1]][1]}
 elif camp and camp[1] == "Dualistes" and at("Décrire une tempête") != "c999" and at("La tempête") == "c999":
     out = {"messages": [{"action": "advance", "target": at("Décrire une tempête"), "text": "La tempête s’explique par ses gouttes, la sensation par rien de connu",
       "now": "Aucun langage ne dit ce que cela fait de voir du rouge, même celui qui décrit tout le cerveau", "granted": "Décrire une chose n’est pas la faire vivre"}],
       "stances": [stance("p3", True, "Le corps agit sur l’esprit sans être l’esprit"), stance("p1", True, "Du moins pour les couleurs")]}
 elif camp and camp[1] == "Matérialistes" and at("Décrire une tempête") == "c999":
-    out = {"messages": [{"action": "object", "target": at("Aucune description"), "text": "Décrire une tempête ne mouille personne, et elle reste physique"}], "stances": [stance("p3", True)]}
+    out = {"messages": [{"action": "object", "target": at("Aucune description"), "text": "Décrire une tempête ne mouille personne, et elle reste physique", "points": []}], "stances": [stance("p3", True)]}
 elif camp and camp[1] == "Matérialistes" and "p2: Un esprit peut exister sans neurones [" in asked and "un cœur artificiel" not in asked:
     out = {"messages": [], "granted": [at("Deux systèmes")], "settled": [at("Aucun langage")], "stances": [stance("p2", True, "Rien n’impose les neurones, un cœur artificiel fait bien circuler le sang")]}
 elif camp and camp[1] == "Dualistes" and "What you granted:" in asked:
@@ -264,6 +264,20 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(row).toContainText(/Conteste.*Conteste.*Défend/s);
 	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*0\s*0\s*0/);
 	await page.getByRole('slider').fill('100');
+
+	// A point, opened: what each camp says about it.
+	await table.getByRole('button', { name: 'Ce qu’on ressent échappe à toute description physique' }).click();
+	const dualists = table.getByRole('region', { name: 'Dualistes' });
+	await expect(dualists).toContainText(/Dualistes Défend\s*Du moins pour les couleurs/);
+	await expect(dualists.getByRole('list', { name: 'Ce que ce camp disait avant' })).toContainText('Au tour 2, défendait');
+	await expect(dualists).toContainText('Aucun langage ne dit ce que cela fait');
+	await dualists.getByText('1 objection reçue, 1 point accordé').click();
+	await expect(dualists).toContainText(/Matérialistes Décrire une tempête ne mouille personne.*Accordé\s:\s+Décrire une chose n’est pas la faire vivre/s);
+	await expect(table.getByRole('region', { name: 'Matérialistes' }).getByRole('link', { name: 'Lire le fil complet' })).toHaveCount(1); // its objection was not said to bear on it
+	await dualists.getByRole('link', { name: 'Lire le fil complet' }).click();
+	await expect(page.getByRole('heading', { level: 2, name: /Aucun langage ne dit/ })).toBeVisible();
+	await page.goBack();
+	await page.getByRole('button', { name: 'Les camps' }).click();
 	const given = page.getByRole('region', { name: 'Ce que chaque camp a concédé' });
 	await expect(given.getByRole('listitem').first()).toContainText('Dualistes point accordé : Décrire une chose n’est pas la faire vivre');
 	await expect(given).toContainText('Matérialistes thèse d’un autre camp admise : Deux systèmes');
@@ -390,16 +404,18 @@ debate = {"question": "Q", "language": "fr", "claims": [claim("a", "modérateur"
   "arguments": [{"id": "1", "premises": ["t"], "conclusion": "a"}, {"id": "2", "premises": ["u"], "conclusion": "b"}],
   **{k: [] for k in ("concepts", "steps", "objections", "replies", "gaps", "former_questions", "proposed_wordings")}}
 camps = [{"number": n, "name": name, "text": "", "answer": {"id": id}, "joined": True, "after_turn": 1, "reopens": False} for n, name, id in ((1, "A", "a"), (2, "B", "b"))]
-def published(*asks):
+THESES = [("a", "For the answer", None), ("t", "For the thesis", None)]
+def published(*asks, texts=THESES):
     exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12, "next": {"number": 10, "role": "CAMP", "camp": "A", "phase": "ARGUE", "last": False, "closing": False},
       "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A"), turn(3, "CAMP", "B"), turn(9, "MODERATOR", asks=[{"to": "A", "text": "Do", **about} for about in asks])]}
     reading = agents.Reading(debate, exchange)
-    return [m["text"] for m in agents.chosen([{"action": "support", "target": reading.ids["a"], "text": "For the answer"}, {"action": "support", "target": reading.ids["t"], "text": "For the thesis"}], reading)]
-said = [published(), published({"claim": {"id": "a"}}), published({"claim": {"id": "t"}}), published({}), published({"claim": {"id": "u"}})]
+    return [m["text"] for m in agents.chosen([{"action": "support", "target": reading.ids[on], "text": text, "gives": gives} for on, text, gives in texts], reading)]
+said = [published(), published({"claim": {"id": "a"}}), published({"claim": {"id": "t"}}), published({}), published({"claim": {"id": "u"}}),
+  published({}, texts=[*THESES, ("t", "An obstacle", "obstacle"), ("t", "A case", "case")])]
 sys.stderr.write(json.dumps(said))
 `;
 
 test('what the moderator asks of a camp has its place when there is none left', () => {
 	const { stderr } = spawnSync('python3', ['-c', ASKED], { cwd: '..', encoding: 'utf8' });
-	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], []]);
+	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], [], ['An obstacle', 'A case', 'For the answer']]); // the first case and obstacle have their own place
 });

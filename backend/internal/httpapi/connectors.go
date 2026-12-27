@@ -18,7 +18,7 @@ import (
 )
 
 // A connector is a program that stays open on the computer of a person (scripts/connector.py) and runs the
-// exchanges and the comparisons that they start from the site, with their own subscription. It is the connector that calls:
+// exchanges, the comparisons and the resolutions that they start from the site, with their own subscription. It is the connector that calls:
 // it asks what to run, and all it ever gets is one of these, with a key made for it at that moment. Only who linked it
 // can run something there, and what stopped before its end waits until they ask again.
 
@@ -117,7 +117,7 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 	}
 }
 
-// takeRun gives a connector the next exchange that it is asked to run, or else the next comparison, with a new key.
+// takeRun gives a connector the next exchange that it is asked to run, or else the next comparison or resolution, with a new key.
 func (s *Server) takeRun(ctx context.Context, c db.LlmConnector) (api.LLMRunOrder, error) {
 	out := api.LLMRunOrder{Secret: llmKeyPrefix + auth.RandomToken()}
 	err := s.Store.InTx(ctx, func(q *db.Queries) error {
@@ -126,6 +126,11 @@ func (s *Server) takeRun(ctx context.Context, c db.LlmConnector) (api.LLMRunOrde
 		if errors.Is(err, pgx.ErrNoRows) {
 			var v db.DebateComparison
 			v, err = q.TakeComparison(ctx, c.ID)
+			id, key = v.ID, v.KeyID
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			var v db.DebateResolution
+			v, err = q.TakeResolution(ctx, c.ID)
 			id, key = v.ID, v.KeyID
 		}
 		if err != nil {

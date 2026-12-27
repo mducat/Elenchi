@@ -503,7 +503,7 @@ SELECT ss.statement_id, ss.source_id, ss.independence_group, src.hierarchy_level
 FROM statement_source ss
 JOIN source src ON src.id = ss.source_id
 JOIN debate_statement ds ON ds.statement_id = ss.statement_id
-WHERE ds.debate_id = $1
+WHERE ds.debate_id = $1 AND source_shown_in(ss.group_id, ds.debate_id)
 `
 
 type ListDebateSourceLinksRow struct {
@@ -543,7 +543,7 @@ SELECT ss.statement_id, ss.role, src.id, src.title, src.hierarchy_level
 FROM statement_source ss
 JOIN source src ON src.id = ss.source_id
 JOIN debate_statement ds ON ds.statement_id = ss.statement_id
-WHERE ds.debate_id = $1
+WHERE ds.debate_id = $1 AND source_shown_in(ss.group_id, ds.debate_id)
 `
 
 type ListDebateSourcesRow struct {

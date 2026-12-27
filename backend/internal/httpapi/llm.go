@@ -79,6 +79,10 @@ func (s *Server) authenticateLLM(w http.ResponseWriter, r *http.Request, next ht
 		mapError(s.Log, w, r, errForbidden("comparison_key", "this key was made to compare two debates, and opens "+comparisonRoute+" only"))
 		return
 	}
+	if row.Resolves && r.URL.Path != resolutionRoute && !(r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, llmRoutes+"debates/")) {
+		mapError(s.Log, w, r, errForbidden("resolution_key", "this key was made to look for a way out of a debate: it opens "+resolutionRoute+", and reads debates"))
+		return
+	}
 	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), llmCtx, row.LlmKey)))
 }
 
@@ -544,6 +548,13 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	if turn != nil && turn.next.Person && by == nil {
 		return p, errHeld()
 	}
+	var on []uuid.UUID
+	if b.Issues != nil {
+		on = *b.Issues
+	}
+	if err := checkIssues(ctx, q, d, turn, on); err != nil {
+		return p, err
+	}
 	snap, o, err := s.openingsNow(ctx, q, d)
 	if err != nil {
 		return p, err
@@ -647,6 +658,11 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 	}
 	if step != nil {
 		if err := addStep(ctx, q, d, thesis, target.UUID, st, *step, u.ID); err != nil {
+			return p, err
+		}
+	}
+	for _, issue := range on {
+		if err := q.AddIssueClaim(ctx, db.AddIssueClaimParams{IssueID: issue, StatementID: st.CanonicalID.UUID}); err != nil {
 			return p, err
 		}
 	}

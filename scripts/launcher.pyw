@@ -654,7 +654,7 @@ class Frontend(Program):
     def go(self):
         self.refuse_foreign(self.PORT)
         node = find("node.exe", "Node.js est introuvable : installe-le depuis nodejs.org.")
-        env = {} if os.environ.get("ELENCHI_API") else {"ELENCHI_API": f"http://localhost:{self.stack.api.port()}"}
+        env = {} if os.environ.get("ELENCHI_API") else {"ELENCHI_API": f"http://127.0.0.1:{self.stack.api.port()}"}
         self.launch([node, "node_modules/vite/bin/vite.js", "dev", "--port", self.PORT, "--strictPort"], FRONTEND, env)
         self.wait_ready(60)
 

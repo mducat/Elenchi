@@ -10,7 +10,7 @@ export function agentCommand(name: string, key: string) {
 	return `python scripts/agents.py --url ${location.origin}${model ? ` --model ${model}` : ''} --key ${key}`;
 }
 
-/** The commands given since the page was opened, by exchange or comparison: another tab of the debate does not lose them. */
+/** The commands given since the page was opened, by exchange, comparison or resolution: another tab of the debate does not lose them. */
 export const commands = $state<Record<string, string>>({});
 
 /** The connectors of the reader, once they are known. */
@@ -52,3 +52,4 @@ async function launchOn(id: string, model: string, secret: string, run: () => Pr
 }
 export const launch = (x: Exchange, secret: string) => launchOn(x.id, x.model, secret, () => api.runExchange(x.debate_id, x.id));
 export const launchComparison = (id: string, model: string, secret: string) => launchOn(id, model, secret, () => api.runComparison(id));
+export const launchResolution = (debate: string, id: string, model: string, secret: string) => launchOn(id, model, secret, () => api.runResolution(debate, id));

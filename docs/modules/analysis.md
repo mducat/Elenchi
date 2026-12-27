@@ -37,7 +37,7 @@ dictionary.
 | `shift` | Two wordings of a claim → how it moved |
 | `question` | A question → the answers it names |
 | `deduce` | Statements → what follows from them, with the reasoning (a trial, see below) |
-| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers`, `Shifts` |
+| `analysis` | The entry point: `Read`, `Reply`, `Answered`, `Parse`, `Compare`, `Find`, `Repeats`, `Keys`, `Deduce`, `Answers`, `Shifts`, `ReadWords` |
 
 Verdicts: `same`, `refines` (one is more specific), `opposite`, `quantity` (another
 figure), `related` (something in common, no link proposed), `none`.
@@ -337,6 +337,17 @@ frontend). It adds links that follow from the effects of actions (`vocabulary/li
 `GET /vocabulary/origin?key=` follows a definition down to the basic notions
 (`vocabulary/origin.go`, shown at `/dictionary/origin`). The API loads the word
 lexicon, about 75 MB, at the first request.
+
+The pages of ideas (`backend/internal/httpapi/ideas.go`) use what `expressions.go` and `places.go` read in a claim:
+
+- `Expressions`: a noun with its adjective, or with the noun that completes it ("fonds public", "droit de vote"), under a key
+  that all its forms share. Vague words ("grand", "seul", "cas") make none. One found in two debates can get a page.
+- `Names`, `Starts`: whether a text uses a name, with its words in their order, in any form, and two others between them at most: "un
+  impôt annuel sur les très grandes fortunes" uses "impôt sur la fortune". Two names that start at the same word call the same thing.
+- `SameQuestion`: two issues that differ by one word, neither a verb, a name nor a number, and deny as much. They are read as one.
+- `Places`: the countries, regions and cities cited, by their name or adjective, from a closed list.
+
+Limits: French only; other wordings of an idea ("taxer les grandes fortunes") are not found unless somebody adds them as names.
 
 The worker (`backend/internal/pipeline/related.go`) compares each claim it extracts from a
 French post with the statements of the debate. Same or more specific claims are proposed as

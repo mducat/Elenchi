@@ -17,6 +17,7 @@ import (
 	api "elenchi/internal/apigen"
 	"elenchi/internal/auth"
 	"elenchi/internal/config"
+	"elenchi/internal/documents"
 	"elenchi/internal/i18n"
 	"elenchi/internal/integrity"
 	"elenchi/internal/live"
@@ -38,6 +39,7 @@ type Server struct {
 	Metrics *APIMetrics
 
 	public publicIndex // statements of public debates, analysed for previews
+	ideas  ideaTexts   // the claims that people can read, read for the ideas in them
 }
 
 var _ api.StrictServerInterface = (*Server)(nil)
@@ -58,7 +60,11 @@ func (s *Server) Router() (http.Handler, error) {
 	r.Use(securityHeaders, s.cors)
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+			most := int64(maxBodyBytes)
+			if addsDocument(r) {
+				most = documents.MaxBytes
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, most)
 			next.ServeHTTP(w, r)
 		})
 	})
@@ -95,6 +101,7 @@ func (s *Server) Router() (http.Handler, error) {
 		}))
 		v1.Use(s.objectAccess) // private debates: objects addressed by id inherit their debate's visibility
 		v1.Use(s.refuseClosed)
+		v1.Use(s.documentUpload)
 		// Server-Sent Events for job progress and debate updates, and login redirects (not part of the JSON contract).
 		v1.Get("/jobs/{jobId}/events", s.jobEvents)
 		v1.Get("/debates/{debateId}/events", s.debateEvents)

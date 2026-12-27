@@ -14,6 +14,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `/debates/[id]/focus` | One suggested action at a time (prototype) |
 | `/statements/[id]`, `/users/[handle]` | Statement and profile |
 | `/accepted` | What the reader accepts, by debate; only they see it |
+| `/ideas`, `/ideas/[id]` | The ideas that several debates talk about, as a map, and the expressions that could get a page; then what every debate says of one of them |
 | `/dictionary` | The dictionary of the text analysis as a graph; `?debate=` adds the words of a debate, `?focus=` centres on a notion |
 | `/dictionary/origin?of=` | What the definition of a notion rests on, down to the basic notions |
 | `/search`, `/discover`, `/groups`, `/moderation` | Search, discovery, groups, moderation |
@@ -56,6 +57,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/ArgumentFigure.svelte` | One link of a debate in boxes: overview, open questions, review, analysis of a post |
 | `typeColours.svelte.ts` | One colour per type, changed by the reader and kept in the browser. A point has the type of its argument unless it was given its own, which everyone sees (`typeOf` in `argumentTree.ts`). Possible answers, theses, concepts and definitions have a colour of their own, the same everywhere (`lookOf`) |
 | `components/Skeleton.svelte` | Placeholder shaped like what is loading: lines, cards, posts, a title, a graph |
+| `ideas.ts`, `components/IdeaSource.svelte` | Where the ideas are on their map, always the same for the same ideas; the colour and the short name of each debate |
 | `components/VocabularyGraph.svelte`, `vocabulary.ts` | Cytoscape graph of the dictionary, and how its links look |
 | `components/TextWorkshop.svelte`, `draft.ts` | Home page: a text cut into claims, linked and matched with a public debate (`POST /analysis/preview`), then handed over to the editor |
 | `theme.svelte.ts`, `app.html`, `app.css` | Light and dark: the system's choice until the header button is used, kept in the browser |

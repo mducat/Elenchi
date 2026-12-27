@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
@@ -82,4 +83,52 @@ test('whoever runs a debate has nothing looked up online', async ({ browser, req
 	expect(said).not.toContain('Vérification en ligne');
 	const [x] = await api(request, ana, 'GET', `/debates/${d.id}/exchanges`);
 	expect(x.checks).toEqual([]);
+});
+
+// The tool of Claude Code does not read a PDF: it leaves it in a folder of its own, that goes away with it.
+const WITH_PDF = CLAUDE.replace('if "WebSearch,WebFetch" in args:', `if "WebSearch,WebFetch" in args:
+    import os, tempfile, time
+    assert "2 at most, those" in asked, "one of the three checks is kept for the end"
+    url, secret, page = "https://www.gand.example.org/rapport.pdf", "https://www.gand.example.org/secret.pdf", {"type": "tool_use", "name": "WebFetch"}
+    event = lambda kind, *parts, **more: print(json.dumps({"type": kind, "message": {"content": list(parts)}, **more}), flush=True)
+    folder = tempfile.mkdtemp()
+    os.mkdir(folder + "/tool-results")
+    kept, other = folder + "/tool-results/webfetch-1798330549553-ru4eff.pdf", folder + "/private.pdf"
+    for path in (kept, other):
+        with open(path, "wb") as f: f.write(open(PDF, "rb").read())
+    binary = lambda path: f"%PDF-1.4 is garbled\\n\\n[Binary content (application/pdf, 3.3MB) also saved to {path}]"
+    event("assistant", {**page, "id": "1", "input": {"url": url}}, {**page, "id": "2", "input": {"url": secret}})
+    event("user", {"type": "tool_result", "tool_use_id": "1", "content": binary(kept)}, tool_use_result={"code": 200, "url": url})
+    event("user", {"type": "tool_result", "tool_use_id": "2", "content": binary(other)}, tool_use_result={"code": 200, "url": secret})
+    time.sleep(0.7)
+    os.remove(kept)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps({"checks": [{"claim": id("Tallinn"), "fact": "La fréquentation a monté de 14 % à Tallinn, et les voitures ont reculé", "verdict": "not_found", "finding": "Le rapport est un PDF.", "url": url}]})}))
+    sys.exit()
+if "<documents>" in asked:
+    assert "You check facts" in args[args.index("--system-prompt") + 1] and args[args.index("--tools") + 1] == ""
+    passage = re.search(r"\\[https://www.gand.example.org/rapport.pdf, page 2\\]\\s+(.*?14 %.*?)\\n", asked)
+    assert passage and "secret.pdf" not in asked, asked
+    print(json.dumps({"is_error": False, "result": json.dumps({"checks": [{"claim": id2[1], "fact": "La fréquentation a monté de 14 % à Tallinn, et les voitures ont reculé", "verdict": "partly", "finding": "Page 2 : " + passage[1] + " Rien sur les voitures.", "url": "https://www.gand.example.org/rapport.pdf", "source": "Rapport de la ville"} for id2 in [re.search(r"About (c\\d+)", asked)]]})}))
+    sys.exit()
+if False:`);
+
+test('a PDF that Claude cannot read is read for it, and a fact shown in part says so', async ({ browser, request }, info) => {
+	const ana = handle('ana');
+	const page = await pageAs(browser, ana, 'fr');
+	await page.setContent(`<p>Rapport annuel des transports.</p><p style="break-before: page">La fréquentation des tramways a augmenté de 14 % à Tallinn l’année suivante.</p>`);
+	const pdf = info.outputPath('rapport.pdf');
+	writeFileSync(pdf, await page.pdf());
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: ['Les trams doivent être gratuits'] });
+	const { settings } = await api(request, ana, 'GET', `/debates/${d.id}`);
+	await api(request, ana, 'PUT', `/debates/${d.id}/settings`, { ...settings, fact_checks: 3 });
+	await page.goto(`/debates/${d.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), WITH_PDF.replace('open(PDF,', `open(${JSON.stringify(pdf)},`));
+	expect(said).toMatch(/PDF lu, 2 pages : \S+rapport\.pdf\s+PDF illisible : \S+secret\.pdf\s+\(relit 1 vérification avec le texte des PDF\)\s+confirmé en partie/);
+
+	const facts = page.getByRole('region', { name: 'Faits vérifiés en ligne' });
+	await expect(facts).toContainText('1 en partie');
+	await expect(facts.getByRole('listitem').first()).toContainText(/Confirmé en partie.*Page 2 : La fréquentation des tramways a augmenté de 14 %.*Rien sur les voitures/s);
+	await expect(facts.getByRole('link', { name: 'Rapport de la ville' })).toHaveAttribute('href', 'https://www.gand.example.org/rapport.pdf');
 });

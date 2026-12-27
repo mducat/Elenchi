@@ -458,6 +458,7 @@ func TestFactChecks(t *testing.T) {
 	page := []string{"url", "https://www.tallinn.ee/en/free", "source", "City of Tallinn"}
 	check(2, "turn_over", 409)
 	check(3, "source_needed", 400, one())
+	check(3, "source_needed", 400, one("verdict", "PARTLY"))
 	for _, u := range []string{"javascript:alert(1)//a.b", "http://localhost/x", "http://127.0.0.1/", "https://me:pass@example.org/"} {
 		check(3, "not_a_page", 400, one("url", u))
 	}

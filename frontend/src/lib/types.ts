@@ -173,7 +173,7 @@ export interface Source {
 	id: UUID; source_type: string; hierarchy_level?: number; title: string; publisher?: string; uri?: string;
 	published_at?: string; retrieved_at?: string; citation: SourceCitation; correction_status: string;
 }
-export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; source: Source }
+export interface SourceLink { statement_id: UUID; role: string; locator: Record<string, unknown>; independence_group?: string; /** The group that it stays in. */ only_group?: string; source: Source }
 export interface Occurrence { id: UUID; contribution_id: UUID; statement_id: UUID; start: number; end: number; quote: string }
 export interface StatementRelation { id: UUID; kind: 'DUPLICATE_OF' | 'REFINES'; from_id: UUID; to_id: UUID; review_status: ReviewStatus }
 export interface DeductionSource { id: UUID; text: string; disputed: boolean }
@@ -188,7 +188,7 @@ export interface LlmProposal {
 	concept?: string;
 	text: string; in_debate: boolean; note?: string; model: string; by?: string; created_at: string;
 }
-export const FACT_VERDICTS = ['CONTRADICTED', 'CONFIRMED', 'NOT_FOUND'] as const;
+export const FACT_VERDICTS = ['CONTRADICTED', 'PARTLY', 'CONFIRMED', 'NOT_FOUND'] as const;
 /** What a page says of something that a claim holds to have happened. `said`: the claim then, if it was worded again since. */
 export interface FactCheck {
 	id: UUID; claim: ClaimRef; said?: string; turn: number; fact: string; verdict: (typeof FACT_VERDICTS)[number]; finding: string; url?: string; source?: string;
@@ -527,4 +527,24 @@ export interface Synthesis {
 	unlinked: UUID[]; research: { id: UUID; title: string }[]; people: string[];
 	counts: { claims: number; arguments: number; objections: number; pending: number };
 	claims: SynthesisClaim[]; prompts: Record<UUID, string>; sources: Source[];
+}
+
+export interface IdeaRef { id: UUID; name: string }
+export interface IdeaMap {
+	/** The most discussed first. */
+	ideas: (IdeaRef & { claims: number; debates: number })[];
+	links: { a: UUID; b: UUID; claims: number }[];
+	/** Those that come back and have no page. `like`: an idea that it may be another name of. */
+	expressions: { name: string; claims: number; debates: number; like?: IdeaRef }[];
+}
+export interface IdeaClaim { id: UUID; debate_id: UUID; text: string; camp?: string; role?: 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP'; check?: { id: UUID; verdict: (typeof FACT_VERDICTS)[number] } }
+export interface IdeaDebate { id: UUID; title: string; question: string; larger?: string; created_at: string; state: 'OPEN' | 'RUNNING' | 'OVER' | 'CONCLUDED'; claims: number }
+/** What the debates that the reader can see say of an idea. */
+export interface IdeaPage extends IdeaRef {
+	definition?: string; other_names: { id?: UUID; name: string; removable: boolean }[]; broader?: string; claims: number;
+	debates: IdeaDebate[]; neighbours: (IdeaRef & { claims: number; examples: IdeaClaim[] })[];
+	issues: { text: string; debates: UUID[]; stances: { debate_id: UUID; camp: string; holds: boolean; reason?: string }[] }[];
+	cases: { place: string; claims: IdeaClaim[] }[];
+	agreed: { claim: IdeaClaim; debates: UUID[]; by: { debate_id: UUID; camp?: string; role?: IdeaClaim['role'] }[] }[];
+	can_define: boolean; can_close: boolean;
 }

@@ -206,14 +206,14 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 	if len(ids) == 0 {
 		ids = []uuid.UUID{st.ID}
 	}
-	srcs, err := q.ListSourcesForStatements(ctx, ids)
+	srcs, err := q.ListSourcesForStatements(ctx, db.ListSourcesForStatementsParams{StatementIds: ids, Viewer: viewerID(ctx)})
 	if err != nil {
 		return nil, err
 	}
 	evidence := make([]trust.SourceEvidence, 0, len(srcs))
 	for _, l := range srcs {
 		detail.Sources = append(detail.Sources, api.SourceLink{StatementId: l.StatementID, Role: l.Role, Locator: toMap(l.Locator),
-			IndependenceGroup: pg.StrPtr(l.IndependenceGroup), Source: toSource(l.Source)})
+			IndependenceGroup: pg.StrPtr(l.IndependenceGroup), OnlyGroup: pg.StrPtr(l.GroupName), Source: toSource(l.Source)})
 		level := 0
 		if l.Source.HierarchyLevel.Valid {
 			level = int(l.Source.HierarchyLevel.Int16)

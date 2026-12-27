@@ -51,7 +51,7 @@ FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears
 START = 3  # of them at first, so that one that is missing can join
 ISSUES = 8  # points at stake between camps
 CHECKED = 3  # facts looked up at once, at most, and how many more depends on the settings of the debate
-KEPT = 3  # one check out of that many is kept for the end of the debate, when what matters most is known
+SPARED = 3  # one check out of that many is kept for the end of the debate, when what matters most is known
 STEPS = 14  # that the agent who looks them up can take: a search or a page each
 DOCUMENT = 20_000_000  # bytes of a PDF that is read for this agent, whose tools do not read any
 PASSAGES, PASSAGE = 4, 1200  # what it is shown of such documents for each fact: how many passages, and their characters
@@ -256,10 +256,11 @@ This is the last turn in which one can be opened: if you already see the questio
 TAKEN = """
 A sub-question was debated apart meanwhile: what it came to is under "What the sub-questions came to". Use it: say what it changes for
 the claims here, take back what it weakened, and do not argue again about what it settled. When a point that camps granted there, or
-a real case given there, bears on what you write about, name it in your text: the readers of this debate did not see it."""
+a real case given there, bears on what you write about, name it in your text: the readers of this debate did not see it. When what was
+found of a case limits what it shows, say this limit with it, in a few words."""
 LEARNED = """
 - "learned": for each question under "What the sub-questions came to", one or two sentences on what it came to, with what
-  several camps granted there, and what this changed here."""
+  several camps granted there, the limits of the facts it rests on, and what this changed here."""
 KNOWN = """The debate already lists possible
 answers: take those that can face each other, with their exact words, before you word others."""
 MISSING_CAMP = """
@@ -406,7 +407,8 @@ events and what the claim says came of it. Then give a verdict:
   you found nothing, nor because the page only words it otherwise. When sources disagree, it is "not_found" too, and you say so.
 You cannot read a PDF: what your tool says of one is worth nothing. When a PDF should settle a fact, open it once, all the same, then give
 "not_found" with its address in "url": its text will be shown to you afterwards.
-Never rely on your memory for a verdict: it is what the page says that counts.
+Never rely on your memory for a verdict: it is what the page says that counts. When the page warns about its own figures, such as how they were
+counted or what they cannot be compared to, "finding" says so, whatever the verdict.
 
 Answer with this JSON only, with "fact" and "finding" in the language "{language}":
 {{"checks": [{{"claim": "<id, like c3>", "fact": "<what the claim says happened, in one sentence>", "verdict": "confirmed", "partly", "contradicted" or "not_found",
@@ -434,14 +436,14 @@ FACTS = """
 Under "Facts checked online" is what a checker who takes no side found about real cases that were cited, with its page. It can be
 wrong. "Contradicted" means that a page says otherwise, "partly" that a page shows only the part that is told, "not found" that nothing was found, which
 proves nothing against the claim.
-{owed}Never cite again as true what was contradicted. When what another side holds rests on a fact that was contradicted, you can object to it with what was found."""
+{owed}Never cite again as true what was contradicted, and when what was found limits what a fact shows, say so where you cite it. When what another side holds rests on a fact that was contradicted, you can object to it with what was found."""
 OWED = """Those marked "answer it" are about your own claims: answer each in "facts". Either the check is right, "accepts" is true, and "text" says in
 one sentence what is left of your point without this fact, or that you give it up; or it is wrong, "accepts" is false, and "text"
 says in one sentence what exactly the checker misread. To give up a false example costs you less than to keep it. """
 FACTS_FIELD = """, "facts": [{"check": "<id of a check, like f1>", "accepts": true or false, "text": "<one sentence>"}]"""
 FACTS_MODERATOR = """
 Under "Facts checked online" is what a checker who takes no side found about real cases that were cited. It can be wrong, and "not found"
-proves nothing against a claim. "Partly" means that only the part that is told was shown: do not hold the rest as established. Never hold as established a fact that was contradicted, unless its side showed why the check is wrong: when a
+proves nothing against a claim. "Partly" means that only the part that is told was shown: do not hold the rest as established. When what was found limits what a fact shows, say so where you rely on it. Never hold as established a fact that was contradicted, unless its side showed why the check is wrong: when a
 point rests on it, say so, with what was found, and whether its side had a turn to answer."""
 
 DOCUMENTS = """
@@ -1034,13 +1036,15 @@ class Reading:
             out += ["", "What the sub-questions came to:"] if not n else []
             out += [f"- “{q['question']}” " + " ".join(f"[{c['name']}: {c['text']}]" for c in q["camps"]),
                     q["summary"] if self.updating else beginning(q["summary"], SUMMED)]
+            found = {t: c for c in q.get("checks") or [] for t in (c["claim"]["text"], c.get("said")) if t}
+            told = lambda text: f" [checked online: {verdict(found[text])}]" if text in found else ""  # so that its limits go with it
             if q.get("granted"):  # those that the most camps granted first
-                out += ["Granted there:"] + [f"- {g['text']} (by {', '.join(g['by'])})" for g in sorted(q["granted"], key=lambda g: -len(g["by"]))[:SETTLED_THERE]]
+                out += ["Granted there:"] + [f"- {g['text']} (by {', '.join(g['by'])}){told(g['text'])}" for g in sorted(q["granted"], key=lambda g: -len(g["by"]))[:SETTLED_THERE]]
             for what, title in GIVES.items():
-                gave = [f"- {who}: {text}" for (who, kind), text in self.below.get(q["question"], {}).items() if kind == what]
+                gave = [f"- {who}: {text}{told(text)}" for (who, kind), text in self.below.get(q["question"], {}).items() if kind == what]
                 out += [f"There, {title[0].lower()}{title[1:]}"] + gave if gave else []
             if q.get("checks"):
-                out += ["Facts checked online there:"] + [f"- “{c['fact']}” {c['verdict'].lower().replace('_', ' ')}. {c['finding']}" for c in q["checks"][-SETTLED_THERE:]]
+                out += ["Facts checked online there:"] + [f"- “{c['fact']}” {verdict(c)}" for c in q["checks"][-SETTLED_THERE:]]
         return out + [""] * bool(self.exchange.get("sub_questions"))
 
     def outline(self):
@@ -1273,6 +1277,12 @@ def cites(text):
     return bool(re.search(r"\d", text)) or any(w not in ("État", "États", "Etat", "Etats", "State", "States", "Dieu", "God") for w in inside)
 
 
+def verdict(check):
+    """What was found about a fact of another debate, and what was said of it there."""
+    said = [f"{a.get('side') or 'A person'} {'agreed' if a['accepts'] else 'contested this check'}: {a['text']}" for a in check["answers"]]
+    return " ".join([f"{check['verdict'].lower().replace('_', ' ')}. {check['finding']}"] + said)
+
+
 def beginning(text, most):
     """The first parts of a summary, whole ones, that hold in so many characters. The first is always there."""
     parts = text.strip().split("\n\n")
@@ -1490,7 +1500,7 @@ def check(elenchi, agent, exchange, debate):
         return exchange
     turn, left = exchange["next"], exchange.get("may_check", 0)
     if not (turn["closing"] or turn["last"]):  # some are kept for what the debate comes to in the end
-        left -= (left + len(exchange.get("checks") or [])) // KEPT
+        left -= (left + len(exchange.get("checks") or [])) // SPARED
     most = min(CHECKED, left)
     if most < 1 or exchange.get("checked_before", 0) >= turn["number"]:
         return exchange
@@ -1556,9 +1566,11 @@ def chosen(messages, reading):
     said, others, opened, targets, given = [], 0, 0, set(), {what for who, what in reading.given if who == reading.me}
     arguing = reading.exchange["next"]["phase"] == "ARGUE"
     kept, room = reading.limits()
-    # What the moderator asked, but for the answer to another side: of a claim of its own, or None for a subject.
-    asked = [c if c in reading.claims else None for c in (a.get("claim", {}).get("id") for a in reading.asked) if c not in reading.claims or c == reading.answer or reading.role[c] == reading.me]
+    # What the moderator asked: about a claim, or None for a subject. But for a claim of another side that a message answers itself.
     messages = messages if isinstance(messages, list) else []
+    aimed = {reading.names.get(str(m.get("target"))) for m in messages if isinstance(m, dict)}
+    asked = [c if c in reading.claims else None for c in (a.get("claim", {}).get("id") for a in reading.asked)
+             if c not in reading.claims or c == reading.answer or reading.role[c] == reading.me or c not in aimed]
     # Real cases and obstacles first, so that they are not the ones left out of a turn that says too much.
     for m in sorted(messages, key=lambda m: not (isinstance(m, dict) and m.get("gives"))):
         p = proposal(m, reading)
@@ -1566,7 +1578,8 @@ def chosen(messages, reading):
         other = p is not None and (opens or p["kind"] not in ("OBJECTION", "REPLY"))
         gives = m["gives"] if p is not None and arguing and isinstance(m.get("gives"), str) and m["gives"] in GIVES else None
         first = gives is not None and gives not in given  # its first real case, or obstacle: the debate needs it more than room
-        answers = next((c for c in ((p["target"], None) if other and p.get("target") else ()) if c in asked), "") if arguing else ""
+        # A side often argues for its answer in general, whatever the claim that it was asked about: this counts, unless another message is about that claim.
+        answers = next((c for c in ((p["target"], None, *(c for c in asked if p["target"] == reading.answer and c not in aimed)) if other and p.get("target") else ()) if c in asked), "") if arguing else ""
         owed = first or answers != ""  # it is published even where there is no room left
         if p is None or len(p["text"]) < 3:
             why = "incompréhensible"

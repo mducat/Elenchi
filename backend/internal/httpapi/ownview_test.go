@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 type ownMove struct {
@@ -100,7 +102,7 @@ func TestOwnView(t *testing.T) {
 	if got := v.author(reason.StatementID); got != "" {
 		t.Errorf("who wrote it is told beforehand: %q", got)
 	}
-	choices := ownChoices{Lean: answer, Claims: []map[string]any{claim(reason.StatementID, true), claim(objection.StatementID, true), claim(answer[:35]+"0", true)}}
+	choices := ownChoices{Lean: answer, Claims: []map[string]any{claim(reason.StatementID, true), claim(objection.StatementID, true), claim(uuid.NewString(), true)}}
 	if put(choices); v.Answers[0].Fate != "DOUBTFUL" || v.Weigh == nil || v.Weigh.ID != objection.ConflictID || v.Weigh.To != answer {
 		t.Errorf("agreeing with an objection fells nothing by itself: %+v", v)
 	}

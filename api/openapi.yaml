@@ -3833,13 +3833,13 @@ components:
         words: {type: string, description: The words of the thesis that show it}
     ArgumentHint:
       type: object
-      required: [argument, premises, conclusion, kind]
+      required: [argument, premises, conclusion, kind, words]
       properties:
         argument: {type: string, format: uuid}
         premises: {type: array, items: {type: string, format: uuid}, description: Its reasons as they stand}
         conclusion: {type: string, format: uuid, description: The claim that it supports, as it stands}
-        kind: {type: string, enum: [NO_LINK, EXAMPLE], description: 'NO_LINK: its reasons and what they support have no notion in common. EXAMPLE: it argues from a real case'}
-        words: {type: string, description: 'EXAMPLE: the words that name the case'}
+        kind: {type: string, enum: [EXAMPLE], description: It argues from a real case}
+        words: {type: string, description: The words that name the case}
     ThesisObjection:
       type: object
       required: [id, claim, thesis, person]
@@ -4386,12 +4386,18 @@ components:
           items: {$ref: '#/components/schemas/SuggestedAnswer'}
     DebateConcepts:
       type: object
-      required: [concepts, clashes, suggested, can_start_arguing]
+      required: [concepts, clashes, likely_clashes, suggested, can_start_arguing]
       properties:
         concepts: {type: array, items: {$ref: '#/components/schemas/Concept'}}
         clashes:
           type: array
           description: Arguments and objections whose two sides take a word in different senses
+          items: {$ref: '#/components/schemas/ConceptClash'}
+        likely_clashes:
+          type: array
+          description: |
+            Objections between two sides that use a word, and that each gave it a meaning of their own. Nobody said in
+            which sense the claims take it: each is taken to mean what its author defined. For the reader to check.
           items: {$ref: '#/components/schemas/ConceptClash'}
         suggested:
           type: array

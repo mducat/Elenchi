@@ -199,13 +199,14 @@
 	const count = (key: MessageKey, n: number) => t(key, { n });
 </script>
 
-{#snippet words({ concepts, suggested, clashes }: DebateConcepts)}
+{#snippet words({ concepts, suggested, clashes, likely_clashes }: DebateConcepts)}
 	<section class="card words" aria-labelledby="words-h">
 		<div>
 			<h2 id="words-h">{t('concepts.title')}</h2>
 			{#if concepts.length}
 				<ul>{#each concepts as c (c.id)}<li><strong>{c.name}</strong> <span class="muted">{c.meanings.length ? t('concepts.count', { n: c.meanings.length }) : t('concepts.notYet')}</span></li>{/each}</ul>
 				{#if clashes.length}<p>{t('concepts.clashes', { n: clashes.length })}</p>{/if}
+				{#each concepts.filter((c) => likely_clashes.some((k) => k.concept_id === c.id)) as c (c.id)}<p>{t('concepts.likely', { x: c.name, n: likely_clashes.filter((k) => k.concept_id === c.id).length })}</p>{/each}
 			{:else}
 				<p>{t('concepts.invite', { x: suggested.slice(0, 3).map((s) => s.name).join(', ') })}</p>
 			{/if}

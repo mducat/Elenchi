@@ -12,6 +12,10 @@ func TestCase(t *testing.T) {
 		"Le trafic peut baisser : la preuve, L'exemple allemand.":              "L'exemple allemand",
 		"Le péage norvégien a réduit le trafic.":                               "Le péage norvégien",
 		"Le trafic baisse ; le Royaume-Uni montre qu'un péage peut suffire.":   "", // a name is only sure after a capital
+		"Au pays de Galles, le péage a réduit le trafic.":                      "Au pays de Galles",
+		"D'après ce que j'ai lu, la Norvège limite le trafic par un péage.":    "la Norvège",
+		"Pour réduire le trafic, la France doit créer un péage.":               "",
+		"Au pays des merveilles, le trafic baisse.":                            "",
 		"L'État a réduit le trafic par un péage.":                              "",
 		"Qui a vu le trafic baisser sait que le péage sert.":                   "",
 		"Dans l'expérience de chacun, le trafic use.":                          "",

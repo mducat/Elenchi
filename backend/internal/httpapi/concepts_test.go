@@ -23,21 +23,26 @@ type conceptView struct {
 			Reviewed bool
 		}
 	}
-	Uses []struct {
-		Claim             struct{ ID, Text string }
-		Meaning           string `json:"meaning_id"`
-		Follows, Settable bool
-	}
+	Uses []conceptUse
+}
+
+type conceptUse struct {
+	Claim             struct{ ID, Text string }
+	Meaning           string `json:"meaning_id"`
+	Follows, Settable bool
+}
+
+type conceptClash struct {
+	Kind, ID    string
+	From, To    idOnly
+	FromMeaning string `json:"from_meaning"`
+	ToMeaning   string `json:"to_meaning"`
 }
 
 type conceptsView struct {
-	Concepts []conceptView
-	Clashes  []struct {
-		Kind, ID    string
-		From, To    idOnly
-		FromMeaning string `json:"from_meaning"`
-		ToMeaning   string `json:"to_meaning"`
-	}
+	Concepts  []conceptView
+	Clashes   []conceptClash
+	Likely    []conceptClash `json:"likely_clashes"`
 	Suggested []struct{ Name, Definition string }
 	CanStart  bool `json:"can_start_arguing"`
 }
@@ -175,6 +180,62 @@ func TestConcepts(t *testing.T) {
 		t.Errorf("removed: %+v", v)
 	}
 	call(t, h, ana, "GET", "/api/v1/statements/"+again.ID, "", 200, nil)
+}
+
+// Two people who each defined a word answer each other with it, and nobody said in which sense.
+func TestLikelyClashes(t *testing.T) {
+	hs := handles("ana", "ben", "cleo")
+	ana, ben, cleo := hs[0], hs[1], hs[2]
+	_, h := platformServer(t, func(c *config.Config) { c.AdminHandles, c.ReviewPolicy = nil, "reviewers" })
+	d := newFrenchDebate(t, h, ana, nil)
+	base := "/api/v1/debates/" + d
+	path := base + "/concepts"
+	var c madeConcept
+	call(t, h, ben, "POST", path, js(map[string]string{"name": "Liberté", "meaning": "La liberté, c'est ne subir aucune contrainte"}), 201, &c)
+	define := func(who, text string) string {
+		t.Helper()
+		var m struct {
+			Statement string `json:"statement_id"`
+		}
+		call(t, h, who, "POST", path+"/"+c.ID+"/meanings", js(map[string]string{"text": text}), 201, &m)
+		return m.Statement
+	}
+	laws := define(cleo, "La liberté, c'est se donner ses propres lois")
+	say := func(who, text string) string {
+		t.Helper()
+		var s idOnly
+		call(t, h, who, "POST", base+"/statements", js(map[string]string{"text": text, "kind": "NORM", "language": "fr"}), 201, &s)
+		return s.ID
+	}
+	object := func(who, from, to string) string {
+		t.Helper()
+		var k idOnly
+		call(t, h, who, "POST", "/api/v1/conflicts", js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": from,
+			"target_statement_id": to, "rationale": "Elles ne vont pas ensemble"}), 201, &k)
+		return k.ID
+	}
+	tax := say(ben, "Toute taxe réduit la liberté")
+	vote := say(cleo, "Une taxe votée ne retire aucune liberté")
+	talk := object(cleo, vote, tax)
+	object(cleo, say(cleo, "Une taxe paie les écoles"), tax)            // it does not use the word
+	object(ana, say(ana, "La liberté de chacun coûte aux autres"), tax) // she never defined it
+	object(ben, say(ben, "La liberté passe avant tout"), tax)           // one sense
+	v := readConcepts(t, h, ana, d)
+	if len(v.Clashes) != 0 || len(v.Likely) != 1 || v.Likely[0].ID != talk || v.Likely[0].FromMeaning != laws || v.Likely[0].ToMeaning != c.Statement {
+		t.Fatalf("likely: %+v %+v", v.Clashes, v.Likely)
+	}
+	// What somebody says wins over what is supposed.
+	uses := path + "/" + c.ID + "/uses/"
+	call(t, h, ben, "PUT", uses+tax, js(map[string]string{"meaning_id": laws}), 204, nil)
+	if v = readConcepts(t, h, ana, d); len(v.Likely) != 1 || v.Likely[0].ID == talk { // now ben's own two claims differ
+		t.Errorf("said: %+v", v.Likely)
+	}
+	call(t, h, ben, "PUT", uses+tax, "{}", 204, nil)
+	// With two meanings of his own, nobody can tell which one he uses.
+	define(ben, "La liberté, c'est choisir sa vie")
+	if v = readConcepts(t, h, ana, d); len(v.Likely) != 0 {
+		t.Errorf("two meanings: %+v", v.Likely)
+	}
 }
 
 func TestConceptsInEnglish(t *testing.T) {

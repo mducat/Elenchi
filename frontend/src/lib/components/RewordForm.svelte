@@ -29,7 +29,7 @@
 	onMount(() => field?.focus());
 
 	const says = (words: string, name: string) => words.toLocaleLowerCase().includes(name.toLocaleLowerCase());
-	const clashes = (c: Concept) => !!concepts?.clashes.some((k) => k.concept_id === c.id);
+	const clashes = (c: Concept) => !!concepts && [...concepts.clashes, ...concepts.likely_clashes].some((k) => k.concept_id === c.id);
 	const vague = $derived((concepts?.concepts ?? []).filter((c) => says(was, c.name) && (c.meanings.length > 1 || clashes(c))));
 
 	async function save(e: SubmitEvent) {

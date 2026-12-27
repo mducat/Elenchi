@@ -435,21 +435,61 @@ test('what the moderator asks of a camp has its place when there is none left', 
 	expect(JSON.parse(stderr)).toEqual([[], ['For the answer'], ['For the thesis'], ['For the answer'], ['For the answer'], ['For the answer'], ['An obstacle', 'A case', 'For the answer']]); // the first case and obstacle have their own place
 });
 
+// An agent has the reasons of the others and the page of a fact once: in its next turns, it reads what counts for them.
+const AGAIN = `${READ}
+stance = lambda camp, n, reason: {"camp": camp, "holds": camp == "A", "reason": reason, "turn": n}
+fact = lambda verdict, finding: {"claim": {"id": "t", "text": "Text of t"}, "fact": finding, "verdict": verdict, "finding": f"{finding}, in full.", "url": "https://example.org", "answers": []}
+exchange = {"id": "x", "between_camps": True, "camps": camps, "issues": [{"id": "i", "text": "A point", "turn": 1, "claims": [], "stances": [stance("A", 2, "Because A"), stance("B", 3, "Because B")]}],
+  "checks": [fact("PARTLY", "Half of it"), fact("NOT_FOUND", "Nothing")], "max_turns": 20, "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A"), turn(3, "CAMP", "B")],
+  "next": {"number": 4, "role": "CAMP", "camp": "A", "phase": "ARGUE", "last": False, "closing": False}}
+debate["claims"][2]["former"] = "Old words of t"
+first = agents.Reading(debate, exchange)
+said = [first.brief()[0]]
+exchange["turns"] += [turn(4, "CAMP", "A"), turn(5, "CAMP", "B")]
+said.append(agents.Reading(debate, exchange, told=first.tells).brief()[0])
+sys.stderr.write(json.dumps(said))
+`;
+
+test('an agent does not read again in full what it already had', () => {
+	const { stderr } = spawnSync('python3', ['-c', AGAIN], { cwd: '..', encoding: 'utf8' });
+	const [first, later] = JSON.parse(stderr);
+	expect(first).toContain('p1: A point [A: hold (Because A); B: contest (Because B)]');
+	expect(later).toContain('p1: A point [A: hold (Because A); B: contest]');
+	expect(first).toContain('partly. Half of it, in full. (https://example.org)');
+	expect(later).toMatch(/partly\. Half of it, in full\.\n/); // its limits stay
+	expect(first).toContain('not found. Nothing, in full. (https://example.org)');
+	expect(later).toMatch(/“Nothing” not found\.\n?/);
+	expect(later).not.toContain('example.org');
+	expect(later).toContain('reworded]: Text of t');
+	expect(later).not.toContain('Old words of t');
+});
+
 // What a debate reads of its sub-question: a case checked there comes with what was found of it, whatever its words are now.
 const BELOW = `${READ}
 case = "A road tax cut deaths by 22 %"
 check = {"claim": {"id": "z", "text": "A road tax cut deaths by 22 % in one city"}, "said": case, "fact": "Deaths fell by 22 %", "verdict": "PARTLY",
   "finding": "The source warns that simple comparisons mislead.", "answers": [{"side": "A", "accepts": True, "text": "I hold it for this city only."}]}
-sub = {"question": "Which measure works?", "camps": [], "summary": "Some do.", "checks": [check], "granted": [{"text": check["claim"]["text"], "by": ["B"]}, {"text": "Speed kills", "by": ["A", "B"]}]}
+other = {"claim": {"id": "y", "text": "Nobody drives at night"}, "fact": "Traffic falls at night", "verdict": "CONFIRMED", "finding": "It does.", "answers": []}
+sub = {"question": "Which measure works?", "camps": [], "summary": "Some do.\\n\\nWhat stays disputed\\n– The price.\\n\\nWhat this changes for the main debate\\n– A tax comes first.", "checks": [check, other], "granted": [{"text": check["claim"]["text"], "by": ["B"]}, {"text": "Speed kills", "by": ["A", "B"]}]}
 exchange = {"between_camps": True, "camps": camps, "issues": [], "max_turns": 12, "turns": [turn(1, "MODERATOR"), turn(2, "CAMP", "A")], "sub_questions": [sub],
   "next": {"number": 3, "role": "CAMP", "camp": "B", "phase": "ARGUE", "last": False, "closing": False}}
-sys.stderr.write("\\n".join(agents.Reading(debate, exchange, below={"Which measure works?": {("A", "case"): case}})._around(exchange["next"])))
+first = agents.Reading(debate, exchange, below={"Which measure works?": {("A", "case"): case}})
+sys.stderr.write("\\n".join(first._around(exchange["next"])) + "\\n=====\\n")
+later = agents.Reading(debate, exchange, below=first.below, told=first.tells)
+sys.stderr.write("\\n".join(later._around(exchange["next"])) + "\\n=====\\n" + later.read(["u1"]))
 `;
 
 test('a fact checked in a sub-question comes back with its limits', () => {
 	const { stderr } = spawnSync('python3', ['-c', BELOW], { cwd: '..', encoding: 'utf8' });
 	const found = 'partly. The source warns that simple comparisons mislead. A agreed: I hold it for this city only.';
-	expect(stderr).toContain(`- Speed kills (by A, B)\n- A road tax cut deaths by 22 % in one city (by B) [checked online: ${found}]\n`);
-	expect(stderr).toContain(`There, real cases given:\n- A: A road tax cut deaths by 22 % [checked online: ${found}]\n`);
-	expect(stderr).toContain(`Facts checked online there:\n- “Deaths fell by 22 %” ${found}`);
+	const [first, later, asked] = stderr.split('\n=====\n');
+	expect(first).toContain(`- Speed kills (by A, B)\n- A road tax cut deaths by 22 % in one city (by B) [checked online: ${found}]\n`);
+	expect(first).toContain('There, real cases given:\n- A: A road tax cut deaths by 22 % [checked online: partly, see above]\n'); // told once
+	expect(first).toContain('Facts checked online there, besides:\n- “Traffic falls at night” confirmed. It does.');
+
+	// In its next turns, a side has what the sub-question came to, and can ask for the rest.
+	expect(later).toContain(`Some do.\n\nWhat this changes for the main debate\n– A tax comes first.\nGranted there:\n- Speed kills (by A, B)\n- A road tax cut deaths by 22 % in one city (by B) [checked online: ${found}]\n`);
+	expect(later).not.toMatch(/The price|Traffic falls|real cases given/);
+	expect(asked).toContain('What stays disputed\n– The price.');
+	expect(asked).toContain('Traffic falls at night');
 });

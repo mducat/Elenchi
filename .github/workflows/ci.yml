@@ -95,8 +95,11 @@ jobs:
         working-directory: frontend
       - run: npm run test:e2e
         working-directory: frontend
-      - if: failure()
-        run: tail -n 200 /tmp/api.log /tmp/worker.log
+      # When the API stops answering, the job is cancelled at its time limit: SIGQUIT has it say where each goroutine is.
+      - if: failure() || cancelled()
+        run: |
+          tail -n 200 /tmp/api.log /tmp/worker.log
+          pkill -QUIT -x api && sleep 2 && tail -n 1500 /tmp/api.log || true
       - if: failure()
         uses: actions/upload-artifact@v4
         with: {name: playwright-report, path: frontend/playwright-report, retention-days: 7}

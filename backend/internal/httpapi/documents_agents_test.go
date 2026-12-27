@@ -110,6 +110,7 @@ func TestAgentsReadDocuments(t *testing.T) {
 
 	// The outline: titles, and headings of columns. Not the paragraphs, the cells, nor the other document.
 	w := do(h, req{method: "GET", path: "/api/v1/llm/documents", header: map[string]string{"Authorization": "Bearer " + key}}).Body.String()
+	w = strings.NewReplacer(rules.Id.String(), "", table.Id.String(), "").Replace(w) // ids are random, and can have these figures
 	for _, word := range []string{"scrutin secret", "412", "2019", "Salaries", secret.Id.String()} {
 		if strings.Contains(w, word) {
 			t.Errorf("the outline has %q: %s", word, w)

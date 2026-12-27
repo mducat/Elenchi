@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { api, handle, newDebate, pageAs, runAgents } from './helpers';
@@ -135,4 +136,32 @@ test('a PDF that Claude cannot read is read for it, and a fact shown in part say
 	await expect(facts).toContainText('1 en partie');
 	await expect(facts.getByRole('listitem').first()).toContainText(/Confirmé en partie.*Page 2 : La fréquentation des tramways a augmenté de 14 %.*Rien sur les voitures/s);
 	await expect(facts.getByRole('link', { name: 'Rapport de la ville' })).toHaveAttribute('href', 'https://www.gand.example.org/rapport.pdf');
+});
+
+test('a fact that was checked is not looked up again, and its first verdict stands', () => {
+	const said = execFileSync('python3', ['-c', `
+import json, sys, types
+sys.path.insert(0, "../scripts")
+from agents import checks, repeats
+sys.stdout.reconfigure(encoding="utf-8")
+question = "Comment rénover les logements anciens en France ?"
+first = {"claim": {"id": "a", "text": "En Irlande, les ménages attendent 23 mois."}, "fact": "En Irlande, un ménage modeste attend en moyenne 23 mois pour une rénovation gratuite.", "verdict": "CONFIRMED", "finding": "L’agence donne 23 mois en 2023."}
+for text in ("Offrir les travaux ne suffit pas : en Irlande, les ménages modestes attendent 23 mois leur rénovation.",
+             "En Irlande, la rénovation gratuite a coûté 24 000 euros par ménage modeste.",
+             "En France, un ménage modeste attend aussi sa rénovation.", "Les ménages modestes ne peuvent pas avancer l’argent."):
+    print(repeats(text, first, question))
+long = {**first, "claim": {"id": "z", "text": "Cette société a peu avancé."}, "fact": "En huit ans environ, la société de tiers-financement identifiée ici a suivi 72 copropriétés, sans que ce nombre dise combien ont voté."}
+print(repeats("Ces 72 copropriétés ont été suivies sans avance de tous les frais : elles ne jugent pas notre voie.", long, question))
+reading = types.SimpleNamespace(names={"c1": "b", "c2": "c"}, debate={"question": question}, settled=lambda: [first])
+check = lambda claim, fact, **more: {"claim": claim, "fact": fact, "verdict": "not_found", "finding": "Rien ne le dit.", **more}
+kept = checks([check("c1", "En Irlande, l’attente d’un ménage modeste pour une rénovation gratuite est de 23 mois."), check("c1", "Une copropriété sur dix a voté des travaux."),
+  check("c1", "Une autre chose du même texte"), check("c9", "Un texte inconnu")], reading, ["b", "c"], {}, 3)
+print([v["fact"] for v in kept])
+`], { encoding: 'utf8' });
+	expect(said).toMatch(/^True\nFalse\nFalse\nFalse\nTrue\n/);
+	expect(said).toContain('écarté (déjà vérifié : le premier verdict reste) En Irlande');
+	expect(said).toContain('écarté (une seule vérification par texte, la première est gardée) Une autre chose');
+	expect(said).toContain('écarté (texte qui n’était pas à vérifier, c9) Un texte inconnu');
+	expect(said).toContain("['Une copropriété sur dix a voté des travaux.']");
+	expect(said).not.toContain('incompréhensible');
 });

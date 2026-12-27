@@ -41,6 +41,7 @@ elenchi/
 ├── scripts/seed_natural_debate.py  the same debate as raw posts through extraction + review, with a report
 ├── scripts/seed_heated_debate.py   capitalism vs. collective ownership, with incivility on both sides and its moderation
 ├── scripts/agents.py          agents debate in turn, for and against an answer or in several camps, through Claude Code (command given by the page of the debate; log in logs/agents)
+├── scripts/pdf_text.py        the text of a PDF, for the agent that checks facts online (standard library only)
 ├── scripts/compare.py         what comes back in two debates between agents (run by agents.py when its key was made for that)
 ├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher)
 ├── .run/                       shared GoLand/WebStorm run configurations · go.work at the root

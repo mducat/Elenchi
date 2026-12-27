@@ -8,18 +8,21 @@ whose turn it is; this script then wakes that agent with the debate as it stands
 nothing is spent, between two turns. An agent gets an outline of the debate with what waits for its
 answer, and reads the branches it chooses with two tools that this script serves to it (`--read`, over
 MCP). It has no others. Before some turns, one more agent that takes no side looks up online the real cases that
-the others cite: it only has a search and a reader of pages, and what it finds is kept with the page that it opened. What the script shows, and what each agent received, read and answered, is kept
-in `logs/agents`, one file for each exchange. With a key made to compare two debates,
+the others cite: it only has a search and a reader of pages, and what it finds is kept with the page that it opened. The PDF
+that this reader cannot read, `pdf_text.py` reads for it. What the script shows, and what each agent received, read and
+answered, is kept in `logs/agents`, one file for each exchange. With a key made to compare two debates,
 `compare.py` does it instead. Standard library only.
 """
 import argparse
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -45,7 +48,10 @@ FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears
 START = 3  # of them at first, so that one that is missing can join
 ISSUES = 8  # points at stake between camps
 CHECKED = 3  # facts looked up at once, at most, and how many more depends on the settings of the debate
+KEPT = 3  # one check out of that many is kept for the end of the debate, when what matters most is known
 STEPS = 14  # that the agent who looks them up can take: a search or a page each
+DOCUMENT = 20_000_000  # bytes of a PDF that is read for this agent, whose tools do not read any
+PASSAGES, PASSAGE = 4, 1200  # what it is shown of such documents for each fact: how many passages, and their characters
 ORIGIN = 6000  # characters of the larger debate, that the agents of a sub-question have before their eyes
 SETTLED_THERE = 12  # points granted in the larger debate, that the agents of a sub-question are told
 PAUSE = 5  # seconds between two looks at whether a person has written
@@ -380,21 +386,43 @@ predictions, and what nobody disputes. None is a good answer.
 For each, search online, then open the page that settles it: rather a public body, a statistical office, a study or a reference
 work than a blog or an opinion. {steps} searches and pages in all, at most. Check the place, the date, the figures, the order of
 events and what the claim says came of it. Then give a verdict:
-- "confirmed": a page that you opened says it.
+- "confirmed": a page that you opened says all of it.
+- "partly": a page that you opened says one part of it and nothing settles another part that matters here, such as what came of it or
+  what caused it. "finding" says which part is shown, then which one is not. Never "confirmed" when you had to add "but" or "however".
 - "contradicted": a page that you opened shows that it is wrong on something that matters here: a date, a direction, an order of
   magnitude, what came of it. Not for a detail or a rounding that changes nothing.
 - "not_found": nothing that you opened settles it. This says nothing against the claim: never use "contradicted" because
   you found nothing, nor because the page only words it otherwise. When sources disagree, it is "not_found" too, and you say so.
+You cannot read a PDF: what your tool says of one is worth nothing. When a PDF should settle a fact, open it once, all the same, then give
+"not_found" with its address in "url": its text will be shown to you afterwards.
 Never rely on your memory for a verdict: it is what the page says that counts.
 
 Answer with this JSON only, with "fact" and "finding" in the language "{language}":
-{{"checks": [{{"claim": "<id, like c3>", "fact": "<what the claim says happened, in one sentence>", "verdict": "confirmed", "contradicted" or "not_found",
+{{"checks": [{{"claim": "<id, like c3>", "fact": "<what the claim says happened, in one sentence>", "verdict": "confirmed", "partly", "contradicted" or "not_found",
   "finding": "<what the page says, with its date or its figures, or what is missing, in one or two sentences>",
   "url": "<the page that you opened>" or null, "source": "<who publishes it and its title>" or null}}]}}"""
+CHECK_AGAIN = """You looked up online some facts that were cited in a debate, and opened PDF documents that your tools do not read. A program took the
+passages below out of them: those that share the most words with each fact. The words can be out of order where there was a table.
+What you found so far:
+{found}
+<documents>
+{passages}
+</documents>
+Give your checks again, with the same "claim", in the light of these passages only and of what you found on other pages. The verdicts:
+- "confirmed": one page or document says all of it. "partly": it says one part, and nothing settles another part that matters here:
+  "finding" says which part is shown, then which one is not.
+- "contradicted": it shows that the claim is wrong on something that matters here, not on a detail or a rounding.
+- "not_found": nothing there settles it, which says nothing against the claim. A document may well say it elsewhere: tell that only passages were read.
+In "finding", give the page of the document that you rely on. Never rely on your memory. If the passages change nothing to a check, give it as it was.
+
+Answer with this JSON only, with "fact" and "finding" in the language "{language}":
+{{"checks": [{{"claim": "<id, like c3>", "fact": "<what the claim says happened, in one sentence>", "verdict": "confirmed", "partly", "contradicted" or "not_found",
+  "finding": "<one or two sentences>", "url": "<the address of the page or document>" or null, "source": "<who publishes it and its title>" or null}}]}}"""
 
 FACTS = """
 Under "Facts checked online" is what a checker who takes no side found about real cases that were cited, with its page. It can be
-wrong. "Contradicted" means that a page says otherwise, "not found" that nothing was found, which proves nothing against the claim.
+wrong. "Contradicted" means that a page says otherwise, "partly" that a page shows only the part that is told, "not found" that nothing was found, which
+proves nothing against the claim.
 {owed}Never cite again as true what was contradicted. When what another side holds rests on a fact that was contradicted, you can object to it with what was found."""
 OWED = """Those marked "answer it" are about your own claims: answer each in "facts". Either the check is right, "accepts" is true, and "text" says in
 one sentence what is left of your point without this fact, or that you give it up; or it is wrong, "accepts" is false, and "text"
@@ -402,7 +430,7 @@ says in one sentence what exactly the checker misread. To give up a false exampl
 FACTS_FIELD = """, "facts": [{"check": "<id of a check, like f1>", "accepts": true or false, "text": "<one sentence>"}]"""
 FACTS_MODERATOR = """
 Under "Facts checked online" is what a checker who takes no side found about real cases that were cited. It can be wrong, and "not found"
-proves nothing against a claim. Never hold as established a fact that was contradicted, unless its side showed why the check is wrong: when a
+proves nothing against a claim. "Partly" means that only the part that is told was shown: do not hold the rest as established. Never hold as established a fact that was contradicted, unless its side showed why the check is wrong: when a
 point rests on it, say so, with what was found, and whether its side had a turn to answer."""
 
 HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre"),
@@ -545,7 +573,7 @@ def whole(value, most):
     return text[:ends[-1]] if ends else text[:most - 1].rsplit(" ", 1)[0] + "…"
 
 
-VERDICTS = {"CONFIRMED": "confirmé", "CONTRADICTED": "contredit", "NOT_FOUND": "pas trouvé"}
+VERDICTS = {"CONFIRMED": "confirmé", "PARTLY": "confirmé en partie", "CONTRADICTED": "contredit", "NOT_FOUND": "pas trouvé"}
 GIVES = {"case": "Real cases given:", "obstacle": "Obstacles named, each by who defends the measure:"}
 
 
@@ -1223,9 +1251,52 @@ def checks(found, reading, asked, opened, most):
     return out[:most]
 
 
+def passages(documents, facts):
+    """What documents say that comes closest to each fact, with the pages: they are too long to be read whole. Each document is
+    a list of pages, and each fact a text."""
+    def words(text):  # their first letters, so that a word is found in the plural, and figures without their spaces
+        text = re.sub(r"(?<=\d)[\s.,](?=\d{3}(?!\d))", "", plain(text))
+        return {w[:6] for w in re.findall(r"[^\W\d_]{4,}|\d+", text)}
+
+    blocks = []
+    for url, pages in documents.items():
+        for n, page in enumerate(pages, 1):
+            text = ""
+            for line in page.split("\n") + [None]:
+                if text and (line is None or len(text) + len(line) > PASSAGE):
+                    blocks.append((url, n, text, words(text)))
+                    text = ""
+                text += (line or "")[:PASSAGE] + "\n"
+    chosen = set()
+    for fact in facts:
+        worth = {w: math.log(1 + len(blocks) / n) * (2 if w.isdigit() else 1) for w in words(fact) if (n := sum(w in b[3] for b in blocks))}
+        scores = {n: sum(worth.get(w, 0) for w in b[3]) for n, b in enumerate(blocks)}
+        chosen |= set(sorted((n for n in scores if scores[n] > 0), key=lambda n: -scores[n])[:PASSAGES])
+    return "\n\n".join(f"[{blocks[n][0]}, page {blocks[n][1]}]\n{blocks[n][2].strip()}" for n in sorted(chosen))
+
+
+def read_again(agent, found, documents, reading, language):
+    """Has the checks that rest on documents, or that found nothing, made again with what these documents say."""
+    found = [c for c in found if isinstance(c, dict)] if isinstance(found, list) else []
+    again = [c for c in found if str(c.get("verdict")).upper() == "NOT_FOUND" or same_page(str(c.get("url"))) in map(same_page, documents)]
+    claims = [reading.claims.get(reading.names.get(str(c.get("claim"))), {}).get("text", "") for c in again]
+    text = passages(documents, [f"{claim} {c.get('fact')} {c.get('finding')}" for claim, c in zip(claims, again)])
+    if not text:
+        return found
+    say(f"   (relit {len(again)} vérification{'s' if len(again) > 1 else ''} avec le texte des PDF)")
+    out = agent.answer(CHECK_AGAIN.format(language=language, passages=text, found="\n".join(
+        f"- About {c.get('claim')}: “{claim}”\n  {json.dumps(c, ensure_ascii=False)}" for claim, c in zip(claims, again))), system=CHECKER)
+    asked = {str(c.get("claim")) for c in again}
+    better = {str(c["claim"]): c for c in out.get("checks") or [] if isinstance(c, dict) and str(c.get("claim")) in asked} if isinstance(out.get("checks"), list) else {}
+    return [better.get(str(c.get("claim")), c) for c in found]
+
+
 def check(elenchi, agent, exchange, debate):
     """Has the real cases that were just cited looked up online. Gives the exchange after it."""
-    most, turn = min(CHECKED, exchange.get("may_check", 0)), exchange["next"]
+    turn, left = exchange["next"], exchange.get("may_check", 0)
+    if not (turn["closing"] or turn["last"]):  # some are kept for what the debate comes to in the end
+        left -= (left + len(exchange.get("checks") or [])) // KEPT
+    most = min(CHECKED, left)
     if most < 1 or exchange.get("checked_before", 0) >= turn["number"]:
         return exchange
     reading = Reading(debate, exchange, agent.given)
@@ -1234,12 +1305,13 @@ def check(elenchi, agent, exchange, debate):
         return exchange
     say(f"Vérification en ligne, avant le tour {turn['number']}", title=True)
     try:
-        out, opened = agent.look_up(CHECK.format(question=debate["question"], language=debate["language"], most=most, steps=STEPS - 2,
+        out, opened, documents = agent.look_up(CHECK.format(question=debate["question"], language=debate["language"], most=most, steps=STEPS - 2,
                                                  claims="\n".join(f"- {reading.ids[c]}: {reading.claims[c]['text']}" for c in claims)))
+        found = read_again(agent, out.get("checks"), documents, reading, debate["language"]) if documents else out.get("checks")
     except Stop as e:  # the debate goes on without it, and these claims are read next time
         say(f"   (pas de vérification cette fois : {e})")
         return exchange
-    found = checks(out.get("checks"), reading, claims, opened, most)
+    found = checks(found, reading, claims, opened, most)
     code, after = elenchi.call("POST", "/exchange/checks", {"before": turn["number"], "checks": found})
     if code >= 400:
         say(f"   refusé ({after.get('code', code)})")
@@ -1417,10 +1489,10 @@ class Agent:
         if not self.program:
             raise Stop(f"« {program} » est introuvable. Installez Claude Code, ou donnez son chemin avec --claude.")
 
-    def ask(self, prompt, reading):
+    def ask(self, prompt, reading, system=None):
         """Gives a prompt to Claude, and a debate to read with tools, if any."""
         # In an empty folder, without other tools nor settings: the instructions of a project are not for it.
-        args = [self.program, "-p", "--system-prompt", self.system, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+        args = [self.program, "-p", "--system-prompt", system or self.system, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--no-session-persistence", "--output-format", "json"] + (["--model", self.model] if self.model else [])
         LOG.quote("Reçu", prompt)
         with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as kept:
@@ -1468,23 +1540,80 @@ class Agent:
         self.new, self.again, self.written = self.new + new, self.again + again, self.written + written
         return said
 
+    @staticmethod
+    def follow(args, prompt, folder, each):
+        """Like run, with each line given as soon as it comes."""
+        with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors, subprocess.Popen(
+                args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, encoding="utf-8", errors="replace", cwd=folder) as p:
+            late = threading.Event()
+            timer = threading.Timer(600, lambda: (late.set(), p.kill()))
+            timer.start()
+            try:
+                try:
+                    p.stdin.write(prompt)
+                    p.stdin.close()
+                except OSError:  # it stopped before it read: what it says tells why
+                    pass
+                for line in p.stdout:
+                    each(line)
+                p.wait()
+            except BaseException:
+                p.kill()
+                raise
+            finally:
+                timer.cancel()
+            if late.is_set():
+                raise Stop("Claude n’a pas répondu en dix minutes.")
+            errors.seek(0)
+            return subprocess.CompletedProcess(args, p.returncode, "", errors.read())
+
+    @staticmethod
+    def saved(text):
+        """The PDF that the tool of Claude could not read and left in its own folder, which it empties when it ends. A page can
+        write such a line too: nothing else than what this tool leaves is opened."""
+        found = re.search(r"\[Binary content \(application/pdf\b[^)\n]*\) also saved to ([^\n]+)\]\s*$", text)
+        folder, name = re.split(r"[\\/]", found[1])[-2:] if found and re.search(r"[\\/]", found[1]) else ("", "")
+        if folder != "tool-results" or not re.fullmatch(r"webfetch-[\w-]+\.pdf", name):
+            return None
+        try:
+            with open(found[1], "rb") as f:
+                data = f.read(DOCUMENT + 1)
+        except OSError:
+            return None
+        return data if len(data) <= DOCUMENT and data.startswith(b"%PDF-") else None
+
+    @staticmethod
+    def pages(data):
+        """The text of each page of a PDF, read apart: the file comes from anybody. [] when it has none to read."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "document.pdf")
+            with open(path, "wb") as f:
+                f.write(data)
+            reader = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pdf_text.py")
+            try:
+                p = subprocess.run([sys.executable, "-I", reader, path], capture_output=True, cwd=folder, timeout=60)
+                out = json.loads(p.stdout) if not p.returncode else []
+            except (subprocess.TimeoutExpired, ValueError):
+                return []
+        return out if any(len(page) > 20 for page in out) else []
+
     def look_up(self, prompt):
         """Has Claude check facts online. It can only search and read pages: no file, no command, nothing of the machine. Gives
-        what it answers and the pages that it opened, from what its tools gave and not from what it says."""
+        what it answers, the pages that it opened, from what its tools gave and not from what it says, and the text of the PDF
+        among them, which it could not read."""
         args = [self.program, "-p", "--system-prompt", CHECKER, "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch",
                 "--disallowedTools", "WebFetch(domain:localhost),WebFetch(domain:127.0.0.1)", "--strict-mcp-config", "--setting-sources", "", "--max-turns", str(STEPS),
                 "--no-session-persistence", "--output-format", "stream-json", "--verbose"] + (["--model", self.model] if self.model else [])
         LOG.quote("Reçu", prompt)
-        with tempfile.TemporaryDirectory() as empty:
-            p = self.run(args, prompt, empty)
-        asked, opened, out = {}, set(), None
-        for line in p.stdout.split("\n"):  # and not where a web page breaks its lines
+        asked, opened, files, ends = {}, set(), {}, []
+
+        def each(line):
             try:
                 event = json.loads(line)
             except ValueError:
-                continue
+                return
             if event.get("type") == "result":
-                out = event
+                ends.append(event)
             message = event.get("message") if isinstance(event.get("message"), dict) else {}
             for part in message.get("content") if isinstance(message.get("content"), list) else []:
                 if part.get("type") == "tool_use":
@@ -1494,15 +1623,32 @@ class Agent:
                     got = event.get("tool_use_result") if isinstance(event.get("tool_use_result"), dict) else {}
                     done = not part.get("is_error") and (got.get("code") or 200) < 300
                     LOG.write(f"{'A lu' if done else 'N’a pas pu lire'} : {name} {json.dumps(given, ensure_ascii=False)}")
-                    if name == "WebFetch" and done:
-                        opened |= {same_page(str(u)) for u in (given.get("url"), got.get("url")) if u}
+                    if name != "WebFetch" or not done:
+                        continue
+                    urls = [str(u) for u in (given.get("url"), got.get("url")) if u]
+                    said = part.get("content")
+                    said = said if isinstance(said, str) else "\n".join(str(x.get("text", "")) for x in said or [] if isinstance(x, dict))
+                    if "[Binary content (application/pdf" in said[-1000:]:
+                        files[urls[0]] = self.saved(said), urls
+                    else:
+                        opened.update(map(same_page, urls))
+
+        with tempfile.TemporaryDirectory() as empty:
+            p = self.follow(args, prompt, empty, each)
+        out, documents = ends[-1] if ends else None, {}
         if out and out.get("subtype") == "error_max_turns":
             raise Stop("trop de recherches sans réponse")
-        return read_json(self.result(p, out)) or {}, opened
+        answer = read_json(self.result(p, out)) or {}
+        for url, (data, urls) in files.items():  # what the tool said of them counts for nothing: it did not read them
+            if text := self.pages(data) if data else []:
+                documents[url] = text
+                opened.update(map(same_page, urls))
+            say(f"   {f'PDF lu, {len(text)} pages' if text else 'PDF illisible'} : {url}")
+        return answer, opened, documents
 
-    def answer(self, prompt, reading=None):
+    def answer(self, prompt, reading=None, system=None):
         for _ in range(2):
-            out = read_json(self.ask(prompt, reading))
+            out = read_json(self.ask(prompt, reading, system))
             if out is not None:
                 return out
         say("   (réponse illisible deux fois : tour passé)")

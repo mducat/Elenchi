@@ -142,6 +142,7 @@ SELECT x.* FROM (
   UNION ALL SELECT 'STANCE', i.debate_id, s.reason, t.created_at FROM llm_turn t JOIN llm_issue i ON i.exchange_id = t.exchange_id
     JOIN llm_stance s ON s.issue_id = i.id AND s.camp = t.camp AND s.turn = t.number WHERE t.author_id = sqlc.arg('author') AND s.reason IS NOT NULL
   UNION ALL SELECT 'FACT', a.debate_id, a.text, a.created_at FROM fact_check_answer a WHERE sqlc.arg('author') IN (a.user_id, a.author_id)
+  UNION ALL SELECT 'IDEA', i.id, i.definition, i.defined_at FROM idea i WHERE i.defined_by = sqlc.arg('author') AND i.definition <> ''
 ) x
 ORDER BY x.written_at;
 

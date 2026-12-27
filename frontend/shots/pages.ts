@@ -37,6 +37,7 @@ const PAGES: [name: string, who: Who, path: (s: Scene) => string][] = [
 	['discover', 'visitor', () => '/discover'],
 	['search', 'visitor', () => '/search?q=tramway'],
 	['search-nothing', 'visitor', () => '/search?q=xylophone'],
+	['ideas', 'lea', () => '/ideas'],
 	['dictionary', 'visitor', () => '/dictionary'],
 	['groups', 'lea', () => '/groups'],
 	['groups-empty', 'newcomer', () => '/groups'],

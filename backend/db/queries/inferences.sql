@@ -8,6 +8,12 @@ RETURNING *;
 INSERT INTO inference_premise (inference_id, statement_id, premise_role, ordinal)
 VALUES ($1, $2, $3, $4);
 
+-- name: DropAssumption :exec
+-- The claim stays in the debate, and who wrote it in llm_proposal. It is named by any version of its statement.
+DELETE FROM inference_premise p USING statement s, statement named
+WHERE p.inference_id = sqlc.arg('inference_id') AND p.premise_role = 'ASSUMPTION' AND s.id = p.statement_id
+  AND named.id = sqlc.arg('statement_id') AND named.canonical_id = s.canonical_id;
+
 -- name: SetPremiseScheme :execrows
 -- The premise is named by any version of its statement. Null: the scheme of its argument.
 UPDATE inference_premise p SET scheme = sqlc.narg('scheme')

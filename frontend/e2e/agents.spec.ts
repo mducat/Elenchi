@@ -457,7 +457,7 @@ said["again"], said["done"] = at_turn(9, did).brief()[0], at_turn(9, {now.asking
 end = at_turn(9, did, last=True, **moderator)
 said["to sum up"], said["how"] = end.brief()[0], agents.instructions(end, False)
 said["unjudged"] = agents.summary({"conclusion": "So."}, end)
-said["judged"] = agents.summary({"conclusion": "So.", "requests": [{"id": "a1", "met": False}, {"id": "a2", "met": True}]}, end)
+said["judged"] = agents.summary({"conclusion": "So.", "requests": [{"id": "a1", "met": False}, {"id": "a2", "met": "partly"}]}, end)
 sys.stderr.write(json.dumps(said))
 `;
 
@@ -473,9 +473,9 @@ test('what the moderator asked and nobody did is told again, then to the readers
 	expect(said.again).toContain('Asked of you, and not done yet:\n- a1: Give a real case'); // it wrote something new since, about something else
 	expect(said.done).not.toContain('Asked of you');
 	expect(said['to sum up']).toContain('- a1: Give a real case [A, turn 6: not done]');
-	expect(said.how).toContain('"requests": [{"id": "<id, like a1>", "met": true or false}]');
+	expect(said.how).toContain('"requests": [{"id": "<id, like a1>", "met": true, false or "partly"}]');
 	expect(said.unjudged).toMatch(/Demandé par le modérateur, sans réponse\n– A\s:\sGive a real case\n– B\s:\sAnswer this$/);
-	expect(said.judged).toMatch(/Demandé par le modérateur, sans réponse\n– A\s:\sGive a real case$/);
+	expect(said.judged).toMatch(/Demandé par le modérateur, avec une réponse qu’il juge incomplète\n– B\s:\sAnswer this\n\nDemandé par le modérateur, sans réponse\n– A\s:\sGive a real case$/);
 });
 
 // An agent has the reasons of the others and the page of a fact once: in its next turns, it reads what counts for them.

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -179,5 +180,121 @@ func TestAssumptionsAndExclusions(t *testing.T) {
 	r := support().Relations
 	if len(r) != 1 || !r[0].Exclusive || r[0].Reason != "One cannot do both" || r[0].Model != "Model X" {
 		t.Errorf("relations = %+v", r)
+	}
+}
+
+// Worded again, a reason says what it then takes for granted: the former assumption goes, unless an objection waits on it. What was
+// found online of a claim is told with the answers, and changes no state.
+func TestAssumptionsFollowTheirReason(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	const answer = "Cities should close to cars"
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Follow", "question": "Should cities close to cars?", "kind": "DELIBERATION",
+		"participants": "MODELS", "answers": []string{answer}}), 201, &d)
+	debate, model := "/api/v1/debates/"+d.ID, "/api/v1/llm/debates/"+d.ID
+	var made struct{ Secret string }
+	call(t, h, ana, "POST", debate+"/exchanges", `{"model":"Model X","max_turns":20}`, 201, &made)
+	key := made.Secret
+	type debateView struct {
+		Claims     []struct{ ID, Text string }
+		Arguments  []struct{ Premises, Assumes []string }
+		Objections []struct {
+			ID   string
+			From string `json:"from_claim"`
+		}
+	}
+	read := func() (v debateView, texts map[string]string) {
+		t.Helper()
+		asModel(t, h, key, "GET", model, "", 200, &v)
+		texts = map[string]string{}
+		for _, c := range v.Claims {
+			texts[c.Text] = c.ID
+		}
+		return v, texts
+	}
+	say := func(m map[string]any) {
+		t.Helper()
+		asModel(t, h, key, "POST", model+"/proposals", js(m), 201, nil)
+	}
+	objection := func(text string) string {
+		t.Helper()
+		v, texts := read()
+		for _, o := range v.Objections {
+			if o.From == texts[text] {
+				return o.ID
+			}
+		}
+		t.Fatalf("no objection says %q", text)
+		return ""
+	}
+	turn := 0
+	to := func(role string) { // on to the next turn of that side
+		t.Helper()
+		var x struct{ Next struct{ Role string } }
+		for first := true; first || x.Next.Role != role; first = false {
+			turn++
+			asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", fmt.Sprintf(`{"number":%d}`, turn), 200, nil)
+			asModel(t, h, key, "GET", "/api/v1/llm/exchange", "", 200, &x)
+		}
+	}
+	// round has the other side object to a claim, then its author answer by a step.
+	n := 0
+	round := func(claim string, step map[string]any) {
+		t.Helper()
+		n++
+		to("AGAINST")
+		_, texts := read()
+		say(map[string]any{"kind": "OBJECTION", "target": texts[claim], "text": fmt.Sprintf("Objection number %d", n)})
+		to("FOR")
+		say(map[string]any{"kind": "REPLY", "target": objection(fmt.Sprintf("Objection number %d", n)), "text": fmt.Sprintf("Answer number %d", n), "step": step})
+	}
+	assumes := func(want ...string) {
+		t.Helper()
+		v, texts := read()
+		var ids []string
+		for _, w := range want {
+			ids = append(ids, texts[w])
+		}
+		if got := v.Arguments[0].Assumes; !slices.Equal(got, ids) {
+			t.Errorf("it assumes %v, want %v (%v)", got, want, ids)
+		}
+	}
+	to("FOR")
+	say(map[string]any{"kind": "REASON", "target": func() string { _, x := read(); return x[answer] }(), "text": "Banks would lend", "assumes": "Owners can borrow"})
+	round("Banks would lend", map[string]any{"thesis": "The state would lend"})
+	assumes("Owners can borrow") // it did not say
+	round("The state would lend", map[string]any{"thesis": "A tax would pay", "assumes": "Owners accept the tax"})
+	assumes("Owners accept the tax")
+	if _, texts := read(); texts["Owners can borrow"] != "" {
+		t.Error("what nothing needs any more is still in the debate")
+	}
+
+	// Objected to, it stays until it is answered. What was looked up stays in the debate, to be read.
+	asModel(t, h, key, "POST", "/api/v1/llm/exchange/checks", js(map[string]any{"before": turn + 1, "checks": []map[string]string{{"claim": func() string { _, x := read(); return x["Owners accept the tax"] }(),
+		"fact": "Owners accepted a tax", "verdict": "CONTRADICTED", "finding": "They voted against it", "url": "https://example.org/tax", "source": "A page"}}}), 200, nil)
+	var support struct {
+		Answers []struct{ Standing string }
+		Checks  []struct {
+			Verdict string
+			Claim   struct{ Text string }
+		}
+	}
+	call(t, h, ana, "GET", debate+"/support", "", 200, &support)
+	if len(support.Checks) != 1 || support.Checks[0].Claim.Text != "Owners accept the tax" || support.Answers[0].Standing != "ACCEPTED" {
+		t.Errorf("support = %+v", support)
+	}
+	to("AGAINST")
+	_, texts := read()
+	say(map[string]any{"kind": "OBJECTION", "target": texts["Owners accept the tax"], "text": "They would refuse"})
+	say(map[string]any{"kind": "OBJECTION", "target": texts["A tax would pay"], "text": "It would not suffice"})
+	to("FOR")
+	say(map[string]any{"kind": "REPLY", "target": objection("It would not suffice"), "text": "It would for the poorest", "step": map[string]any{"thesis": "A tax would pay for the poorest", "assumes": ""}})
+	assumes("Owners accept the tax")
+	say(map[string]any{"kind": "REPLY", "target": objection("They would refuse"), "text": "Not a small one", "step": map[string]any{}})
+	round("A tax would pay for the poorest", map[string]any{"thesis": "A tax would pay for some", "assumes": ""})
+	assumes()
+	if _, texts := read(); texts["Owners accept the tax"] == "" {
+		t.Error("what was objected to and looked up left the debate")
 	}
 }

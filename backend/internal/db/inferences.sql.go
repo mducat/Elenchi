@@ -93,6 +93,23 @@ func (q *Queries) CreateInference(ctx context.Context, arg CreateInferenceParams
 	return i, err
 }
 
+const dropAssumption = `-- name: DropAssumption :exec
+DELETE FROM inference_premise p USING statement s, statement named
+WHERE p.inference_id = $1 AND p.premise_role = 'ASSUMPTION' AND s.id = p.statement_id
+  AND named.id = $2 AND named.canonical_id = s.canonical_id
+`
+
+type DropAssumptionParams struct {
+	InferenceID uuid.UUID `json:"inference_id"`
+	StatementID uuid.UUID `json:"statement_id"`
+}
+
+// The claim stays in the debate, and who wrote it in llm_proposal. It is named by any version of its statement.
+func (q *Queries) DropAssumption(ctx context.Context, arg DropAssumptionParams) error {
+	_, err := q.db.Exec(ctx, dropAssumption, arg.InferenceID, arg.StatementID)
+	return err
+}
+
 const getInference = `-- name: GetInference :one
 SELECT id, debate_id, scheme, scheme_version, qualifier, warrant_id, conclusion_id, created_by, assistant_trace, review_status, reviewed_by, version, created_at, withdrawn_at, contribution_id FROM inference WHERE id = $1
 `

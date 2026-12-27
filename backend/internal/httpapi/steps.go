@@ -91,16 +91,16 @@ func stepOn(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snap
 	return thesis, nil
 }
 
-// addStep records that a claim just published answers an objection to a thesis, and words the thesis again if asked.
-func addStep(ctx context.Context, q *db.Queries, d db.Debate, thesis string, objection uuid.UUID, words db.Statement, step api.LLMStepCreate, actor uuid.UUID) error {
+// addStep records that a claim just published answers an objection to a thesis, and words the thesis again if asked. It gives the thesis as it is now.
+func addStep(ctx context.Context, q *db.Queries, d db.Debate, thesis string, objection uuid.UUID, words db.Statement, step api.LLMStepCreate, actor uuid.UUID) (db.Statement, error) {
 	st, err := q.GetStatement(ctx, uuid.MustParse(thesis))
 	if err != nil {
-		return err
+		return st, err
 	}
 	if step.Thesis != nil {
 		if text := strings.Join(strings.Fields(*step.Thesis), " "); len([]rune(text)) >= minProposal && text != st.Text {
 			if st, err = revise(ctx, q, st, actor, "", func(p *db.CreateStatementParams) { p.Text = text }); err != nil {
-				return err
+				return st, err
 			}
 		}
 	}
@@ -108,7 +108,7 @@ func addStep(ctx context.Context, q *db.Queries, d db.Debate, thesis string, obj
 	if step.Granted != nil {
 		granted = strings.TrimSpace(*step.Granted)
 	}
-	return q.AddStep(ctx, db.AddStepParams{ID: uuid.New(), DebateID: d.ID, StatementID: st.CanonicalID.UUID, ConflictID: objection,
+	return st, q.AddStep(ctx, db.AddStepParams{ID: uuid.New(), DebateID: d.ID, StatementID: st.CanonicalID.UUID, ConflictID: objection,
 		WordsID: words.CanonicalID.UUID, VersionID: st.ID, Granted: pg.Text(granted), CreatedBy: actor})
 }
 

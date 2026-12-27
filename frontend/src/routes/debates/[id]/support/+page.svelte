@@ -71,7 +71,12 @@
 
 	const STATE = { ACCEPTED: 'support.holds', REJECTED: 'support.falls', UNDECIDED: 'support.undecided', UNARGUED: 'support.unargued' } as const;
 	const tone = (claim: string) => (refuted.includes(claim) ? 'REJECTED' : claim === now!.statement_id ? now!.standing : claims.get(claim)!.status);
-	const word = (claim: string) => t(refuted.includes(claim) ? 'support.refuted' : STATE[tone(claim)]);
+	// What was found online changes no state, but a claim that a page contradicts is not said to hold without a word.
+	const checksOf = (claim: string) => written!.checks.filter((c) => c.claim.id === claim);
+	const doubted = (claim: string) => tone(claim) === 'ACCEPTED' && checksOf(claim).some((c) => c.verdict === 'CONTRADICTED' && !c.said);
+	const doubts = $derived(now && written ? now.claims.filter((c) => c.id !== now.statement_id && doubted(c.id)).length : 0);
+	const look = (claim: string) => (doubted(claim) ? 'DOUBTED' : tone(claim));
+	const word = (claim: string) => t(refuted.includes(claim) ? 'support.refuted' : doubted(claim) ? 'support.doubted' : STATE[tone(claim)]);
 
 	/** What the answer hangs on, or what the refutations did to it. */
 	const verdict = $derived.by(() => {
@@ -96,6 +101,7 @@
 		if (!claim || !now) return '';
 		if (refuted.includes(selected)) return t('support.whyRefuted');
 		if (claim.status === 'UNDECIDED') return t('support.whyUndecided');
+		if (doubted(selected)) return t('support.whyDoubted');
 		const to = now.links.filter((l) => l.to === selected);
 		const objections = to.filter((l) => l.kind === 'OBJECTION');
 		if (claim.status === 'REJECTED')
@@ -114,7 +120,7 @@
 {#snippet branch(n: SupportNode, depth: number)}
 	<li class={n.role}>
 		<div class="node">
-			<button class="claim {tone(n.claim.id)}" class:ringed={ringed.has(n.claim.id)} aria-pressed={selected === n.claim.id} onclick={() => (picked = n.claim.id)}>
+			<button class="claim {look(n.claim.id)}" class:ringed={ringed.has(n.claim.id)} aria-pressed={selected === n.claim.id} onclick={() => (picked = n.claim.id)}>
 				<span class="text">{n.claim.text}</span>
 				<strong>{t(`support.role.${n.role}`)}{t('support.colon')}{word(n.claim.id)}</strong>
 				{#if n.needs}<small>{t('support.needs', { n: n.needs })}</small>{/if}
@@ -142,6 +148,7 @@
 			</nav>
 		{:else}<h2 class="only">{before.claims[0].text}</h2>{/if}
 		<p class="verdict" role="status"><strong class="tag {now.standing}">{word(now.statement_id)}</strong><span>{verdict}</span></p>
+		{#if doubts}<p class="doubts">{t('support.doubts', { n: doubts })}</p>{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 		{#if now.links.length}
@@ -152,10 +159,17 @@
 					<p class="legend">{t('support.legend')}</p>
 				</section>
 				<section class="card side" aria-label={t('support.selected')}>
-					<span class="tag {tone(selected)}">{word(selected)}</span>
+					<span class="tag {look(selected)}">{word(selected)}</span>
 					{#if refuted.length}<p class="fate" aria-hidden="true">{verdict}</p>{/if}
 					<p class="full">{claims.get(selected)!.text}</p>
 					{#if why}<p class="why">{why}</p>{/if}
+					{#each checksOf(selected) as c (c.id)}
+						<div class="check">
+							<p><a href={`/debates/${id}?tab=overview#fact-${c.id}`}>{t(`facts.mark.${c.verdict}`)}</a>{#if c.said}{' '}{t('facts.reworded')}{/if}</p>
+							<p>{c.finding}{#if c.url}{' '}<a href={c.url} target="_blank" rel="noopener noreferrer nofollow">{c.source || new URL(c.url).hostname}</a>{/if}</p>
+							{#each c.answers as a, i (i)}<p>{t(a.accepts ? 'facts.accepts' : 'facts.contests', { x: !a.side ? (a.by ?? t('facts.somebody')) : a.side === 'FOR' || a.side === 'AGAINST' ? t(`agents.side.${a.side}`) : a.side })} {a.text}</p>{/each}
+						</div>
+					{/each}
 					{#if partners.length && !refuted.includes(selected)}
 						<p class="why">{t('support.together')}</p>
 						<ul class="partners">{#each partners as p (p)}<li><button onclick={() => (picked = p)}>{claims.get(p)!.text}</button></li>{/each}</ul>
@@ -218,6 +232,7 @@
 	.tag::first-letter { text-transform: uppercase; }
 	.tag.REJECTED { color: var(--attack); background: var(--surface); box-shadow: inset 0 0 0 2px var(--attack); }
 	.tag.UNDECIDED { background: var(--claim-2); }
+	.tag.DOUBTED { color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 2px var(--field); }
 	.tag.UNARGUED { color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--field); }
 
 	.work { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
@@ -242,6 +257,7 @@
 	.claim small { display: block; }
 	.claim.UNDECIDED { background: var(--claim-2); }
 	.claim.UNARGUED { color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--field); }
+	.claim.DOUBTED { color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 2px var(--field); }
 	.claim.REJECTED { color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 2px var(--attack); }
 	.claim.REJECTED strong { color: var(--attack); }
 	.claim.ringed { outline: 3px solid var(--ring); outline-offset: 2px; }
@@ -254,6 +270,9 @@
 	.full { margin: 12px 0; font-size: 1.1rem; line-height: 1.45; overflow-wrap: anywhere; }
 	.fate { display: none; margin: 10px 0 0; font-weight: 700; } /* where the verdict is out of sight */
 	.why { margin: 0 0 12px; color: var(--ink-3); }
+	.doubts { margin: -8px 0 20px; font-weight: 600; }
+	.check { margin: 0 0 14px; padding-left: 12px; border-left: 3px solid var(--field); font-size: .95rem; overflow-wrap: anywhere; }
+	.check p { margin: 0 0 6px; }
 	.partners { display: grid; gap: 6px; margin: -4px 0 12px; }
 	.partners button { padding: 0; border: none; background: none; font-size: 1rem; line-height: 1.35; text-align: left; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 	.try { width: 100%; min-height: 44px; margin-bottom: 8px; border: 2px solid var(--ink); background: transparent; font-size: 1rem; font-weight: 700; }

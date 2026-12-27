@@ -4588,6 +4588,12 @@ components:
       properties:
         thesis: {type: string, minLength: 3, maxLength: 500, description: 'What the thesis says from there on, when the objection has you limit it or make it clearer'}
         granted: {type: string, minLength: 3, maxLength: 500, description: 'What the objection is right about'}
+        assumes:
+          type: string
+          maxLength: 500
+          description: |
+            With `thesis`, when the thesis is a reason: what it takes for granted from there on, instead of what it did, or nothing if
+            empty. Left out, nothing changes. What an objection still waits on stays.
     LLMStep:
       type: object
       required: [thesis, objection, words]
@@ -5647,8 +5653,12 @@ components:
         state: {$ref: '#/components/schemas/MoveState'}
     DebateSupport:
       type: object
-      required: [answers, relations, open_questions, awaiting_review]
+      required: [answers, relations, checks, open_questions, awaiting_review]
       properties:
+        checks:
+          type: array
+          description: What was found online about these claims, oldest first. No status is worked out from it
+          items: {$ref: '#/components/schemas/FactCheck'}
         relations:
           type: array
           description: What moderators said of two of these answers. Nothing checks it, and no status is worked out from it

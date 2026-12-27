@@ -22,9 +22,9 @@ type OwnChoices struct {
 type Effect string
 
 const (
-	Fells  Effect = "FELLS"
-	Limits Effect = "LIMITS"
-	Unsure Effect = "UNSURE"
+	OwnFells  Effect = "FELLS"
+	OwnLimits Effect = "LIMITS"
+	OwnUnsure Effect = "UNSURE"
 )
 
 // OwnState is what an argument or an objection is worth to a person.
@@ -234,7 +234,7 @@ func (o *ownReader) claim(c string, within []string) OwnState {
 		return OwnAgreed
 	}
 	for _, m := range o.replies {
-		if m.To == c && m.Of == "" && o.Effects[m.ID] == Fells && o.all(m.Claims, append(within, c)) == OwnAgreed {
+		if m.To == c && m.Of == "" && o.Effects[m.ID] == OwnFells && o.all(m.Claims, append(within, c)) == OwnAgreed {
 			return OwnRefused
 		}
 	}
@@ -257,7 +257,7 @@ func (o *ownReader) all(claims, within []string) OwnState {
 // reason tells whether the person agrees with an argument: with its claims, and with where it goes.
 func (o *ownReader) reason(m OwnMove) OwnState {
 	for _, r := range o.replies {
-		if r.Of == m.ID && o.Effects[r.ID] == Fells && o.all(r.Claims, nil) == OwnAgreed {
+		if r.Of == m.ID && o.Effects[r.ID] == OwnFells && o.all(r.Claims, nil) == OwnAgreed {
 			return OwnRefused
 		}
 	}
@@ -275,9 +275,9 @@ func (o *ownReader) fate(a OwnAnswer) Fate {
 	limited, open := false, false
 	for _, m := range a.Objections {
 		switch m = o.told(m); {
-		case m.Effect == Fells:
+		case m.Effect == OwnFells:
 			return SetAside
-		case m.Effect == Limits:
+		case m.Effect == OwnLimits:
 			limited = true
 		case m.State != OwnRefused:
 			open = true

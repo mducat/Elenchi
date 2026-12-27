@@ -47,6 +47,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `acceptances.svelte.ts`, `components/AcceptButton.svelte` | What the reader accepts: claims, and arguments with their claims |
 | `components/Position.svelte` | On `/accepted`: starting points, oppositions to settle, coherent groups to name and to show |
 | `routes/debates/[id]/positions` | The groups that people show in a debate, against what the reader accepts |
+| `ObjectionTag.svelte`, `ObjectionType.svelte` | What an objection does, in a word with its effect; and, in the step-by-step reading, who said so and the reader's part in it. Nothing is shown for an objection without a type |
 | `routes/debates/[id]/support`, `supportTree.ts` | What each answer rests on, as a tree: the points that carry it, and what becomes of it if some are refuted. The server works out every state. A claim that a page found online contradicts is marked so instead of holding, without changing any state. Below it, which answers exclude each other, as the moderator says |
 | `routes/debates/[id]/own-view` | "Where do I stand?": a few questions, one at a time, then the answers that follow from what the reader said. The server picks the questions and works out the result |
 | `routes/debates/[id]/facts`, `FactWatch`, `FactNews`, `watches.ts` | Whether the facts found online still hold: those whose page changed first, with the claims and the sentences of the conclusion that use them, what would fall without them, and what somebody decides. `FactNews` says it beside the debate and its synthesis |

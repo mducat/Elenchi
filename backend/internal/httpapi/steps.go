@@ -240,7 +240,7 @@ func (s *Server) thesesOf(ctx context.Context, d db.Debate) ([]api.ThesisThread,
 		if !kept(c.Status) || from == "" || to == "" {
 			continue
 		}
-		o := api.ThesisObjection{Id: uuid.MustParse(c.ID), Claim: *claimRef(statements, from), Thesis: uuid.MustParse(made.thesis(from)), Model: models[first(from)], Person: persons[first(from)]}
+		o := api.ThesisObjection{Id: uuid.MustParse(c.ID), Claim: *claimRef(statements, from), Thesis: uuid.MustParse(made.thesis(from)), Model: models[first(from)], Person: persons[first(from)], ObjectionType: typeOrNil(c.Type)}
 		if i, ok := made.of[from]; ok {
 			n := number[i]
 			o.Step = &n
@@ -260,6 +260,11 @@ func (s *Server) thesesOf(ctx context.Context, d db.Debate) ([]api.ThesisThread,
 			continue
 		}
 		v := api.ThesisStep{Objection: o, Words: *claimRef(statements, said), Text: r.Thesis, Granted: pg.StrPtr(r.ThesisStep.Granted), Person: persons[r.ThesisStep.WordsID], CreatedAt: ts(r.ThesisStep.CreatedAt)}
+		if i := slices.IndexFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+			return kept(c.Status) && made.find(c.SourceStatementID) == said && made.find(c.TargetStatementID) == o.Thesis.String()
+		}); i >= 0 {
+			v.ReplyType = typeOrNil(snap.Conflicts[i].Type)
+		}
 		if hidden[r.ThesisStep.VersionID] {
 			v.Text = hiddenText(ctx)
 		}

@@ -3,7 +3,7 @@
 // to each other), so each point is developed once, where it is closest to the thesis; any
 // other place only refers to it.
 import { toCheck } from './reviews';
-import type { ClaimRef, Concept, Graph, GraphEdge, GraphNode, Review } from './types';
+import type { ClaimRef, Concept, Graph, GraphEdge, GraphNode, ObjectionType, ObjectionTypeSaid, Review } from './types';
 
 export interface Argument {
 	id: string;
@@ -30,6 +30,9 @@ export interface Objection {
 	/** What it objected to said then, if it was reworded since. */
 	former?: string;
 	toCheck: boolean;
+	/** What it does, and what was said of that. */
+	type?: ObjectionType;
+	types: ObjectionTypeSaid[];
 }
 
 /** How a point bears on the one above it. `opposes`: each objects to the other. `implies`: it follows from the definition above it. */
@@ -179,7 +182,7 @@ export function readDebate(graph: Graph, answers: string[] = [], asWritten = fal
 	const bear = (on: string, x: Incoming) => {
 		if (x.from !== on && !incoming.get(on)?.some((y) => y.from === x.from && y.argument?.id === x.argument?.id)) push(incoming, on, x);
 	};
-	const objection = (e: GraphEdge): Objection => ({ id: e.id.replace('x:', ''), by: e.created_by, reason: e.rationale, former: e.former, toCheck: toCheck(e) });
+	const objection = (e: GraphEdge): Objection => ({ id: e.id.replace('x:', ''), by: e.created_by, reason: e.rationale, former: e.former, toCheck: toCheck(e), type: e.objection_type, types: e.types ?? [] });
 	const ref = (id: string): ClaimRef => ({ id, text: nodes.get(id)?.label ?? '' });
 	const refused: SetAside[] = [];
 	const refuse = (x: GraphNode | GraphEdge, points: (string | undefined)[], on: string) => {

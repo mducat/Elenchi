@@ -23,6 +23,11 @@ Computes what stands in a debate. The code is deterministic and works on a
 inference concludes is a premise; confirmed duplicates are merged, also those of a claim that
 only another debate has; validated conflicts become attacks.
 
+An objection can have a type, `Conflict.Type`: `CONTRADICTION` and `DOUBT` are attacks, like an objection without a
+type, and `LIMIT` leaves its target standing. A `LIMIT` that replies to an objection still holds it off, unless that
+objection is also an answer or a premise: the objection then only counts as a limit (`MoveState` `LIMITS`). `attacks`
+is the one place that says so.
+
 The link between a claim and an answer is not stored: it is read in the inferences and
 conflicts, so a claim linked to another one follows it.
 

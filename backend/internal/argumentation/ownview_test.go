@@ -53,11 +53,11 @@ func TestOwnFates(t *testing.T) {
 		"an objection they know nothing of": {unsure, nil, Doubtful},
 		"an objection refused":              {said("health", "buses", "-shops"), nil, Follows},
 		"an objection agreed with":          {said("health", "buses", "shops"), nil, Doubtful},
-		"a limit":                           {said("health", "buses", "shops"), map[string]Effect{"c-shops": Limits}, FollowsLimits},
-		"unsure of its effect":              {said("health", "buses", "shops"), map[string]Effect{"c-shops": Unsure}, Doubtful},
-		"set aside":                         {said("health", "buses", "shops"), map[string]Effect{"c-shops": Fells}, SetAside},
-		"an effect without the objection":   {said("health", "buses", "-shops"), map[string]Effect{"c-shops": Fells}, Follows},
-		"the objection falls to a reply":    {said("health", "buses", "shops", "survey"), map[string]Effect{"c-shops": Fells, "c-survey": Fells}, Follows},
+		"a limit":                           {said("health", "buses", "shops"), map[string]Effect{"c-shops": OwnLimits}, FollowsLimits},
+		"unsure of its effect":              {said("health", "buses", "shops"), map[string]Effect{"c-shops": OwnUnsure}, Doubtful},
+		"set aside":                         {said("health", "buses", "shops"), map[string]Effect{"c-shops": OwnFells}, SetAside},
+		"an effect without the objection":   {said("health", "buses", "-shops"), map[string]Effect{"c-shops": OwnFells}, Follows},
+		"the objection falls to a reply":    {said("health", "buses", "shops", "survey"), map[string]Effect{"c-shops": OwnFells, "c-survey": OwnFells}, Follows},
 	} {
 		if got := ReadOwnView(twoAnswers(), OwnChoices{Agrees: c.agrees, Effects: c.effects}, anyClaim); got.Answers[0].Fate != c.want || got.Answers[1].Fate != StillOpen {
 			t.Errorf("%s: %v, want %s", name, fates(got), c.want)
@@ -74,7 +74,7 @@ func TestOwnQuestions(t *testing.T) {
 		v := ReadOwnView(s, in, anyClaim)
 		if v.Weigh != nil {
 			asked = append(asked, "weigh "+v.Weigh.ID)
-			in.Effects[v.Weigh.ID] = Limits
+			in.Effects[v.Weigh.ID] = OwnLimits
 			continue
 		}
 		if v.Next == nil {
@@ -90,7 +90,7 @@ func TestOwnQuestions(t *testing.T) {
 		t.Errorf("asked %q", asked)
 	}
 	v := ReadOwnView(s, in, anyClaim)
-	if want := []Fate{FollowsLimits, Follows}; !reflect.DeepEqual(fates(v), want) || v.Replies[0].Effect != Limits {
+	if want := []Fate{FollowsLimits, Follows}; !reflect.DeepEqual(fates(v), want) || v.Replies[0].Effect != OwnLimits {
 		t.Errorf("at the end: %+v", v)
 	}
 	// Without the objection, the answer still follows: it is no hinge, unlike each part of its reason.
@@ -113,7 +113,7 @@ func TestOwnUndercut(t *testing.T) {
 		t.Fatalf("an objection to the reasoning: %+v", v)
 	}
 	in.Agrees = said("health", "buses", "-fines", "air")
-	in.Effects = map[string]Effect{"c-air": Fells}
+	in.Effects = map[string]Effect{"c-air": OwnFells}
 	if v = ReadOwnView(s, in, anyClaim); v.Answers[0].Fate != Unsupported || v.Weigh != nil {
 		t.Errorf("once it fells the reasoning: %+v", v)
 	}
@@ -131,6 +131,6 @@ func TestOwnCircle(t *testing.T) {
 	s := twoAnswers()
 	s.Conflicts = append(s.Conflicts, snapshot.Conflict{ID: "c-back", Kind: "REBUT", SourceStatementID: "shops", TargetStatementID: "survey", Status: "VALIDATED"},
 		snapshot.Conflict{ID: "c-air", Kind: "REBUT", SourceStatementID: "survey", TargetStatementID: "health", Status: "VALIDATED"})
-	fells := map[string]Effect{"c-shops": Fells, "c-survey": Fells, "c-back": Fells, "c-air": Fells}
+	fells := map[string]Effect{"c-shops": OwnFells, "c-survey": OwnFells, "c-back": OwnFells, "c-air": OwnFells}
 	ReadOwnView(s, OwnChoices{Agrees: said("health", "buses", "shops", "survey"), Effects: fells}, anyClaim)
 }

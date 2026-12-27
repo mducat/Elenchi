@@ -249,14 +249,14 @@ export interface Exchange {
 /** What a person needs to speak for the side they hold. `side` and `by`: FOR, AGAINST or the name of a camp. */
 export interface PersonTurn {
 	number: number; side: string; answer?: ClaimRef; asks: { to: string; claim?: ClaimRef; text: string }[];
-	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef; concept?: string }[];
+	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef; concept?: string; objection_type?: ObjectionType }[];
 	/** `worn`: it was answered enough, and can only be granted. */
 	others: { claim: ClaimRef; by: string; concept?: string; reply?: ClaimRef; worn: boolean }[];
 	mine: ClaimRef[];
 	/** Said by this side, contradicted by a page, and not answered yet. */
 	checks: FactCheck[];
 }
-export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string }; issues?: UUID[] }
+export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string }; issues?: UUID[]; objection_type?: ObjectionType }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */
@@ -267,7 +267,7 @@ export interface SubQuestions {
 	can_open: boolean; can_update: boolean; update_turns?: number;
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
-export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean }
+export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean; objection_type?: ObjectionType }
 /** What rules notice in an argument, for the reader to check: it argues from a real case, named by `words`. */
 export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'EXAMPLE'; words: string }
 /** It now holds under a condition, or admits a limit, as these words show. */
@@ -276,7 +276,7 @@ export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 export interface Thesis {
 	id: UUID; text: string; first: string; model?: string; person: boolean; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST'; /** What that claim takes for granted. */ assumed?: boolean }[];
 	/** `text`: what the thesis says from there on. `shifts`: how it moved from its last wording, read by rules. */
-	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
+	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; /** What the reply does to the objection. */ reply_type?: ObjectionType; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
@@ -426,9 +426,15 @@ export interface GraphNode {
 	question?: number;
 }
 /** `former`: what the target said then, if it was reworded since. `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
+/** What an objection does: its target has to be given up, is not shown, or can be held with it. None: nobody said. */
+export type ObjectionType = 'CONTRADICTION' | 'DOUBT' | 'LIMIT';
+/** `TARGET`, who wrote what it aims at, disputes the type until an `ARBITER` decides. `side`: that of an agent. */
+export interface ObjectionTypeSaid { said_by: 'AUTHOR' | 'TARGET' | 'ARBITER'; type: ObjectionType; reason?: string; side?: string; by?: string; created_at: string }
 export interface GraphEdge {
 	id: string; source: string; target: string; type: string; status?: string; scheme?: string; assumed?: boolean; former?: string;
 	created_by?: UUID; rationale?: string; reviews?: Review[];
+	/** Of an objection: what it does, and what was said of that, oldest first. */
+	objection_type?: ObjectionType; types?: ObjectionTypeSaid[];
 }
 /** Two claims that the rules read as the same. `of` would stand for both. */
 export interface LikelyRepeat { claim: ClaimRef; of: ClaimRef; reasons: string[] }
@@ -498,10 +504,10 @@ export interface CrucialQuestion {
 }
 
 export interface SummarySegment { text: string; ref?: { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'CONFLICT' } }
-export interface SummaryItem { tone: 'neutral' | 'stands' | 'fails' | 'undecided' | 'agreed' | 'disputed' | 'pending' | 'missing'; segments: SummarySegment[] }
+export interface SummaryItem { tone: 'neutral' | 'stands' | 'fails' | 'undecided' | 'agreed' | 'disputed' | 'limit' | 'pending' | 'missing'; segments: SummarySegment[] }
 export interface DebateSummary {
 	question: string; headline: SummarySegment[];
-	sections: { key: 'claims' | 'agreed' | 'disputed' | 'missing'; title: string; items: SummaryItem[]; more: number }[];
+	sections: { key: 'claims' | 'agreed' | 'disputed' | 'limits' | 'missing'; title: string; items: SummaryItem[]; more: number }[];
 	counts: Record<string, number>; semantics: string; snapshot_hash: string; engine_version: string; generated_at: string; caveat: string;
 }
 
@@ -538,7 +544,7 @@ export interface IntegritySignal {
 export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[]; answers?: boolean }
 
 /** An argument for an answer, or an objection to it. A pending one waits for a review and does not count yet. */
-export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; state: 'HOLDS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED' }
+export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; /** `LIMITS`: an objection that leaves its target standing, with a limit. */ state: 'HOLDS' | 'LIMITS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED'; objection_type?: ObjectionType }
 /** A possible answer to the question of a debate. Unargued: no reviewed argument yet, nor an objection that holds. */
 export interface DebateAnswer {
 	statement_id: UUID; text: string; kind: StatementKind; author?: string; standing: 'UNARGUED' | 'ACCEPTED' | 'REJECTED' | 'UNDECIDED';
@@ -552,7 +558,7 @@ export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClai
 /** A claim that an answer rests on, or the answer. `status`: whether it stands. */
 export interface SupportClaim { id: UUID; text: string; status: 'ACCEPTED' | 'REJECTED' | 'UNDECIDED' }
 /** A reviewed link. The premises of one argument share its id. `UNDERCUT`: disputes the reasoning that starts from the claim. */
-export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean }
+export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean; /** It leaves its target standing, with a limit. */ limits?: boolean; objection_type?: ObjectionType }
 /** What an answer rests on, itself first. `pivots`: the claims, alone or by two, that change its fate if refuted; `searched`: every group up to that size was tried. */
 export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; claims: SupportClaim[]; links: SupportLink[]; pivots: UUID[][]; searched: number }
 /** What a moderator said of two answers: whether they can both be right. Nothing checks it. */
@@ -630,7 +636,7 @@ export type AnswerStanding = DebateAnswer['standing'];
 export interface SynthesisPoint { claim: UUID; threads?: SynthesisThread[]; elsewhere?: boolean }
 /** One thing said of a claim. A reply answers a question asked about the reasoning, and a conceded question grants its point. */
 export interface SynthesisThread {
-	kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'CONCEDED'; id: UUID; state: AnswerMove['state'];
+	kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'CONCEDED'; id: UUID; state: AnswerMove['state']; objection_type?: ObjectionType;
 	nature?: 'EMPIRICAL' | 'INFERENTIAL' | 'AXIOLOGICAL' | 'DEFINITIONAL'; points?: SynthesisPoint[];
 	/** What is said of how an argument concludes. */
 	reasoning?: SynthesisThread[];

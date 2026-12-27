@@ -18,6 +18,8 @@
 	import ContributionEditor from './ContributionEditor.svelte';
 	import Elsewhere from './Elsewhere.svelte';
 	import LinkElsewhere from './LinkElsewhere.svelte';
+	import ObjectionTag from './ObjectionTag.svelte';
+	import ObjectionType from './ObjectionType.svelte';
 	import PointDot from './PointDot.svelte';
 	import ReviseClaim from './ReviseClaim.svelte';
 	import SameClaim from './SameClaim.svelte';
@@ -355,6 +357,9 @@
 								</div>
 							{/if}
 							{#if p.objection?.reason}<p class="why">{t('steps.why', { x: p.objection.reason })}</p>{/if}
+							{#if p.objection && (p.objection.type || p.objection.types.length || writer.handle)}
+								{#key p.objection.id}<ObjectionType objection={p.objection} target={p.link === 'undercuts' ? p.argument?.by : p.parent?.by} reply={!!p.parent && isObjection(p.parent)} {onchange} />{/key}
+							{/if}
 							{#if former(p)}<p class="why">{t('reword.answeredTo', { x: former(p)! })}</p>{/if}
 							{#if p.asked}<details class="why"><summary>{t('reword.before')}</summary>{questions.find((q) => q.number === p.asked)?.text}</details>{/if}
 							{#if session.handle}<div class="accept"><AcceptButton kind="statements" id={p.id} first={p.first} /></div>{/if}
@@ -428,6 +433,7 @@
 							<button class="next" style={tint(lookOf(p))} onclick={() => go(p, true)}>
 								<PointDot type={lookOf(p)} square={isObjection(p)} read={read.has(p.id)} />
 								<span>
+									{#if p.objection?.type}<ObjectionTag type={p.objection.type} />{' '}{/if}
 									{#if p.link !== 'supports' || p.assumed}<strong class="verb">{t(p.assumed ? 'steps.assumed' : `steps.${p.link!}`)}</strong>{/if}
 									{p.text}
 									{#if p.pending && !g.argument?.pending}<span class="pending">{t('map.awaitingReview')}</span>{/if}

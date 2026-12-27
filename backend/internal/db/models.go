@@ -1901,6 +1901,17 @@ type Notification struct {
 	ReadAt      pgtype.Timestamptz `json:"read_at"`
 }
 
+type ObjectionType struct {
+	ID         uuid.UUID          `json:"id"`
+	ConflictID uuid.UUID          `json:"conflict_id"`
+	SaidBy     string             `json:"said_by"`
+	Type       string             `json:"type"`
+	Reason     pgtype.Text        `json:"reason"`
+	Side       pgtype.Text        `json:"side"`
+	CreatedBy  uuid.NullUUID      `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type Occurrence struct {
 	ID             uuid.UUID          `json:"id"`
 	ContributionID uuid.UUID          `json:"contribution_id"`

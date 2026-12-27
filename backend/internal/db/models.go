@@ -1207,6 +1207,18 @@ type ClaimSetMember struct {
 	StatementID uuid.UUID `json:"statement_id"`
 }
 
+type ComparisonMatch struct {
+	ComparisonID uuid.UUID   `json:"comparison_id"`
+	Number       int32       `json:"number"`
+	Kind         string      `json:"kind"`
+	Name         pgtype.Text `json:"name"`
+	InFirst      []uuid.UUID `json:"in_first"`
+	InSecond     []uuid.UUID `json:"in_second"`
+	Relation     pgtype.Text `json:"relation"`
+	Note         pgtype.Text `json:"note"`
+	Judged       pgtype.Bool `json:"judged"`
+}
+
 type ConceptMeaning struct {
 	ConceptID   uuid.UUID          `json:"concept_id"`
 	StatementID uuid.UUID          `json:"statement_id"`
@@ -1332,6 +1344,20 @@ type DebateAnswer struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type DebateComparison struct {
+	ID          uuid.UUID          `json:"id"`
+	FirstID     uuid.UUID          `json:"first_id"`
+	SecondID    uuid.UUID          `json:"second_id"`
+	KeyID       uuid.UUID          `json:"key_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	EndedAt     pgtype.Timestamptz `json:"ended_at"`
+	EndReason   pgtype.Text        `json:"end_reason"`
+	ConnectorID uuid.NullUUID      `json:"connector_id"`
+	RunState    pgtype.Text        `json:"run_state"`
+	RunAskedAt  pgtype.Timestamptz `json:"run_asked_at"`
+	Halted      pgtype.Text        `json:"halted"`
+}
+
 type DebateConcept struct {
 	ID        uuid.UUID          `json:"id"`
 	DebateID  uuid.UUID          `json:"debate_id"`
@@ -1418,6 +1444,7 @@ type FactCheckAnswer struct {
 	Accepts   bool               `json:"accepts"`
 	Text      string             `json:"text"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	AuthorID  uuid.NullUUID      `json:"author_id"`
 }
 
 type GraphProjection struct {
@@ -1584,11 +1611,20 @@ type LlmProposal struct {
 	Role        pgtype.Text        `json:"role"`
 	Concept     pgtype.Text        `json:"concept"`
 	Camp        pgtype.Text        `json:"camp"`
+	AuthorID    uuid.NullUUID      `json:"author_id"`
 }
 
 type LlmProposalRefusal struct {
 	ProposalID uuid.UUID `json:"proposal_id"`
 	UserID     uuid.UUID `json:"user_id"`
+}
+
+type LlmSeat struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	DebateID   uuid.UUID          `json:"debate_id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Side       pgtype.Text        `json:"side"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type LlmStance struct {
@@ -1613,6 +1649,8 @@ type LlmTurn struct {
 	Camp       pgtype.Text        `json:"camp"`
 	GrantedAs  []uuid.UUID        `json:"granted_as"`
 	Asks       json.RawMessage    `json:"asks"`
+	NotOpened  pgtype.Text        `json:"not_opened"`
+	AuthorID   uuid.NullUUID      `json:"author_id"`
 }
 
 type ModerationAction struct {

@@ -34,7 +34,7 @@ type steps struct {
 func stepsOf(ctx context.Context, q *db.Queries, debate uuid.UUID, snap *snapshot.Snapshot) (steps, error) {
 	s := steps{of: map[string]int{}, find: argumentation.Finder(snap), now: map[uuid.UUID]string{}}
 	var err error
-	if s.rows, err = q.ListSteps(ctx, debate); err != nil || len(s.rows) == 0 {
+	if s.rows, err = q.ListSteps(ctx, debate); err != nil {
 		return s, err
 	}
 	for _, st := range snap.Statements {
@@ -117,15 +117,27 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 	if err != nil {
 		return nil, err
 	}
-	out := api.ListTheses200JSONResponse{}
+	if rows, err := s.Store.Q.ListSteps(ctx, d.ID); err != nil || len(rows) == 0 {
+		return api.ListTheses200JSONResponse{}, err
+	}
+	out, err := s.thesesOf(ctx, d)
+	if !slices.ContainsFunc(out, func(x api.ThesisThread) bool { return len(x.Steps) > 0 }) {
+		out = nil
+	}
+	return append(api.ListTheses200JSONResponse{}, out...), err
+}
+
+// thesesOf reads the threads of a debate, oldest first, even while none has a step.
+func (s *Server) thesesOf(ctx context.Context, d db.Debate) ([]api.ThesisThread, error) {
+	out := []api.ThesisThread{}
 	snap, err := store.LoadSnapshot(ctx, s.Store.Q, d.ID)
 	if err != nil {
 		return nil, err
 	}
 	s.maskSnapshot(ctx, s.Store.Q, snap)
 	made, err := stepsOf(ctx, s.Store.Q, d.ID, snap)
-	if err != nil || len(made.rows) == 0 {
-		return out, err
+	if err != nil {
+		return nil, err
 	}
 	concepts, err := conceptsOf(ctx, s.Store.Q, d.ID, snap)
 	if err != nil {
@@ -155,6 +167,10 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 	if err != nil {
 		return nil, err
 	}
+	persons, err := personClaims(ctx, s.Store.Q, firsts)
+	if err != nil {
+		return nil, err
+	}
 	dates, err := s.Store.Q.ListClaimDates(ctx, firsts)
 	if err != nil {
 		return nil, err
@@ -178,7 +194,7 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 			continue
 		}
 		at[claim] = len(out)
-		out = append(out, api.ThesisThread{Id: uuid.MustParse(claim), Text: statements[claim].Text, First: atFirst[first(claim)], Model: models[first(claim)],
+		out = append(out, api.ThesisThread{Id: uuid.MustParse(claim), Text: statements[claim].Text, First: atFirst[first(claim)], Model: models[first(claim)], Person: persons[first(claim)],
 			About: []api.ThesisAbout{}, Steps: []api.ThesisStep{}, Objections: []api.ThesisObjection{}, CreatedAt: ts(c.CreatedAt)})
 	}
 	about := func(claim, to string, side api.Side) {
@@ -218,7 +234,7 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 		if !kept(c.Status) || from == "" || to == "" {
 			continue
 		}
-		o := api.ThesisObjection{Id: uuid.MustParse(c.ID), Claim: *claimRef(statements, from), Thesis: uuid.MustParse(made.thesis(from)), Model: models[first(from)]}
+		o := api.ThesisObjection{Id: uuid.MustParse(c.ID), Claim: *claimRef(statements, from), Thesis: uuid.MustParse(made.thesis(from)), Model: models[first(from)], Person: persons[first(from)]}
 		if i, ok := made.of[from]; ok {
 			n := number[i]
 			o.Step = &n
@@ -237,7 +253,7 @@ func (s *Server) ListTheses(ctx context.Context, req api.ListThesesRequestObject
 		if !ok || !there || said == "" {
 			continue
 		}
-		v := api.ThesisStep{Objection: o, Words: *claimRef(statements, said), Text: r.Thesis, Granted: pg.StrPtr(r.ThesisStep.Granted), CreatedAt: ts(r.ThesisStep.CreatedAt)}
+		v := api.ThesisStep{Objection: o, Words: *claimRef(statements, said), Text: r.Thesis, Granted: pg.StrPtr(r.ThesisStep.Granted), Person: persons[r.ThesisStep.WordsID], CreatedAt: ts(r.ThesisStep.CreatedAt)}
 		if hidden[r.ThesisStep.VersionID] {
 			v.Text = hiddenText(ctx)
 		}

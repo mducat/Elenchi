@@ -17,6 +17,7 @@ import (
 	"elenchi/internal/auth"
 	"elenchi/internal/db"
 	"elenchi/internal/i18n"
+	"elenchi/internal/notify"
 	"elenchi/internal/pg"
 	"elenchi/internal/snapshot"
 	"elenchi/internal/store"
@@ -199,7 +200,16 @@ func turnOf(ctx context.Context, q *db.Queries, key db.LlmKey, d db.Debate) (*tu
 		return nil, err
 	}
 	sides := sidesOf(x, camps)
+	seats, err := seatsOf(ctx, q, x)
+	if err != nil {
+		return nil, err
+	}
 	next := turnAfter(x, turns, sides, debateSettings(d).Defining)
+	held, err := waitedFor(ctx, q, x, next, len(turns), seats)
+	if err != nil {
+		return nil, err
+	}
+	next.Person = held != nil
 	written, err := q.CountWrittenSinceTurn(ctx, db.CountWrittenSinceTurnParams{KeyID: key.ID, ExchangeID: x.ID, Role: string(next.Role)})
 	return &turn{x, next, turns, camps, sides, silent(turns, len(sides)), int(written)}, err
 }
@@ -209,7 +219,7 @@ func (t *turn) may(kind api.LLMGapKind, target uuid.NullUUID, snap *snapshot.Sna
 	if t == nil {
 		return nil
 	}
-	if t.written >= maxPerTurn {
+	if t.written >= maxPerTurn && !t.next.Person { // a person sends their whole turn at once, whatever an agent began
 		return errConflict("turn_full", "enough was written in this turn: end it")
 	}
 	about := target.Valid && target.UUID.String() == answerOf(t.exchange, snap)
@@ -340,6 +350,10 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
+	seats, err := q.ListDebateSeats(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
 	issues, err := issuesOf(ctx, q, d.ID)
 	if err != nil {
 		return nil, err
@@ -362,7 +376,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			OpensQuestions: &x.OpensQuestions, Turns: []api.LLMTurn{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			OpensQuestions: &x.OpensQuestions, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
 			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked)}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
@@ -389,12 +403,16 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 				if err != nil {
 					return nil, err
 				}
-				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), Directions: t.Directions, Asks: asks, Granted: granted, CreatedAt: ts(t.CreatedAt)})
+				v.Turns = append(v.Turns, api.LLMTurn{Number: int(t.Number), Role: api.LLMRole(t.Role), Camp: pg.StrPtr(t.Camp), Written: int(t.Written), Note: pg.StrPtr(t.Note), NotOpened: pg.StrPtr(t.NotOpened), Directions: t.Directions, Asks: asks, Granted: granted, Person: t.AuthorID.Valid, CreatedAt: ts(t.CreatedAt)})
 			}
 		}
 		theirs := slices.DeleteFunc(slices.Clone(camps), func(c db.LlmCamp) bool { return c.ExchangeID != x.ID })
 		for _, c := range theirs {
 			v.Camps = append(v.Camps, toCamp(c, snap))
+		}
+		held := slices.DeleteFunc(slices.Clone(seats), func(h db.ListDebateSeatsRow) bool { return h.ExchangeID != x.ID })
+		for _, h := range held {
+			v.Seats = append(v.Seats, api.LLMSeat{Side: pg.StrPtr(h.Side), By: &h.Handle})
 		}
 		if signedIn && r.UserID == u.ID && !x.EndedAt.Valid {
 			setRun(&v, r)
@@ -419,10 +437,13 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			v.EndReason = &reason
 		} else {
 			next := turnAfter(x, his, sidesOf(x, theirs), debateSettings(d).Defining)
+			next.Person = holder(next, len(his), held) != nil
 			v.Next, v.CanStop = &next, mayRun
 			if err := setAside(ctx, q, d, x, &v); err != nil {
 				return nil, err
 			}
+			next.Person = next.Person && v.Aside == nil
+			v.CanDefend = mayRun && !d.ConcludedAt.Valid && modelsOnly(d) && v.Led == nil // agents answer what a moderator asks by itself
 		}
 		out = append(out, v)
 	}
@@ -451,6 +472,15 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 	if model == "" {
 		return nil, errBadRequest("name_required", "name the model")
 	}
+	between := req.Body.Camps != nil && *req.Body.Camps // each camp has its own answer
+	held := pgtype.Text{}                               // the side that the caller holds; none until the camps are named
+	if req.Body.Defend != nil {
+		if role := *req.Body.Defend; role == api.RoleModerator || (role == api.RoleCamp) != between {
+			return nil, errBadRequest("not_a_side", "hold FOR or AGAINST or, between camps, CAMP")
+		} else if !between {
+			held = pg.Text(string(role))
+		}
+	}
 	secret := llmKeyPrefix + auth.RandomToken()
 	var out api.StartExchange201JSONResponse
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
@@ -474,7 +504,6 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 		if err != nil {
 			return err
 		}
-		between := req.Body.Camps != nil && *req.Body.Camps // each camp has its own answer
 		answers, answer := argumentation.AnswerIDs(snap), uuid.NullUUID{}
 		chosen := ""
 		if len(answers) > 0 {
@@ -493,8 +522,14 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 			return err
 		}
 		opens := req.Body.OpensQuestions != nil && *req.Body.OpensQuestions && !d.ParentID.Valid
-		if _, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens}); err != nil {
+		x, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens})
+		if err != nil {
 			return err
+		}
+		if req.Body.Defend != nil {
+			if err := q.TakeSeat(ctx, db.TakeSeatParams{ExchangeID: x.ID, DebateID: d.ID, UserID: u.ID, Side: held}); err != nil {
+				return err
+			}
 		}
 		all, err := s.exchangesOf(ctx, q, d)
 		if err != nil {
@@ -507,6 +542,24 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 		return nil, err
 	}
 	return out, nil
+}
+
+// stopExchanges stops the exchange in progress in a debate: only the latest one goes on. The one that waited for it does then.
+func stopExchanges(ctx context.Context, q *db.Queries, d db.Debate) error {
+	rows, err := q.ListExchanges(ctx, d.ID)
+	if err != nil {
+		return err
+	}
+	led := false
+	if d.ParentID.Valid && len(rows) > 0 && !rows[0].LlmExchange.EndedAt.Valid {
+		if led, err = q.WaitsFor(ctx, rows[0].LlmExchange.ID); err != nil {
+			return err
+		}
+	}
+	if err := q.StopDebateExchanges(ctx, d.ID); err != nil || !led {
+		return err
+	}
+	return goOn(ctx, q, d, uuid.NullUUID{})
 }
 
 func (s *Server) StopExchange(ctx context.Context, req api.StopExchangeRequestObject) (api.StopExchangeResponseObject, error) {
@@ -529,7 +582,7 @@ func (s *Server) StopExchange(ctx context.Context, req api.StopExchangeRequestOb
 		if !all[at].CanStop {
 			return nil, errForbidden("cannot_stop", "only whoever started this exchange or runs the debate can stop it")
 		}
-		if err := s.Store.Q.StopDebateExchanges(ctx, d.ID); err != nil { // only the latest one goes on
+		if err := s.Store.InTx(ctx, func(q *db.Queries) error { return stopExchanges(ctx, q, d) }); err != nil {
 			return nil, err
 		}
 	}
@@ -587,131 +640,15 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 			return err
 		}
 		if req.Body.Number != t.next.Number {
-			return errConflict("turn_over", "this is not the turn in progress")
+			return errTurnOver()
 		}
 		if x.Aside != nil {
 			return errConflict("waits", "the exchange waits for a sub-question: take it aside first")
 		}
-		moderates := t.next.Role == api.RoleModerator
-		note, done := pgtype.Text{}, moderates && req.Body.Done != nil && *req.Body.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
-		if (moderates || t.exchange.UpdatesAfter.Valid) && req.Body.Note != nil {
-			note = pg.Text(strings.TrimSpace(*req.Body.Note))
+		if t.next.Person {
+			return errHeld()
 		}
-		if moderates && t.next.Last && req.Body.Questions != nil {
-			if err := proposeSubQuestions(ctx, q, d, *req.Body.Questions); err != nil {
-				return err
-			}
-		}
-		directions := []string{}
-		if moderates && req.Body.Directions != nil {
-			directions = *req.Body.Directions
-		}
-		asks := json.RawMessage("[]")
-		if moderates && !t.next.Last && req.Body.Asks != nil && len(*req.Body.Asks) > 0 {
-			snap, err := store.LoadSnapshot(ctx, q, d.ID)
-			if err != nil {
-				return err
-			}
-			if asks, err = storedAsks(*req.Body.Asks, t.sides, snap); err != nil {
-				return err
-			}
-		}
-		granted, grantedAs := []uuid.UUID{}, []uuid.UUID{} // the first version of each claim, and what it says now
-		if !moderates && req.Body.Granted != nil {
-			snap, err := store.LoadSnapshot(ctx, q, d.ID)
-			if err != nil {
-				return err
-			}
-			for _, id := range *req.Body.Granted {
-				if st, ok := snap.StatementByID()[id.String()]; ok { // what it wrote is known by the first version
-					id = uuid.MustParse(st.CanonicalID)
-				}
-				if !slices.Contains(granted, id) {
-					as := id
-					if now := claimNow(pg.UUID(id), snap); now != "" {
-						as = uuid.MustParse(now)
-					}
-					granted, grantedAs = append(granted, id), append(grantedAs, as)
-				}
-			}
-			theirs, err := q.CountWrittenByOthers(ctx, db.CountWrittenByOthersParams{KeyID: key.ID, Role: string(t.next.Role), Camp: t.camp(), Claims: granted})
-			if err != nil {
-				return err
-			}
-			if int(theirs) != len(granted) {
-				return errBadRequest("not_theirs", "a side only grants what another wrote")
-			}
-		}
-		if !moderates && req.Body.Facts != nil {
-			if err := answerChecks(ctx, q, d, t, *req.Body.Facts); err != nil {
-				return err
-			}
-		}
-		if moderates && req.Body.Wordings != nil {
-			snap, err := store.LoadSnapshot(ctx, q, d.ID)
-			if err != nil {
-				return err
-			}
-			for _, w := range *req.Body.Wordings {
-				if err := proposeWording(ctx, q, d, snap, w, key.UserID, pg.UUID(t.exchange.ID)); err != nil {
-					return err
-				}
-			}
-		}
-		if t.exchange.Camps {
-			switch {
-			case moderates && !t.next.Last:
-				if req.Body.Camps != nil {
-					if err := s.nameCamps(ctx, q, d, key, t, *req.Body.Camps); err != nil {
-						return err
-					}
-				}
-				if req.Body.Issues != nil {
-					if err := raiseIssues(ctx, q, d, t, *req.Body.Issues); err != nil {
-						return err
-					}
-				}
-			case !moderates && req.Body.Stances != nil:
-				if err := takeStances(ctx, q, d, t, *req.Body.Stances); err != nil {
-					return err
-				}
-			}
-		}
-		over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
-			Role: string(t.next.Role), Camp: t.camp(), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
-		if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
-			Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks}); err != nil {
-			return err
-		}
-		if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {
-			if _, err := startArguing(ctx, q, d, key.UserID); err != nil {
-				return err
-			}
-		}
-		nothing := moderates && !t.exchange.StatementID.Valid // it found nothing to argue about
-		if t.exchange.Camps {
-			nothing = len(t.turns) == 0 && (req.Body.Camps == nil || len(*req.Body.Camps) < minCamps)
-		}
-		if req.Body.Opens != nil && x.MayOpen != nil && *x.MayOpen {
-			opened, err := s.openAside(ctx, q, d, key, x, *req.Body.Opens)
-			if opened || err != nil { // it goes on, also if the moderator meant to end it
-				return err
-			}
-		}
-		reason := api.ExchangeDone
-		switch {
-		case t.next.Last && !t.silent && !t.exchange.ClosedBy.Valid:
-			reason = api.ExchangeLimit
-		case t.next.Last, nothing:
-		case done:
-			return q.CloseExchange(ctx, db.CloseExchangeParams{ID: t.exchange.ID, ClosedBy: pg.Int4(t.next.Number)})
-		default:
-			return nil
-		}
-		if _, err = q.EndExchange(ctx, db.EndExchangeParams{ID: t.exchange.ID, EndReason: pg.Text(string(reason))}); err != nil || x.Led == nil {
-			return err
-		}
-		return q.CountSubQuestions(ctx, []uuid.UUID{d.ID}) // the one that waits for it takes it up
+		return s.endTurn(ctx, q, d, key, x, t, *req.Body, uuid.NullUUID{})
 	})
 	if err != nil {
 		return nil, err
@@ -720,4 +657,164 @@ func (s *Server) EndTurn(ctx context.Context, req api.EndTurnRequestObject) (api
 		return nil, err
 	}
 	return api.EndTurn200JSONResponse(x), nil
+}
+
+// endTurn ends the turn in progress, by an agent or by the person who holds its side, and tells who comes next if it is a person.
+func (s *Server) endTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {
+	if err := s.recordTurn(ctx, q, d, key, x, t, b, by); err != nil {
+		return err
+	}
+	if x.Led != nil {
+		return goOn(ctx, q, d, by)
+	}
+	return passOn(ctx, q, d, by, nil)
+}
+
+// passOn settles where the exchange in progress in a debate runs, and tells the person whose turn it is, if it is one's,
+// unless the same turn waited for them before.
+func passOn(ctx context.Context, q *db.Queries, d db.Debate, by uuid.NullUUID, before *db.ListDebateSeatsRow) error {
+	to, err := settleRun(ctx, q, d)
+	if err != nil || to == nil || before != nil && before.UserID == to.UserID {
+		return err
+	}
+	return notify.Send(ctx, q, notify.Notification{To: pg.UUID(to.UserID), Type: notify.YourTurn, DebateID: d.ID, SubjectType: "debate", SubjectID: d.ID, Actor: by})
+}
+
+// goOn does the same in the larger debate, once the sub-question that it waited for is over.
+func goOn(ctx context.Context, q *db.Queries, d db.Debate, by uuid.NullUUID) error {
+	if _, err := q.AsideOf(ctx, d.ParentID.UUID); !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	larger, err := q.GetDebate(ctx, d.ParentID.UUID)
+	if err != nil {
+		return err
+	}
+	return passOn(ctx, q, larger, by, nil)
+}
+
+func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {
+	moderates := t.next.Role == api.RoleModerator
+	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
+	if (moderates || t.exchange.UpdatesAfter.Valid) && b.Note != nil {
+		note = pg.Text(strings.TrimSpace(*b.Note))
+	}
+	if moderates && t.next.Last && b.Questions != nil {
+		if err := proposeSubQuestions(ctx, q, d, *b.Questions); err != nil {
+			return err
+		}
+	}
+	directions := []string{}
+	if moderates && b.Directions != nil {
+		directions = *b.Directions
+	}
+	asks := json.RawMessage("[]")
+	if moderates && !t.next.Last && b.Asks != nil && len(*b.Asks) > 0 {
+		snap, err := store.LoadSnapshot(ctx, q, d.ID)
+		if err != nil {
+			return err
+		}
+		if asks, err = storedAsks(*b.Asks, t.sides, snap); err != nil {
+			return err
+		}
+	}
+	granted, grantedAs := []uuid.UUID{}, []uuid.UUID{} // the first version of each claim, and what it says now
+	if !moderates && b.Granted != nil {
+		snap, err := store.LoadSnapshot(ctx, q, d.ID)
+		if err != nil {
+			return err
+		}
+		for _, id := range *b.Granted {
+			if st, ok := snap.StatementByID()[id.String()]; ok { // what it wrote is known by the first version
+				id = uuid.MustParse(st.CanonicalID)
+			}
+			if !slices.Contains(granted, id) {
+				as := id
+				if now := claimNow(pg.UUID(id), snap); now != "" {
+					as = uuid.MustParse(now)
+				}
+				granted, grantedAs = append(granted, id), append(grantedAs, as)
+			}
+		}
+		theirs, err := q.CountWrittenByOthers(ctx, db.CountWrittenByOthersParams{KeyID: key.ID, Role: string(t.next.Role), Camp: t.camp(), Claims: granted})
+		if err != nil {
+			return err
+		}
+		if int(theirs) != len(granted) {
+			return errBadRequest("not_theirs", "a side only grants what another wrote")
+		}
+	}
+	if !moderates && b.Facts != nil {
+		if err := answerChecks(ctx, q, d, t, *b.Facts, by); err != nil {
+			return err
+		}
+	}
+	if moderates && b.Wordings != nil {
+		snap, err := store.LoadSnapshot(ctx, q, d.ID)
+		if err != nil {
+			return err
+		}
+		for _, w := range *b.Wordings {
+			if err := proposeWording(ctx, q, d, snap, w, key.UserID, pg.UUID(t.exchange.ID)); err != nil {
+				return err
+			}
+		}
+	}
+	if t.exchange.Camps {
+		switch {
+		case moderates && !t.next.Last:
+			if b.Camps != nil {
+				if err := s.nameCamps(ctx, q, d, key, t, *b.Camps); err != nil {
+					return err
+				}
+			}
+			if b.Issues != nil {
+				if err := raiseIssues(ctx, q, d, t, *b.Issues); err != nil {
+					return err
+				}
+			}
+		case !moderates && b.Stances != nil:
+			if err := takeStances(ctx, q, d, t, *b.Stances); err != nil {
+				return err
+			}
+		}
+	}
+	notOpened := pgtype.Text{}
+	if x.MayOpen != nil && *x.MayOpen && b.Opens == nil && b.NotOpened != nil {
+		notOpened = pg.Text(strings.TrimSpace(*b.NotOpened))
+	}
+	over := db.LlmTurn{ExchangeID: t.exchange.ID, DebateID: d.ID, Number: int32(t.next.Number),
+		Role: string(t.next.Role), Camp: t.camp(), Written: int32(t.written), Note: note, Defining: t.next.Phase == api.PhaseDefine}
+	if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
+		Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks, AuthorID: by, NotOpened: notOpened}); err != nil {
+		return err
+	}
+	if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {
+		if _, err := startArguing(ctx, q, d, key.UserID); err != nil {
+			return err
+		}
+	}
+	nothing := moderates && !t.exchange.StatementID.Valid // it found nothing to argue about
+	if t.exchange.Camps {
+		nothing = len(t.turns) == 0 && (b.Camps == nil || len(*b.Camps) < minCamps)
+	}
+	if b.Opens != nil && x.MayOpen != nil && *x.MayOpen {
+		opened, err := s.openAside(ctx, q, d, key, x, *b.Opens)
+		if opened || err != nil { // it goes on, also if the moderator meant to end it
+			return err
+		}
+	}
+	reason := api.ExchangeDone
+	switch {
+	case t.next.Last && !t.silent && !t.exchange.ClosedBy.Valid:
+		reason = api.ExchangeLimit
+	case t.next.Last, nothing:
+	case done:
+		return q.CloseExchange(ctx, db.CloseExchangeParams{ID: t.exchange.ID, ClosedBy: pg.Int4(t.next.Number)})
+	default:
+		return nil
+	}
+	if _, err := q.EndExchange(ctx, db.EndExchangeParams{ID: t.exchange.ID, EndReason: pg.Text(string(reason))}); err != nil || x.Led == nil {
+		return err
+	}
+	return q.CountSubQuestions(ctx, []uuid.UUID{d.ID}) // the one that waits for it takes it up
 }

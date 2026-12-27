@@ -35,6 +35,9 @@
 		return same ? paint({ model: `(${same})` }) : '--camp: var(--rule)';
 	};
 	const some = $derived(subs.opened.length + subs.proposed.length > 0);
+	/** The moderator could open one during the debate, and did not. */
+	const none = $derived(!!latest?.ended_at && !!latest.opens_questions && !subs.opened.some((s) => s.by_moderator));
+	const reason = $derived(latest?.turns.findLast((x) => x.not_opened)?.not_opened);
 	const mayOpen = $derived(subs.can_open && session.stale !== 'api');
 
 	async function act(work: () => Promise<unknown>) {
@@ -70,13 +73,14 @@
 	const dismiss = (id: string) => act(() => api.dismissSubQuestion(debateId, id));
 </script>
 
-{#if some || (subs.can_open && latest)}
+{#if some || none || (subs.can_open && latest)}
 <section aria-labelledby="subs-h">
 	<div>
 		<h2 id="subs-h">{t('subs.title')}</h2>
 		<p class="muted">{t('subs.hint')}</p>
 	</div>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
+	{#if none}<p>{t('subs.notOpened')}{#if reason}{' '}{t('subs.notOpenedWhy', { x: reason })}{/if}</p>{/if}
 	{#if !some && latest}<p>{t(latest.next ? 'subs.soon' : 'subs.none')}</p>{/if}
 	{#each subs.opened as s (s.id)}
 		{@const command = commands[s.id]}

@@ -22,6 +22,7 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Exchange from '$lib/components/Exchange.svelte';
+	import CompareWith from '$lib/components/CompareWith.svelte';
 	import FactChecks from '$lib/components/FactChecks.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
 	import SubQuestions from '$lib/components/SubQuestions.svelte';
@@ -264,6 +265,12 @@
 		{/each}
 	</div>
 
+	{#if tab !== 'overview' && !debate.concluded_at && exchanges[0]?.next?.person && exchanges[0].seats.some((s) => s.by === session.handle && (!s.side || s.side === (exchanges[0].next!.camp ?? exchanges[0].next!.role)))}
+		<div class="card asks">
+			<p><strong>{t('seat.yourTurn')}</strong> {t('seat.agentsWait')}</p>
+			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
+		</div>
+	{/if}
 	{#if exchanges[0]?.aside}
 		<div class="card asks" role="status">
 			<p><strong>{t('subs.aside')}</strong> {exchanges[0].aside.question}</p>
@@ -295,14 +302,15 @@
 				{#if concepts?.can_start_arguing}<button class:primary={concepts.concepts.some((c) => c.meanings.length)} onclick={startArguing}>{t('concepts.next')}</button>{/if}
 			</div>
 		{/if}
-		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
+		{#if closed === 'models'}<p class="notice closed">{t(exchanges.some((x) => x.seats.length || x.turns.some((n) => n.person)) ? 'participants.closedBut' : 'participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} sub={!!debate.parent} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
-					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}{/key}
+					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}
+					{#if exchanges[0]?.ended_at && exchanges[0].end_reason !== 'STOPPED'}<CompareWith debateId={id} />{/if}{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}

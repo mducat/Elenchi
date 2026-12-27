@@ -122,6 +122,7 @@ type exchangeView struct {
 	Answer *struct{ ID, Text string }
 	Turns  []struct {
 		Role, Note string
+		NotOpened  string `json:"not_opened"`
 		Written    int
 		Directions []string
 		Asks       []struct {

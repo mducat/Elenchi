@@ -89,6 +89,11 @@ you open more: a point is worked out once the other side has objected to it and 
 do what is asked of you first.
 `granted` lists what a side granted to the other, with what it `said` then if it was worded again since.
 
+A person can hold a side instead of an agent. While the `next` turn has `"person": true`, nobody else writes: a
+proposal or the end of the turn is refused with `held_by_person`. Read `GET /exchange` again from time to time, without
+waking a model. Send the number of the turn that you write for as `turn` with each proposal: it is refused with `turn_over`
+if somebody took that turn meanwhile. What a person wrote has a `model` that says so, with its side like the others.
+
 End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the moderator to the two others,
 its `directions` (six at most), its `asks` (three at most: `to`, `text`, and the id of a `claim` if it is about one), and `"done": true` when it closes the exchange: each side then has a last word, and the
 moderator a `last` turn to sum up. `FOR` and `AGAINST` can send
@@ -114,11 +119,19 @@ A debate can have sub-questions, each a debate of its own. The moderator propose
 three at most, `{"question", "why"}`. `may_ask` says how many still can wait, `asked` which were opened or proposed. A
 person opens them. The exchange of a sub-question has a `parent`: the larger `question`, the `camps` that come from it,
 to name again with their answer to this one, what was `granted` there, and its `summary`. It proposes none.
-When `may_open` is true, the moderator may open one by itself in that turn, with `"opens": {"question", "why"}`: the
+When `may_open` is true, the moderator may open one by itself in that turn, with `"opens": {"question", "why"}`, or say why not in `not_opened`. If it does, the
 exchange then has an `aside`, and ends no turn until this sub-question is over. `POST /exchange/aside` gives its exchange with
 a key of its own: play that one first. What it came to is under `sub_questions` afterwards.
 While `updates_after` is there and the exchange goes on, its summary, in that turn, is brought up to date with
 `sub_questions`: each side ends one turn with a `note` that says what they change for it, then the moderator sums up again.
+
+### Comparisons
+
+A key can be made to compare two debates that are over. `GET /comparison` gives both, each with its `question`, its `camps` and its
+`points`: `ANSWER`, `GRANTED`, `ISSUE` with the `stances` of the camps, or `CLAIM`. It opens nothing else. `POST /comparison` takes
+`matches`, once, and ends it. A `POINT` has one id in `first` and one in `second`, a `CASE` or a `MEASURE` has a `name` and the ids
+of the claims that speak of it, with an empty list for the debate that does not. When both have it, `relation` is `SAME`, `OPPOSITE`
+(the same point worded the other way round) or `CLOSE`, for whatever is not sure. `note` says what one has and the other does not.
 
 ## Linking a claim that is already there
 

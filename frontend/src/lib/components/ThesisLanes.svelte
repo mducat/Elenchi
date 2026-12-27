@@ -81,7 +81,7 @@
 				{/each}
 				{#each shown as x, lane (x.id)}
 					<a class="box end" class:low={lane} style="{colour(x)}; left: {end}px; width: {END}px" href={link(x)}>
-						<span>{t(x.text === x.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(x)}{' '}({campOf(x)}){/if}</span>
+						<span>{t(x.text === x.first ? 'threads.unmoved' : 'threads.now')}{#if campOf(x)}{' '}({campOf(x)}{x.person ? `, ${t('seat.aPerson')}` : ''}){/if}</span>
 						<strong>{x.text}</strong>
 						{#if x.objections.length}<span>{t('threads.waits', { n: x.objections.length })}</span>{/if}
 					</a>

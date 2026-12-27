@@ -166,15 +166,11 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 }
 
 // mayOpenAside tells whether the turn in progress is one in which a moderator can open a sub-question, if it did not yet:
-// the sides have said something, and each still has two turns before the summary to make use of the answer.
+// the sides have said something, and each still has a turn before the summary to make use of the answer.
 func mayOpenAside(x api.LLMExchange) bool {
-	sides := 2
-	if x.BetweenCamps {
-		sides = len(campAnswers(x))
-	}
 	n := x.Next
 	return x.OpensQuestions != nil && *x.OpensQuestions && n != nil && x.UpdatesAfter == nil && len(x.Turns) > 0 &&
-		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue && x.MaxTurns-n.Number > 2*sides
+		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue
 }
 
 // setAside tells what an exchange in progress waits for, or that another waits for it and runs it.
@@ -528,7 +524,8 @@ func (s *Server) DismissSubQuestion(ctx context.Context, req api.DismissSubQuest
 }
 
 func (s *Server) UpdateSummary(ctx context.Context, req api.UpdateSummaryRequestObject) (api.UpdateSummaryResponseObject, error) {
-	if _, err := requireUser(ctx); err != nil {
+	u, err := requireUser(ctx)
+	if err != nil {
 		return nil, err
 	}
 	d, err := s.unconcluded(ctx, req.DebateId)
@@ -566,6 +563,9 @@ func (s *Server) UpdateSummary(ctx context.Context, req api.UpdateSummaryRequest
 			return err
 		}
 		if err := q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: f.key, KeyHash: auth.HashToken(out.Secret)}); err != nil {
+			return err
+		}
+		if err := passOn(ctx, q, d, pg.UUID(u.ID), nil); err != nil {
 			return err
 		}
 		all, err := s.exchangesOf(ctx, q, d)

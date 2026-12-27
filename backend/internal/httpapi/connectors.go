@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/auth"
@@ -17,8 +18,8 @@ import (
 )
 
 // A connector is a program that stays open on the computer of a person (scripts/connector.py) and runs the
-// exchanges that they start from the site, with their own subscription. It is the connector that calls: it asks
-// what to run, and all it ever gets is an exchange, with a key made for it at that moment. Only who linked it
+// exchanges and the comparisons that they start from the site, with their own subscription. It is the connector that calls:
+// it asks what to run, and all it ever gets is one of these, with a key made for it at that moment. Only who linked it
 // can run something there, and what stopped before its end waits until they ask again.
 
 const (
@@ -68,6 +69,11 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 			return nil, err
 		}
 	}
+	if b.Running != nil {
+		if err := s.Store.Q.KeepRun(ctx, db.KeepRunParams{ID: *b.Running, Connector: c.ID}); err != nil {
+			return nil, err
+		}
+	}
 	opened := b.Opened != nil && *b.Opened
 	if err := s.Store.Q.HaltOtherRuns(ctx, db.HaltOtherRunsParams{Connector: c.ID, Running: pg.UUIDPtr(b.Running), Waiting: opened}); err != nil {
 		return nil, err
@@ -77,9 +83,9 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 		return out, nil
 	}
 	for until := time.Now().Add(connectorHold); ; {
-		x, secret, model, err := s.takeRun(ctx, c)
+		run, err := s.takeRun(ctx, c)
 		if err == nil {
-			out.Run = &api.LLMRunOrder{Exchange: x.ID, Model: model, Secret: secret}
+			out.Run = &run
 			return out, nil
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -99,21 +105,28 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 	}
 }
 
-// takeRun gives a connector the next exchange that it is asked to run, with a new key.
-func (s *Server) takeRun(ctx context.Context, c db.LlmConnector) (x db.LlmExchange, secret, model string, err error) {
-	secret = llmKeyPrefix + auth.RandomToken()
-	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		if x, err = q.TakeRun(ctx, c.ID); err != nil {
-			return err
+// takeRun gives a connector the next exchange that it is asked to run, or else the next comparison, with a new key.
+func (s *Server) takeRun(ctx context.Context, c db.LlmConnector) (api.LLMRunOrder, error) {
+	out := api.LLMRunOrder{Secret: llmKeyPrefix + auth.RandomToken()}
+	err := s.Store.InTx(ctx, func(q *db.Queries) error {
+		x, err := q.TakeRun(ctx, c.ID)
+		id, key := x.ID, x.KeyID
+		if errors.Is(err, pgx.ErrNoRows) {
+			var v db.DebateComparison
+			v, err = q.TakeComparison(ctx, c.ID)
+			id, key = v.ID, v.KeyID
 		}
-		k, err := q.GetLLMKey(ctx, x.KeyID)
 		if err != nil {
 			return err
 		}
-		model = k.Model
-		return q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: x.KeyID, KeyHash: auth.HashToken(secret)})
+		k, err := q.GetLLMKey(ctx, key)
+		if err != nil {
+			return err
+		}
+		out.Exchange, out.Model = id, k.Model
+		return q.RenewLLMKey(ctx, db.RenewLLMKeyParams{ID: key, KeyHash: auth.HashToken(out.Secret)})
 	})
-	return x, secret, model, err
+	return out, err
 }
 
 func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObject) (api.RunExchangeResponseObject, error) {
@@ -154,14 +167,15 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 			case r.ConnectorOpen && x.RunState.String != string(api.RunHalted):
 				return errConflict("already_running", "this exchange runs already")
 			}
-			mine, err := q.ListConnectors(ctx, u.ID)
+			on, err := openConnector(ctx, q, u.ID)
 			if err != nil {
 				return err
 			}
-			if len(mine) == 0 || !mine[0].Open {
-				return errConflict("no_connector", "open your connector first")
+			if err := q.AskRun(ctx, db.AskRunParams{ID: x.ID, ConnectorID: on}); err != nil {
+				return err
 			}
-			return q.AskRun(ctx, db.AskRunParams{ID: x.ID, ConnectorID: pg.UUID(mine[0].LlmConnector.ID)})
+			_, err = settleRun(ctx, q, d)
+			return err
 		}
 		return errNotFound("exchange")
 	})
@@ -169,6 +183,18 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 		return nil, err
 	}
 	return api.RunExchange204Response{}, nil
+}
+
+// openConnector finds where what somebody asks for would run.
+func openConnector(ctx context.Context, q *db.Queries, user uuid.UUID) (uuid.NullUUID, error) {
+	mine, err := q.ListConnectors(ctx, user)
+	if err != nil {
+		return uuid.NullUUID{}, err
+	}
+	if len(mine) == 0 || !mine[0].Open {
+		return uuid.NullUUID{}, errConflict("no_connector", "open your connector first")
+	}
+	return pg.UUID(mine[0].LlmConnector.ID), nil
 }
 
 func (s *Server) ListConnectors(ctx context.Context, _ api.ListConnectorsRequestObject) (api.ListConnectorsResponseObject, error) {
@@ -226,6 +252,9 @@ func (s *Server) UnlinkConnector(ctx context.Context, req api.UnlinkConnectorReq
 		if err := q.LockOutConnector(ctx, req.ConnectorId); err != nil {
 			return err
 		}
+		if err := q.HaltPausedRuns(ctx, req.ConnectorId); err != nil {
+			return err
+		}
 		return q.HaltOtherRuns(ctx, db.HaltOtherRunsParams{Connector: req.ConnectorId, Waiting: true})
 	})
 	if err != nil {
@@ -236,12 +265,17 @@ func (s *Server) UnlinkConnector(ctx context.Context, req api.UnlinkConnectorReq
 
 // setRun tells who started an exchange that is not over where it runs, and whether they can ask for it.
 func setRun(v *api.LLMExchange, r db.ListExchangesRow) {
-	state := api.LLMRunState(r.LlmExchange.RunState.String)
-	free := !r.ConnectorOpen || state == api.RunHalted
-	v.CanRun = &free
+	x := r.LlmExchange
+	v.Run, v.CanRun = runOf(x.RunState, x.Halted, r.Connector, r.ConnectorOpen)
+}
+
+func runOf(stored, halted, connector pgtype.Text, open bool) (run *api.LLMRun, can *bool) {
+	state := api.LLMRunState(stored.String)
+	free := !open || state == api.RunHalted
 	if state != "" {
-		v.Run = &api.LLMRun{Connector: r.Connector.String, Open: r.ConnectorOpen, Reason: pg.StrPtr(r.LlmExchange.Halted), State: state}
+		run = &api.LLMRun{Connector: connector.String, Open: open, Reason: pg.StrPtr(halted), State: state}
 	}
+	return run, &free
 }
 
 func toConnector(c db.LlmConnector, open bool) api.LLMConnector {

@@ -12,6 +12,7 @@ import os
 import queue
 import re
 import secrets
+import shlex
 import shutil
 import socket
 import subprocess
@@ -719,6 +720,242 @@ class Connector(Program):
         self.restart()
 
 
+class Server(Service):
+    """Elenchi on another machine, joined with ssh (deploy/server/compose.yml, docs/SERVER.md).
+
+    A tunnel stays open to it, the only way to its site: what answers at the other end is the state shown here.
+    Closing the launcher closes the tunnel, and Elenchi goes on over there. Everything goes through the ssh of
+    Windows with its own settings and keys: this program never sees a password, and never accepts an unknown server."""
+    key, name, role = "server", "Serveur", "Elenchi sur ton serveur, par SSH"
+    rebuild_label = "Mettre à jour"
+    REPO = "https://github.com/mducat/Elenchi.git"
+    COMPOSE = "docker compose -f deploy/server/compose.yml"
+    # Compiling happens in a container of its own, with bounded memory and one processor, and stopped afterwards:
+    # the other services of the server must not feel it.
+    BUILDER = ("docker buildx inspect elenchi-builder >/dev/null 2>&1 || docker buildx create --name elenchi-builder --driver docker-container"
+               " --driver-opt memory=2g --driver-opt memory-swap=2g --driver-opt cpu-period=100000 --driver-opt cpu-quota=100000"
+               " --driver-opt default-load=true >/dev/null")
+    OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
+               "-o", "LogLevel=ERROR")
+    # What ssh says, what to do about it, and whether trying again by itself can help. A server can ban who insists.
+    TROUBLES = (
+        ("Host key verification failed", "Serveur inconnu de ce PC : ouvre un terminal, tape « ssh {0} » et vérifie son empreinte", False),
+        ("REMOTE HOST IDENTIFICATION HAS CHANGED", "L'identité du serveur a changé : vérifie pourquoi avant de continuer", False),
+        ("Permission denied", "Connexion refusée : il faut une clé SSH acceptée par le serveur, sans question posée", False),
+        ("Could not resolve", "Nom de serveur introuvable", True),
+        ("timed out", "Le serveur ne répond pas", True),
+        ("Connection refused", "Le serveur refuse les connexions SSH", True),
+    )
+
+    # What the scripts below answer. Plain letters only: they go through two shells and a Windows command line.
+    ANSWERS = {
+        "elenchi:no-git": "git manque sur le serveur",
+        "elenchi:no-docker": "Docker, avec compose et buildx, manque sur le serveur",
+        "elenchi:no-right": "Ce compte du serveur ne peut pas utiliser Docker",
+        "elenchi:not-ours": "Le dossier choisi existe déjà sur le serveur, et ce n'est pas Elenchi",
+        "elenchi:absent": "Elenchi n'est pas encore installé sur le serveur",
+    }
+
+    def __init__(self, stack):
+        super().__init__(stack)
+        self.tunnel, self.target, self.linked, self.trouble = None, None, False, ""
+        self.again, self.pause = 0, 5  # when to try the tunnel again, and how long to wait after that
+
+    # -- settings
+    def needed(self):
+        return bool(get("ELENCHI_SERVER"))
+
+    def host(self):
+        host = get("ELENCHI_SERVER")
+        if not re.fullmatch(r"[A-Za-z0-9_][\w.@:-]*", host):
+            raise Failure("ELENCHI_SERVER doit être de la forme compte@serveur, ou un nom de ton fichier .ssh/config")
+        return host
+
+    def port(self):
+        """The same number here and on the server."""
+        port = get("ELENCHI_SERVER_PORT", "5174")
+        if not port.isdecimal() or not 1024 <= int(port) <= 65535:
+            raise Failure("ELENCHI_SERVER_PORT doit être un port, entre 1024 et 65535")
+        return int(port)
+
+    def folder(self):
+        return shlex.quote(get("ELENCHI_SERVER_DIR", "elenchi").removeprefix("~/"))  # ssh starts in the home folder
+
+    def url(self):
+        return f"http://localhost:{self.port()}"
+
+    # -- the tunnel
+    def ssh(self, *args):
+        ssh = find("ssh.exe", "ssh est introuvable : ajoute « Client OpenSSH » dans les fonctionnalités facultatives de Windows.")
+        return [ssh, *self.OPTIONS, *args]
+
+    @staticmethod
+    def wanted():
+        return get("ELENCHI_SERVER"), get("ELENCHI_SERVER_PORT")
+
+    def joined(self):
+        return self.tunnel is not None and self.tunnel.poll() is None and self.target == self.wanted()
+
+    def join(self):
+        """Opens the tunnel, without waiting for it."""
+        self.leave()
+        self.target = self.wanted()
+        port = self.port()
+        args = self.ssh("-N", "-o", "ExitOnForwardFailure=yes", "-L", f"127.0.0.1:{port}:127.0.0.1:{port}", self.host())
+        if port_open(port):
+            raise Failure(f"Le port {port} est déjà pris par {port_owner(port)}. Arrête-le, ou change ELENCHI_SERVER_PORT")
+        self.tunnel = p = spawn(args, ROOT)
+        threading.Thread(target=self._read, args=(p,), daemon=True).start()
+
+    def _read(self, p):
+        said = [line for line in (raw.decode("utf-8", "replace").strip() for raw in p.stdout) if line]
+        p.wait()
+        if p is self.tunnel:
+            self.apart(*self.explain(said))
+
+    def explain(self, said):
+        text = "\n".join(said)
+        for sign, what, retry in self.TROUBLES:
+            if sign in text:
+                return what.format(get("ELENCHI_SERVER")), retry
+        return said[-1] if said else "Connexion au serveur perdue", True
+
+    def apart(self, why, retry=True):
+        """No tunnel any more. Said once, however many times it is tried again."""
+        said, self.trouble = self.trouble, why
+        self.tunnel, self.linked = None, False
+        self.again, self.pause = (time.time() + self.pause if retry else float("inf")), min(self.pause * 2, 300)
+        if why != said:
+            self.say("✗ " + why)
+        if self.state != BUSY:  # otherwise the operation under way tells how it ends
+            self.set(ERROR, why + (", nouvel essai bientôt" if retry else ""))
+
+    def leave(self):
+        """Closes the tunnel, and changes nothing on the server."""
+        p, self.tunnel, self.linked, self.again = self.tunnel, None, False, 0
+        if p and p.poll() is None:
+            p.kill()
+            p.wait(10)
+
+    def alive(self):
+        return self.joined() and http_get(f"http://127.0.0.1:{self.port()}/healthz", 3) == b"ok"
+
+    def met(self):
+        """The server let the tunnel in: ssh listens here only from then on."""
+        if not self.linked and self.joined() and port_open(self.port()):
+            self.linked, self.pause, self.trouble = True, 5, ""
+            self.say("› relié au serveur")
+            return True
+        return False
+
+    def poll(self):
+        try:
+            if not self.joined():
+                if time.time() >= self.again or self.target != self.wanted():
+                    if self.state == STOPPED:
+                        self.set(STOPPED, "Connexion au serveur…")
+                    self.join()
+                return
+            new = self.met()
+            if self.alive():
+                if self.state != RUNNING:
+                    self.set(RUNNING)
+            elif new or self.state == RUNNING:  # otherwise an error stays readable
+                self.set(STOPPED, "Arrêté, ou ne répond pas")
+        except Failure as e:
+            self.apart(str(e))
+
+    def meet(self):
+        """Joins the server now, or says why not."""
+        if not self.joined():
+            self.set(BUSY, "Connexion au serveur…")
+            self.join()
+        deadline = time.time() + 20
+        while not self.linked and not self.met():
+            if not self.joined():
+                time.sleep(0.3)  # let the reader understand the last lines
+                raise Failure(self.trouble or "Connexion au serveur perdue")
+            if time.time() > deadline:
+                raise Failure("Le serveur ne répond pas")
+            time.sleep(0.2)
+
+    def wait_ready(self, seconds):
+        self.meet()
+        deadline = time.time() + seconds
+        while not self.alive():
+            if time.time() > deadline:
+                raise Failure(f"Elenchi ne répond pas sur le serveur après {seconds} s : voir « {self.COMPOSE} logs » là-bas")
+            time.sleep(0.5)
+        self.set(RUNNING)
+
+    # -- what is done over there
+    def there(self, script, fail):
+        """Runs a script of the server's sh, in the folder of Elenchi unless it says otherwise."""
+        said = []
+        self.say(f"› sur {self.host()} : {fail[0]}")
+        p = spawn(self.ssh(self.host(), "sh -c " + shlex.quote("set -e; " + script)), ROOT)
+        for raw in p.stdout:
+            text = pretty(raw.decode("utf-8", "replace"))
+            if text:
+                said.append(text)
+                self.say(text)
+        if p.wait() == 255:  # ssh itself, not the script
+            raise Failure(self.explain(said)[0])
+        if p.returncode:
+            raise Failure(next((self.ANSWERS[t] for t in said if t in self.ANSWERS), f"{fail[1]} (voir le journal)"))
+
+    def inside(self, script):
+        folder = self.folder()
+        return (f"cd {folder} 2>/dev/null && [ -f deploy/server/compose.yml ] || {{ echo elenchi:absent; exit 1; }}; "
+                f"export ELENCHI_SITE_PORT={self.port()}; {script}")
+
+    def deploy(self):
+        """Brings the code of the server up to date, then builds and migrates before anything running is replaced."""
+        folder = self.folder()
+        self.set(BUSY, "Récupération du code sur le serveur…")
+        self.there("export GIT_TERMINAL_PROMPT=0; "
+                   "command -v git >/dev/null || { echo elenchi:no-git; exit 1; }; "
+                   "docker compose version >/dev/null 2>&1 && docker buildx version >/dev/null 2>&1 || "
+                   "{ echo elenchi:no-docker; exit 1; }; "
+                   "docker info >/dev/null 2>&1 || { echo elenchi:no-right; exit 1; }; "
+                   f"if [ -d {folder}/.git ]; then cd {folder}; git pull --ff-only; "
+                   f"elif [ -e {folder} ]; then echo elenchi:not-ours; exit 1; "
+                   f"else git clone {self.REPO} {folder}; cd {folder}; fi; git log -1 --format='version : %h %s'",
+                   ("récupération du code", "Le code n'a pas pu être mis à jour sur le serveur"))
+        self.set(BUSY, "Construction sur le serveur (plusieurs minutes la première fois)…")
+        self.there(self.inside(f"{self.BUILDER}; trap 'docker buildx stop elenchi-builder' EXIT; "
+                               f"{self.COMPOSE} --progress plain build --builder elenchi-builder"),
+                   ("construction", "La construction a échoué sur le serveur"))
+        self.set(BUSY, "Migrations et démarrage sur le serveur…")
+        self.there(self.inside(f"{self.COMPOSE} --progress plain run --rm -T migrate; {self.COMPOSE} --progress plain up -d; "
+                               "docker image prune -f --filter label=com.docker.compose.project=elenchi-server >/dev/null"),  # the versions before
+                   ("migrations et démarrage", "Le démarrage a échoué sur le serveur"))
+
+    def start(self):
+        self.meet()
+        if self.alive():  # it only had to be joined
+            self.set(RUNNING)
+            return
+        self.rebuild()
+
+    def rebuild(self):
+        self.meet()
+        self.deploy()
+        self.wait_ready(90)
+
+    def stop(self):
+        self.set(BUSY, "Arrêt sur le serveur…")
+        self.there(self.inside(f"{self.COMPOSE} --progress plain stop"), ("arrêt", "L'arrêt a échoué sur le serveur"))
+        self.set(STOPPED)
+
+    def restart(self):
+        self.set(BUSY, "Redémarrage sur le serveur…")
+        self.there(self.inside(f"{self.COMPOSE} --progress plain run --rm -T migrate; "  # what is built may be newer than what runs
+                               f"{self.COMPOSE} --progress plain up -d --force-recreate --no-deps api worker site"),
+                   ("relance", "La relance a échoué sur le serveur"))
+        self.wait_ready(90)
+
+
 class Stack:
     def __init__(self):
         self.events = queue.Queue()
@@ -726,12 +963,16 @@ class Stack:
         self.backend_changed = newest_backend_source()
         self.db, self.keycloak = Postgres(self), Keycloak(self)
         self.api, self.worker, self.web = API(self), Worker(self), Frontend(self)
-        self.connector = Connector(self)
-        self.services = [self.db, self.keycloak, self.api, self.worker, self.web, self.connector]
+        self.connector, self.server = Connector(self), Server(self)
+        self.services = [self.db, self.keycloak, self.api, self.worker, self.web, self.connector, self.server]
         self.closing = False
 
     def active(self):
         return [s for s in self.services if s.needed()]
+
+    def local(self):
+        """What runs on this machine: "all" in the window, and what a command may touch."""
+        return [s for s in self.active() if s is not self.server]
 
     def start_all(self):
         """Independent parts in parallel; the API after the database, the worker after the API."""
@@ -875,7 +1116,7 @@ class Remote:
         return not (action == "start" and s.state == RUNNING or action == "stop" and s.state == STOPPED)
 
     def act(self, action, keys, tell):
-        known = self.rebuilt if action == "rebuild" else self.stack.active()
+        known = self.rebuilt if action == "rebuild" else self.stack.local()
         services = [s for s in known if s.key in keys]
         if action not in self.ACTIONS or not services or len(services) != len(set(keys)):
             raise Failure("Commande inconnue, ou partie que cette commande ne concerne pas")
@@ -990,7 +1231,7 @@ class Row:
         s, state = self.s, self.s.state
         self.dot.config(fg=DOTS[state])
         hint = "" if state == BUSY else s.hint()
-        parts = [s.detail if state in (BUSY, ERROR, EXTERNAL) and s.detail else LABELS[state]]
+        parts = [s.detail if state in (STOPPED, BUSY, ERROR, EXTERNAL) and s.detail else LABELS[state]]
         if state == RUNNING and s.detail:
             parts.append(s.detail)
         if s.asked:
@@ -1023,6 +1264,7 @@ class App:
         self.start_btn = ttk.Button(top, text="Tout démarrer", command=lambda: self.everything(self.stack.start_all))
         for b in (self.open_btn, self.stop_btn, self.start_btn):
             b.pack(side="right", padx=(6, 0))
+        self.server_btn = ttk.Button(top, text="Ouvrir le site du serveur", command=lambda: webbrowser.open(self.stack.server.url()))
 
         self.cards = tk.Frame(root, bg=BG)
         self.cards.pack(fill="x", padx=16)
@@ -1135,6 +1377,7 @@ class App:
         """From here on parts are stopped: a failure starts them again in this window."""
         if self.remote:
             self.remote.close()
+        self.stack.server.leave()  # the next launcher opens its own tunnel, on the same port
         try:
             for s in reversed(programs):
                 tell(f"[{s.name}] › arrêt, le temps de changer de lanceur")
@@ -1239,9 +1482,14 @@ class App:
                     self.filters[key].pack(side="left")
             self.note.config(text="" if "keycloak" in needed else
                              "Keycloak n'est pas nécessaire : .env utilise la connexion de développement (ELENCHI_AUTH_MODE=dev).")
+            if "server" in needed:
+                self.server_btn.pack(side="right", padx=(6, 0))
+            else:
+                self.server_btn.pack_forget()
         for key in needed:
             self.rows[key].refresh()
-        states = [self.rows[k].s.state for k in needed]
+        self.server_btn.state(["!disabled" if self.stack.server.state == RUNNING else "disabled"])
+        states = [s.state for s in self.stack.local()]
         idle = not self.global_busy and BUSY not in states
         self.start_btn.state(["!disabled" if idle and any(x in (STOPPED, ERROR) for x in states) else "disabled"])
         self.stop_btn.state(["!disabled" if idle and RUNNING in states else "disabled"])

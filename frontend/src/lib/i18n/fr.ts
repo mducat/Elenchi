@@ -396,7 +396,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'docs.calculated': 'Calculé par Elenchi à partir de ces cellules :',
 	'sent.title': 'Ce qui a été envoyé de vos documents',
 	'sent.count': { one: '{n} élément', other: '{n} éléments' },
-	'sent.hint': 'Voici tout ce que les agents ont reçu de vos documents, tour par tour. Cette liste reste sur la page.',
+	'sent.hint': 'Voici tout ce que les agents ont reçu de vos documents, au tour où ils l’ont ouvert. Les agents des tours suivants peuvent le relire. Cette liste reste sur la page.',
 	'sent.gone': 'Des documents supprimés depuis',
 	'sent.turns': { one: 'tour {x}', other: 'tours {x}' },
 	'sent.from': 'à chaque tour depuis le tour {n}',

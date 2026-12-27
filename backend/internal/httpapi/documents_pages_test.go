@@ -51,6 +51,18 @@ func TestPageIsCopied(t *testing.T) {
 		t.Errorf("a page is downloaded, never opened: %v", got)
 	}
 
+	// Agents know where it is from and how it begins, and that none of them opened it.
+	_, theirs := boardOfAgents(t, h, ana, ben, cleo)
+	call(t, h, ben, "POST", "/api/v1/debates/"+theirs+"/documents/page", at("/guide"), 201, &d)
+	call(t, h, ben, "PUT", "/api/v1/debates/"+theirs+"/documents/"+d.Id.String()+"/agents", `{"allowed":true}`, 200, nil)
+	var made struct{ Secret string }
+	call(t, h, ben, "POST", "/api/v1/debates/"+theirs+"/exchanges", `{"model":"Model X","max_turns":6}`, 201, &made)
+	var have api.AgentDocuments
+	asModel(t, h, made.Secret, "GET", "/api/v1/llm/documents", "", 200, &have)
+	if p := have.Documents[0].Page; p == nil || p.Url != site.URL+"/guide" || p.Beginning != "We advise to keep some elected members." || have.Documents[0].Opened {
+		t.Errorf("%+v", have.Documents[0])
+	}
+
 	call(t, h, ben, "POST", base+"/page", at("/files/statutes.pdf"), 201, &d)
 	if d.Kind != api.DocumentPDF || d.Name != "statutes.pdf" || d.Pages != 3 || d.Url == nil {
 		t.Errorf("%+v", d)

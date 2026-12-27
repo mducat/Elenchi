@@ -71,13 +71,16 @@ UPDATE document SET for_agents = $3 WHERE id = $1 AND debate_id = $2 AND for_age
 
 -- name: ListDocumentsForAgents :many
 -- Those of the debate of an exchange, and of the debate that it is a sub-question of.
-SELECT d.id, d.name, d.kind, d.pages, d.passages, d.sheets
+SELECT d.id, d.name, d.kind, d.pages, d.passages, d.sheets, d.url, d.created_at
 FROM document d JOIN debate g ON g.id = sqlc.arg('debate_id') AND d.debate_id IN (g.id, g.parent_id)
 WHERE d.for_agents AND g.visibility = 'PRIVATE'
 ORDER BY d.created_at, d.id;
 
 -- name: ListTitles :many
 SELECT position, page, text FROM document_passage WHERE document_id = $1 AND title ORDER BY position LIMIT sqlc.arg('max_results');
+
+-- name: GetFirstWords :one
+SELECT text FROM document_passage WHERE document_id = $1 AND NOT title ORDER BY position LIMIT 1;
 
 -- name: AddSent :exec
 INSERT INTO document_sent (id, debate_id, exchange_id, document_id, turn, kind, position, last_position, sheet, cells, formula, result, excerpts)
@@ -89,6 +92,15 @@ FROM document_sent WHERE exchange_id = $1 AND turn = $2;
 
 -- name: ListSentPassages :many
 SELECT document_id, position, last_position FROM document_sent WHERE exchange_id = $1 AND turn = COALESCE(sqlc.narg('turn'), turn) AND kind = 'PASSAGES' AND document_id IS NOT NULL;
+
+-- name: ListPassagesBefore :many
+-- What an exchange already read of its documents, up to a turn, the last ones first.
+SELECT document_id, position, last_position FROM document_sent
+WHERE exchange_id = $1 AND turn <= sqlc.arg('turn') AND kind = 'PASSAGES' AND document_id IS NOT NULL ORDER BY created_at DESC, id;
+
+-- name: ListResultsBefore :many
+SELECT id, document_id, sheet, formula, result FROM document_sent
+WHERE exchange_id = $1 AND kind = 'RESULT' AND document_id IS NOT NULL ORDER BY created_at DESC, id;
 
 -- name: GetSentResult :one
 SELECT * FROM document_sent WHERE id = $1 AND exchange_id = $2 AND kind = 'RESULT' AND document_id IS NOT NULL;

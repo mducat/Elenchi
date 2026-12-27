@@ -40,6 +40,8 @@ func TestFormula(t *testing.T) {
 		`AVERAGEIF(E2:E5,"yes",D2:D5)`:            "0.216",
 		"ROUND(B2/4,0)":                           "103",
 		"B2*25%":                                  "103",
+		"9440-5000":                               "4440",
+		"=(1+1)*3":                                "6",
 		"-(B2+$B$3)":                              "-817",
 		"ABS(B3-B2)":                              "7",
 		"VALUES(E2:E5)":                           "Yes: 2; no: 1; no opinion: 1",
@@ -62,7 +64,7 @@ func TestFormula(t *testing.T) {
 	if got, err := f.Calculate(rows); err != nil || got.Left != 1 {
 		t.Errorf("what is not a number is not told: %+v %v", got, err)
 	}
-	for _, formula := range []string{"", "=1+1", "B2:B5", "SUM(B2:B9)", "Z1", "B2/0", "E2", "E2+1", "SUM(B2:B5", "SUM(B2:B5))", "B2 B3", "HYPERLINK(B2)", `WEBSERVICE("http://x")&B2`, "SUMIF(A2:A5,1,B2:B3)",
+	for _, formula := range []string{"", "1/0", `"yes"`, "1+", "B2:B5", "SUM(B2:B9)", "Z1", "B2/0", "E2", "E2+1", "SUM(B2:B5", "SUM(B2:B5))", "B2 B3", "HYPERLINK(B2)", `WEBSERVICE("http://x")&B2`, "SUMIF(A2:A5,1,B2:B3)",
 		"COUNTIF(A2:A5)", `COUNTIFS(A2:A5,1,B2:B4,2)`, "ROUND(B2,99)", "AVERAGE(E2:E5)", "B2 + \"x", strings.Repeat("(", 100) + "B2" + strings.Repeat(")", 100), strings.Repeat("-", 200) + "B2", "ABS(B2:B5)", "ROUND()", "VALUES()", "SUM(", "B0"} {
 		f, err := ReadFormula(formula, n, columns)
 		if err == nil {

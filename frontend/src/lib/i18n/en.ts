@@ -397,7 +397,7 @@ export const en = {
 	'docs.calculated': 'Calculated by Elenchi from these cells:',
 	'sent.title': 'What was sent of your documents',
 	'sent.count': { one: '{n} item', other: '{n} items' },
-	'sent.hint': 'This is all that the agents were given of your documents, turn by turn. This list stays on the page.',
+	'sent.hint': 'This is all that the agents were given of your documents, in the turn when they opened it. The agents of later turns can read it again. This list stays on the page.',
 	'sent.gone': 'Documents deleted since',
 	'sent.turns': { one: 'turn {x}', other: 'turns {x}' },
 	'sent.from': 'at each turn since turn {n}',

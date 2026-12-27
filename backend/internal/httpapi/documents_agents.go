@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -32,6 +33,9 @@ const (
 	maxTitles      = 80
 	maxHeadings    = 60 // of columns
 	headRows       = 200
+	keptRunes      = 8000 // of what earlier turns read, given with each turn
+	keptResults    = 40
+	beginningRunes = 300
 )
 
 var errReadEnough = errConflict("read_enough", "enough was read in this turn")
@@ -142,7 +146,7 @@ func (r reader) sent(ctx context.Context, kind api.DocumentSentKind, p db.AddSen
 }
 
 func (s *Server) ListDocumentsForAgents(ctx context.Context, _ api.ListDocumentsForAgentsRequestObject) (api.ListDocumentsForAgentsResponseObject, error) {
-	out := api.ListDocumentsForAgents200JSONResponse{Documents: []api.AgentDocument{}, Quotes: []api.AgentQuoted{}}
+	out := api.ListDocumentsForAgents200JSONResponse{Documents: []api.AgentDocument{}, Quotes: []api.AgentQuoted{}, Read: []api.AgentExcerpt{}, Results: []api.AgentCalculated{}}
 	err := s.asReader(ctx, 0, func(r reader) error {
 		for _, f := range r.files {
 			v, err := r.outline(ctx, f)
@@ -154,6 +158,13 @@ func (s *Server) ListDocumentsForAgents(ctx context.Context, _ api.ListDocuments
 				return err
 			}
 		}
+		var err error
+		if out.Read, err = r.readBefore(ctx, r.turn.next.Number); err != nil {
+			return err
+		}
+		if out.Results, err = r.resultsBefore(ctx); err != nil {
+			return err
+		}
 		quoted, err := r.q.ListQuotedForAgents(ctx, r.debate.ID)
 		if err != nil {
 			return err
@@ -161,6 +172,11 @@ func (s *Server) ListDocumentsForAgents(ctx context.Context, _ api.ListDocuments
 		before, err := r.q.ListSentPassages(ctx, db.ListSentPassagesParams{ExchangeID: r.turn.exchange.ID})
 		if err != nil {
 			return err
+		}
+		for i := range out.Documents {
+			v := &out.Documents[i]
+			v.Opened = slices.ContainsFunc(before, func(b db.ListSentPassagesRow) bool { return b.DocumentID.UUID == v.Id }) ||
+				slices.ContainsFunc(out.Results, func(c api.AgentCalculated) bool { return c.Document == v.Id })
 		}
 		for _, c := range quoted {
 			out.Quotes = append(out.Quotes, api.AgentQuoted{Claim: c.ClaimID, Document: c.DocumentID, Position: pg.IntPtr(c.Position), Words: pg.StrPtr(c.Quote),
@@ -181,6 +197,73 @@ func (s *Server) ListDocumentsForAgents(ctx context.Context, _ api.ListDocuments
 	return out, err
 }
 
+// readBefore gives the paragraphs that agents of this exchange opened, up to a turn, so that the next ones do not open them
+// again. It stops when there is enough, the last ones first, and puts them back in the order of the documents.
+func (r reader) readBefore(ctx context.Context, turn int) ([]api.AgentExcerpt, error) {
+	rows, err := r.q.ListPassagesBefore(ctx, db.ListPassagesBeforeParams{ExchangeID: r.turn.exchange.ID, Turn: int32(turn)})
+	if err != nil {
+		return nil, err
+	}
+	have, size := map[uuid.UUID]map[int]api.AgentParagraph{}, 0
+	for _, w := range rows {
+		id := w.DocumentID.UUID
+		if _, err := r.file(id); err != nil { // taken back since
+			continue
+		}
+		found, err := r.q.ListPassages(ctx, db.ListPassagesParams{DocumentID: id, First: w.Position.Int32, MaxResults: w.LastPosition.Int32 - w.Position.Int32 + 1})
+		if err != nil {
+			return nil, err
+		}
+		found = slices.DeleteFunc(found, func(p db.DocumentPassage) bool { _, there := have[id][int(p.Position)]; return there })
+		n := 0
+		for _, p := range found {
+			n += utf8.RuneCountInString(p.Text)
+		}
+		if size > 0 && size+n > keptRunes {
+			break
+		}
+		size += n
+		for _, p := range found {
+			if have[id] == nil {
+				have[id] = map[int]api.AgentParagraph{}
+			}
+			have[id][int(p.Position)] = api.AgentParagraph{Position: int(p.Position), Page: int(p.Page), Title: p.Title, Text: p.Text}
+		}
+	}
+	out := []api.AgentExcerpt{}
+	for _, f := range r.files {
+		last := -1
+		for _, at := range slices.Sorted(maps.Keys(have[f.ID])) {
+			if last < 0 || at != last+1 {
+				out = append(out, api.AgentExcerpt{Document: f.ID})
+			}
+			x := &out[len(out)-1]
+			x.Paragraphs, last = append(x.Paragraphs, have[f.ID][at]), at
+		}
+	}
+	return out, nil
+}
+
+// resultsBefore gives what was calculated for this exchange, each formula once.
+func (r reader) resultsBefore(ctx context.Context) ([]api.AgentCalculated, error) {
+	rows, err := r.q.ListResultsBefore(ctx, r.turn.exchange.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []api.AgentCalculated{}
+	for _, w := range rows {
+		v := api.AgentCalculated{Id: w.ID, Document: w.DocumentID.UUID, Sheet: int(w.Sheet.Int32), Formula: w.Formula.String, Result: w.Result.String}
+		_, err := r.file(v.Document)
+		if err == nil && len(out) < keptResults && !slices.ContainsFunc(out, func(o api.AgentCalculated) bool {
+			return o.Document == v.Document && o.Sheet == v.Sheet && o.Formula == v.Formula
+		}) {
+			out = append(out, v)
+		}
+	}
+	slices.Reverse(out)
+	return out, nil
+}
+
 // outline is what an agent knows of a document before it reads anything: the titles of a text, the headings of a table.
 func (r reader) outline(ctx context.Context, f db.ListDocumentsForAgentsRow) (api.AgentDocument, error) {
 	v := api.AgentDocument{Id: f.ID, Name: f.Name, Pages: int(f.Pages), Passages: int(f.Passages), Titles: []api.AgentParagraph{}, Sheets: []api.AgentSheet{}}
@@ -192,6 +275,13 @@ func (r reader) outline(ctx context.Context, f db.ListDocumentsForAgentsRow) (ap
 		v.Titles = append(v.Titles, api.AgentParagraph{Position: int(t.Position), Page: int(t.Page), Title: true, Text: shorten(t.Text, 120)})
 	}
 	v.MoreTitles = len(titles) > maxTitles
+	if f.Url.Valid {
+		words, err := r.q.GetFirstWords(ctx, f.ID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return v, err
+		}
+		v.Page = &api.AgentPage{Url: f.Url.String, CopiedAt: ts(f.CreatedAt), Beginning: shorten(words, beginningRunes)}
+	}
 	for i, sheet := range sheetsOf(f.Sheets) {
 		held, err := r.q.ListRows(ctx, db.ListRowsParams{DocumentID: f.ID, Sheet: int32(i + 1), First: 1, Last: headRows})
 		if err != nil {
@@ -312,8 +402,20 @@ func (r reader) search(ctx context.Context, out *api.ReadForAgent200JSONResponse
 	if err != nil {
 		return err
 	}
+	before, err := r.readBefore(ctx, r.turn.next.Number-1) // the agent has it already: it is told where
+	if err != nil {
+		return err
+	}
 	for _, i := range documents.Rank(texts, wanted) {
 		p := all[i]
+		if slices.ContainsFunc(before, func(x api.AgentExcerpt) bool {
+			return x.Document == p.DocumentID && x.Paragraphs[0].Position <= int(p.Position) && int(p.Position) <= x.Paragraphs[len(x.Paragraphs)-1].Position
+		}) {
+			if len(out.Elsewhere) < maxOtherPlaces {
+				out.Elsewhere = append(out.Elsewhere, api.AgentPlace{Document: p.DocumentID, Position: int(p.Position), Page: int(p.Page)})
+			}
+			continue
+		}
 		if slices.ContainsFunc(given, func(g db.ListSentPassagesRow) bool {
 			return g.DocumentID.UUID == p.DocumentID && g.Position.Int32 <= p.Position && p.Position <= g.LastPosition.Int32
 		}) {
@@ -355,6 +457,10 @@ func (s *Server) CalculateForAgent(ctx context.Context, req api.CalculateForAgen
 		if out.Left = maxResults - int(used.Results); len(b.Formulas) > out.Left {
 			return errReadEnough
 		}
+		known, err := r.resultsBefore(ctx)
+		if err != nil {
+			return err
+		}
 		for _, text := range b.Formulas {
 			v := api.AgentResult{Formula: text}
 			got, err := r.calculate(ctx, f.ID, b.Sheet, sheets[b.Sheet-1], text)
@@ -363,6 +469,12 @@ func (s *Server) CalculateForAgent(ctx context.Context, req api.CalculateForAgen
 				v.Error = &wrong.Why
 			} else if err != nil {
 				return err
+			} else if got.Cells == (documents.Range{}) { // plain numbers: nothing of the document, so nothing to quote nor to count
+				v.Formula, v.Result = got.Formula, &got.Result
+			} else if at := slices.IndexFunc(known, func(k api.AgentCalculated) bool {
+				return k.Document == f.ID && k.Sheet == b.Sheet && k.Formula == got.Formula
+			}); at >= 0 {
+				v.Id, v.Formula, v.Result, v.LeftOut = &known[at].Id, got.Formula, &got.Result, got.Left
 			} else {
 				id := uuid.New()
 				v.Id, v.Formula, v.Result, v.LeftOut, out.Left = &id, got.Formula, &got.Result, got.Left, out.Left-1
@@ -370,6 +482,7 @@ func (s *Server) CalculateForAgent(ctx context.Context, req api.CalculateForAgen
 					Formula: pg.Text(got.Formula), Result: pg.Text(got.Result)}); err != nil {
 					return err
 				}
+				known = append(known, api.AgentCalculated{Id: id, Document: f.ID, Sheet: b.Sheet, Formula: got.Formula, Result: got.Result})
 			}
 			out.Results = append(out.Results, v)
 		}

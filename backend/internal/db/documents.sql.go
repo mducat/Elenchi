@@ -367,6 +367,17 @@ func (q *Queries) GetDocumentFile(ctx context.Context, arg GetDocumentFileParams
 	return i, err
 }
 
+const getFirstWords = `-- name: GetFirstWords :one
+SELECT text FROM document_passage WHERE document_id = $1 AND NOT title ORDER BY position LIMIT 1
+`
+
+func (q *Queries) GetFirstWords(ctx context.Context, documentID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getFirstWords, documentID)
+	var text string
+	err := row.Scan(&text)
+	return text, err
+}
+
 const getSentResult = `-- name: GetSentResult :one
 SELECT id, debate_id, exchange_id, document_id, turn, kind, position, last_position, excerpts, sheet, cells, formula, result, created_at FROM document_sent WHERE id = $1 AND exchange_id = $2 AND kind = 'RESULT' AND document_id IS NOT NULL
 `
@@ -571,19 +582,21 @@ func (q *Queries) ListDocuments(ctx context.Context, arg ListDocumentsParams) ([
 }
 
 const listDocumentsForAgents = `-- name: ListDocumentsForAgents :many
-SELECT d.id, d.name, d.kind, d.pages, d.passages, d.sheets
+SELECT d.id, d.name, d.kind, d.pages, d.passages, d.sheets, d.url, d.created_at
 FROM document d JOIN debate g ON g.id = $1 AND d.debate_id IN (g.id, g.parent_id)
 WHERE d.for_agents AND g.visibility = 'PRIVATE'
 ORDER BY d.created_at, d.id
 `
 
 type ListDocumentsForAgentsRow struct {
-	ID       uuid.UUID       `json:"id"`
-	Name     string          `json:"name"`
-	Kind     string          `json:"kind"`
-	Pages    int32           `json:"pages"`
-	Passages int32           `json:"passages"`
-	Sheets   json.RawMessage `json:"sheets"`
+	ID        uuid.UUID          `json:"id"`
+	Name      string             `json:"name"`
+	Kind      string             `json:"kind"`
+	Pages     int32              `json:"pages"`
+	Passages  int32              `json:"passages"`
+	Sheets    json.RawMessage    `json:"sheets"`
+	Url       pgtype.Text        `json:"url"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 // Those of the debate of an exchange, and of the debate that it is a sub-question of.
@@ -603,6 +616,8 @@ func (q *Queries) ListDocumentsForAgents(ctx context.Context, debateID uuid.UUID
 			&i.Pages,
 			&i.Passages,
 			&i.Sheets,
+			&i.Url,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -652,6 +667,43 @@ func (q *Queries) ListPassages(ctx context.Context, arg ListPassagesParams) ([]D
 	return items, nil
 }
 
+const listPassagesBefore = `-- name: ListPassagesBefore :many
+SELECT document_id, position, last_position FROM document_sent
+WHERE exchange_id = $1 AND turn <= $2 AND kind = 'PASSAGES' AND document_id IS NOT NULL ORDER BY created_at DESC, id
+`
+
+type ListPassagesBeforeParams struct {
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	Turn       int32     `json:"turn"`
+}
+
+type ListPassagesBeforeRow struct {
+	DocumentID   uuid.NullUUID `json:"document_id"`
+	Position     pgtype.Int4   `json:"position"`
+	LastPosition pgtype.Int4   `json:"last_position"`
+}
+
+// What an exchange already read of its documents, up to a turn, the last ones first.
+func (q *Queries) ListPassagesBefore(ctx context.Context, arg ListPassagesBeforeParams) ([]ListPassagesBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listPassagesBefore, arg.ExchangeID, arg.Turn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPassagesBeforeRow{}
+	for rows.Next() {
+		var i ListPassagesBeforeRow
+		if err := rows.Scan(&i.DocumentID, &i.Position, &i.LastPosition); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listQuotedForAgents = `-- name: ListQuotedForAgents :many
 SELECT c.position, c.quote, c.sheet, c.cells, c.formula, c.result, d.id AS document_id, h.id AS claim_id
 FROM document_citation c JOIN debate g ON g.id = c.debate_id
@@ -690,6 +742,45 @@ func (q *Queries) ListQuotedForAgents(ctx context.Context, debateID uuid.UUID) (
 			&i.Result,
 			&i.DocumentID,
 			&i.ClaimID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listResultsBefore = `-- name: ListResultsBefore :many
+SELECT id, document_id, sheet, formula, result FROM document_sent
+WHERE exchange_id = $1 AND kind = 'RESULT' AND document_id IS NOT NULL ORDER BY created_at DESC, id
+`
+
+type ListResultsBeforeRow struct {
+	ID         uuid.UUID     `json:"id"`
+	DocumentID uuid.NullUUID `json:"document_id"`
+	Sheet      pgtype.Int4   `json:"sheet"`
+	Formula    pgtype.Text   `json:"formula"`
+	Result     pgtype.Text   `json:"result"`
+}
+
+func (q *Queries) ListResultsBefore(ctx context.Context, exchangeID uuid.UUID) ([]ListResultsBeforeRow, error) {
+	rows, err := q.db.Query(ctx, listResultsBefore, exchangeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListResultsBeforeRow{}
+	for rows.Next() {
+		var i ListResultsBeforeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DocumentID,
+			&i.Sheet,
+			&i.Formula,
+			&i.Result,
 		); err != nil {
 			return nil, err
 		}

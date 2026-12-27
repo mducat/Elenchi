@@ -101,7 +101,8 @@ have to be there as they are, or cells of a sheet. A quote changes nothing in wh
   what will be sent. A document stays hidden from them until whoever added it, or a moderator of the group, allows it.
   Each turn is given its titles, or the headings of its columns, then at most six excerpts of about 1,500 characters that
   the agent asks for, and the results of at most twelve formulas, which the server computes (`formula.go`). A formula can
-  give up to twelve values of a column. The words that an agent quotes are looked for in the document: a message whose
+  give up to twelve values of a column. What the exchange already opened comes with each turn, up to 8,000 characters, and
+  so do its last 40 results. Of a copied page, agents also get the address, the date and the first words. The words that an agent quotes are looked for in the document: a message whose
   quote is not there is left out. Everything that was sent is listed on the page, for the members. Nothing is searched
   online, and the journal of the agents keeps neither the texts nor the excerpts. Taking a document back stops what comes
   next, not what was sent: how long the model's provider keeps that depends on the account of whoever started the agents.

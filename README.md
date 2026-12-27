@@ -68,6 +68,7 @@ python scripts/seed_heated_debate.py --lang fr    # optional: a heated debate wi
 ```
 
 Or everything but the frontend in containers: `cp .env.example .env && docker compose up --build`.
+On a Linux server, from the Windows launcher: see [`docs/SERVER.md`](docs/SERVER.md).
 
 **GoLand / WebStorm:** open the repository root; shared run configurations in `.run/`
 cover every step above (no `make` needed on Windows). See [`docs/JETBRAINS.md`](docs/JETBRAINS.md).

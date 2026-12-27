@@ -18,11 +18,12 @@ type calculationSeen struct {
 	CanCriticize  bool `json:"can_criticize"`
 	CanDelete     bool `json:"can_delete"`
 	Versions      []struct {
-		ID, Name, Author string
-		Changes          []calc.Change
-		FirstChanges     []calc.Change `json:"first_changes"`
-		CanReply         bool          `json:"can_reply"`
-		CanDelete        bool          `json:"can_delete"`
+		ID, Name, Author, Answer, Reading string
+		FirstAnswer                       string `json:"first_answer"`
+		Changes                           []calc.Change
+		FirstChanges                      []calc.Change `json:"first_changes"`
+		CanReply                          bool          `json:"can_reply"`
+		CanDelete                         bool          `json:"can_delete"`
 	}
 	Critiques []struct {
 		ID, Kind, Target, Text, Author string

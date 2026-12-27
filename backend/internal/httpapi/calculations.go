@@ -158,7 +158,7 @@ func (s *Server) calculationView(ctx context.Context, d db.Debate) (api.DebateCa
 	at := ts(of.CreatedAt)
 	out.CreatedAt = &at
 	for _, v := range c.versions {
-		w := api.CalculationVersion{Id: v.ID, Name: v.Name, Answer: v.Answer, Reading: pg.StrPtr(v.Reading), Changes: v.changes, FirstChanges: v.first,
+		w := api.CalculationVersion{Id: v.ID, Name: v.Name, Answer: v.Answer, FirstAnswer: pg.StrPtr(v.FirstAnswer), Reading: pg.StrPtr(v.Reading), Changes: v.changes, FirstChanges: v.first,
 			Author: shownHandle(v.handle), Model: pg.StrPtr(v.Model), CreatedAt: ts(v.CreatedAt), CanDelete: may.on && (may.runs || v.AuthorID == may.user), CanReply: may.replies(v.AuthorID, v.Model)}
 		if err := json.Unmarshal(v.LeftOut, &w.LeftOut); err != nil {
 			return out, err
@@ -272,6 +272,15 @@ func (w writer) adds(ctx context.Context, q *db.Queries, c *calculation, v api.N
 	}
 	return q.AddCalculationVersion(ctx, db.AddCalculationVersionParams{ID: uuid.New(), DebateID: c.row.Calculation.DebateID, Name: name, Answer: strings.TrimSpace(v.Answer),
 		Reading: pg.TextPtr(v.Reading), LeftOut: leftOut, Changes: changes, AuthorID: w.user, Model: pg.Text(w.model)})
+}
+
+// concludes has a camp say again what it answers, and what the calculation shows for it.
+func (w writer) concludes(ctx context.Context, q *db.Queries, v *calculationVersion, c api.CalculationConclusion) error {
+	answer, reading := strings.TrimSpace(c.Answer), strings.TrimSpace(c.Reading)
+	if answer == "" || reading == "" {
+		return errBadRequest("text_required", "say what the answer is, and what the calculation shows for it")
+	}
+	return q.ConcludeCalculationVersion(ctx, db.ConcludeCalculationVersionParams{ID: v.ID, Answer: answer, Reading: pg.Text(reading)})
 }
 
 func (w writer) criticizes(ctx context.Context, q *db.Queries, c *calculation, k api.NewCalculationCritique) error {

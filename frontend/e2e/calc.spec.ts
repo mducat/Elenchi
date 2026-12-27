@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { apply, CalcError, Run } from '../src/lib/calc';
+import { apply, CalcError, footing, late, Run, useless } from '../src/lib/calc';
 import type { CalcChange, CalcModel } from '../src/lib/types';
 
 // The browser and the server work out calculations apart: the same cases hold both.
@@ -33,4 +33,25 @@ test('the browser reads the formulas of the server', () => {
 		if (c.error) expect(got, c.formula).toBe(c.error);
 		else expect(got, c.formula).toBeCloseTo(c.value!, 9);
 	}
+});
+
+test('what a comparison of answers rests on, and what was added after the critiques', () => {
+	const shared: CalcModel = {
+		years: [2025, 2030], outcome: { id: 'lack', name: 'Lack', unit: '', year: 2030, goal: 0, goal_direction: 'at_most' },
+		values: [{ id: 'need', name: 'Need', unit: '', kind: 'sourced', value: 100, low: 50, high: 150 }, { id: 'pace', name: 'Pace', unit: '', kind: 'assumed', value: 10, low: 5, high: 20 }, { id: 'teams', name: 'Teams', unit: '', kind: 'decision', value: 0 }],
+		lines: [{ id: 'lack', name: 'Lack', unit: '', formula: 'need - pace - teams' }], stocks: [], left_out: []
+	};
+	const set = (id: string, value: number, more = {}): CalcChange => ({ op: 'set', part: 'value', id, value, ...more });
+	const answer = (name: string, changes: CalcChange[]) => ({ name, run: Run.of(apply(shared, changes)), changed: new Set(changes.map((c) => c.id)) });
+	const base = Run.of(shared);
+
+	const near = footing(base, [answer('A', [set('teams', 14)]), answer('B', [set('pace', 20, { low: 8, high: 30 })])]);
+	expect(near).toMatchObject({ sourced: 1, of: 2, heavy: { value: { id: 'pace' }, low: 80, high: 95 }, turn: { value: { id: 'pace' }, at: 30, name: 'B', of: 'B' } });
+	expect(footing(base, [answer('A', [set('teams', 60)]), answer('B', [set('teams', 10)])]).turn).toBeUndefined(); // what they share moves both alike
+	expect(useless(answer('C', [set('pace', 5)]).run, base)).toBe(true);
+	expect(useless(answer('A', [set('teams', 1)]).run, base)).toBe(false);
+
+	const added = late(shared, [set('pace', 5)], [set('pace', 5), set('teams', 40)]);
+	expect([added.ids, added.without?.result]).toEqual([['teams'], 95]);
+	expect(late(shared, [set('teams', 40)], [set('teams', 40), set('teams', 30)]).ids).toEqual([]);
 });

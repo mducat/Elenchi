@@ -12,7 +12,6 @@
 
 	let width = $state(700);
 	const height = 290;
-	const pad = { left: 54, right: 14, top: 14, bottom: 26 };
 	const all = $derived([...curves.flatMap((c) => c.points?.map((p) => p.value) ?? []), model.outcome.goal]);
 
 	/** About five round numbers that hold every curve. */
@@ -25,6 +24,7 @@
 		const from = Math.floor(low / step);
 		return Array.from({ length: Math.ceil(high / step) - from + 1 }, (_, i) => (from + i) * step);
 	});
+	const pad = $derived({ left: 16 + 8 * Math.max(4, ...ticks.map((v) => number(v).length)), right: 14, top: 14, bottom: 26 });
 	const [first, last] = $derived(model.years);
 	const x = (year: number) => pad.left + ((year - first) / (last - first)) * (width - pad.left - pad.right);
 	const y = (v: number) => pad.top + (1 - (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0])) * (height - pad.top - pad.bottom);

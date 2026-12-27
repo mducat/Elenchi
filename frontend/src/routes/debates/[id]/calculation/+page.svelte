@@ -4,7 +4,7 @@
 	// version of their own. What they try is worked out here and is not saved (lib/calc.ts).
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { apply, nodes, Run, type Applied } from '$lib/calc';
+	import { apply, footing, late, nodes, Run, useless, type Applied } from '$lib/calc';
 	import { amount, calcError, kindOf } from '$lib/calcView';
 	import { followDebate } from '$lib/live.svelte';
 	import { i18n, t } from '$lib/i18n.svelte';
@@ -90,6 +90,17 @@
 	const about = (target: string) => found?.critiques.filter((c) => c.target === target && (!c.version_id || c.version_id === now?.id)) ?? [];
 
 	const curves = $derived(shown.map((x, i) => ({ name: x.name, colour: x.colour, dashed: !i, points: (i === at ? working : x.run)?.series ?? null })));
+	/** What to know before comparing the results. Nothing that the reader tries counts here. */
+	const rests = $derived(shown[0]?.run ? footing(shown[0].run, found!.versions.flatMap((v) => {
+		const run = shown.find((x) => x.id === v.id)?.run;
+		return run ? [{ name: v.name, run, changed: new Set((before ? v.first_changes : v.changes).map((c) => c.id)) }] : [];
+	})) : null);
+	/** By version: the measures that it took on only after the critiques. */
+	const added = $derived(new Map(before || !base ? [] : found!.versions.flatMap((v) => {
+		if (!shown.find((x) => x.id === v.id)?.run) return [];
+		const l = late(base, v.first_changes, v.changes);
+		return l.ids.length ? [[v.id, l] as const] : [];
+	})));
 	const resultOf = (x: Shown, i: number) => (i === at ? working : x.run)?.result;
 
 	function pick(key: string) {
@@ -169,6 +180,14 @@
 					</div>
 				{/if}
 			</div>
+			{#if rests}
+				<div class="rests">
+					<p>{t(rests.sourced === 1 ? 'calc.oneSourced' : 'calc.sourced', { n: rests.sourced, of: rests.of })}</p>
+					{#if rests.heavy}{@const h = rests.heavy}<p>{t('calc.heavy', { x: h.value.name, a: amount(h.low, outcome.unit), b: amount(h.high, outcome.unit) })}{#if all.has(h.value.id)}{' '}<button class="link" onclick={() => jump(h.value.id)}>{t('calc.seeValue')}</button>{/if}</p>{/if}
+					{#if rests.turn}{@const r = rests.turn}<p><b>{t('calc.unsettled')}</b> {t(r.of ? 'calc.unsettledOwn' : 'calc.unsettledWhy', { o: r.of ?? '', x: r.value.name, a: amount(r.at, r.value.unit), b: amount(r.value.value, r.value.unit), c: r.name })}</p>
+					{:else if rests.compared}<p>{t('calc.settled')}</p>{/if}
+				</div>
+			{/if}
 			<div class="compare">
 				<CalcChart {curves} selected={at} {model} />
 				<div class="versions" role="group" aria-label={t('calc.versions')}>
@@ -177,6 +196,8 @@
 						<button aria-pressed={i === at} disabled={!x.run} onclick={() => pick(x.id)}>
 							<i style:background={x.colour}></i><b>{x.name}</b><span class="n">{x.run ? amount(resultOf(x, i)!, outcome.unit) : '?'}</span>
 							{#if x.wrong}<small class="error">{x.wrong}</small>{/if}
+							{#if i && x.run && shown[0].run && useless(x.run, shown[0].run)}<small>{t('calc.useless')}</small>{/if}
+							{#if added.has(x.id)}{@const l = added.get(x.id)!}<small>{t('calc.late', { x: l.ids.map((k) => x.model!.values.find((v) => v.id === k)!.name).join(', ') })}{#if l.without}{' '}{t('calc.lateWithout', { a: amount(l.without.result, outcome.unit) })}{/if}</small>{/if}
 						</button>
 					{/each}
 				</div>
@@ -209,7 +230,8 @@
 						<div class="row"><button class="primary" disabled={!draft.changes.length}>{t('calc.publish')}</button><button type="button" onclick={() => { draft = null; pick(''); }}>{t('calc.dropDraft')}</button></div>
 					</form>
 				{:else}
-					<p class="answer">{version ? version.answer : t('calc.sharedHint')}</p>
+					<p class="answer">{version ? (before && version.first_answer) || version.answer : t('calc.sharedHint')}</p>
+					{#if version?.first_answer && !before}<details><summary>{t('calc.firstAnswer')}</summary><p class="answer">{version.first_answer}</p></details>{/if}
 					<p class="soft">{t('calc.writtenBy', { x: by(version ?? found) })}</p>
 					{#if found.can_add && !before}<button onclick={start}>{t(version ? 'calc.startFromThis' : 'calc.start')}</button>{/if}
 				{/if}
@@ -223,7 +245,7 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if version?.reading}<details><summary>{t('calc.reading')}</summary><p class="answer">{version.reading}</p></details>{/if}
+				{#if version?.reading && !before}<details><summary>{t('calc.reading')}</summary><p class="answer">{version.reading}</p></details>{/if}
 				{#if outcome.why && !version && !draft}<details><summary>{t('calc.whyOutcome')}</summary><p>{outcome.why}</p></details>{/if}
 				{#if (version?.left_out ?? model.left_out).length}<details><summary>{t('calc.leftOut')}</summary><ul class="dots">{#each version?.left_out ?? model.left_out as x, i (i)}<li>{x}</li>{/each}</ul></details>{/if}
 
@@ -277,6 +299,9 @@
 	.head h2 { flex: 1 1 18rem; margin: 0; }
 	.head button { min-height: 44px; border-color: var(--field); }
 	.head button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+	.rests { max-width: 62rem; margin-bottom: 14px; padding: 12px 16px; border-radius: 10px; background: var(--paper); }
+	.rests p { margin: 0; }
+	.rests p + p { margin-top: 6px; }
 	.compare { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; }
 	.versions { display: grid; gap: 4px; align-content: start; }
 	.versions .soft { margin: 0 10px; }

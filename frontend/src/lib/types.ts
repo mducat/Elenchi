@@ -239,7 +239,7 @@ export interface Exchange {
 	/** Where things stood before the debate, looked up online: a sub-question has those of the larger debate. No `situation_missing`: it was not looked up. */
 	situation: StartingFact[]; situation_missing?: string[]; may_situate?: boolean;
 	/** What its agents do now about the calculation of the debate, before the next turn; without a camp, the one that takes no side. `not_calculated`: why it wrote none. */
-	calculation_step?: { step: 'SHARED' | 'VERSION' | 'CRITIQUE' | 'REPLY'; camp?: string }; calculated?: boolean; not_calculated?: string;
+	calculation_step?: { step: 'SHARED' | 'VERSION' | 'CRITIQUE' | 'REPLY' | 'READING'; camp?: string }; calculated?: boolean; not_calculated?: string;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */
@@ -690,7 +690,7 @@ export interface CalcChange extends Partial<Omit<CalcValue, 'id'>> {
 	op: 'set' | 'add' | 'remove'; part?: 'value' | 'line' | 'stock'; id: string; why?: string; formula?: string; start?: string; change?: string;
 }
 export interface CalcVersion {
-	id: UUID; name: string; answer: string; reading?: string; left_out: string[]; changes: CalcChange[]; /** Before any critique. */ first_changes: CalcChange[];
+	id: UUID; name: string; answer: string; /** Before the critiques, if it was worded again since. */ first_answer?: string; reading?: string; left_out: string[]; changes: CalcChange[]; /** Before any critique. */ first_changes: CalcChange[];
 	author?: string; model?: string; created_at: string; can_delete: boolean; can_reply: boolean;
 }
 export type CalcVerdict = 'ACCEPT' | 'PARTLY' | 'REFUSE';

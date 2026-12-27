@@ -66,6 +66,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0070` | What somebody answered to find where they stand in a debate, which nobody else reads |
 | `0071` | What becomes of a fact found online: the claims said to use it or not, the day when it can change, what somebody decided, and who follows a debate |
 | `0072` | What each objection does (a contradiction, a doubt or a limit), as said by its author, disputed by whoever wrote the target and decided by a third party. The last word of the author or of the third party counts. None for older objections |
+| `0073` | What each camp says its answer is once the critiques of the calculation are over, beside what it answered before |
 | `0074` | Who asked that the page of a prediction be opened on its date, and when it was |
 | `0075` | The claims of a debate said in short and plain words by an agent, one text for a version, to ask readers whether they agree with them |
 

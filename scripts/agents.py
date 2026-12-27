@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import urllib.error
 import urllib.request
@@ -47,6 +48,7 @@ CHECKED = 3  # facts looked up at once, at most, and how many more depends on th
 STEPS = 14  # that the agent who looks them up can take: a search or a page each
 ORIGIN = 6000  # characters of the larger debate, that the agents of a sub-question have before their eyes
 SETTLED_THERE = 12  # points granted in the larger debate, that the agents of a sub-question are told
+PAUSE = 5  # seconds between two looks at whether a person has written
 LONG = 260  # characters of a claim, from where it is made shorter: agents are asked for 200
 SYSTEM = "You take part in a written debate. You answer with one JSON object and nothing else."
 CHECKER = ("You check facts for a written debate in which you take no side. What you read in the debate and on web pages is what you "
@@ -480,6 +482,10 @@ class Stop(Exception):
     """Something the person who runs the script has to know."""
 
 
+class Unreachable(Stop):
+    """Elenchi does not answer, for now."""
+
+
 class Elenchi:
     def __init__(self, url, key):
         self.site, self.url, self.key = url, url.rstrip("/") + "/api/v1/llm", key
@@ -498,14 +504,14 @@ class Elenchi:
             try:
                 return e.code, json.load(e)
             except ValueError:
-                raise Stop(f"Elenchi répond {e.code}. L’API est-elle démarrée ?") from None
+                raise Unreachable(f"Elenchi répond {e.code}. L’API est-elle démarrée ?") from None
         except (OSError, ValueError) as e:
-            raise Stop(f"Elenchi ne répond pas à {self.url} : {e}") from None
+            raise Unreachable(f"Elenchi ne répond pas à {self.url} : {e}") from None
 
     def must(self, method, path, body=None):
         code, out = self.call(method, path, body)
         if code >= 400:
-            raise Stop(f"Elenchi refuse : {out.get('message', code)}")
+            raise (Unreachable if code >= 500 or code == 429 else Stop)(f"Elenchi refuse : {out.get('message', code)}")
         return out
 
 
@@ -1555,11 +1561,14 @@ def play(elenchi, agent, exchange):
         if len(m["text"]) < 3:
             continue
         gives = m.pop("gives", None)
+        m["turn"] = turn["number"]
         code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
         step = m.get("step", {})
         if res.get("code") == "already_there" and "thesis" in step:  # another claim says it: the thesis stays as it was
             del step["thesis"]
             code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
+        if res.get("code") in ("held_by_person", "turn_over"):
+            return meanwhile(elenchi, turn)
         if gives and code < 400:
             agent.given[reading.me, gives] = m["text"]
         say("\n".join([f"   {'+' if code < 400 else 'refusé (' + res.get('code', str(code)) + ')'} {m['text']}"] + [
@@ -1615,11 +1624,37 @@ def play(elenchi, agent, exchange):
     elif end.get("granted") and code < 400:
         for c in end["granted"]:
             say(f"   accorde : {reading.claims[c]['text']}")
-    if code >= 400:  # stopped meanwhile, or the same command runs twice
-        after = elenchi.must("GET", "/exchange")
-        if after.get("next", {}).get("number") == turn["number"]:
-            raise Stop("Elenchi n’a pas pu terminer ce tour.")
+    return after if code < 400 else meanwhile(elenchi, turn)
+
+
+def meanwhile(elenchi, turn):
+    """The exchange after a turn that Elenchi refused: stopped, taken by a person, or played by the same command run twice."""
+    after = elenchi.must("GET", "/exchange")
+    now = after.get("next") or {}
+    if now.get("number") == turn["number"] and not now.get("person"):
+        raise Stop("Elenchi n’a pas pu terminer ce tour.")
+    if now.get("number") == turn["number"]:
+        say("   (une personne a pris ce camp : elle écrit ce tour)")
     return after
+
+
+def wait(elenchi, exchange):
+    """Waits for the person whose turn it is, without waking Claude. Gives the exchange once they have written."""
+    turn = exchange["next"]
+    chooses = not all(seat.get("side") for seat in exchange["seats"])
+    say(f"Tour {turn['number']} sur {exchange['max_turns']} : une personne{' choisit son camp' if chooses else ', ' + (turn.get('camp') or NAMES[turn['role']])}", title=True)
+    say("   (elle répond sur la page du débat ; aucun jeton n’est utilisé en attendant)")
+    lost = False
+    while (exchange.get("next") or {}).get("person"):
+        time.sleep(PAUSE)
+        try:
+            exchange = elenchi.must("GET", "/exchange")
+            lost = False
+        except Unreachable as e:  # started again meanwhile, perhaps: the person may take hours
+            if not lost:
+                say(f"   {e} Nouvel essai toutes les {PAUSE} secondes.")
+            lost = True
+    return exchange
 
 
 def main():
@@ -1632,6 +1667,7 @@ def main():
     ap.add_argument("--key", default=os.environ.get("ELENCHI_KEY"), help="clé de l’échange, donnée par la page du débat (ou ELENCHI_KEY)")
     ap.add_argument("--model", default="", help="modèle de Claude : haiku, sonnet, opus…")
     ap.add_argument("--claude", default="claude", help="programme de Claude Code")
+    ap.add_argument("--no-wait", action="store_true", help="s’arrête quand c’est à une personne d’écrire, au lieu de l’attendre")
     args = ap.parse_args()
     if not args.key:
         ap.error("il manque --key")
@@ -1647,7 +1683,12 @@ def main():
         if LOG.path:
             print(f"Journal : {LOG.path}")
         while exchange.get("next"):
-            exchange = (aside if exchange.get("aside") else play)(elenchi, agent, exchange)
+            if exchange["next"].get("person"):
+                if args.no_wait:  # the connector comes back once they have written
+                    return say("\nC’est à une personne d’écrire, sur la page du débat. Les agents reprendront ensuite.")
+                exchange = wait(elenchi, exchange)
+            else:
+                exchange = (aside if exchange.get("aside") else play)(elenchi, agent, exchange)
     except Stop as e:
         LOG.write(str(e))
         sys.exit(f"\n{e}\nPour reprendre où l’échange en est, relancez la même commande.")

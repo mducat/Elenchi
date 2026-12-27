@@ -29,6 +29,19 @@ UPDATE llm_exchange SET run_state = 'RUNNING' WHERE id = (
   ORDER BY x.run_asked_at LIMIT 1 FOR UPDATE SKIP LOCKED)
 RETURNING *;
 
+-- name: PauseRun :exec
+-- A person has to speak before its agents do.
+UPDATE llm_exchange SET run_state = 'WAITING' WHERE id = $1 AND run_state IN ('ASKED', 'RUNNING') AND ended_at IS NULL;
+
+-- name: ResumeRun :exec
+-- They did.
+UPDATE llm_exchange SET run_state = 'ASKED', run_asked_at = now() WHERE id = $1 AND run_state = 'WAITING' AND ended_at IS NULL;
+
+-- name: KeepRun :exec
+-- They did so fast that its agents never left.
+UPDATE llm_exchange SET run_state = 'RUNNING'
+WHERE id = $1 AND connector_id = sqlc.arg('connector')::uuid AND run_state = 'ASKED' AND ended_at IS NULL;
+
 -- name: HaltRun :exec
 -- An exchange, or a comparison.
 WITH compared AS (
@@ -60,5 +73,9 @@ SELECT * FROM llm_key WHERE id = $1;
 -- name: LockOutConnector :exec
 -- The secrets that a connector was given for what goes on open nothing any more.
 UPDATE llm_key SET key_hash = encode(sha256(gen_random_uuid()::text::bytea), 'hex')
-WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'RUNNING' AND x.ended_at IS NULL
+WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state IN ('ASKED', 'RUNNING', 'WAITING') AND x.ended_at IS NULL
   UNION ALL SELECT c.key_id FROM debate_comparison c WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.run_state = 'RUNNING' AND c.ended_at IS NULL);
+
+-- name: HaltPausedRuns :exec
+-- Those that would come back to a connector once a person has spoken.
+UPDATE llm_exchange SET run_state = 'HALTED' WHERE connector_id = sqlc.arg('connector')::uuid AND run_state = 'WAITING' AND ended_at IS NULL;

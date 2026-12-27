@@ -15,7 +15,7 @@ UPDATE llm_exchange SET checked_before = $2 WHERE id = $1 AND checked_before < $
 
 -- name: AnswerFactCheck :execrows
 -- A side answers once.
-INSERT INTO fact_check_answer (id, check_id, debate_id, side, accepts, text) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO fact_check_answer (id, check_id, debate_id, side, accepts, text, author_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (check_id, side) WHERE side IS NOT NULL DO NOTHING;
 
 -- name: ContestFactCheck :exec
@@ -23,4 +23,4 @@ INSERT INTO fact_check_answer (id, check_id, debate_id, user_id, accepts, text) 
 ON CONFLICT (check_id, user_id) WHERE user_id IS NOT NULL DO UPDATE SET text = excluded.text;
 
 -- name: DeleteFactCheckAnswersByUser :exec
-DELETE FROM fact_check_answer WHERE user_id = sqlc.arg(user_id)::uuid;
+DELETE FROM fact_check_answer WHERE sqlc.arg(user_id)::uuid IN (user_id, author_id);

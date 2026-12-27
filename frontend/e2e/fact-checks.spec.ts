@@ -11,6 +11,7 @@ id = lambda text: (re.search(r"(c\\d+)(?: \\[[^\\]]*\\])?: " + text, asked) or [
 if "WebSearch,WebFetch" in args:
     assert args[args.index("--output-format") + 1] == "stream-json" and "mcp" not in " ".join(args).replace("--strict-mcp-config", "")
     if '"checks"' not in asked: sys.exit(1)  # where things stand: see situation.spec.ts
+    assert "Tallinn" not in asked or "\\n  It supports: “Les trams doivent" in asked and "Today: 20" in asked, asked
     page = "https://www.tallinn.ee/trams"
     event = lambda kind, *parts, **more: print(json.dumps({"type": kind, "message": {"content": list(parts)}, **more}))
     event("assistant", {"type": "tool_use", "id": "1", "name": "WebFetch", "input": {"url": page}}, {"type": "tool_use", "id": "2", "name": "WebFetch", "input": {"url": "https://example.org/closed"}})
@@ -136,6 +137,25 @@ test('a PDF that Claude cannot read is read for it, and a fact shown in part say
 	await expect(facts).toContainText('1 en partie');
 	await expect(facts.getByRole('listitem').first()).toContainText(/Confirmé en partie.*Page 2 : La fréquentation des tramways a augmenté de 14 %.*Rien sur les voitures/s);
 	await expect(facts.getByRole('link', { name: 'Rapport de la ville' })).toHaveAttribute('href', 'https://www.gand.example.org/rapport.pdf');
+});
+
+test('who checks a figure is told what it is about', () => {
+	const said = execFileSync('python3', ['-c', `
+import sys, types
+sys.path.insert(0, "../scripts")
+from agents import Reading, WHO, KNOWN, CHECK, dated
+sys.stdout.reconfigure(encoding="utf-8")
+claims = {"a": "Il faut aider les propriétaires.", "b": "Aider coûte 12 milliards sur 221 : cet écart pèse peu.", "c": "Un écart de 5 % ne suffit pas à trancher.",
+  "d": "Après travaux, la consommation baisse de 5,0 %.", "e": "En 2025, 15 % des logements sont classés F ou G."}
+r = types.SimpleNamespace(claims={k: {"text": v, "former": "Il manque 5 % au bilan." if k == "b" else None} for k, v in claims.items()}, above={"c": ("b", "objects to"), "b": ("a", "supports")}, answers=["a"], situation={}, points=["b"])
+r.point_of = lambda c: Reading.point_of(r, c)
+print(Reading.context(r, "c"), Reading.context(r, "e") == "")
+print("looked up" in WHO.format(known=KNOWN), "{today}" in CHECK)
+print(dated("Le budget est adopté.", "2026-12-18", "Voté le 18/12/2026", "fr"), dated("Adopté en 2026.", "2026", "2026", "fr"), dated("Le budget est adopté.", 2026, "Voté hier", "fr"), dated("It passed.", "last week", "2026", "en"))
+`], { encoding: 'utf8' });
+	expect(said).toContain('  It objects to: “Aider coûte 12 milliards sur 221 : cet écart pèse peu.”, which said before: “Il manque 5 % au bilan.”\n  This one supports: “Il faut aider les propriétaires.”\n');
+	expect(said).toContain('where it may count something else: “Après travaux, la consommation baisse de 5,0 %.” True\nFalse True\n');
+	expect(said).toContain('Le budget est adopté. (date : 2026-12-18) Adopté en 2026. Le budget est adopté. It passed.');
 });
 
 test('a fact that was checked is not looked up again, and its first verdict stands', () => {

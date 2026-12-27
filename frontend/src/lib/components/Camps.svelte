@@ -3,7 +3,7 @@
 	// and the place that nobody holds.
 	import { commands, launch, watchConnectors } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { campPairs, concessions, joined, stand, type Concession } from '$lib/camps';
+	import { campPairs, concessions, joined, silence, stand, type Concession } from '$lib/camps';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { spaced } from '$lib/prose';
@@ -153,7 +153,7 @@
 								{@const now = stand(i, c.name, at)}
 								<td data-camp={c.name} class:holds={now?.holds} style={colour(c.name)}>
 									{#if now}<span class="mark">{t(now.holds ? 'camps.holds' : 'camps.contests')}</span>{#if now.changed}<span class="dim">{t('camps.changed', { n: now.changed })}</span>{/if}{#if now.precised}<details><summary class="dim">{t('camps.precised', { n: now.precised })}</summary>{now.reason}</details>{/if}
-									{:else}<span class="dim">{t('camps.silent')}</span>{/if}
+									{:else}<span class="dim">{t(silence(x, i))}</span>{/if}
 								</td>
 							{/each}
 						</tr>

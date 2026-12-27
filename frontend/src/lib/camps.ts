@@ -15,6 +15,9 @@ export function stand(issue: Issue, camp: string, turn: number) {
 	return now && { holds: now.holds, reason: now.reason, changed: turned(said).at(-1)?.turn, precised: said.length > 1 && said.at(-2)!.holds === now.holds ? now.turn : undefined };
 }
 
+/** What is told of a camp that did not say where it stands: nobody could any more on what the summary itself brought up. */
+export const silence = (x: Exchange, issue: Issue) => (x.ended_at && issue.turn === x.turns.length && !issue.stances.length ? 'camps.late' : 'camps.silent');
+
 /** Two camps, with what both hold or contest, and what one holds and the other contests. */
 export interface CampPair { a: string; b: string; same: { issue: Issue; holds: boolean }[]; apart: { issue: Issue; holds: string; contests: string }[] }
 export function campPairs(x: Exchange, turn: number): CampPair[] {

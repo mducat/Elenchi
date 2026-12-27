@@ -167,6 +167,7 @@ type campsView struct {
 	}
 	Issues []struct {
 		ID, Text string
+		Turn     int
 		Stances  []struct {
 			Camp, Reason string
 			Turn         int
@@ -259,6 +260,7 @@ func TestCamps(t *testing.T) {
 		t.Errorf("a claim on something else than an issue: %q", got)
 	}
 	say(map[string]any{"kind": "REASON", "target": mine, "text": red, "issues": []string{senses}}, "")
+	first := claim(red)
 	end(map[string]any{"stances": []any{map[string]any{"issue": d.ID, "holds": true}}}, 400, "not_an_issue")
 	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": false}}, "issues": []string{"Autre"}}, 200, "")
 	if x.Next.Camp != "Matérialistes stricts" || len(x.Issues) != 2 || len(x.Issues[0].Stances) != 1 {
@@ -301,9 +303,14 @@ func TestCamps(t *testing.T) {
 	end(map[string]any{"asks": []any{map[string]any{"to": "Panpsychistes", "text": "Dites-en plus"}}}, 400, "not_a_side")
 	end(map[string]any{"asks": []any{map[string]any{"to": "Dualistes", "text": "Répondez", "claim": x.ID}}}, 400, "not_a_claim")
 	described := claim("Une description n’a pas à faire vivre ce qu’elle décrit")
-	end(map[string]any{"camps": []any{missing}, "asks": []any{map[string]any{"to": "Dualistes", "text": "Répondez-y", "claim": described}, map[string]any{"to": "Matérialistes stricts", "text": "Et la douleur ?"}}}, 200, "")
+	raised := map[string]any{"issue": "décrire suffit  à expliquer", "claims": []string{first, described, d.ID}} // the first version of it, and what is no claim
+	end(map[string]any{"issue_claims": []any{raised}}, 400, "not_an_issue")
+	end(map[string]any{"issues": []string{"Décrire suffit à expliquer"}, "issue_claims": []any{raised}, "camps": []any{missing}, "asks": []any{map[string]any{"to": "Dualistes", "text": "Répondez-y", "claim": described}, map[string]any{"to": "Matérialistes stricts", "text": "Et la douleur ?"}}}, 200, "")
 	if a := x.Turns[5].Asks; len(a) != 2 || a[0].To != "Dualistes" || a[0].Claim == nil || a[0].Claim.ID != described || a[1].Text != "Et la douleur ?" || a[1].Claim != nil {
 		t.Errorf("asked: %+v", a)
+	}
+	if len(x.Issues) != 3 || !slices.Equal(x.Issues[2].Claims, []string{claim(red + ", même au savant qui le connaît"), described}) {
+		t.Errorf("what was already said on a new issue: %+v", x.Issues)
 	}
 	if len(x.Camps) != 3 || x.Camps[2].Joined || x.Camps[2].AfterTurn != 6 || x.Next.Camp != "Dualistes" {
 		t.Fatalf("proposed: %+v", x)
@@ -354,7 +361,14 @@ func TestCamps(t *testing.T) {
 			rest["stances"] = []any{map[string]any{"issue": senses, "holds": true, "reason": "Pour la douleur seulement"}}
 			closing += map[bool]int{true: 1}[x.Next.Closing]
 		}
+		if x.Next.Last { // its summary can still add what the debate brought out, not a camp
+			rest["issues"], rest["camps"] = []string{"La douleur a un but"}, []any{missing}
+			rest["issue_claims"] = []any{map[string]any{"issue": "La douleur a un but", "claims": []string{described}}}
+		}
 		end(rest, 200, "")
+	}
+	if len(x.Camps) != 4 || len(x.Issues) != 4 || x.Issues[3].Turn != len(x.Turns) || !slices.Equal(x.Issues[3].Claims, []string{described}) {
+		t.Errorf("an issue that the summary added: %+v", x.Issues)
 	}
 	if s := x.Issues[0].Stances; closing != 1 || len(s) != 3 || s[2].Reason != "Pour la douleur seulement" || !s[2].Holds {
 		t.Errorf("a last word: %d, %+v", closing, s)

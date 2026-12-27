@@ -784,14 +784,19 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 	}
 	if t.exchange.Camps {
 		switch {
-		case moderates && !t.next.Last:
-			if b.Camps != nil {
+		case moderates:
+			if b.Camps != nil && !t.next.Last {
 				if err := s.nameCamps(ctx, q, d, key, t, *b.Camps); err != nil {
 					return err
 				}
 			}
 			if b.Issues != nil {
 				if err := raiseIssues(ctx, q, d, t, *b.Issues); err != nil {
+					return err
+				}
+			}
+			if b.IssueClaims != nil {
+				if err := fillIssues(ctx, q, d, t, *b.IssueClaims); err != nil {
 					return err
 				}
 			}

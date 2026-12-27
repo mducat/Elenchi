@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One point that sets the camps apart, opened: for each camp, where it stands and why, what it stood for before,
 	// and its arguments on this very point, with what was objected to them and what it granted.
-	import { argumentsOn, joined, stand } from '$lib/camps';
+	import { argumentsOn, joined, silence, stand } from '$lib/camps';
 	import { t } from '$lib/i18n.svelte';
 	import { spaced } from '$lib/prose';
 	import type { Exchange, Thesis } from '$lib/types';
@@ -23,7 +23,7 @@
 	<div class="camps">
 		{#each camps as c (c.name)}
 			<section style={colour(c.name)} aria-label={c.name}>
-				<h3><span class="tag">{c.name}</span> <span class="where">{t(!c.now ? 'camps.silent' : c.now.holds ? 'camps.holds' : 'camps.contests')}</span></h3>
+				<h3><span class="tag">{c.name}</span> <span class="where">{t(!c.now ? silence(x, issue) : c.now.holds ? 'camps.holds' : 'camps.contests')}</span></h3>
 				{#if c.now?.reason}<p>{spaced(c.now.reason)}</p>{/if}
 				{#if c.before.length}
 					<ul class="before" aria-label={t('issue.before')}>

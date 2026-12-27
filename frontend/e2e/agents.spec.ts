@@ -211,7 +211,8 @@ if "starts between several camps" in asked: out = {"note": "Que manque-t-il à u
   "camps": [{"name": "Dualistes", "text": "L’esprit est une réalité distincte du corps"}, {"name": "Matérialistes", "text": "L’esprit n’est que l’activité du cerveau"},
     {"name": "Fonctionnalistes", "text": "L’esprit est ce que fait un système, quelle que soit sa matière"}],
   "issues": ["Ce qu’on ressent échappe à toute description physique", "Un esprit peut exister sans neurones", "Une lésion du cerveau change l’esprit"]}
-elif "ends now" in asked: out = {"conclusion": "Tout tient à ce qu’on ressent.", "disputed": [{"point": "Ce qu’on ressent échappe à la physique.", "why": "Personne ne sait le mesurer."}]}
+elif "ends now" in asked: out = {"conclusion": "Tout tient à ce qu’on ressent.", "disputed": [{"point": "Ce qu’on ressent échappe à la physique.", "why": "Personne ne sait le mesurer."}],
+  "issues": [{"text": "Rien n’existe sans quelqu’un pour le ressentir", "claims": [at("Aucun langage")]}, "Un esprit peut exister sans neurones"] if '"issues": the points at stake that are missing' in asked else None}
 elif camp and OPENS[camp[1]][0] not in asked and "aucun langage ne dit" not in asked.lower() or camp and camp[1] == "Panpsychistes" and OPENS[camp[1]][0] not in asked:
     out = {"messages": [{"action": "open", "text": OPENS[camp[1]][0], "points": ["p1", "p9"]}], "stances": OPENS[camp[1]][1]}
 elif camp and camp[1] == "Dualistes" and at("Décrire une tempête") != "c999" and at("La tempête") == "c999":
@@ -227,7 +228,8 @@ elif camp and camp[1] == "Dualistes" and "What you granted:" in asked:
 elif camp and camp[1] == "Fonctionnalistes" and "granted by Matérialistes" in asked and "granted by Fonctionnalistes" not in asked:
     out = {"messages": [], "granted": [at("Aucun langage")]}
 elif camp: out = {"messages": []}
-else: out = {"note": "Les matérialistes doivent une réponse.", "directions": ["La douleur"], "issues": [], "done": True,
+else: out = {"note": "Les matérialistes doivent une réponse.", "directions": ["La douleur"], "done": True,
+  "issues": [{"text": "Décrire une chose suffit à l’expliquer", "claims": [at("Décrire une tempête"), at("Aucune description"), at("L’esprit n’est"), "c999"]}],
   "camp": {"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne pense que ce qu’on ressent échappe à la physique sans réalité séparée du corps."} if "Panpsychistes" not in asked else None}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))
 `;
@@ -258,6 +260,16 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(pair).toContainText('Dualistes défendent');
 	const table = page.getByRole('table');
 	const row = table.getByRole('row', { name: /sans neurones/ });
+	expect(said).toContain('point en jeu : Décrire une chose suffit à l’expliquer (2 textes déjà là)');
+	expect(said).toContain('point en jeu : Rien n’existe sans quelqu’un pour le ressentir (1 texte déjà là)');
+	await expect(table.locator('tbody tr')).toHaveCount(5);
+
+	// A disagreement that only the summary put in the table, with what was already said about it.
+	const late = 'Rien n’existe sans quelqu’un pour le ressentir';
+	await expect(table.getByRole('row', { name: late })).toContainText(/(Point ajouté au bilan\s*){3}/);
+	await table.getByRole('button', { name: late }).click();
+	await expect(table.getByRole('region', { name: 'Dualistes' })).toContainText('Aucun langage ne dit ce que cela fait');
+	await table.getByRole('button', { name: late }).click();
 	await expect(row).toContainText(/Conteste.*Défend.*a changé d’avis au tour 10.*Défend/s);
 	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*1\s*3\s*0/);
 	await page.getByRole('slider').fill('4');

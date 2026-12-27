@@ -1599,6 +1599,7 @@ export const en = {
 	'camps.holds': 'Holds',
 	'camps.contests': 'Contests',
 	'camps.silent': 'Did not say',
+	'camps.late': 'Point added in the summary',
 	'camps.changed': 'changed its mind at turn {n}',
 	'camps.precised': 'made it more precise at turn {n}',
 	'camps.given': 'Points granted',

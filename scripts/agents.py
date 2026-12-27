@@ -269,9 +269,20 @@ and in "why" what nobody holds as things stand, in one sentence. A person decide
 combination makes a position, and those that already wait for a person stay proposed: this is rare, and otherwise "camp" is null."""
 NO_CAMP = """
 No camp is to be proposed: "camp" is null."""
+ALREADY = """
+  In "claims" are the ids of what the camps already wrote about it, those that a reader who weighs this point would want to read, for it or
+  against it: twelve at most, of every camp that spoke of it. Go through the debate for them: later messages add themselves, these do not.
+  Being on the same subject is not enough."""
 MORE_ISSUES = """
 If the camps turn out to be apart on a point that is not under "Points at stake", add it in "issues", two at most: one
-claim that some hold and others contest, in one full sentence of at most 150 characters. Otherwise "issues" is []."""
+claim that some hold and others contest, in one full sentence of at most 150 characters. Ask yourself first what the camps come
+back to most: if this very disagreement, and not a neighbouring one, is under none of these points, it has to be there. Otherwise "issues" is [].""" + ALREADY
+MORE_ISSUES_CLOSING = """
+The camps can say where they stand on it once more, but not later: do not leave it for your summary."""
+LAST_ISSUES = """
+- "issues": the points at stake that are missing. Take each disagreement of "disputed", and look for the one under "Points at stake" that is
+  about this very thing: a neighbouring one, on the same subject, is not. Where there is none, word the disagreement as one claim that some camps hold and
+  others contest, in one full sentence of at most 150 characters, {room} at most. An empty list is right when each has its point.""" + ALREADY
 UNTOUCHED = """
 Go through "Points at stake" one by one: is there a claim of the debate that argues about it? Saying where a camp stands is
 not arguing. If nobody argued about one, ask for it first, in "asks", of a camp that holds it or contests it."""
@@ -481,7 +492,7 @@ AMONG = (("Your opponent and a neutral moderator", "The other camps and a neutra
          ("tell both sides", "tell these camps"), ("both sides", "every camp"), ("the two sides", "the camps"), ("the two others", "the camps"), ("a side only", "a camp only"),
          (", or for another answer of the debate", ""), ("the other side", "another camp"), ("each side", "each camp"), ("its own side", "its own camp"), ("your side", "your camp"),
          ("or that a side", "or that a camp"),
-         ('"answer": "<the missing answer>" or null,', '"camp": {{"name": "<name>", "text": "<its answer>", "why": "<sentence>"}} or null, "issues": ["<claim>", ...],'))
+         ('"answer": "<the missing answer>" or null,', '"camp": {{"name": "<name>", "text": "<its answer>", "why": "<sentence>"}} or null, "issues": [{{"text": "<claim>", "claims": ["<id>", ...]}}],'))
 
 
 def among(text):
@@ -1145,12 +1156,15 @@ def told(reading, more):
         parts = [UPDATED] * bool(reading.updating) + [LEARNED] * bool(taken) + [LARGER] * bool(reading.parent) + [QUESTIONS.format(room=room)] * bool(room) + [CLEARER]
         fields = ('"learned": ["<text>", ...], ' if reading.updating or taken else "") + ('"larger": "<text>", ' if reading.parent else "") + (
             '"questions": [{"question": "<question>", "why": "<sentence>"}], ' if room else "")
+        if reading.issues and len(reading.issues) < ISSUES:
+            parts.insert(-1, LAST_ISSUES.format(room=min(2, ISSUES - len(reading.issues))))
+            fields += '"issues": [{"text": "<claim>", "claims": ["<id>", ...]}], '
         return fit(SUMMARY).format(answer=named, clearer="\n".join(fit(p).strip() for p in parts)).replace('"unanswered": [', fields + '"unanswered": [', 1)
     asks = fit(ASKS_FOR).format(to="the name of a camp" if reading.between else "\"FOR\" or \"AGAINST\"") + (ASKED_BEFORE if reading.asks else "") + (ASKS_CLOSING if reading.closing else "")
     asks += taken + (OPENS.format(last=LAST_CHANCE if reading.last_chance() else "") if exchange.get("may_open") else "")
     with_opens = lambda text: text.replace('"directions": ["<direction>", ...]', '"directions": ["<direction>", ...], "opens": {"question": "<question>", "why": "<sentence>"} or null, "not_opened": "<sentence>" or null', 1) if exchange.get("may_open") else text
     if reading.between:
-        missing = (LATE_CAMP.format(late=named_camps(reading.late)) if reading.late else "") + (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
+        missing = (LATE_CAMP.format(late=named_camps(reading.late)) if reading.late else "") + (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES + (MORE_ISSUES_CLOSING if reading.closing else "") if len(reading.issues) < ISSUES else ' "issues" is [].')
         return with_opens(fit(MODERATE).format(asks=fit(asks), explore=explore, clearer=fit(CLEARER), directions=NO_AHEAD if reading.closing or reading.left <= 0 else fit(AHEAD), missing=missing))
     return with_opens(MODERATE.format(asks=asks, answer=named, explore=explore, clearer=CLEARER, directions=NO_AHEAD if reading.closing or reading.left <= 0 else AHEAD,
                            missing=(WORN if reading.far else "") + (MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.')))
@@ -1243,9 +1257,17 @@ def camps(found):
     return out[:CAMPS[1]]
 
 
-def issues(found, room):
-    texts = [text_of(i, 2000) for i in found] if isinstance(found, list) else []
-    return [i for i in dict.fromkeys(texts) if 3 <= len(i) <= 300][:room]
+def issues(found, reading, room):
+    """The points at stake that a moderator adds, each with the claims that already bear on it."""
+    out, known = {}, {i["text"].lower() for i in reading.issues.values()}
+    for i in found if isinstance(found, list) else []:
+        i = i if isinstance(i, dict) else {"text": i}
+        text, ids = text_of(i.get("text"), 2000), i["claims"] if isinstance(i.get("claims"), list) else []
+        if 3 <= len(text) <= 300 and text.lower() not in known and len(out) < room:
+            known.add(text.lower())
+            claims = (reading.names.get(str(c)) for c in ids)
+            out[text] = [c for c in dict.fromkeys(claims) if reading.role.get(c) and c not in reading.answers and c not in reading.senses][:12]
+    return out
 
 
 def stances(found, reading):
@@ -1969,17 +1991,21 @@ def play(elenchi, agent, exchange):
                 end["opens"] = opens[0]
             elif exchange.get("may_open") and (why := whole(out.get("not_opened"), 450)):
                 end["not_opened"] = why
+        if reading.between:
+            room = ISSUES - len(reading.issues)
+            raised = issues(out.get("issues"), reading, min(2, room) if exchange["turns"] else room)
+            end["issues"], end["issue_claims"] = list(raised), [{"issue": text, "claims": claims} for text, claims in raised.items() if claims]
+            for text, claims in raised.items():
+                say(f"   point en jeu : {text}" + (f" ({len(claims)} texte{'s' if len(claims) > 1 else ''} déjà là)" if claims else ""))
         if reading.between and not turn["last"]:
-            opens, room = not exchange["turns"], ISSUES - len(reading.issues)
-            end["camps"], end["issues"] = camps(out.get("camps" if opens else "camp"))[:max(START, len(reading.parent["camps"]) if reading.parent else 0)], issues(out.get("issues"), room if opens else min(2, room))
+            opens = not exchange["turns"]
+            end["camps"] = camps(out.get("camps" if opens else "camp"))[:max(START, len(reading.parent["camps"]) if reading.parent else 0)]
             if opens and len(end["camps"]) < CAMPS[0]:
                 raise Stop("Le modérateur n’a pas nommé deux camps.")
             if not opens:
                 end["camps"] = [c for c in end["camps"][:1] if reading.can_propose() and c["name"].lower() not in {o["name"].lower() for o in exchange["camps"]}]
             for c in end["camps"]:
                 say(f"   {'camp' if opens else 'propose un camp de plus'} : {c['name']}, « {c['text']} »")
-            for i in end["issues"]:
-                say(f"   point en jeu : {i}")
         say("\n".join([f"   {end['note']}"] + [f"   → {d}" for d in end["directions"]] + [f"   demande à {a['to']} : {a['text']}" for a in end.get("asks", [])] + [f"   propose plus clair : {w['text']}" for w in end["wordings"]] + [f"   propose une sous-question : {q['question']}" for q in end.get("questions", [])]
                       + [f"   ouvre une sous-question : {q['question']}" for q in [end.get("opens")] if q]
                       + [f"   n’ouvre pas de sous-question : {why}" for why in [end.get("not_opened")] if why]))

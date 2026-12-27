@@ -1597,6 +1597,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'camps.holds': 'Défend',
 	'camps.contests': 'Conteste',
 	'camps.silent': 'Ne s’est pas prononcé',
+	'camps.late': 'Point ajouté au bilan',
 	'camps.changed': 'a changé d’avis au tour {n}',
 	'camps.precised': 'a précisé au tour {n}',
 	'camps.given': 'Points concédés',

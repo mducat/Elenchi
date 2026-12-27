@@ -363,6 +363,15 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		return nil, err
 	}
 	s.maskSnapshot(ctx, q, snap)
+	bearing, err := claimsOnIssues(ctx, q, d.ID, snap)
+	if err != nil {
+		return nil, err
+	}
+	for _, all := range issues {
+		for i := range all {
+			all[i].Claims = append(all[i].Claims, bearing[all[i].Id]...)
+		}
+	}
 	then, err := s.wordsThen(ctx, q, turns)
 	if err != nil {
 		return nil, err

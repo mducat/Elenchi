@@ -48,6 +48,7 @@
 		thesis = to?.url.searchParams.get('thesis') ?? '';
 		if (thesis) wanted = 'threads';
 		else if (to?.url.searchParams.get('read') === 'camps') wanted = 'camps';
+		else if (to?.url.searchParams.get('read') === 'threads') wanted = 'threads';
 	});
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);

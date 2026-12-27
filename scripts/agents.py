@@ -168,16 +168,21 @@ everything there is answered, take up at least one of its theses in this turn, f
 LATE_CAMP = """
 {late} joined late and had few turns. Give your note to it first: say which of its theses each of the other camps has to
 answer, what it still owes to them, and leave the older quarrels for later."""
+POINTS = """In "points" of each message are the ids of the points at stake that it bears on, two at most: a reader who opens a point sees
+there what each camp says about it. It does when somebody who weighs that point would want to read it, whichever way it goes. Being
+on the same subject is not enough: when it bears on none, "points" is [].
+"""
 STAND = """Under "Points at stake" are the points that set the camps apart. In "stances", say where your camp stands on those
 where it did not say yet: "holds" is true if you hold the point, false if you contest it. If what was said in the
 debate changes your mind on one, say so too, with the reason: it is no defeat, and it tells a reader what the debate
 moved. Do not change to be polite, nor say again what you already said. Leave out a point on which your camp has nothing to say.
-"""
+""" + POINTS
 STAND_LAST = """Under "Points at stake" is where your camp said that it stands. Readers look there first: bring it up to date in
 "stances", in the light of what you granted. On each point that it touches, either you changed your mind, and "holds" is the
 other way round; or you still stand there but not as widely, and "holds" is the same, with what you now hold exactly in
 "reason". Say also where you stand on the points where you did not say. Leave out those on which nothing moved.
 """
+MESSAGE = ('"text": "<', '"points": ["<id of a point at stake, like p1>"], "text": "<')
 STANCES = """, "stances": [{{"issue": "<id of a point, like p1>", "holds": true or false, "reason": "<one sentence>"}}]"""
 
 DIRECTIONS = """different enough that a good point in one says
@@ -1049,10 +1054,10 @@ def told(reading, more):
         with_settled = lambda text: text.replace('"granted": ["<id>"]', '"granted": ["<id>"], "settled": ["<id of a thesis>"]') if settled else text
         if reading.last_word and not reading.joins:
             settled = settled.replace(', "object" to the thesis with what\nstill stands against its new words, not with the same words again.', ", leave it out: the summary tells that you do not agree.")
-            last = with_settled(LAST_WORD) if not reading.issues else with_settled(LAST_WORD).replace('"granted": ["<id>"]', '"granted": ["<id>"]' + STANCES).replace("Write in the language", STAND_LAST + "Write in the language")
+            last = with_settled(LAST_WORD) if not reading.issues else with_settled(LAST_WORD).replace('"granted": ["<id>"]', '"granted": ["<id>"]' + STANCES).replace(*MESSAGE).replace("Write in the language", STAND_LAST + POINTS + "Write in the language")
             return fit(last).format(role=role, most=MOST, settled=fit(settled))
         kept, opened = reading.limits()
-        side = SIDE.replace("Send fewer messages", STAND + "Send fewer messages").replace('"granted": ["<id>"]', '"granted": ["<id>"]' + STANCES) if reading.issues else SIDE
+        side = SIDE.replace("Send fewer messages", STAND + "Send fewer messages").replace('"granted": ["<id>"]', '"granted": ["<id>"]' + STANCES).replace(*MESSAGE) if reading.issues else SIDE
         return fit(with_settled(side)).format(role=role, settled=fit(settled), side="against" if turn["role"] == "AGAINST" else "for", most=MOST, explore=explore,
                            kept=f"Keep at least {kept} of your messages for them, the ones that matter most." if kept else "",
                            opened=f"At most {opened} this time." if opened else "Not this time: there is enough to work out already.",
@@ -1186,6 +1191,11 @@ def stances(found, reading):
                 out[issue["id"]] = {"issue": issue["id"], "holds": s["holds"]} | ({"reason": reason} if reason else {})
                 say(f"   {'défend' if s['holds'] else 'conteste'}{' toujours' if same else ' désormais' if was else ''} : {issue['text']}" + (f" ({reason})" if same else ""))
     return list(out.values())
+
+
+def points(found, reading):
+    """The points at stake that a message bears on."""
+    return list(dict.fromkeys(reading.issues[p]["id"] for p in map(str, found if isinstance(found, list) else []) if p in reading.issues))[:2]
 
 
 def cites(text):
@@ -1323,6 +1333,8 @@ def chosen(messages, reading):
                 asked.remove(answers)
             if not owed:
                 others, opened = others + other, opened + opens
+            if on := points(m.get("points"), reading):
+                p["issues"] = on
             targets.add(p.get("target"))
             said.append(p)
             continue

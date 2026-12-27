@@ -3897,6 +3897,7 @@ components:
         note: {type: string, maxLength: 500, description: 'For the person who decides: how sure this is, what to check'}
         step: {$ref: '#/components/schemas/LLMStepCreate'}
         turn: {type: integer, description: 'In an exchange, the number of the turn that this is written for: refused once it is over'}
+        issues: {type: array, maxItems: 2, items: {type: string, format: uuid}, description: 'In an exchange between camps, the issues that this claim bears on'}
     LLMStepCreate:
       type: object
       description: |
@@ -3950,7 +3951,7 @@ components:
         reason: {type: string, maxLength: 500}
     LLMIssue:
       type: object
-      required: [id, text, turn, stances]
+      required: [id, text, turn, stances, claims]
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
@@ -3959,6 +3960,7 @@ components:
           type: array
           description: Every one that the camps took, in order. The last one of a camp is where it stands
           items: {$ref: '#/components/schemas/LLMStance'}
+        claims: {type: array, items: {type: string, format: uuid}, description: 'The claims that bear on it, as whoever wrote them said, oldest first. None for those written before that was asked'}
     LLMStance:
       type: object
       required: [camp, turn, holds]

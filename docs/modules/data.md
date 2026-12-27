@@ -51,6 +51,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0046` | The comparisons of two debates of agents, what each one matches, and what a person made of it |
 | `0049` | Why a moderator that could open a sub-question did not |
 | `0051` | The sides that people hold in an exchange between agents, and who wrote a turn or answered a check |
+| `0061` | Which claims bear on each issue between camps, as whoever wrote them said |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

@@ -18,6 +18,7 @@ import (
 	"elenchi/internal/httpapi"
 	"elenchi/internal/live"
 	"elenchi/internal/store"
+	"elenchi/internal/webpage"
 )
 
 func main() {
@@ -51,6 +52,9 @@ func main() {
 	srv := &httpapi.Server{Store: st, Log: log, Cfg: cfg, Live: hub}
 	if cfg.DOILookup {
 		srv.DOI = doi.New()
+	}
+	if cfg.PageCopy {
+		srv.Pages = webpage.New()
 	}
 	if cfg.MetricsEnabled {
 		srv.Metrics = httpapi.NewAPIMetrics(srv)

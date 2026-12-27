@@ -35,6 +35,7 @@ type Server struct {
 	OIDC  *auth.OIDC   // nil unless AuthMode == "oidc"
 	Live  *live.Hub    // debate change notifications; nil disables /debates/{id}/events
 	DOI   Publications // nil when DOIs are not looked for
+	Pages Pages        // nil when no page of the web is copied
 	// Metrics, when set, instruments requests and serves /metrics (Prometheus).
 	Metrics *APIMetrics
 

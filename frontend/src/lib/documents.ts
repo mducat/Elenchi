@@ -1,4 +1,4 @@
-import { i18n, t } from './i18n.svelte';
+import { day, i18n, t } from './i18n.svelte';
 import type { DebateDocument, DocumentCitation, DocumentSent } from './types';
 
 /** 1 for A, and 27 for AA. */
@@ -19,13 +19,17 @@ export function readBlock(s: string): Block | null {
 }
 export const within = (b: Block | null, column: number, row: number) => !!b && column >= b.column && column <= b.lastColumn && row >= b.row && row <= b.lastRow;
 
-export function sizeOf(bytes: number): string {
+function sizeOf(bytes: number): string {
 	const mega = bytes >= 1e6;
 	return new Intl.NumberFormat(i18n.locale, { style: 'unit', unit: mega ? 'megabyte' : 'kilobyte', maximumFractionDigits: mega ? 1 : 0 }).format(Math.max(1, bytes / (mega ? 1e6 : 1e3)));
 }
 
+/** What is told of it below its name. */
+export const aboutOf = (d: DebateDocument) =>
+	[lengthOf(d), d.kind === 'SITE' ? '' : sizeOf(d.size), t(d.url ? 'docs.copiedBy' : 'docs.by', { x: d.added_by, date: day(d.created_at) })].filter(Boolean).join(' · ');
+
 /** Its length, in what it is made of. */
-export function lengthOf(d: DebateDocument): string {
+function lengthOf(d: DebateDocument): string {
 	if (d.sheets.length > 1) return t('docs.sheets', { n: d.sheets.length });
 	if (d.sheets.length) return t('docs.rows', { n: d.sheets[0].rows });
 	return d.pages ? t('docs.pages', { n: d.pages }) : '';

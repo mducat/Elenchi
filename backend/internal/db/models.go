@@ -1428,6 +1428,7 @@ type Document struct {
 	AddedBy   uuid.UUID          `json:"added_by"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	ForAgents bool               `json:"for_agents"`
+	Url       pgtype.Text        `json:"url"`
 }
 
 type DocumentCitation struct {

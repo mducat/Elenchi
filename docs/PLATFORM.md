@@ -111,6 +111,11 @@ have to be there as they are, or cells of a sheet. A quote changes nothing in wh
 * **Deleting one**, for who added it or a moderator of the group, erases the file, what was read in it and the words
   quoted from it. The claims stay and say that the document was deleted. Backups made before still have it, and
   PostgreSQL reuses the space on the disk at its next `VACUUM`.
+* **Copying a page** (`internal/webpage`): a member gives the address of a public page, or of a PDF file, and the server
+  copies it once, without its images nor the pages that it links to. It only connects to public addresses, on ports 80 and
+  443: this is checked on each connection, so neither a redirect nor a name that changes leads inside its network. An
+  internal address is refused with the words of one that does not answer. What the page hides from its readers is left
+  out. The site sees a visit from the server. `ELENCHI_PAGE_COPY=false` turns it off.
 * **Reading a file** (`internal/documents`): what a file holds is data. PDF files are read by PDFium inside
   WebAssembly, without access to the files or the network of the machine and with 512 MB of memory at most; Word and
   Excel files are unzipped up to a limit, and no formula nor macro is run. The name of a file has to match what it holds.

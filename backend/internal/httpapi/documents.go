@@ -103,7 +103,7 @@ func (s *Server) documentViews(ctx context.Context, debate uuid.UUID, only uuid.
 	out := make([]api.Document, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, api.Document{Id: r.ID, Name: r.Name, Kind: api.DocumentKind(r.Kind), Size: int(r.Size), Pages: int(r.Pages), Passages: int(r.Passages),
-			Sheets: sheetsOf(r.Sheets), AddedBy: r.Handle, CreatedAt: ts(r.CreatedAt), Citations: int(r.Citations), ForAgents: r.ForAgents, Removable: r.AddedBy == u.ID || a.groupModerator()})
+			Sheets: sheetsOf(r.Sheets), AddedBy: r.Handle, CreatedAt: ts(r.CreatedAt), Citations: int(r.Citations), ForAgents: r.ForAgents, Url: pg.StrPtr(r.Url), Removable: r.AddedBy == u.ID || a.groupModerator()})
 	}
 	return out, nil
 }
@@ -153,10 +153,8 @@ func (s *Server) AddDocument(ctx context.Context, req api.AddDocumentRequestObje
 	if strings.TrimSuffix(name, path.Ext(name)) == "" {
 		return nil, errUnprocessable("document_name", "the file needs a name")
 	}
-	if n, err := s.Store.Q.CountDocuments(ctx, req.DebateId); err != nil {
+	if err := s.roomForDocument(ctx, req.DebateId); err != nil {
 		return nil, err
-	} else if n >= maxDocuments {
-		return nil, errConflict("too_many_documents", "this debate has as many documents as it can")
 	}
 	data, err := io.ReadAll(req.Body)
 	if err != nil {
@@ -166,18 +164,35 @@ func (s *Server) AddDocument(ctx context.Context, req api.AddDocumentRequestObje
 	if err != nil {
 		return nil, documentError(err)
 	}
+	view, err := s.keepDocument(ctx, req.DebateId, u, name, data, d, nil)
+	if err != nil {
+		return nil, err
+	}
+	return api.AddDocument201JSONResponse(view), nil
+}
+
+func (s *Server) roomForDocument(ctx context.Context, debate uuid.UUID) error {
+	n, err := s.Store.Q.CountDocuments(ctx, debate)
+	if err == nil && n >= maxDocuments {
+		err = errConflict("too_many_documents", "this debate has as many documents as it can")
+	}
+	return err
+}
+
+// keepDocument keeps a file, or a page from an address, with what was read in it.
+func (s *Server) keepDocument(ctx context.Context, debate uuid.UUID, u db.AppUser, name string, data []byte, d documents.Document, from *string) (api.Document, error) {
 	sheets := make([]api.DocumentSheet, 0, len(d.Sheets))
 	for _, x := range d.Sheets {
 		sheets = append(sheets, api.DocumentSheet{Name: x.Name, Columns: x.Columns, Rows: len(x.Rows)})
 	}
 	about, err := json.Marshal(sheets)
 	if err != nil {
-		return nil, err
+		return api.Document{}, err
 	}
 	id := uuid.New()
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		err := q.CreateDocument(ctx, db.CreateDocumentParams{ID: id, DebateID: req.DebateId, Name: name, Kind: string(d.Kind), Data: data, Size: int32(len(data)),
-			Pages: int32(d.Pages), Passages: int32(len(d.Passages)), Sheets: about, AddedBy: u.ID})
+		err := q.CreateDocument(ctx, db.CreateDocumentParams{ID: id, DebateID: debate, Name: name, Kind: string(d.Kind), Data: data, Size: int32(len(data)),
+			Pages: int32(d.Pages), Passages: int32(len(d.Passages)), Sheets: about, AddedBy: u.ID, Url: pg.TextPtr(from)})
 		if err != nil {
 			return err
 		}
@@ -205,13 +220,9 @@ func (s *Server) AddDocument(ctx context.Context, req api.AddDocumentRequestObje
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return api.Document{}, err
 	}
-	view, err := s.document(ctx, req.DebateId, id)
-	if err != nil {
-		return nil, err
-	}
-	return api.AddDocument201JSONResponse(view), nil
+	return s.document(ctx, debate, id)
 }
 
 func (s *Server) ReadDocument(ctx context.Context, req api.ReadDocumentRequestObject) (api.ReadDocumentResponseObject, error) {
@@ -296,6 +307,9 @@ func (s *Server) DownloadDocument(ctx context.Context, req api.DownloadDocumentR
 	}
 	if err != nil {
 		return nil, err
+	}
+	if f.Kind == string(documents.Site) { // what a browser would run stays a file
+		f.Name = fileName(strings.ReplaceAll(f.Name, "/", " ")) + ".html"
 	}
 	return api.DownloadDocument200ApplicationoctetStreamResponse{Body: bytes.NewReader(f.Data), ContentLength: int64(len(f.Data)),
 		Headers: api.DownloadDocument200ResponseHeaders{ContentDisposition: mime.FormatMediaType("attachment", map[string]string{"filename": f.Name})}}, nil

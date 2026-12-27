@@ -57,6 +57,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0056` | Which of these documents agents may read, all that they were given of them, and the figures that they had calculated |
 | `0059` | The searches for a way out of a debate between agents, with what was said in each turn |
 | `0061` | Which claims bear on each issue between camps, as whoever wrote them said |
+| `0062` | The pages of the web copied into a private debate, with the address of each |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

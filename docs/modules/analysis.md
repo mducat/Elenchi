@@ -190,9 +190,10 @@ definitions; the senses were checked by reading the list of forms, not every sen
 between agents show it beside each step (`readShifts` in `httpapi/steps.go`), always with the words of
 the thesis. It is a reading to check and changes no result.
 
-- **Sets a condition**: "si …" after the claim, "sauf si", "à condition que", "pourvu que", "ne … qu'en …", when the
-  former wording had none. "Si A, B" is left out: A is more often a case to reason about.
-- **Admits a limit**: "même si", "bien que", "mais …", "sans garantir", "reste à …", when the former wording had none.
+- **Sets a condition**: "sauf si", "à condition que", "pourvu que", "à moins que", "ne … qu'en …", when the former
+  wording had none, and no "si" either.
+- **Admits a limit**: "même si", "bien que", "sans garantir", "reste à …", when the former wording had none. "X, mais Y" is
+  shown whole, since the limit is as often X as Y.
 
 Read on real debates between agents, whose texts are not in this repository. Each set was read once by the
 author of the rules, after the rules were written; the rules then changed with it.
@@ -203,9 +204,11 @@ author of the rules, after the rules were written; the rules then changed with i
 | Mind and democracy, 99 rewordings | 21 of 23 | 7 of 11 | 0 of 2 |
 | Mind, 79 rewordings, with the final rules | 11 of 12 | none found | left out |
 
-- **Limits are right nine times out of ten.**
-- **Conditions are less sure**: "tant que" was dropped after the second set, and "si" after verbs like "déduire". With
-  these changes 5 of the 6 left there are right, but no new text has confirmed it.
+- **Limits are right nine times out of ten.** On three debates read later by another reader, 16 of 16 were. But only
+  "mais Y" was shown then, and in 11 of 13 the camp admitted X. Hence the whole sentence.
+- **"Si" is no longer read as a condition.** On the same three debates, conditions were right 6 times out of 11: 18 of 32
+  with those above. The other words, 10 times in fourteen debates, all looked right to the author of the rules, but no new
+  text has confirmed it.
 - **Saying less or more is not shown.** "Prouve" becoming "suggère", "peut", "surtout", "toujours" were tried
   and were nearly always wrong: when these words come or go, the rest of the sentence changes too. Agents hardly ever
   harden a thesis either.
@@ -221,22 +224,15 @@ agents it does not work, so nothing is displayed:
 - Pairs that share most words while one of them says "ne", "sans" or "aucun" were read too, the 60 closest of six debates:
   none was a contradiction. A camp mostly takes up what it granted, with a limit.
 
-## What links a reason to its claim
+## What links a reason to its claim: tried, not shown
 
-`Unlinked` tells that a claim and its reasons share no notion: no word of the same family, no notion that is a
-kind or a part of the other, no link in the definitions. The debate then asks what links them, under the argument
-(`GET /debates/{id}/argument-hints`). It is a question, and changes no result.
+The idea was to ask what links a claim and its reasons when they share no notion: no word of the same family, no notion
+that is a kind or a part of the other, no link in the definitions. It was shown for a short while, then taken out:
 
-| Arguments of fourteen debates between agents | No notion in common |
-|---|---|
-| The 188 real arguments | 11 (6 %) |
-| The same reasons under another claim of the same debate | 39 (21 %) |
-| The same reasons under a claim of another debate | 107 (57 %) |
-
-- Of the 11, read by the author of the rules, 7 do leave something unsaid. The others need knowledge that the dictionary
-  lacks: forbidding to buy a competitor is antitrust law.
-- **Silence proves nothing**: four reasons in five placed under the wrong claim of their debate go unnoticed.
-- In the two test debates between people, 1 argument of 19 is noticed.
+- 11 of the 188 arguments of fourteen debates were noticed, and only 7 did leave something unsaid. On three other
+  debates, 1 was, wrongly: paying for care teams in villages does help make country practice attractive.
+- It takes knowledge that the dictionary lacks: forbidding to buy a competitor is antitrust law.
+- Four reasons in five put under a wrong claim of their debate went unnoticed.
 
 ## Arguments from a real case
 
@@ -247,7 +243,10 @@ does the case hold here too, and do others say otherwise?
 - Six debates about policies, which the rules were written on: 85 of 836 claims, all right. 18 of them are reasons of an
   argument.
 - Eight debates about philosophy and democracy, 1,042 claims: 25 at first, 23 of them wrong ("Dans l'expérience", "Qui a").
-  Once corrected, 2, both right, and about 3 missed. It was never measured on policy texts that the rules had not seen.
+  Once corrected, 2, both right, and about 3 missed.
+- On three debates read later by another reader, the 4 questions were right, but 2 cases were missed: "Au pays de Galles",
+  and a country named after a few words ("À ma connaissance, l'Allemagne limite…"). Both forms are now read, from a list
+  of countries. France is not in it: most of these debates are about France.
 - An objection from a case gets no question: one counterexample may be enough.
 
 Other types of argument were tried and are not guessed:

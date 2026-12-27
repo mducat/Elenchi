@@ -8,11 +8,16 @@ import (
 // nations are the adjectives of the countries that debates take as examples.
 const nations = `(?:allemande?s?|américaine?s?|anglaise?s?|belges?|britanniques?|canadien(?:ne)?s?|chinoise?s?|danoise?s?|espagnole?s?|finlandaise?s?|français(?:es?)?|grecs?|grecques?|indien(?:ne)?s?|irlandaise?s?|islandaise?s?|italien(?:ne)?s?|japonaise?s?|néerlandaise?s?|norvégien(?:ne)?s?|polonaise?s?|portugaise?s?|russes?|suédoise?s?|suisses?)`
 
+// countries leaves out France: these debates are in French, and mostly about it.
+const countries = `(?:Afrique du Sud|Algérie|Allemagne|Angleterre|Argentine|Australie|Autriche|Belgique|Brésil|Bulgarie|Canada|Chili|Chine|Colombie|Corée du Sud|Croatie|Danemark|Écosse|Égypte|Espagne|Estonie|États-Unis|Finlande|Grèce|Hongrie|Inde|Indonésie|Irlande|Islande|Italie|Japon|Kenya|Lettonie|Lituanie|Luxembourg|Maroc|Mexique|Nigeria|Norvège|Nouvelle-Zélande|Pays-Bas|Pérou|Pologne|Portugal|Roumanie|Royaume-Uni|Russie|Rwanda|Sénégal|Slovaquie|Slovénie|Suède|Suisse|Tchéquie|Tunisie|Turquie|Ukraine|Uruguay|Viêt Nam)`
+
 var (
 	// A name of its own, past the first word: "Suède", "États-Unis", "New York". Not an acronym.
 	caseName = `\p{Lu}[\p{L}]*\p{Ll}[\p{L}'’-]*`
-	// "En Suède, …", "À New York, …", "Au Royaume-Uni, …"
-	opensCase = regexp.MustCompile(`^(?:En|Au|Aux|À|Dans (?:le|la|les|l['’])) ?` + caseName)
+	// "En Suède, …", "À New York, …", "Au Royaume-Uni, …", "Au pays de Galles, …"
+	opensCase = regexp.MustCompile(`^(?:En|Au|Aux|À|Dans (?:le|la|les|l['’])) ?(?:(?:pays|canton|royaume|comté|province|ville) (?:de |du |des |d['’])(?:la |l['’])?)?` + caseName)
+	// "À ma connaissance, l'Allemagne limite …": a country, whatever it does, after a few words.
+	countryCase = regexp.MustCompile(`^[^,]{3,40}, ((?:la |le |les |l['’])` + countries + `)(?:$|\P{L})`)
 	// "La Suède a supprimé …", "Le Royaume-Uni montre …": a country, or whoever did it, not "L'État doit …".
 	actsCase = regexp.MustCompile(`^((?:La |Le |Les |L['’])?` + caseName + `(?:[ -]` + caseName + `)*)(?: et (?:la |le |les |l['’])?` + caseName + `)?(?:, [^,:;.]{1,40},)? (?:a|ont|avait|avaient|montre|montrent|prouve|prouvent|suggère|suggèrent)(?:$|\P{L})`)
 	// "comme en Alaska", "comme à Pontevedra", "comme les 55 % du Japon", "comme celui que l'Allemagne …"
@@ -32,6 +37,9 @@ func (a *Analyzer) Case(claim string) string {
 	for _, part := range halves.Split(claim, -1) {
 		if at := opensCase.FindString(part); at != "" && a.names(at) {
 			return trimName(part, at)
+		}
+		if m := countryCase.FindStringSubmatch(part); m != nil {
+			return m[1]
 		}
 		if m := actsCase.FindStringSubmatch(part); m != nil && a.names(m[1]) {
 			return m[1]

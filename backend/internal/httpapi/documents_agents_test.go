@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,6 +164,37 @@ func TestAgentsReadDocuments(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 
+	// What was read and calculated comes with the next turn, and is not counted twice. Plain numbers count for nothing.
+	again, _ := calc(200, "=C2/B2", "9440-5000")
+	if again.Left != 10 || *again.Results[0].Id != *got.Results[0].Id || again.Results[1].Id != nil || again.Results[1].Error != nil || *again.Results[1].Result != "4440" {
+		t.Errorf("%+v", again)
+	}
+	agent("GET", "/documents", nil, 200, &have)
+	if len(have.Results) != 2 || have.Results[0].Id != *got.Results[0].Id || have.Results[1].Formula != "=SUM(B2:B3)" || !have.Documents[0].Opened || !have.Documents[1].Opened {
+		t.Errorf("%+v", have.Results)
+	}
+	at := map[int]bool{}
+	for _, x := range have.Read {
+		for _, p := range x.Paragraphs {
+			if at[p.Position] || x.Document != rules.Id {
+				t.Errorf("twice, or of another document: %+v", p)
+			}
+			at[p.Position] = true
+		}
+	}
+	if !at[1] || !at[4] || !at[7] || !at[9] {
+		t.Errorf("%v", at)
+	}
+	x, _ = read(map[string]any{"turn": 2, "words": "membres présents à l'assemblée"}, 200)
+	if !slices.ContainsFunc(x.Elsewhere, func(p api.AgentPlace) bool { return p.Position == 9 }) {
+		t.Errorf("not told where it is: %+v", x)
+	}
+	for _, e := range x.Excerpts {
+		if at[e.Paragraphs[0].Position] {
+			t.Errorf("given again: %+v", e)
+		}
+	}
+
 	// A claim quotes what is there, and nothing else.
 	answer := func() string {
 		var d struct{ Answers []string }
@@ -234,7 +266,8 @@ func TestAgentsReadDocuments(t *testing.T) {
 	if _, code := propose("The board has twelve members", 422, map[string]any{"document": rules.Id, "position": 5, "words": "douze membres"}); code != "not_in_document" {
 		t.Error(code)
 	}
-	if agent("GET", "/documents", nil, 200, &have); len(have.Documents) != 1 || len(have.Quotes) != 1 {
+	have = api.AgentDocuments{}
+	if agent("GET", "/documents", nil, 200, &have); len(have.Documents) != 1 || len(have.Quotes) != 1 || len(have.Read) != 0 || len(have.Results) != 2 {
 		t.Errorf("%+v", have)
 	}
 	call(t, h, ana, "DELETE", base+"/documents/"+table.Id.String(), "", 204, nil)

@@ -164,7 +164,7 @@ func (s *Server) GetSupport(ctx context.Context, req api.GetSupportRequestObject
 		claim(a.ID)
 		for _, l := range a.Links {
 			claim(l.From)
-			v.Links = append(v.Links, api.SupportLink{Id: uuid.MustParse(l.ID), Kind: api.SupportLinkKind(l.Kind), From: uuid.MustParse(l.From), To: uuid.MustParse(l.To), Assumed: onlyTrue(l.Assumed)})
+			v.Links = append(v.Links, api.SupportLink{Id: uuid.MustParse(l.ID), Kind: api.SupportLinkKind(l.Kind), From: uuid.MustParse(l.From), To: uuid.MustParse(l.To), Assumed: onlyTrue(l.Assumed), Limits: onlyTrue(l.Limits), ObjectionType: typeOrNil(l.Type)})
 		}
 		for _, group := range a.Pivots {
 			ids := make([]uuid.UUID, len(group))
@@ -233,7 +233,7 @@ func authorsOf(written []db.ListDebateAuthorshipRow) map[string]*string {
 func moveViews(ms []argumentation.Move, statements map[string]snapshot.Statement, author map[string]*string) []api.AnswerMove {
 	out := []api.AnswerMove{}
 	for _, m := range ms {
-		v := api.AnswerMove{Id: uuid.MustParse(m.ID), Claims: []api.ClaimRef{}, Author: author[m.ID], State: api.MoveState(m.State)}
+		v := api.AnswerMove{Id: uuid.MustParse(m.ID), Claims: []api.ClaimRef{}, Author: author[m.ID], State: api.MoveState(m.State), ObjectionType: typeOrNil(m.Type)}
 		for _, id := range m.Claims {
 			v.Claims = append(v.Claims, *claimRef(statements, id))
 		}

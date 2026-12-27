@@ -6,6 +6,7 @@
 	import { t, tOr } from '$lib/i18n.svelte';
 	import { onScreen, writer } from '$lib/writing.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
+	import ObjectionTag from './ObjectionTag.svelte';
 	import ReviewHistory from './ReviewHistory.svelte';
 	import SayWhy from './SayWhy.svelte';
 
@@ -98,6 +99,7 @@
 					<p class="step">{t('rq.reasoning')} {premisesOf(e.target).map((p) => nodes.get(p.source)?.label).join(' + ')}</p>
 				{/if}
 				{@render origin([claim(e.source)])}
+				{#if e.objection_type}<p class="step"><ObjectionTag type={e.objection_type} effect /></p>{/if}
 				{#if e.rationale}<p class="step">{t('steps.why', { x: e.rationale })}</p>{/if}
 				{@render verdict(e, t('rq.onTarget'), t('rq.offTarget'), (d, reason) => api.reviewConflict(e.id.slice(2), d, reason))}
 			</div>

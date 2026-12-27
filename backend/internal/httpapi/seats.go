@@ -406,7 +406,7 @@ func (s *Server) GetPersonTurn(ctx context.Context, req api.GetPersonTurnRequest
 			out.Mine = append(out.Mine, ref)
 			for _, o := range x.Objections {
 				if who := by(o.Claim.Id); who != me {
-					out.Objections = append(out.Objections, api.PersonObjection{Id: o.Id, Claim: o.Claim, By: who, Thesis: ref})
+					out.Objections = append(out.Objections, api.PersonObjection{Id: o.Id, Claim: o.Claim, By: who, Thesis: ref, ObjectionType: o.ObjectionType})
 				}
 			}
 		}
@@ -461,7 +461,7 @@ func againstWords(snap *snapshot.Snapshot, concepts []debateConcept, me string, 
 				}) {
 					continue
 				}
-				out = append(out, api.PersonObjection{Id: uuid.MustParse(k.ID), Claim: *claimRef(statements, from), By: by(uuid.MustParse(from)), Thesis: *claimRef(statements, m.claim), Concept: &c.Name})
+				out = append(out, api.PersonObjection{Id: uuid.MustParse(k.ID), Claim: *claimRef(statements, from), By: by(uuid.MustParse(from)), Thesis: *claimRef(statements, m.claim), Concept: &c.Name, ObjectionType: typeOrNil(k.Type)})
 			}
 		}
 	}

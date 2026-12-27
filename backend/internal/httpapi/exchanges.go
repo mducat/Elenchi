@@ -764,6 +764,11 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 			return err
 		}
 	}
+	if b.ObjectionTypes != nil && len(*b.ObjectionTypes) > 0 {
+		if err := s.sayTypes(ctx, q, d, t, *b.ObjectionTypes, by); err != nil {
+			return err
+		}
+	}
 	directions := []string{}
 	if moderates && b.Directions != nil {
 		directions = *b.Directions

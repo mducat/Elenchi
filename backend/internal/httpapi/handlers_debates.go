@@ -487,6 +487,10 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 	if err != nil {
 		return nil, err
 	}
+	types, err := s.typesOf(ctx, s.Store.Q, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
 	reviews, err := s.reviewsOf(ctx, req.DebateId)
 	if err != nil {
 		return nil, err
@@ -688,6 +692,9 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 		if c.ReviewStatus != db.ReviewStatusRETRACTED { // by moderation, maybe for these words
 			e.Rationale = pg.StrPtr(c.Rationale)
+			if said := types[c.ID.String()]; len(said) > 0 {
+				e.Types, e.ObjectionType = (*[]api.ObjectionTypeSaid)(&said), said.now()
+			}
 		}
 		addEdge(e)
 	}

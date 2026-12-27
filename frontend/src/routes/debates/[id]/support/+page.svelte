@@ -106,8 +106,20 @@
 		const objections = to.filter((l) => l.kind === 'OBJECTION');
 		if (claim.status === 'REJECTED')
 			return objections.some((l) => claims.get(l.from)!.status === 'ACCEPTED') ? t('support.whyObjected') : to.some((l) => l.kind === 'REASON') ? t('support.whyNoReason') : '';
+		if (limits.length) return t('support.whyLimited');
 		if (objections.length) return t('support.whyAnswered');
 		return selected === now.statement_id && !to.length ? '' : t('support.whyUnopposed');
+	});
+
+	/** What the selected claim is held with. */
+	const limits = $derived(now?.links.filter((l) => l.limits && l.to === selected) ?? []);
+	/** How many limits bear on what speaks for the answer. */
+	const limited = $derived.by(() => {
+		const count = (n: SupportNode, speaksFor: boolean): number => n.children.reduce((sum, c) => {
+			const against = c.role === 'objection' || c.role === 'reply' || c.role === 'undercut';
+			return sum + (c.limits && speaksFor ? 1 : 0) + count(c, against ? !speaksFor : speaksFor);
+		}, 0);
+		return tree ? count(tree, true) : 0;
 	});
 
 	// A long tree opens on what is close to the answer and on what carries it.
@@ -122,7 +134,8 @@
 		<div class="node">
 			<button class="claim {look(n.claim.id)}" class:ringed={ringed.has(n.claim.id)} aria-pressed={selected === n.claim.id} onclick={() => (picked = n.claim.id)}>
 				<span class="text">{n.claim.text}</span>
-				<strong>{t(`support.role.${n.role}`)}{t('support.colon')}{word(n.claim.id)}</strong>
+				<strong>{t(`support.role.${n.role}`)}{#if n.type}{' '}({t(`otype.${n.type}`).toLowerCase()}){/if}{t('support.colon')}{word(n.claim.id)}</strong>
+				{#if n.limits}<small>{t('support.asLimit')}</small>{/if}
 				{#if n.needs}<small>{t('support.needs', { n: n.needs })}</small>{/if}
 				{#if n.again}<small>{t('support.again')}</small>{/if}
 				{#if ringed.has(n.claim.id)}<span class="visually-hidden">{t('support.carries')}</span>{/if}
@@ -148,6 +161,7 @@
 			</nav>
 		{:else}<h2 class="only">{before.claims[0].text}</h2>{/if}
 		<p class="verdict" role="status"><strong class="tag {now.standing}">{word(now.statement_id)}</strong><span>{verdict}</span></p>
+		{#if limited}<p class="doubts">{t('support.limited', { n: limited })}</p>{/if}
 		{#if doubts}<p class="doubts">{t('support.doubts', { n: doubts })}</p>{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -163,6 +177,9 @@
 					{#if refuted.length}<p class="fate" aria-hidden="true">{verdict}</p>{/if}
 					<p class="full">{claims.get(selected)!.text}</p>
 					{#if why}<p class="why">{why}</p>{/if}
+					{#if limits.length}
+						<ul class="partners">{#each limits as l (l.id + l.from)}<li><button onclick={() => (picked = l.from)}>{claims.get(l.from)!.text}</button></li>{/each}</ul>
+					{/if}
 					{#each checksOf(selected) as c (c.id)}
 						<div class="check">
 							<p><a href={`/debates/${id}?tab=overview#fact-${c.id}`}>{t(`facts.mark.${c.verdict}`)}</a>{#if c.said}{' '}{t('facts.reworded')}{/if}</p>

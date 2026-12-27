@@ -42,13 +42,15 @@
 	}))));
 	/** An objection that holds is no common ground: it is why its answer does not. */
 	const unanswered = $derived(entries.filter((e) => e.thread.state === 'HOLDS' && e.thread.kind === 'OBJECTION'));
+	/** It holds and leaves the answer standing: a limit to keep in mind. */
+	const limits = $derived(entries.filter((e) => e.thread.state === 'LIMITS'));
 	const admitted = $derived(entries.filter((e) => e.thread.state === 'HOLDS' && e.thread.kind !== 'OBJECTION'));
 	const disputed = $derived(entries.filter((e) => e.thread.state === 'UNDECIDED' || e.thread.state === 'DEFEATED'));
 
 	function standing(a: Synthesis['answers'][number]) {
 		const objections = (a.threads ?? []).filter((th) => th.kind === 'OBJECTION');
 		const [holding, pending] = ['HOLDS', 'PENDING'].map((state) => objections.filter((th) => th.state === state).length);
-		if (a.standing === 'ACCEPTED') return pending ? t('synthesis.unreviewed', { n: pending }) : t(objections.length ? 'synthesis.holds' : 'synthesis.unopposed');
+		if (a.standing === 'ACCEPTED') return pending ? t('synthesis.unreviewed', { n: pending }) : objections.some((th) => th.state === 'LIMITS') ? t('synthesis.limited') : t(objections.length ? 'synthesis.holds' : 'synthesis.unopposed');
 		if (a.standing === 'REJECTED') return holding ? t('synthesis.fails', { n: holding }) : t('synthesis.unsupported');
 		if (a.standing === 'UNDECIDED') return t('synthesis.undecided');
 		return t((a.threads ?? []).some((th) => th.state === 'PENDING') ? 'synthesis.awaiting' : 'synthesis.unargued');
@@ -71,7 +73,8 @@
 			: against ? 'reply' : reasoning ? 'toReasoning' : 'objection';
 		const nature = word === 'objection' && th.nature ? ` ${t(`synthesis.nature.${th.nature}`)}` : '';
 		const state = tOr(`synthesis.state.${word}.${th.state}`, '');
-		return t('synthesis.says', { x: `${t(`synthesis.${word}`)}${nature}${state && `, ${state}`}` });
+		const type = th.objection_type ? ` (${t(`otype.${th.objection_type}`).toLowerCase()})` : '';
+		return t('synthesis.says', { x: `${t(`synthesis.${word}`)}${type}${nature}${state && `, ${state}`}` });
 	}
 	/** Sentences that follow each other, and those that something is said of, each on its own. */
 	function paragraphs(points: SynthesisPoint[], all: boolean, on: string[]) {
@@ -116,7 +119,7 @@
 
 	// ---- Sources are numbered as they come.
 	const sources = $derived.by(() => {
-		const order = [...answers, ...[...unanswered, ...admitted, ...disputed, ...entries].flatMap((e) => [...told([e.thread])].map((x) => x.point.claim)), ...claims.keys()];
+		const order = [...answers, ...[...unanswered, ...limits, ...admitted, ...disputed, ...entries].flatMap((e) => [...told([e.thread])].map((x) => x.point.claim)), ...claims.keys()];
 		const ids = [...new Set(order.flatMap((id) => claims.get(id)?.sources.map((x) => x.id) ?? []))];
 		return ids.map((id) => s.sources.find((x) => x.id === id)!);
 	});
@@ -212,7 +215,15 @@
 	</section>
 {/if}
 
-{#if unanswered.length + admitted.length + disputed.length}
+{#if limits.length}
+	<section>
+		<h2>{t('synthesis.limits', { n: limits.length })}</h2>
+		<p class="hint">{t('synthesis.limitsHint')}</p>
+		{@render points(limits)}
+	</section>
+{/if}
+
+{#if unanswered.length + limits.length + admitted.length + disputed.length}
 	<section>
 		<h2>{t('synthesis.admitted')}</h2>
 		<p class="hint">{t(admitted.length ? 'synthesis.admittedHint' : 'synthesis.noneAdmitted')}</p>

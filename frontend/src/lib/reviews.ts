@@ -1,6 +1,6 @@
 // An argument or an objection awaits a review by somebody else than its author. What its past
 // reviews allow each person to do: the server decides the same (httpapi/proposals.go).
-import type { Review } from './types';
+import type { ObjectionType, Review } from './types';
 
 interface Proposal { status?: string; created_by?: string; reviews?: Review[] }
 
@@ -19,3 +19,6 @@ export function contestable(reviews: Review[]): boolean {
 	const last = reviews.at(-1);
 	return !!last && (last.outdated || !reviews.at(-2)?.reply);
 }
+
+/** What an objection can do, the strongest first. */
+export const OBJECTION_TYPES: ObjectionType[] = ['CONTRADICTION', 'DOUBT', 'LIMIT'];

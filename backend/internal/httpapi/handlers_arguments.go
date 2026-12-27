@@ -237,6 +237,11 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 	if len([]rune(rationale)) < minReason && b.CriticalQuestionId == nil {
 		return nil, errUnprocessable("rationale_required", "explain the objection (≥ 10 characters) or reference a critical question")
 	}
+	if b.ObjectionType != nil {
+		if err := knownType(*b.ObjectionType); err != nil {
+			return nil, err
+		}
+	}
 	var c db.Conflict
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
 		for _, id := range []*uuid.UUID{b.SourceInferenceId, b.TargetInferenceId} {
@@ -266,7 +271,10 @@ func (s *Server) CreateConflict(ctx context.Context, req api.CreateConflictReque
 			TargetStatementID: pg.UUIDPtr(b.TargetStatementId), TargetInferenceID: pg.UUIDPtr(b.TargetInferenceId),
 			Rationale: pg.Text(rationale), CriticalQuestionID: pg.UUIDPtr(b.CriticalQuestionId), CreatedBy: pg.UUID(u.ID),
 		})
-		return err
+		if err != nil || b.ObjectionType == nil {
+			return err
+		}
+		return q.SayObjectionType(ctx, db.SayObjectionTypeParams{ID: uuid.New(), ConflictID: c.ID, SaidBy: string(api.SaidByAUTHOR), Type: string(*b.ObjectionType), CreatedBy: pg.UUID(u.ID)})
 	})
 	if err != nil {
 		return nil, err

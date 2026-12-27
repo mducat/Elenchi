@@ -22,9 +22,10 @@ type Thread struct {
 	Kind      ThreadKind `json:"kind"`
 	ID        string     `json:"id"` // of the argument, the objection or the question
 	State     MoveState  `json:"state"`
-	Nature    string     `json:"nature,omitempty"`    // of the disagreement, for an objection
-	Points    []Point    `json:"points,omitempty"`    // the claims it is made of
-	Reasoning []Thread   `json:"reasoning,omitempty"` // what is said of how an argument concludes
+	Type      string     `json:"objection_type,omitempty"` // of an objection, once somebody said what it does
+	Nature    string     `json:"nature,omitempty"`         // of the disagreement, for an objection
+	Points    []Point    `json:"points,omitempty"`         // the claims it is made of
+	Reasoning []Thread   `json:"reasoning,omitempty"`      // what is said of how an argument concludes
 }
 
 type ThreadKind string
@@ -151,7 +152,7 @@ func (t *threads) answered(argument string) []Thread {
 }
 
 func thread(kind ThreadKind, mv Move) Thread {
-	th := Thread{Kind: kind, ID: mv.ID, State: mv.State}
+	th := Thread{Kind: kind, ID: mv.ID, State: mv.State, Type: mv.Type}
 	for _, id := range mv.Claims {
 		th.Points = append(th.Points, Point{Claim: id})
 	}

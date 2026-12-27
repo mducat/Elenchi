@@ -10,7 +10,8 @@
 	import { session } from '$lib/session.svelte';
 	import { onScreen } from '$lib/writing.svelte';
 	import { i18n, t, tOr, kindLabel } from '$lib/i18n.svelte';
-	import type { ConflictKind, Graph, GraphNode, Scheme, StatementKind } from '$lib/types';
+	import type { ConflictKind, Graph, GraphNode, Scheme, StatementKind, ObjectionType } from '$lib/types';
+	import { OBJECTION_TYPES } from '$lib/reviews';
 
 	type Action = 'statement' | 'support' | 'conclude' | 'rebut' | 'undermine' | 'undercut' | 'answer';
 
@@ -33,6 +34,7 @@
 	let kind = $state<StatementKind>('FACT');
 	let scheme = $state('causal_reasoning');
 	let rationale = $state('');
+	let type = $state<ObjectionType | ''>('');
 	let cq = $state('');
 	let schemes = $state<Scheme[]>([]);
 	let busy = $state(false);
@@ -117,7 +119,7 @@
 						debate_id: debateId, kind: k, source_statement_id: s.id,
 						target_statement_id: k === 'UNDERCUT' ? undefined : node!.id,
 						target_inference_id: k === 'UNDERCUT' ? node!.id : undefined,
-						rationale: rationale.trim() || undefined, critical_question_id: cq || undefined
+						rationale: rationale.trim() || undefined, objection_type: type || undefined, critical_question_id: cq || undefined
 					});
 					return ondone(s.id, t('build.objectionProposed'));
 				}
@@ -195,6 +197,9 @@
 				</label>
 			{/if}
 			{#if OBJECTIONS.includes(action)}
+				<label>{t('otype.ask')}
+					<select bind:value={type}><option value="">{t('otype.unsaid')}</option>{#each OBJECTION_TYPES as x}<option value={x}>{t(`otype.${x}`)} : {t(`otype.means.${x}`)}</option>{/each}</select>
+				</label>
 				<label>{rationaleRequired ? t('quick.why') : t('quick.whyOptional')}
 					<textarea bind:value={rationale} rows="2" required={rationaleRequired} minlength={rationaleRequired ? 10 : undefined}></textarea>
 				</label>

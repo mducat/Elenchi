@@ -59,7 +59,12 @@ type Conflict struct {
 	// Answered by a step of the thesis it aims at: it does not count against what the thesis says since.
 	// Left out otherwise, so that a debate without steps keeps its hash.
 	Answered bool `json:"answered,omitempty"`
+	// Type is what it does to what it aims at, once somebody said so: CONTRADICTION, DOUBT or LIMIT. Left out otherwise, for the same reason.
+	Type string `json:"type,omitempty"`
 }
+
+// Limits tells whether it only limits what it aims at, which can be held with it.
+func (c Conflict) Limits() bool { return c.Type == "LIMIT" }
 
 type CriticalQuestion struct {
 	ID                string `json:"id"`

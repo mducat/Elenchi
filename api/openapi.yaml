@@ -268,6 +268,12 @@ paths:
                   maxItems: 6
                   items: {type: string, minLength: 1, maxLength: 150}
                   description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
+                prediction:
+                  $ref: '#/components/schemas/NewPrediction'
+                  description: 'MODERATOR only, when `may_predict` is set: a figure that will tell later which side was right'
+                forecast:
+                  $ref: '#/components/schemas/TurnForecast'
+                  description: 'What a side expects of the figure given in `prediction`'
                 asks:
                   type: array
                   maxItems: 3
@@ -3975,6 +3981,29 @@ paths:
         '200': {$ref: '#/components/responses/Predictions'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/predictions/{predictionId}/page:
+    put:
+      operationId: openPredictionPage
+      tags: [answers]
+      description: |
+        For whoever runs a public debate. Off unless they ask: when the date of a sealed prediction comes, the server opens its page once and tells them. It gives no figure.
+        Asking again once it was done has it opened again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              properties:
+                'on': {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/predictions/{predictionId}/result:
     post:
       operationId: setPredictionResult
@@ -5586,6 +5615,10 @@ components:
         aside: {$ref: '#/components/schemas/LLMAside'}
         private: {type: boolean, description: 'The debate is private: nothing in it is looked up online, and its agents may read some of its documents'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
+        may_predict: {type: boolean, description: 'For its agents: the moderator may name a figure on which the sides expect different things'}
+        prediction:
+          $ref: '#/components/schemas/Prediction'
+          description: 'For its agents: the one of which the side whose turn it is did not say yet what it expects'
         may_open: {type: boolean, description: 'For its agents: the moderator may open a sub-question in this turn'}
         opens_questions: {type: boolean, description: Its moderator may open one sub-question by itself}
         updates_after: {type: integer, description: 'Once that many turns were over, its summary was brought up to date with the sub-questions: each side has one turn, then the moderator'}
@@ -6381,6 +6414,13 @@ components:
         why: {type: string, minLength: 3, maxLength: 1000}
         said_on: {type: string, format: date, description: 'For a prediction about the past: when it was published, and where'}
         said_url: {type: string, maxLength: 2000}
+    TurnForecast:
+      type: object
+      required: [why]
+      properties:
+        low: {type: number, format: double}
+        high: {type: number, format: double}
+        why: {type: string, minLength: 3, maxLength: 1000}
     PredictionWords:
       type: object
       required: [text]
@@ -6469,7 +6509,7 @@ components:
         settler: {type: string}
     Prediction:
       type: object
-      required: [id, past, measure, unit, margin, due, void_if, created_at, needs, separates, forecasts, objections, can_change, can_forecast, can_object, can_seal, can_read, can_settle]
+      required: [id, past, measure, unit, margin, due, void_if, created_at, needs, separates, forecasts, objections, can_change, can_forecast, can_object, can_seal, can_read, can_settle, opens_page, can_open_page]
       properties:
         id: {type: string, format: uuid}
         past: {type: boolean}
@@ -6496,6 +6536,18 @@ components:
         can_seal: {type: boolean, description: 'The caller runs the debate; it also needs nothing more'}
         can_read: {type: boolean, description: The caller may give its result}
         can_settle: {type: boolean}
+        opens_page: {type: boolean, description: 'Somebody asked that its page be opened when its date comes, and it is not done yet'}
+        can_open_page: {type: boolean, description: The caller may ask for it}
+        page: {$ref: '#/components/schemas/PredictionPage'}
+    PredictionPage:
+      type: object
+      description: What the server found on the page of a prediction, the last time that it opened it
+      required: [read_at, url]
+      properties:
+        read_at: {type: string, format: date-time}
+        url: {type: string}
+        passage: {type: string, description: 'The passage that has a figure and the most words of the measure, if one has half of them. Its figure may not be the one awaited.'}
+        trouble: {type: string, enum: [GONE, SILENT, UNREADABLE], description: 'Why nothing can be said, as for the pages of the facts'}
     DebatePredictions:
       type: object
       required: [can_add, sides, predictions]
@@ -8123,7 +8175,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, FACT_CHANGED, FACT_DUE, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, FACT_CHANGED, FACT_DUE, PREDICTION_DUE, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}

@@ -76,3 +76,16 @@ UPDATE prediction_objection SET reply = NULL WHERE replied_by = sqlc.arg('author
 UPDATE prediction SET result_note = CASE WHEN result_by = sqlc.arg('author')::uuid AND result_model IS NULL THEN NULL ELSE result_note END,
   settled_why = CASE WHEN settled_by = sqlc.arg('author')::uuid THEN NULL ELSE settled_why END
 WHERE sqlc.arg('author')::uuid IN (result_by, settled_by);
+
+-- name: OpenPredictionPage :exec
+-- For nobody any more, or for somebody when the date comes, or again if it was done already.
+UPDATE prediction SET open_for = $2, opened_at = NULL WHERE id = $1 AND sealed_at IS NOT NULL AND outcome IS NULL;
+
+-- name: TakeDuePredictions :many
+-- Those whose date has come, each once, unless somebody gave the figure already or the debate became private.
+UPDATE prediction p SET opened_at = clock_timestamp() FROM debate d
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.open_for IS NOT NULL AND p.opened_at IS NULL
+  AND p.sealed_at IS NOT NULL AND p.outcome IS NULL AND p.due <= current_date RETURNING p.*;
+
+-- name: ClosePredictionPagesByUser :exec
+UPDATE prediction SET open_for = NULL WHERE open_for = sqlc.arg('user_id')::uuid;

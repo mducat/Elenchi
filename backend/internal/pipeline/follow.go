@@ -59,6 +59,9 @@ func (f *Follower) Look(ctx context.Context) error {
 				}
 			}
 		}
+		if err := f.openPredictions(ctx, q); err != nil {
+			return err
+		}
 		due, err := q.TellDueFacts(ctx)
 		if err != nil {
 			return err
@@ -70,6 +73,29 @@ func (f *Follower) Look(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+// openPredictions has the pages of the predictions whose date has come read once, and tells whoever asked for it. They give
+// the figure themselves.
+func (f *Follower) openPredictions(ctx context.Context, q *db.Queries) error {
+	due, err := q.TakeDuePredictions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range due {
+		if f.Pages {
+			if err := q.WatchPage(ctx, db.WatchPageParams{ID: p.ID, DebateID: p.DebateID, Kind: predicted, Measure: p.Measure, Url: p.Url.String, SpareUrl: p.BackupUrl}); err != nil {
+				return err
+			}
+			if _, err := AskReading(ctx, q, p.ID, p.OpenFor); err != nil {
+				return err
+			}
+		}
+		if err := tell(ctx, q, notify.PredictionDue, p.DebateID, p.OpenFor.UUID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WatchFacts keeps the pages of the facts found online for a debate, to read them again, and gives them.

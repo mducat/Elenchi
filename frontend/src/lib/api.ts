@@ -117,6 +117,7 @@ export const api = {
 	replyToPredictionObjection: (debateId: string, id: string, objection: string, text: string) =>
 		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/objections/${objection}/reply`, { text }),
 	sealPrediction: (debateId: string, id: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/seal`),
+	openPredictionPage: (debateId: string, id: string, on: boolean) => request<DebatePredictions>('PUT', `/debates/${debateId}/predictions/${id}/page`, { on }),
 	setPredictionResult: (debateId: string, id: string, b: { outcome: PredictionOutcome; readings?: PredictionReading[]; url?: string; note?: string }) =>
 		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/result`, b),
 	settlePrediction: (debateId: string, id: string, why: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/settlement`, { why }),

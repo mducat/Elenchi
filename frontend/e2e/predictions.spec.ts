@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { verdictOf } from '../src/lib/verdicts';
-import { api, handle, newDebate, pageAs } from './helpers';
+import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
 const day = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
 
@@ -67,6 +68,21 @@ test('two sides expect opposite figures, the measure is discussed, then sealed',
 	await card.getByRole('button', { name: 'Sceller la prédiction' }).click();
 	await expect(his).toContainText('À vérifier le');
 	await expect(his.getByRole('button')).toHaveCount(0); // nothing changes any more
+
+	// Whoever runs the debate can have the page opened when the date comes.
+	const opens = card.getByLabel('Ouvrir la page à cette date et me prévenir');
+	await expect(opens).not.toBeChecked();
+	await opens.check();
+	const seen = page.waitForResponse('**/api/v1/**/predictions');
+	await page.reload();
+	await expect(opens).toBeChecked();
+	const json = await (await seen).json();
+	json.predictions[0].page = { read_at: new Date().toISOString(), url: 'https://www.anah.gouv.fr/chiffres', passage: 'En 2027, 84 000 logements ont été rénovés.' };
+	await page.route('**/api/v1/**/predictions', (route) => route.fulfill({ json })); // as if the worker had opened it
+	await page.reload();
+	await expect(card).toContainText('84 000 logements ont été rénovés.');
+	await expect(card).toContainText('Vérifiez que c’est le bon chiffre');
+	await page.unrouteAll();
 	await page.goto(`/debates/${debate.id}`);
 	await expect(page.getByRole('link', { name: 'Logements rénovés en 2027' })).toBeVisible();
 	expect(broken).toEqual([]);
@@ -126,4 +142,45 @@ test('a figure known already shows who had been right', async ({ browser, reques
 	await own.getByRole('button', { name: 'Submit' }).click();
 	await expect(own).toContainText('Said afterwards');
 	await expect(own).toContainText('Over');
+});
+
+// Stands for Claude Code in a debate between two camps. The moderator first names a figure whose date is over, then a good one.
+const CLAUDE = `#!/usr/bin/env python3
+import json, re, sys
+asked = sys.stdin.read()
+camp = re.search("You speak for the camp “(.*?)”", asked)
+turn = len(re.findall("Raison ", asked))
+named = {"measure": "Logements rénovés en France en 2030", "unit": "logements", "start": None, "due": "2031-06-30", "fact": "s9", "margin": 1000, "void_if": "On les compte autrement"}
+if "First decide whether" in asked: out = {"suits": False, "why": "Trop de chiffres manquent."}
+elif "starts between several camps" in asked: out = {"note": "Qui paiera ?", "directions": ["Le prix"], "issues": ["Les travaux coûtent trop"],
+  "camps": [{"name": "Aider", "text": "Il faut aider plus"}, {"name": "Obliger", "text": "Il faut obliger à rénover"}]}
+elif "ends now" in asked: out = {"conclusion": "Tout tient au prix."}
+elif camp:
+    out = {"messages": [{"action": "open", "text": f"Raison {turn} du camp {camp[1]}"}]}
+    if '"forecast"' in asked: out["forecast"] = {"low": 150000, "high": None, "why": "Le reste à payer baisse."} if camp[1] == "Aider" else {"low": None, "high": 90000, "why": "Sans obligation, peu de gens rénovent."}
+else: out = {"note": "Allez plus loin.", "directions": [], "prediction": named if turn > 7 else named | {"due": "2020-01-01"}, "done": False}
+print(json.dumps({"result": json.dumps(out), "is_error": False}))
+`;
+
+test('the agents of a debate name a figure and say what they expect of it', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const debate = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${debate.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
+	expect(said).toContain('Échange terminé');
+	expect(said).toContain('prédiction : Logements rénovés en France en 2030, le 2031-06-30 (page à trouver)');
+	expect(said.match(/s’attend à/g)).toHaveLength(2); // each says it once
+	const log = readFileSync(said.match(/Journal : (.*)/)![1], 'utf8');
+	expect(log).toContain('One figure will show later who saw right: “Logements rénovés en France en 2030” (logements)');
+
+	await page.goto(`/debates/${debate.id}/predictions`);
+	const card = page.getByRole('region', { name: 'Logements rénovés en France en 2030' });
+	await expect(card).toContainText(/Aider\s: au moins 150\s000/);
+	await expect(card).toContainText(/Obliger\s: au plus 90\s000/);
+	await expect(card).toContainText('Ajoutez la page où lire le chiffre.'); // a person does, then seals it
+	await expect(card.getByRole('button', { name: 'Sceller la prédiction' })).toHaveCount(0);
 });

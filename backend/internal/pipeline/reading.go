@@ -21,6 +21,8 @@ type ReadingPayload struct {
 	WatchID uuid.UUID `json:"watch_id"`
 }
 
+const predicted = "PREDICTION" // the kind of a page where a figure is awaited
+
 // PageReader opens again a page that something rests on, and keeps what it still says.
 type PageReader struct {
 	Store  *store.Store
@@ -40,14 +42,20 @@ func (p *PageReader) Handle(ctx context.Context, job db.Job) (any, error) {
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	r := p.Reader.Read(ctx, recheck.Watch{Measure: w.Measure, URL: w.Url, SpareURL: w.SpareUrl.String, Before: before})
+	watch, read := recheck.Watch{Measure: w.Measure, URL: w.Url, SpareURL: w.SpareUrl.String, Before: before}, p.Reader.Read
+	if w.Kind == predicted {
+		read = p.Reader.Find
+	}
+	r := read(ctx, watch)
 	if err := ctx.Err(); err != nil { // out of time: that says nothing of the page
 		return nil, err
 	}
 	text := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 	err = p.Store.InTx(ctx, func(q *db.Queries) error {
-		if err := tellChange(ctx, q, w, r); err != nil {
-			return err
+		if w.Kind != predicted {
+			if err := tellChange(ctx, q, w, r); err != nil {
+				return err
+			}
 		}
 		if err := q.AddPageReading(ctx, db.AddPageReadingParams{ID: uuid.New(), WatchID: w.ID, Outcome: string(r.Outcome), Trouble: text(string(r.Trouble)),
 			Figures: append([]string{}, r.Figures...), Missing: append([]string{}, r.Missing...), Passage: text(r.Passage), Url: r.URL}); err != nil {

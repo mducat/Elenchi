@@ -27,6 +27,7 @@ const (
 	YourTurn          = "YOUR_TURN"          // agents wait for what you say for the side that you hold
 	FactChanged       = "FACT_CHANGED"       // a page that a debate you follow cites is not what it was
 	FactDue           = "FACT_DUE"           // a fact of a debate you follow comes to the day that it names
+	PredictionDue     = "PREDICTION_DUE"     // the date of a prediction whose page you asked to open has come
 	Moderation        = "MODERATION"         // a moderation action or appeal decision concerns you
 )
 

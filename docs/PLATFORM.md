@@ -86,4 +86,23 @@ code, which disables the old one.
   and can hide, restore, retract, warn and dismiss. Suspending an account affects the whole
   platform, so it stays with platform moderators, who see every report. Appeals are decided
   by a moderator other than the one who acted, as before.
-* Administrators can open private debates to investigate.
+* Administrators can open private debates to investigate, but not their documents.
+
+### Documents of a private debate
+
+The members of the group can link files to a private debate (PDF, Word, Excel, CSV or text; at most 20 MB, 500 pages,
+50,000 rows, and 20 per debate), read them in the application and quote them for a claim: words of a passage, which
+have to be there as they are, or cells of a sheet. A quote changes nothing in what is computed about the claim.
+
+* **Who reads them**: the members of the group, under `/debates/{id}/documents`. Anybody else gets `404`, administrators
+  included. Quotes show on the page of the claim to members only, even when a public debate has the claim too. Neither
+  exports, search, the feed nor logs hold the name or the words of a document.
+* **Language models**: no document is sent to any.
+* **Where they are**: in the database (`document`, `document_passage`, `document_row`, `document_citation`), so whoever
+  runs it can reach them, and so can its backups.
+* **Deleting one**, for who added it or a moderator of the group, erases the file, what was read in it and the words
+  quoted from it. The claims stay and say that the document was deleted. Backups made before still have it, and
+  PostgreSQL reuses the space on the disk at its next `VACUUM`.
+* **Reading a file** (`internal/documents`): what a file holds is data. PDF files are read by PDFium inside
+  WebAssembly, without access to the files or the network of the machine and with 512 MB of memory at most; Word and
+  Excel files are unzipped up to a limit, and no formula nor macro is run. The name of a file has to match what it holds.

@@ -286,6 +286,16 @@ paths:
                     Later, one that is missing, because nobody holds a position that the debate leaves open: a person
                     has it join or not. Three at most wait; one with the name of another that waits replaces it.
                   items: {$ref: '#/components/schemas/LLMCampCreate'}
+                disputes:
+                  type: array
+                  maxItems: 3
+                  items:
+                    type: object
+                    required: [fact, text]
+                    properties:
+                      fact: {type: string, format: uuid}
+                      text: {type: string, minLength: 3, maxLength: 500, description: What is wrong with it}
+                  description: 'FOR, AGAINST and CAMP only: facts of `situation` that this one contests, once each'
                 issues:
                   type: array
                   maxItems: 8
@@ -426,6 +436,54 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/exchange/situation:
+    post:
+      operationId: addSituation
+      tags: [llm]
+      description: |
+        Where things stand on the question, that an agent that takes no side looked up online before the first turn: facts with
+        their page, and no opinion. Once for a debate, even when nothing was found; 409 not_looked_up when `may_situate` is not true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facts, missing]
+              properties:
+                facts: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/StartingFactCreate'}}
+                missing: {type: array, maxItems: 3, items: {type: string, minLength: 3, maxLength: 300}, description: What was looked for and not found}
+      responses:
+        '200':
+          description: The exchange, with them
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/situation/{factId}/contest:
+    post:
+      operationId: contestStartingFact
+      tags: [llm]
+      description: |
+        Says why a fact that the debate starts from is wrong, for whoever started the exchange or runs the debate. The fact stays,
+        with this beside it, and the agents read both. Said again, it replaces what the same person said.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: factId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 3, maxLength: 500}
+      responses:
+        '204': {description: Contested}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/checks/{checkId}/contest:
@@ -3912,6 +3970,11 @@ components:
           description: |
             In a debate of models, how many of the real cases that they cite are checked online, at most. 6 by default,
             none with 0.
+        starting_facts:
+          type: boolean
+          description: |
+            In a public debate of models, where things stand is looked up online before the first turn and given to every side.
+            By default, yes unless `fact_checks` is 0.
     UserSettings:
       type: object
       required: [accept_own, reviewed_oppositions, show_named, llm_proposals, tell_conclusions, tell_repeats, list_order, list_length]
@@ -4824,7 +4887,7 @@ components:
         exchange: {$ref: '#/components/schemas/LLMExchange'}
     LLMExchange:
       type: object
-      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, can_contest, created_at]
+      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, situation, can_contest, created_at]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
@@ -4850,7 +4913,13 @@ components:
         checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'The real cases it cites that were checked online, the first ones first'}
         checked_before: {type: integer, description: 'The turn before which the claims were last read to be checked, 0 at first'}
         may_check: {type: integer, description: 'How many more facts the settings of the debate let its agents check'}
-        can_contest: {type: boolean, description: The caller may say that a check is wrong}
+        can_contest: {type: boolean, description: 'The caller may say that a check, or a fact that the debate starts from, is wrong'}
+        situation:
+          type: array
+          items: {$ref: '#/components/schemas/StartingFact'}
+          description: 'Where things stood before the debate, looked up online. A sub-question has those of the larger debate'
+        situation_missing: {type: array, items: {type: string}, description: 'What was looked for then and not found. None if nothing was looked up'}
+        may_situate: {type: boolean, description: 'For its agents: this is to be looked up now, before the first turn'}
         aside: {$ref: '#/components/schemas/LLMAside'}
         private: {type: boolean, description: 'The debate is private: nothing in it is looked up online, and its agents may read some of its documents'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
@@ -4924,6 +4993,37 @@ components:
         text: {type: string, minLength: 3, maxLength: 800, description: 'What the page says, with its date and what it counts'}
         url: {type: string, maxLength: 2000}
         source: {type: string, maxLength: 300, description: Who publishes the page and its title}
+    StartingFactKind:
+      type: string
+      enum: [SCALE, POLICY, TRIED, COST, DISPUTED, POSITION]
+      x-enum-varnames: [StartScale, StartPolicy, StartTried, StartCost, StartDisputed, StartPosition]
+      description: |
+        SCALE: how big it is, and where it goes. POLICY: what is in force. TRIED: what was done elsewhere or before, and what came of
+        it. COST. DISPUTED: a figure on which sources differ. POSITION: a known answer, to a question that no figure bears on.
+    StartingFactCreate:
+      allOf:
+        - {$ref: '#/components/schemas/SourcedFact'}
+        - type: object
+          required: [kind, source]
+          properties:
+            kind: {$ref: '#/components/schemas/StartingFactKind'}
+            caveat: {type: string, minLength: 3, maxLength: 300, description: What limits it}
+    StartingFact:
+      allOf:
+        - {$ref: '#/components/schemas/StartingFactCreate'}
+        - type: object
+          required: [id, disputes]
+          properties:
+            id: {type: string, format: uuid}
+            disputes: {type: array, items: {$ref: '#/components/schemas/StartingFactDispute'}}
+    StartingFactDispute:
+      type: object
+      description: Why it is wrong
+      required: [text]
+      properties:
+        side: {type: string, description: 'FOR, AGAINST or the name of a camp. None for a person'}
+        by: {type: string, description: 'The person, unless their account was deleted'}
+        text: {type: string}
     FactCheck:
       type: object
       required: [id, claim, turn, fact, verdict, finding, answers, created_at]

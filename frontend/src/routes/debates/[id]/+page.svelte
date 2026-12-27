@@ -26,6 +26,7 @@
 	import Resolution from '$lib/components/Resolution.svelte';
 	import CompareWith from '$lib/components/CompareWith.svelte';
 	import FactChecks from '$lib/components/FactChecks.svelte';
+	import Situation from '$lib/components/Situation.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
 	import SubQuestions from '$lib/components/SubQuestions.svelte';
 	import LlmProposals from '$lib/components/LlmProposals.svelte';
@@ -321,7 +322,8 @@
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />
-					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
+					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
+					<Situation debateId={id} exchange={exchanges[0]} contestable={exchanges.some((x) => x.can_contest)} larger={!!debate.parent} onchange={refresh} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
 					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}

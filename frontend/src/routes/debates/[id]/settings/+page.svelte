@@ -74,6 +74,10 @@
 			</fieldset>
 			{#if !rules.llm_gaps.length && !hidden}<p>{t('rules.llm.none')}</p>{/if}
 			{#if rules.participants === 'MODELS' && !hidden}
+				<fieldset aria-describedby="start-hint">
+					<legend>{t('rules.start')}</legend>
+					<label><input type="checkbox" bind:checked={rules.starting_facts} /><span>{t('rules.start.on')}<small id="start-hint">{t('rules.start.hint')}</small></span></label>
+				</fieldset>
 				<ChoiceField legend={t('rules.checks')} hint={t('rules.checks.hint')} bind:value={rules.fact_checks}
 					options={[0, 3, 6, 12].map((n) => ({ value: n, label: n ? t('rules.checks.most', { n }) : t('rules.checks.none') }))} />
 			{/if}

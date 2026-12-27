@@ -93,3 +93,10 @@ WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = sqlc.arg
 WITH resolved AS (
   UPDATE debate_resolution r SET run_state = 'HALTED' WHERE r.connector_id = sqlc.arg('connector')::uuid AND r.run_state = 'WAITING' AND r.ended_at IS NULL)
 UPDATE llm_exchange x SET run_state = 'HALTED' WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.run_state = 'WAITING' AND x.ended_at IS NULL;
+
+-- name: CountRuns :one
+-- What a connector runs or is about to, and what waits for a person before it goes on.
+SELECT (count(*) FILTER (WHERE r.run_state IN ('ASKED', 'RUNNING')))::int AS running, (count(*) FILTER (WHERE r.run_state = 'WAITING'))::int AS waiting
+FROM (SELECT x.run_state FROM llm_exchange x WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.ended_at IS NULL
+  UNION ALL SELECT c.run_state FROM debate_comparison c WHERE c.connector_id = sqlc.arg('connector')::uuid AND c.ended_at IS NULL
+  UNION ALL SELECT d.run_state FROM debate_resolution d WHERE d.connector_id = sqlc.arg('connector')::uuid AND d.ended_at IS NULL) r;

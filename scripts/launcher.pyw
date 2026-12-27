@@ -327,6 +327,9 @@ class Service:
     def needed(self):
         return True
 
+    def refuse_rebuild(self):
+        """Fails when something of its own keeps it from being rebuilt from a command now."""
+
     def hint(self):
         return ""
 
@@ -666,7 +669,7 @@ class Frontend(Program):
 class Connector(Program):
     """Runs the agents that debates start from the site (scripts/connector.py)."""
     key, name, role = "connector", "Connecteur", "Lance les débats entre agents depuis le site, avec ton abonnement Claude"
-    KEPT = ROOT / "logs/connector.json"
+    KEPT, SCRIPT = ROOT / "logs/connector.json", ROOT / "scripts/connector.py"
 
     def linked(self):
         try:
@@ -676,14 +679,41 @@ class Connector(Program):
 
     def go(self):
         python = Path(sys.executable).with_name("python.exe")  # not pythonw: Claude Code would open a window at each turn
-        self.launch([python, "-u", ROOT / "scripts/connector.py", "--url", f"http://localhost:{Frontend.PORT}"], ROOT)
+        self.launch([python, "-u", self.SCRIPT, "--url", f"http://localhost:{Frontend.PORT}"], ROOT)
         deadline = time.time() + 2
         while time.time() < deadline and self.owned():
             time.sleep(0.2)
         self.wait_ready(1)
 
     def hint(self):
-        return "À relier à ton compte : accepte sur la page ouverte dans le navigateur" if self.owned() and not self.linked() else ""
+        if self.owned() and not self.linked():
+            return "À relier à ton compte : accepte sur la page ouverte dans le navigateur"
+        if self.owned() and mtime(self.SCRIPT) > self.started:
+            return "Code modifié : à relancer"
+        return ""
+
+    def refuse_rebuild(self):
+        """A debate can wait for a person while no agent runs: it goes on here as soon as they have written."""
+        if not self.owned() or not self.linked():
+            return
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{self.stack.api.port()}/api/v1/llm/connector",
+                                         headers={"Authorization": "Bearer " + json.loads(self.KEPT.read_text("utf-8"))["key"]})
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10) as r:
+                held = json.load(r)
+            running, waiting = held["running"], held["waiting"]
+        except (OSError, ValueError, KeyError, TypeError):
+            raise Failure("Impossible de savoir ce que fait le connecteur : il n'a pas été relancé. L'API doit tourner et être à jour") from None
+        if running:
+            raise Failure("Le connecteur mène un débat : attends sa fin")
+        if waiting:
+            raise Failure("Un débat attend qu'une personne écrive, et reprendra ensuite sur le connecteur : il n'a pas été relancé")
+
+    def rebuild(self, check=lambda: None):
+        """Nothing to compile: it starts again with the script as it is now."""
+        check()
+        self.refuse_rebuild()
+        self.restart()
 
 
 class Stack:
@@ -744,7 +774,7 @@ class Stack:
 # ---------------------------------------------------------------- local command
 
 class Remote:
-    """Lets Claude, working on this machine, rebuild the API and the worker: scripts/rebuild.py.
+    """Lets Claude, working on this machine, rebuild the API and the worker and restart the connector: scripts/rebuild.py.
 
     It listens on the loopback address only, and wants the key written in logs/launcher.json, new each
     time: a web page can send bytes to a local port, but cannot read that file. It can rebuild what runs
@@ -754,7 +784,8 @@ class Remote:
         self.stack, self.key, self.busy = stack, secrets.token_hex(32), threading.Lock()
         self.socket = socket.create_server(("127.0.0.1", 0))
         CALL.parent.mkdir(exist_ok=True)
-        CALL.write_text(json.dumps({"port": self.socket.getsockname()[1], "key": self.key}), "utf-8")
+        self.parts = (stack.api, stack.worker, stack.connector)
+        CALL.write_text(json.dumps({"port": self.socket.getsockname()[1], "key": self.key, "parts": [s.key for s in self.parts]}), "utf-8")
         threading.Thread(target=self._listen, daemon=True).start()
 
     def close(self):
@@ -776,7 +807,7 @@ class Remote:
                 ask = json.loads(conn.makefile("rb").readline(4096))
                 if not hmac.compare_digest(str(ask["key"]).encode(), self.key.encode()):
                     return
-                wanted = [s for s in (self.stack.api, self.stack.worker) if s.key in ask["rebuild"]]
+                wanted = [s for s in self.parts if s.key in ask["rebuild"]]
             except (OSError, ValueError, KeyError, TypeError):
                 return
             log = []
@@ -794,26 +825,28 @@ class Remote:
 
     def _runs(self, s):
         if self.stack.closing or s.state not in (RUNNING, ERROR):
-            raise Failure(f"{s.name} : {LABELS[s.state].lower()}. Seul ce qui tourne dans le lanceur peut être recompilé d'ici")
+            raise Failure(f"{s.name} : {LABELS[s.state].lower()}. Seul ce qui tourne dans le lanceur peut être relancé d'ici")
 
     def rebuild(self, services, tell):
         if not services:
-            raise Failure("Rien à recompiler : api ou worker")
+            raise Failure("Rien à relancer : api, worker ou connector")
         if not self.busy.acquire(blocking=False):
             raise Failure("Une recompilation est déjà en cours")
         try:
             for s in services:
                 self._runs(s)
             refuse_during_agents()
-            asked = f"recompilation demandée par Claude à {time.strftime('%H:%M')}"
             for s in services:  # the API first: it is the one that the site needs
+                what = "recompilation" if isinstance(s, GoProgram) else "relance"
+                asked = f"{what} demandée par Claude à {time.strftime('%H:%M')}"
                 with s.lock:
                     self._runs(s)  # it can have been stopped from the window meanwhile
+                    s.refuse_rebuild()
                     s.listener = lambda text, name=s.name: tell(f"[{name}] {text}")
                     try:
                         s.say("› " + asked)
                         if not s.do("rebuild", refuse_during_agents, asked=asked):
-                            raise Failure(f"{s.name} : la recompilation a échoué" + (", la version d'avant tourne toujours" if s.alive() else ""))
+                            raise Failure(f"{s.name} : la {what} a échoué" + (", la version d'avant tourne toujours" if s.alive() else ""))
                     finally:
                         s.listener = None
         finally:

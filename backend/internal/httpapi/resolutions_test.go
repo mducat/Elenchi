@@ -319,6 +319,10 @@ func TestResolutionOnConnector(t *testing.T) {
 	if got := beat(`{}`).Run; got != nil {
 		t.Fatalf("the connector took %+v", got)
 	}
+	var held struct{ Running, Waiting int }
+	if asModel(t, h, connector, "GET", connectorRoute, "", 200, &held); held.Running != 0 || held.Waiting != 1 {
+		t.Errorf("while a person writes, in hand: %+v", held)
+	}
 	call(t, h, ana, "POST", own+"/turn", js(obj{"number": 2, "content": pivots("VALUE")}), 204, nil)
 	order = beat(`{}`).Run
 	if order == nil {

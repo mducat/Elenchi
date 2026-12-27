@@ -68,6 +68,21 @@ test('two sides expect opposite figures, the measure is discussed, then sealed',
 	await card.getByRole('button', { name: 'Sceller la prédiction' }).click();
 	await expect(his).toContainText('À vérifier le');
 	await expect(his.getByRole('button')).toHaveCount(0); // nothing changes any more
+
+	// Whoever runs the debate can have the page opened when the date comes.
+	const opens = card.getByLabel('Ouvrir la page à cette date et me prévenir');
+	await expect(opens).not.toBeChecked();
+	await opens.check();
+	const seen = page.waitForResponse('**/api/v1/**/predictions');
+	await page.reload();
+	await expect(opens).toBeChecked();
+	const json = await (await seen).json();
+	json.predictions[0].page = { read_at: new Date().toISOString(), url: 'https://www.anah.gouv.fr/chiffres', passage: 'En 2027, 84 000 logements ont été rénovés.' };
+	await page.route('**/api/v1/**/predictions', (route) => route.fulfill({ json })); // as if the worker had opened it
+	await page.reload();
+	await expect(card).toContainText('84 000 logements ont été rénovés.');
+	await expect(card).toContainText('Vérifiez que c’est le bon chiffre');
+	await page.unrouteAll();
 	await page.goto(`/debates/${debate.id}`);
 	await expect(page.getByRole('link', { name: 'Logements rénovés en 2027' })).toBeVisible();
 	expect(broken).toEqual([]);

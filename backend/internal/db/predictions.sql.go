@@ -85,6 +85,15 @@ func (q *Queries) ChangePrediction(ctx context.Context, arg ChangePredictionPara
 	return err
 }
 
+const closePredictionPagesByUser = `-- name: ClosePredictionPagesByUser :exec
+UPDATE prediction SET open_for = NULL WHERE open_for = $1::uuid
+`
+
+func (q *Queries) ClosePredictionPagesByUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, closePredictionPagesByUser, userID)
+	return err
+}
+
 const deleteForecast = `-- name: DeleteForecast :exec
 DELETE FROM prediction_forecast WHERE id = $1
 `
@@ -283,7 +292,7 @@ func (q *Queries) ListPredictionObjections(ctx context.Context, debateID uuid.UU
 }
 
 const listPredictions = `-- name: ListPredictions :many
-SELECT p.id, p.debate_id, p.past, p.measure, p.unit, p.margin, p.start, p.url, p.backup_url, p.due, p.void_if, p.author_id, p.model, p.created_at, p.changed_at, p.sealed_at, p.outcome, p.readings, p.result_url, p.result_note, p.result_by, p.result_model, p.result_at, p.settled_by, p.settled_why, p.settled_at, u.handle, r.handle AS reader, z.handle AS settler
+SELECT p.id, p.debate_id, p.past, p.measure, p.unit, p.margin, p.start, p.url, p.backup_url, p.due, p.void_if, p.author_id, p.model, p.created_at, p.changed_at, p.sealed_at, p.outcome, p.readings, p.result_url, p.result_note, p.result_by, p.result_model, p.result_at, p.settled_by, p.settled_why, p.settled_at, p.open_for, p.opened_at, u.handle, r.handle AS reader, z.handle AS settler
 FROM prediction p JOIN app_user u ON u.id = p.author_id LEFT JOIN app_user r ON r.id = p.result_by LEFT JOIN app_user z ON z.id = p.settled_by
 WHERE p.debate_id = $1 ORDER BY p.created_at, p.id
 `
@@ -331,6 +340,8 @@ func (q *Queries) ListPredictions(ctx context.Context, debateID uuid.UUID) ([]Li
 			&i.Prediction.SettledBy,
 			&i.Prediction.SettledWhy,
 			&i.Prediction.SettledAt,
+			&i.Prediction.OpenFor,
+			&i.Prediction.OpenedAt,
 			&i.Handle,
 			&i.Reader,
 			&i.Settler,
@@ -369,6 +380,21 @@ func (q *Queries) ObjectToPrediction(ctx context.Context, arg ObjectToPrediction
 		arg.AuthorID,
 		arg.Model,
 	)
+	return err
+}
+
+const openPredictionPage = `-- name: OpenPredictionPage :exec
+UPDATE prediction SET open_for = $2, opened_at = NULL WHERE id = $1 AND sealed_at IS NOT NULL AND outcome IS NULL
+`
+
+type OpenPredictionPageParams struct {
+	ID      uuid.UUID     `json:"id"`
+	OpenFor uuid.NullUUID `json:"open_for"`
+}
+
+// For nobody any more, or for somebody when the date comes, or again if it was done already.
+func (q *Queries) OpenPredictionPage(ctx context.Context, arg OpenPredictionPageParams) error {
+	_, err := q.db.Exec(ctx, openPredictionPage, arg.ID, arg.OpenFor)
 	return err
 }
 
@@ -481,4 +507,60 @@ type SettlePredictionParams struct {
 func (q *Queries) SettlePrediction(ctx context.Context, arg SettlePredictionParams) error {
 	_, err := q.db.Exec(ctx, settlePrediction, arg.ID, arg.SettledBy, arg.SettledWhy)
 	return err
+}
+
+const takeDuePredictions = `-- name: TakeDuePredictions :many
+UPDATE prediction p SET opened_at = clock_timestamp() FROM debate d
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.open_for IS NOT NULL AND p.opened_at IS NULL
+  AND p.sealed_at IS NOT NULL AND p.outcome IS NULL AND p.due <= current_date RETURNING p.id, p.debate_id, p.past, p.measure, p.unit, p.margin, p.start, p.url, p.backup_url, p.due, p.void_if, p.author_id, p.model, p.created_at, p.changed_at, p.sealed_at, p.outcome, p.readings, p.result_url, p.result_note, p.result_by, p.result_model, p.result_at, p.settled_by, p.settled_why, p.settled_at, p.open_for, p.opened_at
+`
+
+// Those whose date has come, each once, unless somebody gave the figure already or the debate became private.
+func (q *Queries) TakeDuePredictions(ctx context.Context) ([]Prediction, error) {
+	rows, err := q.db.Query(ctx, takeDuePredictions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Prediction{}
+	for rows.Next() {
+		var i Prediction
+		if err := rows.Scan(
+			&i.ID,
+			&i.DebateID,
+			&i.Past,
+			&i.Measure,
+			&i.Unit,
+			&i.Margin,
+			&i.Start,
+			&i.Url,
+			&i.BackupUrl,
+			&i.Due,
+			&i.VoidIf,
+			&i.AuthorID,
+			&i.Model,
+			&i.CreatedAt,
+			&i.ChangedAt,
+			&i.SealedAt,
+			&i.Outcome,
+			&i.Readings,
+			&i.ResultUrl,
+			&i.ResultNote,
+			&i.ResultBy,
+			&i.ResultModel,
+			&i.ResultAt,
+			&i.SettledBy,
+			&i.SettledWhy,
+			&i.SettledAt,
+			&i.OpenFor,
+			&i.OpenedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -72,13 +72,7 @@ func (r Reader) Read(ctx context.Context, w Watch) Reading {
 			return Reading{Outcome: Retracted, URL: w.URL}
 		}
 	}
-	at := w.URL
-	passages, trouble := r.open(ctx, at)
-	if trouble != "" && w.SpareURL != "" {
-		if found, bad := r.open(ctx, w.SpareURL); bad == "" {
-			at, passages, trouble = w.SpareURL, found, ""
-		}
-	}
+	at, passages, trouble := r.either(ctx, w)
 	if trouble != "" {
 		return Reading{Outcome: Unverifiable, Trouble: trouble, URL: at}
 	}
@@ -117,6 +111,17 @@ func (r Reader) Read(ctx context.Context, w Watch) Reading {
 		out.Outcome = Missing
 	}
 	return out
+}
+
+// either opens the first page, or the other one when it cannot be read.
+func (r Reader) either(ctx context.Context, w Watch) (string, []string, Trouble) {
+	passages, trouble := r.open(ctx, w.URL)
+	if trouble != "" && w.SpareURL != "" {
+		if found, bad := r.open(ctx, w.SpareURL); bad == "" {
+			return w.SpareURL, found, ""
+		}
+	}
+	return w.URL, passages, trouble
 }
 
 func (r Reader) open(ctx context.Context, at string) ([]string, Trouble) {

@@ -470,7 +470,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'FACT_CHANGED' | 'FACT_DUE' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'FACT_CHANGED' | 'FACT_DUE' | 'PREDICTION_DUE' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
@@ -700,5 +700,6 @@ export interface Prediction extends NewPrediction {
 	id: UUID; author?: string; model?: string; created_at: string; sealed_at?: string; needs: PredictionNeed[]; separates: boolean; forecasts: Forecast[]; objections: PredictionObjection[];
 	result?: { outcome: PredictionOutcome; readings: PredictionReading[]; url?: string; note?: string; reader?: string; model?: string; read_at: string; contestable_until: string; settled_at?: string; settled_why?: string; settler?: string };
 	can_change: boolean; can_forecast: boolean; can_object: boolean; can_seal: boolean; can_read: boolean; can_settle: boolean;
+	opens_page: boolean; can_open_page: boolean; page?: { read_at: string; url: string; passage?: string; trouble?: 'GONE' | 'SILENT' | 'UNREADABLE' };
 }
 export interface DebatePredictions { can_add: boolean; sides: string[]; predictions: Prediction[] }

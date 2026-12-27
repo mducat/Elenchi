@@ -3955,6 +3955,29 @@ paths:
         '200': {$ref: '#/components/responses/Predictions'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/predictions/{predictionId}/page:
+    put:
+      operationId: openPredictionPage
+      tags: [answers]
+      description: |
+        For whoever runs a public debate. Off unless they ask: when the date of a sealed prediction comes, the server opens its page once and tells them. It gives no figure.
+        Asking again once it was done has it opened again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              properties:
+                'on': {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/predictions/{predictionId}/result:
     post:
       operationId: setPredictionResult
@@ -6407,7 +6430,7 @@ components:
         settler: {type: string}
     Prediction:
       type: object
-      required: [id, past, measure, unit, margin, due, void_if, created_at, needs, separates, forecasts, objections, can_change, can_forecast, can_object, can_seal, can_read, can_settle]
+      required: [id, past, measure, unit, margin, due, void_if, created_at, needs, separates, forecasts, objections, can_change, can_forecast, can_object, can_seal, can_read, can_settle, opens_page, can_open_page]
       properties:
         id: {type: string, format: uuid}
         past: {type: boolean}
@@ -6434,6 +6457,18 @@ components:
         can_seal: {type: boolean, description: 'The caller runs the debate; it also needs nothing more'}
         can_read: {type: boolean, description: The caller may give its result}
         can_settle: {type: boolean}
+        opens_page: {type: boolean, description: 'Somebody asked that its page be opened when its date comes, and it is not done yet'}
+        can_open_page: {type: boolean, description: The caller may ask for it}
+        page: {$ref: '#/components/schemas/PredictionPage'}
+    PredictionPage:
+      type: object
+      description: What the server found on the page of a prediction, the last time that it opened it
+      required: [read_at, url]
+      properties:
+        read_at: {type: string, format: date-time}
+        url: {type: string}
+        passage: {type: string, description: 'The passage that has a figure and the most words of the measure, if one has half of them. Its figure may not be the one awaited.'}
+        trouble: {type: string, enum: [GONE, SILENT, UNREADABLE], description: 'Why nothing can be said, as for the pages of the facts'}
     DebatePredictions:
       type: object
       required: [can_add, sides, predictions]
@@ -7894,7 +7929,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, FACT_CHANGED, FACT_DUE, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, FACT_CHANGED, FACT_DUE, PREDICTION_DUE, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}

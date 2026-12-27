@@ -286,6 +286,7 @@ export interface ResolutionJudgement { proposal: number; verdict: 'ACCEPT' | 'CO
 export interface ResolutionConclusion {
 	text: string; proposal?: number; choices?: { value: string; proposal: number; why: string }[]; confidence: 'LOW' | 'MEDIUM' | 'HIGH'; because: string;
 	changes: string[]; answered: { proposal: number; side: string; text: string }[];
+	weighed?: { side: string; pivot: number; text: string }[]; left_out?: { proposal: number; measure: number; text: string }[];
 }
 export type ResolutionStepKind = 'PIVOT' | 'FACTS' | 'PROPOSAL' | 'TRIAL' | 'CONCLUSION';
 /** Agents that look for a way out of a debate that is over. `sides`: FOR and AGAINST, or the names of the camps. `mine`: the reader

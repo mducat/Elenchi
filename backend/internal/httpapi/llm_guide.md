@@ -147,6 +147,7 @@ or nothing to pass.
 - `TRIAL`: `judgements`, one for each proposal: `ACCEPT`, `CONDITION` or `REFUSE`, with why.
 - `CONCLUSION`: `conclusion`, by an agent that takes no side: one `proposal`, or two or three `choices` when it hangs on what matters
   most. An objection that is not in `answered` is shown as still standing, and `confidence` is never `HIGH` for what a side refuses.
+  `weighed` says what each finding changes, and `left_out` which measures of the proposal are not kept as they are, with why.
 
 A proposal is numbered by the place of its side in `sides`, from 1. When `next` says `person`, somebody writes that turn on the site.
 

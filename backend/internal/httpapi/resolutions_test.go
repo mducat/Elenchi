@@ -35,7 +35,11 @@ type resolutionView struct {
 				Proposal      int
 				Verdict, Text string
 			}
-			Conclusion *struct{ Confidence string }
+			Conclusion *struct {
+				Confidence string
+				Weighed    []struct{ Side, Text string }
+				LeftOut    []struct{ Measure int } `json:"left_out"`
+			}
 		}
 	}
 }
@@ -206,12 +210,24 @@ func TestResolution(t *testing.T) {
 	say(concluded("LOW", obj{"proposal": 1}), 400, "invalid_content")
 	say(concluded("HIGH", obj{"proposal": 2}), 400, "too_sure")
 	say(concluded("MEDIUM", obj{"proposal": 2, "answered": []any{obj{"proposal": 2, "side": "OTHER", "text": "Non"}}}), 400, "invalid_content")
-	say(concluded("MEDIUM", obj{"proposal": 2, "answered": []any{obj{"proposal": 2, "side": "AGAINST", "text": "C’est écrit"}}}), 200, "")
+	weighed := func(side string, pivot int) obj {
+		return obj{"side": side, "pivot": pivot, "text": "Cela pèse pour un seuil bas"}
+	}
+	left := func(proposal, measure int) obj {
+		return obj{"proposal": proposal, "measure": measure, "text": "Trop tôt"}
+	}
+	say(concluded("MEDIUM", obj{"proposal": 2, "weighed": []any{weighed("FOR", 2)}}), 400, "invalid_content") // nothing was looked up about it
+	say(concluded("MEDIUM", obj{"proposal": 2, "weighed": []any{weighed("FOR", 1), weighed("FOR", 1)}}), 400, "invalid_content")
+	say(concluded("MEDIUM", obj{"proposal": 2, "left_out": []any{left(2, 2)}}), 400, "invalid_content") // it has one measure
+	say(concluded("MEDIUM", obj{"proposal": 2, "left_out": []any{left(1, 1)}}), 400, "invalid_content")
+	say(concluded("MEDIUM", obj{"proposal": 2, "answered": []any{obj{"proposal": 2, "side": "AGAINST", "text": "C’est écrit"}},
+		"weighed": []any{weighed("FOR", 1)}, "left_out": []any{left(2, 1)}}), 200, "")
 	v := view(ben)
 	if v.Found == nil || v.Waiting != nil || v.Found.Outdated || v.Found.EndedAt == nil || v.Found.MaxTurns != 8 || v.Found.By != ana {
 		t.Fatalf("found: %+v", v)
 	}
-	if s := v.Found.Steps; len(s) != 8 || !s[1].Person || s[0].Person || s[7].Content.Conclusion.Confidence != "MEDIUM" || s[4].Content.Proposal.Title != "Un seuil haut" {
+	if s := v.Found.Steps; len(s) != 8 || !s[1].Person || s[0].Person || s[7].Content.Conclusion.Confidence != "MEDIUM" || s[4].Content.Proposal.Title != "Un seuil haut" ||
+		len(s[7].Content.Conclusion.Weighed) != 1 || len(s[7].Content.Conclusion.LeftOut) != 1 {
 		t.Errorf("steps: %+v", s)
 	}
 	if code := asModel(t, h, key, "POST", resolutionRoute, js(obj{"number": 9, "content": obj{}}), 409, nil); code != "resolution_over" {

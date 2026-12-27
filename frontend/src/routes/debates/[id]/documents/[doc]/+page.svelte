@@ -4,8 +4,8 @@
 	import { tick, untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { columnName, lengthOf, linkTo, readBlock, sizeOf, within } from '$lib/documents';
-	import { day, t } from '$lib/i18n.svelte';
+	import { aboutOf, columnName, linkTo, readBlock, within } from '$lib/documents';
+	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { Debate, DocumentCitation, DocumentPart } from '$lib/types';
 	import { closedBy } from '$lib/writing.svelte';
@@ -210,7 +210,8 @@
 	<header>
 		<div>
 			<h1>{d.name}</h1>
-			<p class="muted">{[lengthOf(d), sizeOf(d.size), t('docs.by', { x: d.added_by, date: day(d.created_at) })].filter(Boolean).join(' · ')}</p>
+			<p class="muted">{aboutOf(d)}</p>
+			{#if d.url}<p><a href={d.url} target="_blank" rel="noopener noreferrer nofollow">{t('docs.original')}</a> <span class="muted">{t('docs.asCopied')}</span></p>{/if}
 		</div>
 		<button onclick={saveFile}>{t('docs.download')}</button>
 	</header>

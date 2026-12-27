@@ -1319,6 +1319,33 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Document'}
         default: {$ref: '#/components/responses/Error'}
+  /debates/{debateId}/documents/page:
+    post:
+      operationId: addPage
+      tags: [documents]
+      description: |
+        Copies a public page of the web, or a PDF file there, into a private debate, as it is now. One page: neither its
+        images nor what it links to. The server fetches it, so the site sees a visit from there, and only connects to
+        public addresses. Refused with 422 page_address, page_unreachable (an internal address too), page_kind, page_no_text, or like a
+        file; 503 pages_off when the server copies none.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              additionalProperties: false
+              properties:
+                url: {type: string, minLength: 1, maxLength: 2000}
+      responses:
+        '201':
+          description: Copied and read
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Document'}
+        default: {$ref: '#/components/responses/Error'}
   /debates/{debateId}/documents/{documentId}:
     parameters:
       - {$ref: '#/components/parameters/DebateId'}
@@ -5060,7 +5087,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        kind: {type: string, enum: [PDF, DOCX, XLSX, CSV, TEXT], x-enum-varnames: [DocumentPDF, DocumentDOCX, DocumentXLSX, DocumentCSV, DocumentTEXT]}
+        kind: {type: string, enum: [PDF, DOCX, XLSX, CSV, TEXT, SITE], x-enum-varnames: [DocumentPDF, DocumentDOCX, DocumentXLSX, DocumentCSV, DocumentTEXT, DocumentSITE]}
+        url: {type: string, description: 'Where it was copied from, on the day it was added'}
         size: {type: integer, description: In bytes}
         pages: {type: integer, description: 0 for a file without pages}
         passages: {type: integer}

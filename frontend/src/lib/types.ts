@@ -536,10 +536,12 @@ export interface DebateConcepts {
 
 /** A file that a group linked to a private debate. Tables have `sheets`, the others passages. */
 export interface DebateDocument {
-	id: UUID; name: string; kind: 'PDF' | 'DOCX' | 'XLSX' | 'CSV' | 'TEXT'; size: number; pages: number; passages: number;
+	id: UUID; name: string; kind: 'PDF' | 'DOCX' | 'XLSX' | 'CSV' | 'TEXT' | 'SITE'; size: number; pages: number; passages: number;
 	sheets: { name: string; columns: number; rows: number }[]; added_by: string; created_at: string; citations: number; removable: boolean;
 	/** Agents may read it. */
 	for_agents: boolean;
+	/** Where it was copied from, when it was added. */
+	url?: string;
 }
 /** `next`: from where to ask for more. */
 export interface DocumentPart {

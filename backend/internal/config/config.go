@@ -58,6 +58,7 @@ type Config struct {
 	AGEProjection bool
 
 	DOILookup bool // ask Crossref what a publication is
+	PageCopy  bool // copy a public page into a private debate, for a member
 
 	// Observability (§12.9).
 	MetricsEnabled    bool   // serve /metrics on the API
@@ -108,6 +109,7 @@ func Load() (Config, error) {
 		ExtractionEnabled:   envBool("ELENCHI_EXTRACTION_ENABLED", true),
 		AGEProjection:       envBool("ELENCHI_AGE_PROJECTION", false),
 		DOILookup:           envBool("ELENCHI_DOI_LOOKUP", true),
+		PageCopy:            envBool("ELENCHI_PAGE_COPY", true),
 		MetricsEnabled:      envBool("ELENCHI_METRICS_ENABLED", true),
 		MetricsToken:        os.Getenv("ELENCHI_METRICS_TOKEN"),
 		WorkerMetricsAddr:   os.Getenv("ELENCHI_WORKER_METRICS_ADDR"),

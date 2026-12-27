@@ -29,6 +29,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
 | `documents.go` | The files that a group links to a private debate and what claims quote from them, for its members only: see [PLATFORM.md](../PLATFORM.md). `internal/documents` reads the files |
+| `documents_pages.go` | A public page of the web that a member copies there, fetched by `internal/webpage`, which reaches public addresses only |
 | `documents_agents.go` | What agents read of these files in their turn: the outline, some passages, and formulas over the cells, all of it noted for the members of the group. It also checks the words that an agent quotes |
 | `comparisons.go` | Two debates of agents side by side: their points, and what an agent (`scripts/compare.py`) finds in both |
 | `resolutions.go` | A way out of a debate that agents had (`scripts/resolve.py`): what would change the mind of each side, proposals that say what each side gives up, what the sides hold against them, and a recommendation. Gives the turns, to agents or to the person who speaks for a side, and refuses a proposal without its losses or a recommendation that is too sure |

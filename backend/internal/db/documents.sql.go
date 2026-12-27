@@ -138,8 +138,8 @@ func (q *Queries) CountSent(ctx context.Context, arg CountSentParams) (CountSent
 }
 
 const createDocument = `-- name: CreateDocument :exec
-INSERT INTO document (id, debate_id, name, kind, data, size, pages, passages, sheets, added_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO document (id, debate_id, name, kind, data, size, pages, passages, sheets, added_by, url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type CreateDocumentParams struct {
@@ -153,6 +153,7 @@ type CreateDocumentParams struct {
 	Passages int32           `json:"passages"`
 	Sheets   json.RawMessage `json:"sheets"`
 	AddedBy  uuid.UUID       `json:"added_by"`
+	Url      pgtype.Text     `json:"url"`
 }
 
 func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) error {
@@ -167,6 +168,7 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		arg.Passages,
 		arg.Sheets,
 		arg.AddedBy,
+		arg.Url,
 	)
 	return err
 }
@@ -344,7 +346,7 @@ func (q *Queries) GetDocumentCitation(ctx context.Context, arg GetDocumentCitati
 }
 
 const getDocumentFile = `-- name: GetDocumentFile :one
-SELECT name, data FROM document WHERE id = $1 AND debate_id = $2
+SELECT name, kind, data FROM document WHERE id = $1 AND debate_id = $2
 `
 
 type GetDocumentFileParams struct {
@@ -354,13 +356,14 @@ type GetDocumentFileParams struct {
 
 type GetDocumentFileRow struct {
 	Name string `json:"name"`
+	Kind string `json:"kind"`
 	Data []byte `json:"data"`
 }
 
 func (q *Queries) GetDocumentFile(ctx context.Context, arg GetDocumentFileParams) (GetDocumentFileRow, error) {
 	row := q.db.QueryRow(ctx, getDocumentFile, arg.ID, arg.DebateID)
 	var i GetDocumentFileRow
-	err := row.Scan(&i.Name, &i.Data)
+	err := row.Scan(&i.Name, &i.Kind, &i.Data)
 	return i, err
 }
 
@@ -502,7 +505,7 @@ func (q *Queries) ListDocumentCitations(ctx context.Context, arg ListDocumentCit
 
 const listDocuments = `-- name: ListDocuments :many
 
-SELECT d.id, d.debate_id, d.name, d.kind, d.size, d.pages, d.passages, d.sheets, d.added_by, d.created_at, d.for_agents, u.handle,
+SELECT d.id, d.debate_id, d.name, d.kind, d.size, d.pages, d.passages, d.sheets, d.added_by, d.created_at, d.for_agents, d.url, u.handle,
        (SELECT count(*) FROM document_citation c WHERE c.document_id = d.id)::int AS citations
 FROM document d JOIN app_user u ON u.id = d.added_by
 WHERE d.debate_id = $1 AND d.id = COALESCE($2, d.id)
@@ -526,6 +529,7 @@ type ListDocumentsRow struct {
 	AddedBy   uuid.UUID          `json:"added_by"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	ForAgents bool               `json:"for_agents"`
+	Url       pgtype.Text        `json:"url"`
 	Handle    string             `json:"handle"`
 	Citations int32              `json:"citations"`
 }
@@ -552,6 +556,7 @@ func (q *Queries) ListDocuments(ctx context.Context, arg ListDocumentsParams) ([
 			&i.AddedBy,
 			&i.CreatedAt,
 			&i.ForAgents,
+			&i.Url,
 			&i.Handle,
 			&i.Citations,
 		); err != nil {

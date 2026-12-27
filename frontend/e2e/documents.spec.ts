@@ -21,6 +21,14 @@ test('the members of a group add documents to a private debate, quote them and d
 		await page.getByRole('button', { name: 'Add a document' }).click();
 		await (await chooser).setFiles(FILES + file);
 	};
+	const copy = async (address: string) => {
+		await page.getByLabel('Or the address of a public page').fill(address);
+		await page.getByRole('button', { name: 'Copy the page' }).click();
+	};
+	await copy('http://localhost:8080/readyz');
+	await expect(page.getByRole('alert')).toContainText('Give the full address of a public page');
+	await copy('localhost');
+	await expect(page.getByRole('alert')).toContainText('No public page answers');
 	await add('scan.pdf');
 	await expect(page.getByRole('alert')).toContainText('No text was found');
 	await add('statutes.pdf');

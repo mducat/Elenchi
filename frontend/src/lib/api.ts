@@ -102,6 +102,7 @@ export const api = {
 	addDocument: (debateId: string, file: File) =>
 		// Its type is left out: the server looks at the file itself.
 		request<DebateDocument>('POST', `/debates/${debateId}/documents?${new URLSearchParams({ name: file.name })}`, new Blob([file]), false),
+	copyPage: (debateId: string, url: string) => request<DebateDocument>('POST', `/debates/${debateId}/documents/page`, { url }, false),
 	readDocument: (debateId: string, id: string, part: { sheet?: number; from?: number; find?: string } = {}) =>
 		request<DocumentPart>('GET', `/debates/${debateId}/documents/${id}?${new URLSearchParams(Object.entries(part).flatMap(([k, v]) => (v ? [[k, String(v)]] : [])))}`),
 	documentFile: (debateId: string, id: string) => track(download(`/debates/${debateId}/documents/${id}/file`)),

@@ -70,7 +70,7 @@ func (s *Server) refuseClosed(next http.Handler) http.Handler {
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
 			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" &&
 				!(strings.HasPrefix(m[2], "documents/") && (r.Method == http.MethodDelete || strings.HasSuffix(m[2], "/agents"))) {
-				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "checks") || m[2] == "documents" {
+				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "checks") || m[2] == "documents" || m[2] == "documents/page" {
 					_, err = s.unconcluded(r.Context(), id)
 				} else {
 					_, err = s.openDebate(r.Context(), id)

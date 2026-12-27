@@ -1,7 +1,7 @@
 -- The file of a document is read by GetDocumentFile only.
 
 -- name: ListDocuments :many
-SELECT d.id, d.debate_id, d.name, d.kind, d.size, d.pages, d.passages, d.sheets, d.added_by, d.created_at, d.for_agents, u.handle,
+SELECT d.id, d.debate_id, d.name, d.kind, d.size, d.pages, d.passages, d.sheets, d.added_by, d.created_at, d.for_agents, d.url, u.handle,
        (SELECT count(*) FROM document_citation c WHERE c.document_id = d.id)::int AS citations
 FROM document d JOIN app_user u ON u.id = d.added_by
 WHERE d.debate_id = sqlc.arg('debate_id') AND d.id = COALESCE(sqlc.narg('id'), d.id)
@@ -11,11 +11,11 @@ ORDER BY d.created_at, d.id;
 SELECT count(*)::int FROM document WHERE debate_id = $1;
 
 -- name: GetDocumentFile :one
-SELECT name, data FROM document WHERE id = $1 AND debate_id = $2;
+SELECT name, kind, data FROM document WHERE id = $1 AND debate_id = $2;
 
 -- name: CreateDocument :exec
-INSERT INTO document (id, debate_id, name, kind, data, size, pages, passages, sheets, added_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO document (id, debate_id, name, kind, data, size, pages, passages, sheets, added_by, url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: AddPassages :exec
 INSERT INTO document_passage (document_id, position, page, number, heading, title, text)

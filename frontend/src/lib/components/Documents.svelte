@@ -2,8 +2,8 @@
 	// The documents that a group linked to its private debate: add one, open it to read and quote it, delete it.
 	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { lengthOf, sizeOf } from '$lib/documents';
-	import { day, t } from '$lib/i18n.svelte';
+	import { aboutOf } from '$lib/documents';
+	import { t } from '$lib/i18n.svelte';
 	import type { DebateDocument } from '$lib/types';
 	import SentDocuments from './SentDocuments.svelte';
 
@@ -23,20 +23,33 @@
 	let error = $state('');
 	let leaving = $state(''); // the one that is about to be deleted
 
+	let address = $state('');
+
 	async function add() {
 		const file = input?.files?.[0];
 		if (!file) return;
+		await keep(file.name, () => api.addDocument(debateId, file));
+		if (input) input.value = ''; // the same file can be tried again
+	}
+	async function copy(e: SubmitEvent) {
+		e.preventDefault();
+		const url = address.trim();
+		if (await keep(url, () => api.copyPage(debateId, /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`))) address = '';
+	}
+	async function keep(name: string, work: () => Promise<DebateDocument>) {
 		error = said = '';
-		reading = file.name;
+		reading = name;
+		let kept = false;
 		try {
-			const d = await api.addDocument(debateId, file);
+			const d = await work();
+			kept = true;
 			said = t('docs.added', { x: d.name });
 			await onchange();
 		} catch (e) {
 			error = errorMessage(e);
 		}
 		reading = '';
-		if (input) input.value = ''; // the same file can be tried again
+		return kept;
 	}
 	async function remove(id: string) {
 		error = said = '';
@@ -79,8 +92,15 @@
 			</div>
 		{/if}
 	</div>
-	{#if open}<p id="docs-kinds" class="muted">{t('docs.kinds')}</p>{/if}
-	<p role="status" class:visually-hidden={!reading && !said}>{reading ? t('docs.reading', { x: reading }) : said}</p>
+	{#if open}
+		<p id="docs-kinds" class="muted">{t('docs.kinds')}</p>
+		<form onsubmit={copy}>
+			<label for="docs-url">{t('docs.pageOf')}</label>
+			<div class="address"><input id="docs-url" bind:value={address} inputmode="url" maxlength="2000" required autocomplete="off" placeholder="https://…" aria-describedby="docs-url-hint" /><button type="submit" disabled={!!reading}>{t('docs.copy')}</button></div>
+			<p id="docs-url-hint" class="muted">{t('docs.copyHint')}</p>
+		</form>
+	{/if}
+	<p role="status" class="status" class:visually-hidden={!reading && !said}>{reading ? t('docs.reading', { x: reading }) : said}</p>
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 
 	{#if documents.length}
@@ -90,7 +110,7 @@
 					<div class="line">
 						<div>
 							<h3><a href="/debates/{debateId}/documents/{d.id}{claim ? `?claim=${claim}` : ''}">{d.name}</a></h3>
-							<p class="muted">{[lengthOf(d), sizeOf(d.size), t('docs.by', { x: d.added_by, date: day(d.created_at) }), ...(d.citations ? [t('docs.cited', { n: d.citations })] : [])].filter(Boolean).join(' · ')}</p>
+							<p class="muted">{aboutOf(d)}{d.citations ? ` · ${t('docs.cited', { n: d.citations })}` : ''}</p>
 						</div>
 						{#if d.removable && leaving !== d.id}<button aria-label={t('docs.deleteName', { x: d.name })} onclick={() => ask(d.id)}>{t('docs.delete')}</button>{/if}
 					</div>
@@ -122,6 +142,10 @@
 	h3 a { color: var(--ink); text-underline-offset: 3px; }
 	.top { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; justify-content: space-between; }
 	.top > div:first-child { flex: 1 1 320px; }
+	.status { overflow-wrap: anywhere; }
+	form { display: grid; gap: 6px; max-width: 46rem; }
+	.address { display: flex; flex-wrap: wrap; gap: 10px; }
+	.address input { flex: 1 1 240px; min-width: 0; min-height: 44px; }
 	ul { padding: 0; list-style: none; }
 	li { padding: 14px 0; border-top: 1px solid var(--rule); }
 	.line { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }

@@ -47,6 +47,7 @@ const (
 	XLSX Kind = "XLSX"
 	CSV  Kind = "CSV"
 	Text Kind = "TEXT"
+	Site Kind = "SITE" // a page of the web, copied: ReadPage
 )
 
 // Passage is a paragraph. Page is 0 where the file has none, like a Word file. Number counts the

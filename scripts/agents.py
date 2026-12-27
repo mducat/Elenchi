@@ -58,6 +58,8 @@ FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears
 START = 3  # of them at first, so that one that is missing can join
 ISSUES = 8  # points at stake between camps
 CHECKED = 3  # facts looked up at once, at most, and how many more depends on the settings of the debate
+AGAIN, AGAIN_NAMED, AGAIN_COUNTED = 0.6, 0.35, 0.2  # the part of the words of a checked fact that a text has when it cites it again: less if it has
+# its figure or its place, and less still if it counts the same thing, as in “72 buildings”
 SPARED = 3  # one check out of that many is kept for the end of the debate, when what matters most is known
 STEPS = 14  # that the agent who looks them up can take: a search or a page each
 DOCUMENT = 20_000_000  # bytes of a PDF that is read for this agent, whose tools do not read any
@@ -421,7 +423,7 @@ Question of the debate: {question}
 {known}Choose those that say that something real happened, or was so, in a way that a page can show: where, when, how much, what came of
 it. {most} at most, those on which the debate rests the most, or that look the most doubtful, first. Leave out principles, opinions,
 predictions, and what nobody disputes. None is a good answer.
-For each, search online, then open the page that settles it: rather a public body, a statistical office, a study or a reference
+One check for a claim, even when it says two things. For each, search online, then open the page that settles it: rather a public body, a statistical office, a study or a reference
 work than a blog or an opinion. {steps} searches and pages in all, at most. Check the place, the date, the figures, the order of
 events and what the claim says came of it. Then give a verdict:
 - "confirmed": a page that you opened says all of it.
@@ -440,11 +442,12 @@ Answer with this JSON only, with "fact" and "finding" in the language "{language
 {{"checks": [{{"claim": "<id, like c3>", "fact": "<what the claim says happened, in one sentence>", "verdict": "confirmed", "partly", "contradicted" or "not_found",
   "finding": "<what the page says, with its date or its figures, or what is missing, in one or two sentences>",
   "url": "<the page that you opened>" or null, "source": "<who publishes it and its title>" or null}}]}}"""
-KNOWN = """This was looked up before the debate, with its page:
+KNOWN = """This was looked up already, with its page:
 <known>
 {facts}
 </known>
-A claim that says the same needs no check. Choose one about it only if it says something else than what was found.
+A claim that cites the same needs no check, even in other words: what was found stands, and you would look for it twice. Choose one about it only
+for something else that it says happened.
 """
 CHECK_AGAIN = """You looked up online some facts that were cited in a debate, and opened PDF documents that your tools do not read. A program took the
 passages below out of them: those that share the most words with each fact. The words can be out of order where there was a table.
@@ -1154,13 +1157,20 @@ class Reading:
         return [f for f, v in self.situation.items() if not any(d.get("side") == self.me for d in v["disputes"])]
 
     def to_check(self):
-        """The claims that sides wrote since they were last read, that seem to cite something real, those told as cases first."""
+        """The claims that sides wrote since they were last read, that seem to cite something real, those told as cases first,
+        then those that only cite again what was checked already."""
         read = self.exchange.get("checked_before", 0)
         since = max((moment(t["created_at"]) for t in self.exchange["turns"] if t["number"] < read), default=("", 0.0))
         known, cases = {c["claim"]["id"] for c in self.facts.values()}, {text for (_, what), text in self.given.items() if what == "case"}
         found = [c for c, v in self.claims.items() if self.role[c] and c not in self.answers and c not in self.senses and c not in known
                  and moment(v["created_at"]) > since and (v["text"] in cases or cites(v["text"]))]
-        return sorted(found, key=lambda c: self.claims[c]["text"] not in cases)[:20]
+        again = [c for c in found if any(repeats(self.claims[c]["text"], f, self.debate["question"]) for f in self.settled())]
+        return sorted((c for c in found if c not in again), key=lambda c: self.claims[c]["text"] not in cases)[:20], again
+
+    def settled(self):
+        """The checks that were made, here, in the sub-questions and in the larger debate: the first verdict on a fact stands."""
+        larger = (self.parent or {}).get("exchange") or {}
+        return [*self.facts.values(), *(c for q in self.exchange.get("sub_questions") or [] for c in q.get("checks") or []), *(larger.get("checks") or [])]
 
     def sourced(self, claim):
         """Whether something shows what a claim says of the world: a page that was opened, a document of the group, or what the debate started from."""
@@ -1493,10 +1503,15 @@ def points(found, reading):
     return list(dict.fromkeys(reading.issues[p]["id"] for p in map(str, found if isinstance(found, list) else []) if p in reading.issues))[:2]
 
 
+def names(text):
+    """The names inside the sentences of a text: what starts with a capital there."""
+    inside = re.findall(r"(?<![.!?…:«“])\s(?:[dlnsjDLNSJ]’|[dlnsjDLNSJ]'|qu’)?([A-ZÀ-Þ][\w-]+)", text)
+    return set(inside) - {"État", "États", "Etat", "Etats", "State", "States", "Dieu", "God"}
+
+
 def cites(text):
     """Whether a claim may cite something real: a figure, or a name inside a sentence."""
-    inside = re.findall(r"(?<![.!?…:«“])\s(?:[dlnsjDLNSJ]’|[dlnsjDLNSJ]'|qu’)?([A-ZÀ-Þ][\w-]+)", text)
-    return bool(re.search(r"\d", text)) or any(w not in ("État", "États", "Etat", "Etats", "State", "States", "Dieu", "God") for w in inside)
+    return bool(re.search(r"\d", text)) or bool(names(text))
 
 
 def kind(check):
@@ -1526,12 +1541,21 @@ def checks(found, reading, asked, opened, most):
     """What the checker found, as Elenchi takes it. A verdict rests on a page that it did open: otherwise it is left out."""
     out = []
     for c in found if isinstance(found, list) else []:
-        claim = reading.names.get(str(c.get("claim"))) if isinstance(c, dict) else None
-        if claim not in asked or claim in [o["claim"] for o in out]:
+        if not isinstance(c, dict):
             say(f"   écarté (vérification incompréhensible) {c}")
+            continue
+        claim = reading.names.get(str(c.get("claim")))
+        if claim not in asked:
+            say(f"   écarté (texte qui n’était pas à vérifier, {c.get('claim')}) {c.get('fact')}")
+            continue
+        if claim in [o["claim"] for o in out]:
+            say(f"   écarté (une seule vérification par texte, la première est gardée) {c.get('fact')}")
             continue
         v = {"claim": claim, "fact": whole(c.get("fact"), 500), "verdict": str(c.get("verdict")).upper(), "finding": whole(c.get("finding"), 800)}
         url = text_of(c.get("url"), 2001)
+        if any(repeats(v["fact"], f, reading.debate["question"]) for f in reading.settled()):
+            say(f"   écarté (déjà vérifié : le premier verdict reste) {v['fact']}")
+            continue
         if v["verdict"] not in VERDICTS or min(len(v["fact"]), len(v["finding"])) < 3:
             say(f"   écarté (vérification incompréhensible) {c}")
             continue
@@ -1551,13 +1575,26 @@ def joined(text):
     return re.sub(r"(?<=\d)[\s.,](?=\d{3}(?!\d))", "", text)
 
 
+def words(text):
+    """The words of a text by their first letters, so that one is found in the plural, and its figures without their spaces."""
+    return {w[:6] for w in re.findall(r"[^\W\d_]{4,}|\d+", joined(plain(text)))}
+
+
+def repeats(text, check, question=""):
+    """Whether a text only cites again a fact that was checked, maybe in other words: it has most of its words, or fewer with one
+    of its figures or names that the question does not have, and no figure that is not known. When in doubt it does not, and is checked."""
+    fact, own = words(check["fact"]), figures(text)
+    if not fact or own - figures(" ".join([check["fact"], check["finding"], check.get("said") or "", check["claim"]["text"]])):
+        return False
+    shared = own & figures(check["fact"]) or (names(check["fact"]) & names(". " + text)) - names(question)
+    counted = lambda t: set(re.findall(r"(?<![\d.,])(\d{2,} (?!ans|years|mois|month|jours|days|pour|per)[^\W\d_]{3,6})", joined(plain(t))))
+    both = len(fact & words(text))
+    return bool(counted(check["fact"]) & counted(text)) and both / min(len(fact), len(words(text))) >= AGAIN_COUNTED or both / len(fact) >= (AGAIN_NAMED if shared else AGAIN)
+
+
 def passages(documents, facts):
     """What documents say that comes closest to each fact, with the pages: they are too long to be read whole. Each document is
     a list of pages, and each fact a text."""
-    def words(text):  # their first letters, so that a word is found in the plural, and figures without their spaces
-        text = joined(plain(text))
-        return {w[:6] for w in re.findall(r"[^\W\d_]{4,}|\d+", text)}
-
     blocks = []
     for url, pages in documents.items():
         for n, page in enumerate(pages, 1):
@@ -1577,7 +1614,12 @@ def passages(documents, facts):
 
 def read_again(agent, found, documents, reading, language):
     """Has the checks that rest on documents, or that found nothing, made again with what these documents say."""
-    found = [c for c in found if isinstance(c, dict)] if isinstance(found, list) else []
+    found, all_found = [], found if isinstance(found, list) else []
+    for c in all_found:
+        if isinstance(c, dict) and str(c.get("claim")) not in [str(f.get("claim")) for f in found]:
+            found.append(c)
+        else:  # one that says two things was checked twice
+            say(f"   écarté (une seule vérification par texte, la première est gardée) {c.get('fact') if isinstance(c, dict) else c}")
     again = [c for c in found if str(c.get("verdict")).upper() == "NOT_FOUND" or same_page(str(c.get("url"))) in map(same_page, documents)]
     claims = [reading.claims.get(reading.names.get(str(c.get("claim"))), {}).get("text", "") for c in again]
     text = passages(documents, [f"{claim} {c.get('fact')} {c.get('finding')}" for claim, c in zip(claims, again)])
@@ -1752,13 +1794,20 @@ def check(elenchi, agent, exchange, debate):
     if most < 1 or exchange.get("checked_before", 0) >= turn["number"]:
         return exchange
     reading = Reading(debate, exchange, agent.given)
-    claims = reading.to_check() if reading.opens_round() else []
-    if not claims:
+    claims, again = reading.to_check() if reading.opens_round() else ([], [])
+    if not claims and not again:
         return exchange
-    say(f"Vérification en ligne, avant le tour {turn['number']}", title=True)
+    if claims:
+        say(f"Vérification en ligne, avant le tour {turn['number']}", title=True)
+    for c in again:
+        say(f"   (cite un fait déjà vérifié, pas de nouvelle recherche) {reading.claims[c]['text']}")
+    if not claims:  # they are not read again
+        code, after = elenchi.call("POST", "/exchange/checks", {"before": turn["number"], "checks": []})
+        return after if code < 400 else elenchi.must("GET", "/exchange")
+    before = [f"- {f['text']}" for f in reading.situation.values()] + [f"- {c['fact']} [{kind(c)}]" for c in reading.settled()]
     try:
         out, opened, documents = agent.look_up(CHECK.format(question=debate["question"], language=debate["language"], most=most, steps=STEPS - 2,
-                                                 known=KNOWN.format(facts="\n".join(f"- {f['text']}" for f in reading.situation.values())) if reading.situation else "",
+                                                 known=KNOWN.format(facts="\n".join(before)) if before else "",
                                                  claims="\n".join(f"- {reading.ids[c]}: {reading.claims[c]['text']}" for c in claims)))
         found = read_again(agent, out.get("checks"), documents, reading, debate["language"]) if documents else out.get("checks")
     except Stop as e:  # the debate goes on without it, and these claims are read next time
@@ -1810,8 +1859,15 @@ def starting(found, opened):
 def together(facts, read, most):
     """The facts that a debate starts from: those found on pages, then what was read in documents, which can replace one of them on
     the same matter but never push it out. Of these, the kinds that have the fewest go first, and few come from one document."""
-    facts, added = list(facts), []
+    if any(f["kind"] != "POSITION" for f in facts + read):  # what somebody thinks is for the sides to say, where figures bear on the question
+        for f in (f for f in facts + read if f["kind"] == "POSITION"):
+            say(f"   écarté (un avis, alors que des faits portent sur la question) {f['text']}")
+    else:
+        for f in (facts + read)[POSITIONS:]:
+            say(f"   écarté ({POSITIONS} avis au plus) {f['text']}")
+        return [{k: v for k, v in f.items() if k != "instead_of"} for f in (facts + read)[:POSITIONS]]
     was = {f"s{n}": f for n, f in enumerate(facts, 1)}
+    facts, read, added = [f for f in facts if f["kind"] != "POSITION"], [f for f in read if f["kind"] != "POSITION"], []
     enough = lambda f, among: sum(same_page(k["url"]) == same_page(f["url"]) for k in among) >= FROM_ONE
     for f in read:
         old = was.get(f["instead_of"])

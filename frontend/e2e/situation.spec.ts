@@ -95,11 +95,12 @@ sys.path.insert(0, "../scripts")
 from agents import together
 sys.stdout.reconfigure(encoding="utf-8")
 web = [{"kind": k, "text": f"Page {n}", "url": f"https://example.org/{n}", "instead_of": "None"} for n, k in enumerate(["SCALE", "POLICY", "POLICY", "POLICY", "TRIED", "TRIED", "COST", "DISPUTED"])]
-pdf = [{"kind": k, "text": f"Note {n}", "url": "https://example.org/note.pdf", "instead_of": i} for n, (k, i) in enumerate([("POLICY", "s1"), ("SCALE", "None"), ("SCALE", "None"), ("COST", "None"), ("TRIED", "None"), ("SCALE", "s1")])]
+pdf = [{"kind": k, "text": f"Note {n}", "url": "https://example.org/note.pdf", "instead_of": i} for n, (k, i) in enumerate([("POLICY", "s1"), ("SCALE", "None"), ("SCALE", "None"), ("COST", "None"), ("TRIED", "None"), ("SCALE", "s1"), ("POSITION", "None")])]
 kept = together(web, pdf, 10)
 print([f["text"] for f in kept], "instead_of" in kept[0])
 `], { encoding: 'utf8' });
 	expect(said).toContain("['Note 5', 'Note 1', 'Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5', 'Page 6', 'Note 3', 'Page 7'] False");
 	expect(said).toContain('écarté (remplacé par ce qu’un document dit mieux) Page 0');
+	expect(said).toContain('écarté (un avis, alors que des faits portent sur la question) Note 6');
 	expect(said.match(/écarté \(déjà 3 faits de ce document\)/g)).toHaveLength(3);
 });

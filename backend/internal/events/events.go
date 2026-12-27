@@ -64,6 +64,13 @@ const (
 	DebateReopened              = "DebateReopened"
 	QuestionReworded            = "QuestionReworded"
 	DebateThemesChosen          = "DebateThemesChosen"
+	IdeaOpened                  = "IdeaOpened"
+	IdeaClosed                  = "IdeaClosed"
+	IdeaNamed                   = "IdeaNamed"
+	IdeaNameRemoved             = "IdeaNameRemoved"
+	IdeaDefined                 = "IdeaDefined"
+	ExpressionDismissed         = "ExpressionDismissed"
+	ExpressionProposedAgain     = "ExpressionProposedAgain"
 	UserExportRequested         = "UserExportRequested"
 	UserDeletionRequested       = "UserDeletionRequested"
 )

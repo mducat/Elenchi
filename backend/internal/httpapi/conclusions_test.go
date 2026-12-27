@@ -228,7 +228,8 @@ func TestConcludedDebateStays(t *testing.T) {
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
-		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks takeAside setDebateThemes setMySettings`)
+		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks takeAside setDebateThemes setMySettings
+		openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain`)
 	spec, err := api.GetSwagger()
 	if err != nil {
 		t.Fatal(err)

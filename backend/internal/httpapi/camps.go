@@ -228,6 +228,41 @@ func raiseIssues(ctx context.Context, q *db.Queries, d db.Debate, t *turn, texts
 	return nil
 }
 
+// fillIssues records which claims of the debate bear on some issues, known by their words, for those that were
+// written before the issue was raised. One that is not there any more is left out.
+func fillIssues(ctx context.Context, q *db.Queries, d db.Debate, t *turn, on []api.LLMIssueClaims) error {
+	if len(on) == 0 {
+		return nil
+	}
+	all, err := issuesOf(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	for _, o := range on {
+		at := slices.IndexFunc(all[t.exchange.ID], func(i api.LLMIssue) bool {
+			return strings.EqualFold(i.Text, strings.Join(strings.Fields(o.Issue), " "))
+		})
+		if at < 0 {
+			return errBadRequest("not_an_issue", "claims bear on issues of the exchange")
+		}
+		for _, id := range o.Claims {
+			if st, ok := snap.StatementByID()[id.String()]; ok { // known by its first version
+				id = uuid.MustParse(st.CanonicalID)
+			} else if claimNow(pg.UUID(id), snap) == "" {
+				continue
+			}
+			if err := q.AddIssueClaim(ctx, db.AddIssueClaimParams{IssueID: all[t.exchange.ID][at].Id, StatementID: id}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func takeStances(ctx context.Context, q *db.Queries, d db.Debate, t *turn, stances []api.LLMStanceCreate) error {
 	all, err := issuesOf(ctx, q, d.ID)
 	if err != nil {

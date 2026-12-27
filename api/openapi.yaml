@@ -290,7 +290,12 @@ paths:
                   type: array
                   maxItems: 8
                   items: {type: string, minLength: 3, maxLength: 300}
-                  description: 'MODERATOR only, in an exchange between camps: claims that set them apart, added to those there are, eight in all'
+                  description: 'MODERATOR only, in an exchange between camps: claims that set them apart, added to those there are, eight in all. Its last turn can still add those that the debate brought out'
+                issue_claims:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMIssueClaims'}
+                  description: 'MODERATOR only, in an exchange between camps: what was already said on some issues, those of `issues` included'
                 stances:
                   type: array
                   maxItems: 8
@@ -4511,6 +4516,12 @@ components:
         joined: {type: boolean, description: 'No: the moderator proposes it, a person decides'}
         after_turn: {type: integer, description: How many turns were over when it was proposed or joined}
         reopens: {type: boolean, description: 'The exchange was over when it joined, and went on for it'}
+    LLMIssueClaims:
+      type: object
+      required: [issue, claims]
+      properties:
+        issue: {type: string, minLength: 3, maxLength: 300, description: The words of the issue}
+        claims: {type: array, maxItems: 12, items: {type: string, format: uuid}, description: Claims of the debate that bear on it}
     LLMStanceCreate:
       type: object
       required: [issue, holds]

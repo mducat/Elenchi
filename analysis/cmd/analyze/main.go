@@ -4,7 +4,7 @@
 //	analyze read    "Le trafic baisse, donc l’air est meilleur"
 //	analyze reply   "Il faut fermer le centre" "Non, c’est trop cher"
 //	analyze compare "Le trafic a baissé" "La circulation a diminué"
-//	analyze shift   "La taxe réduit le trafic" "La taxe réduit le trafic si les bus suivent"  # how a claim moved
+//	analyze shift   "La taxe réduit le trafic" "La taxe réduit le trafic pourvu que les bus suivent"  # how a claim moved
 //	analyze case    "En Norvège, l'impôt a fait fuir"  # the real case that a claim rests on
 //	analyze find    statements.json "Un texte…"     # [{"id": "…", "text": "…"}]
 //	analyze deduce  statements.json                 # what follows from them

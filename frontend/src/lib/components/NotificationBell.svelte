@@ -155,7 +155,7 @@
 	li.unread .what { font-weight: 600; }
 	.kind { flex: none; width: 8px; height: 8px; margin-top: .45rem; border-radius: 50%; background: var(--accent); }
 	.kind.k-OBJECTION, .kind.k-PROPOSAL_REJECTED, .kind.k-MODERATION { background: var(--attack); }
-	.kind.k-CLAIM_REPEATS, .kind.k-QUESTION_ANSWERED, .kind.k-ANSWER_ASSESSED { background: var(--warn); }
+	.kind.k-YOUR_TURN, .kind.k-CLAIM_REPEATS, .kind.k-QUESTION_ANSWERED, .kind.k-ANSWER_ASSESSED { background: var(--warn); }
 	.kind.k-PROPOSAL_VALIDATED { background: var(--ok); }
 	.body { display: grid; gap: .1rem; font-size: .88rem; min-width: 0; }
 	.excerpt { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }

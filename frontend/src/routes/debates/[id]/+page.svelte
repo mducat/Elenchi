@@ -264,6 +264,12 @@
 		{/each}
 	</div>
 
+	{#if tab !== 'overview' && !debate.concluded_at && exchanges[0]?.next?.person && exchanges[0].seats.some((s) => s.by === session.handle && (!s.side || s.side === (exchanges[0].next!.camp ?? exchanges[0].next!.role)))}
+		<div class="card asks">
+			<p><strong>{t('seat.yourTurn')}</strong> {t('seat.agentsWait')}</p>
+			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
+		</div>
+	{/if}
 	{#if exchanges[0]?.aside}
 		<div class="card asks" role="status">
 			<p><strong>{t('subs.aside')}</strong> {exchanges[0].aside.question}</p>
@@ -295,7 +301,7 @@
 				{#if concepts?.can_start_arguing}<button class:primary={concepts.concepts.some((c) => c.meanings.length)} onclick={startArguing}>{t('concepts.next')}</button>{/if}
 			</div>
 		{/if}
-		{#if closed === 'models'}<p class="notice closed">{t('participants.closed')}</p>{/if}
+		{#if closed === 'models'}<p class="notice closed">{t(exchanges.some((x) => x.seats.length || x.turns.some((n) => n.person)) ? 'participants.closedBut' : 'participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}

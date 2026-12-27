@@ -16,8 +16,8 @@ import (
 
 // The agents of an exchange between camps write the calculation of their debate, in scripts/calculate.py. Once each camp
 // has argued, one that takes no side writes what all share, if the question suits it, and each camp what it changes there.
-// Before the last words, each criticises the others, then replies to what waits for it, that visitors wrote as well. The
-// server tells what comes next, and keeps what was done, so that the same command goes on from there. A camp that a person
+// Before the last words, each criticises the others, replies to what waits for it, that visitors wrote as well, then says what
+// is left of its answer. The server tells what comes next, and keeps what was done, so that the same command goes on from there. A camp that a person
 // holds is left to them.
 
 // setCalculation tells what the agents of an exchange have to do now about its calculation, and why it has none.
@@ -83,12 +83,20 @@ func calculationStep(c *calculation, steps []db.CalculationStep, turns []db.LlmT
 			return step
 		}
 	}
-	if step := due(api.StepReply, ""); step != nil && c.row.Calculation.Model.Valid && c.waits(uuid.NullUUID{}) {
+	concluding := slices.ContainsFunc(steps, func(s db.CalculationStep) bool { return s.Step == string(api.StepReading) })
+	if step := due(api.StepReply, ""); step != nil && !concluding && c.row.Calculation.Model.Valid && c.waits(uuid.NullUUID{}) {
 		return step
 	}
 	for _, s := range sides {
-		if v := c.named(s.camp); v != nil && v.Model.Valid && c.waits(pg.UUID(v.ID)) {
+		if v := c.named(s.camp); v != nil && v.Model.Valid && !concluding && c.waits(pg.UUID(v.ID)) {
 			if step := due(api.StepReply, s.camp); step != nil {
+				return step
+			}
+		}
+	}
+	for _, s := range sides { // once nothing moves any more: what is criticised from now on waits for its author
+		if v := c.named(s.camp); v != nil && v.Model.Valid {
+			if step := due(api.StepReading, s.camp); step != nil {
 				return step
 			}
 		}
@@ -252,6 +260,12 @@ func (w writer) writes(ctx context.Context, q *db.Queries, debate uuid.UUID, c *
 			return nil, err
 		}
 		return worked(c.shared, append(changes, *b.Reply.Changes...))
+	case b.Step == api.StepReading && b.Conclusion != nil:
+		v := c.named(w.speaks)
+		if v == nil {
+			return nil, errNotFound("version")
+		}
+		return nil, w.concludes(ctx, q, v, *b.Conclusion)
 	case b.Done != nil && *b.Done:
 		return nil, nil
 	}

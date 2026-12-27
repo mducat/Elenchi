@@ -250,6 +250,57 @@ export class Run {
 	}
 }
 
+export interface Answer { name: string; run: Run; /** The ids that it changes or adds. */ changed: Set<string> }
+type Ranged = CalcValue & { low: number; high: number };
+const ranged = (m: CalcModel | Applied) => m.values.flatMap((v) => (v.kind !== 'decision' && v.low !== undefined && v.high !== undefined ? [v as Ranged] : []));
+
+/** What a calculation rests on: how many of its starting values come from a page, the one without a source that weighs the most, and one
+ *  that would put another answer first if it alone were at an end of its range. */
+export function footing(shared: Run, answers: Answer[]) {
+	const given = shared.model.values.filter((v) => v.kind !== 'decision');
+	const [id, ends] = [...shared.weights()].find(([x]) => given.some((v) => v.id === x && v.kind !== 'sourced')) ?? [];
+	const heavy = id && ends ? { value: given.find((v) => v.id === id)!, low: ends[0], high: ends[1] } : undefined;
+	const gain = shared.model.outcome.goal_direction === 'at_most' ? -1 : 1;
+	const first = (results: number[]) => results.reduce((best, r, i) => (gain * (r - results[best]) > 0 ? i : best), 0);
+	const now = answers.map((a) => a.run.result);
+	const best = first(now);
+	let turn: { value: Ranged; at: number; name: string; /** The answer that has its own figure for this value, if only it moves. */ of?: string; by: number } | undefined;
+	/** With a value at each end, in some of the answers only. */
+	const moves = (value: Ranged, some: (a: Answer) => boolean, of?: string) => {
+		for (const at of [value.low, value.high])
+			try {
+				const then = answers.map((a, i) => (some(a) ? a.run.with({ [value.id]: at }).result : now[i]));
+				const by = gain * (then[first(then)] - then[best]);
+				if (by > (turn?.by ?? 0)) turn = { value, at, name: answers[first(then)].name, of, by };
+			} catch {
+				/* its range breaks the calculation: nothing to say of it */
+			}
+	};
+	if (answers.length > 1) {
+		for (const v of ranged(shared.model)) moves(v, (a) => !a.changed.has(v.id));
+		for (const a of answers) for (const v of ranged(a.run.model)) if (a.changed.has(v.id)) moves(v, (x) => x === a, a.name);
+	}
+	return { sourced: given.filter((v) => v.kind === 'sourced').length, of: given.length, heavy, turn, compared: answers.length > 1 };
+}
+
+/** Whether an answer brings nothing, or does worse than nothing. */
+export const useless = (answer: Run, shared: Run) => (shared.model.outcome.goal_direction === 'at_most' ? answer.result >= shared.result : answer.result <= shared.result);
+
+/** The decisions that a version made only after the critiques, and it without them. */
+export function late(shared: CalcModel, first: CalcChange[], changes: CalcChange[]): { ids: string[]; without: Run | null } {
+	const now = new Map(apply(shared, changes).values.map((v) => [v.id, v]));
+	const was = new Map(shared.values.map((v) => [v.id, v]));
+	const ids = [...new Set(changes.map((c) => c.id))].filter((id) => now.get(id)?.kind === 'decision' && now.get(id)!.value !== was.get(id)?.value && !first.some((c) => c.id === id));
+	let without: Run | null = null;
+	try {
+		if (ids.length) without = Run.of(apply(shared, changes.filter((c) => !ids.includes(c.id))));
+		void without?.series;
+	} catch {
+		without = null; // the rest hangs on them
+	}
+	return { ids, without };
+}
+
 export const nodes = (m: CalcModel | Applied): CalcNode[] => [...m.lines, ...m.stocks, ...m.values];
 
 /** The part of a formula as it is read: a piece of text, or the name of something. */

@@ -514,6 +514,7 @@ paths:
                 critique: {$ref: '#/components/schemas/NewCalculationCritique'}
                 critique_id: {type: string, format: uuid, description: The one that is answered}
                 reply: {$ref: '#/components/schemas/CalculationReplyInput'}
+                conclusion: {$ref: '#/components/schemas/CalculationConclusion'}
       responses:
         '200':
           description: The exchange after it
@@ -5555,8 +5556,9 @@ components:
         ended_at: {type: string, format: date-time}
     CalculationStepKind:
       type: string
-      enum: [SHARED, VERSION, CRITIQUE, REPLY]
-      x-enum-varnames: [StepShared, StepVersion, StepCritique, StepReply]
+      enum: [SHARED, VERSION, CRITIQUE, REPLY, READING]
+      x-enum-varnames: [StepShared, StepVersion, StepCritique, StepReply, StepReading]
+      description: 'With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over'
     CalculationStep:
       type: object
       required: [step]
@@ -6555,6 +6557,12 @@ components:
         reading: {type: string, maxLength: 3000, description: 'What its author concludes from it, also against them'}
         left_out: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}
         changes: {type: array, minItems: 1, maxItems: 40, items: {$ref: '#/components/schemas/CalculationChange'}}
+    CalculationConclusion:
+      type: object
+      required: [answer, reading]
+      properties:
+        answer: {type: string, minLength: 3, maxLength: 2000}
+        reading: {type: string, minLength: 3, maxLength: 3000}
     CalculationVersion:
       type: object
       required: [id, name, answer, left_out, changes, first_changes, created_at, can_delete, can_reply]
@@ -6562,6 +6570,7 @@ components:
         id: {type: string, format: uuid}
         name: {type: string}
         answer: {type: string}
+        first_answer: {type: string, description: 'Before the critiques, if its author worded it again since'}
         reading: {type: string}
         left_out: {type: array, items: {type: string}}
         changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}

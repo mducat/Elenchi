@@ -138,6 +138,22 @@ func (q *Queries) ChangeCalculationVersion(ctx context.Context, arg ChangeCalcul
 	return err
 }
 
+const concludeCalculationVersion = `-- name: ConcludeCalculationVersion :exec
+UPDATE calculation_version SET first_answer = CASE WHEN answer = $2 THEN first_answer ELSE coalesce(first_answer, answer) END,
+  answer = $2, reading = $3 WHERE id = $1
+`
+
+type ConcludeCalculationVersionParams struct {
+	ID      uuid.UUID   `json:"id"`
+	Answer  string      `json:"answer"`
+	Reading pgtype.Text `json:"reading"`
+}
+
+func (q *Queries) ConcludeCalculationVersion(ctx context.Context, arg ConcludeCalculationVersionParams) error {
+	_, err := q.db.Exec(ctx, concludeCalculationVersion, arg.ID, arg.Answer, arg.Reading)
+	return err
+}
+
 const deleteCalculation = `-- name: DeleteCalculation :exec
 DELETE FROM calculation WHERE debate_id = $1
 `
@@ -315,7 +331,7 @@ func (q *Queries) ListCalculationSteps(ctx context.Context, exchangeID uuid.UUID
 }
 
 const listCalculationVersions = `-- name: ListCalculationVersions :many
-SELECT v.id, v.debate_id, v.name, v.answer, v.reading, v.left_out, v.changes, v.first_changes, v.author_id, v.model, v.created_at, u.handle FROM calculation_version v JOIN app_user u ON u.id = v.author_id WHERE v.debate_id = $1 ORDER BY v.created_at, v.id
+SELECT v.id, v.debate_id, v.name, v.answer, v.reading, v.left_out, v.changes, v.first_changes, v.author_id, v.model, v.created_at, v.first_answer, u.handle FROM calculation_version v JOIN app_user u ON u.id = v.author_id WHERE v.debate_id = $1 ORDER BY v.created_at, v.id
 `
 
 type ListCalculationVersionsRow struct {
@@ -344,6 +360,7 @@ func (q *Queries) ListCalculationVersions(ctx context.Context, debateID uuid.UUI
 			&i.CalculationVersion.AuthorID,
 			&i.CalculationVersion.Model,
 			&i.CalculationVersion.CreatedAt,
+			&i.CalculationVersion.FirstAnswer,
 			&i.Handle,
 		); err != nil {
 			return nil, err

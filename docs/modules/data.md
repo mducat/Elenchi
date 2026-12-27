@@ -65,6 +65,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0069` | The pages that the facts of a debate come from, and what each said when it was read again |
 | `0071` | What becomes of a fact found online: the claims said to use it or not, the day when it can change, what somebody decided, and who follows a debate |
 | `0072` | What each objection does (a contradiction, a doubt or a limit), as said by its author, disputed by whoever wrote the target and decided by a third party. The last word of the author or of the third party counts. None for older objections |
+| `0073` | What each camp says its answer is once the critiques of the calculation are over, beside what it answered before |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

@@ -35,7 +35,7 @@ elif "Try to refuse each" in asked:
            "new": [{"what": "12 %", "is": "asked"}]}]}
 elif "You check a recommendation" in asked:
     draft = json.loads(asked.split("<recommendation>")[1].split("</recommendation>")[0])
-    assert "la seule issue" in draft["text"] and "Measure 1: 2 €" in asked and "The debate, written by" not in asked
+    assert "la seule issue" in draft["text"] and "Measure 1: 2 €" in asked and "- s1: 42 000 voitures" in asked.split("<recommendation>")[0] and "The debate, written by" not in asked
     assert "in nothing that was read before the sides judged the proposals: 480 millions." in asked and "(from memory, without a source: 480 millions" in asked
     draft["text"] = draft["text"].replace("C’est la seule issue qui agit avant dix ans.", "Il agit dès la première année.")
     out = {"mistakes": ["Une autre proposition agit aussi avant dix ans."], "recommendation": draft}
@@ -46,7 +46,7 @@ else:
            "proposal": None if by_value else 1, "choices": [{"value": "agir vite", "proposal": 1, "why": "Le péage agit dès la première année."}, {"value": "ne faire payer personne", "proposal": 2, "why": "La ligne est gratuite pour qui roule."}] if by_value else None,
            "confidence": "high" if by_value else "medium", "because": "La baisse durable du trafic a été montrée, mais dans une seule ville.",
            "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "practical": True, "plan": {"start": "42 000 voitures entrent chaque jour au centre [s1].", "goals": [{"goal": "36 000 voitures par jour fin 2029", "start": "42 000 en 2026 [s1]"}],
-             "steps": [{"when": "Janvier 2028", "who": "la ville", "what": "Elle ouvre les nouvelles lignes de bus."}], "cost": {"estimate": "Entre 3 et 5 millions d’euros par an, payés par la ville", "basis": "Une supposition : 20 bus à 200 000 € par an."},
+             "steps": [{"when": "Janvier 2028", "who": "la ville", "what": "Elle ouvre les nouvelles lignes de bus" + ", et une de plus vers un quartier éloigné" * 9 + ", avant le péage."}], "cost": {"estimate": "Entre 3 et 5 millions d’euros par an, payés par la ville", "basis": "Une supposition : 20 bus à 200 000 € par an."},
              "priorities": ["Les bus, car sans eux le péage punit"]},
            "facts": [{"finding": "s2", "text": "Il soutient le péage, pas la ligne."}], "left_out": [{"proposal": 1, "measure": 3, "text": "Les habitants sans bus attendent la première année."}],
            "objections": [{"proposal": 1, "side": "Péage", "holds": "no", "text": "Personne ne l’a dit"}, {"proposal": 2, "side": "Tramway", "holds": "yes", "text": "Trop cher"}, {"proposal": 2, "side": "Péage", "holds": "yes", "text": "Trop cher"}]}
@@ -119,7 +119,7 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	await expect(found).toContainText('Confiance moyenne.');
 	await expect(found).toContainText('36 000 voitures par jour fin 2029');
 	await expect(found).toContainText('Aujourd’hui : 42 000 en 2026[1]');
-	await expect(found).toContainText('Janvier 2028, la ville : Elle ouvre les nouvelles lignes de bus.');
+	await expect(found).toContainText(/Janvier 2028, la ville : Elle ouvre les nouvelles lignes de bus, .* éloigné, avant le péage\./);
 	await expect(found).toContainText('Comment il l’a calculé : Une supposition');
 	await expect(found.getByRole('link', { name: 'Page 1 : Comptage de la ville' }).first()).toHaveAttribute('href', 'https://www.example.org/bilan');
 	await expect(found).not.toContainText('[s');

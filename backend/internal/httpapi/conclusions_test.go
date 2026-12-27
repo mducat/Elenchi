@@ -221,6 +221,7 @@ func TestConcludedDebateStays(t *testing.T) {
 		"/debates/{debateId}/settings":                        `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","reword":"RUNNERS","repeats":"RULES","llm_gaps":[]}`,
 		"/debates/{debateId}/exchanges":                       `{"model":"Model X","max_turns":6}`,
 		"/debates/{debateId}/checks/{checkId}/contest":        `{"text":"The page says otherwise"}`,
+		"/debates/{debateId}/situation/{factId}/contest":      `{"text":"The page says otherwise"}`,
 		"/debates/{debateId}/resolutions":                     `{"model":"Model X"}`,
 		"/debates/{debateId}/resolutions/{resolutionId}/turn": `{"number":1,"content":{}}`,
 		"/tasks": js(map[string]string{"debate_id": d, "title": "Find the wind too", "closure_criteria": "a table is quoted"}),
@@ -230,7 +231,7 @@ func TestConcludedDebateStays(t *testing.T) {
 		acceptInference unacceptInference createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe deleteDocument letAgentsRead reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
-		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks readForAgent calculateForAgent takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings
+		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks addSituation readForAgent calculateForAgent takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings
 		openIdea defineIdea closeIdea nameIdea removeIdeaName dismissExpression proposeExpressionAgain`)
 	spec, err := api.GetSwagger()
 	if err != nil {

@@ -380,6 +380,10 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
+	facts, missing, err := situationOf(ctx, q, d)
+	if err != nil {
+		return nil, err
+	}
 	u, signedIn := currentUser(ctx)
 	runs := signedIn && (d.CreatedBy == u.ID || isReviewer(u))
 	private, inside := d.Visibility != "PUBLIC", true
@@ -394,7 +398,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
 			OpensQuestions: &x.OpensQuestions, Private: &private, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
-			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked)}
+			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked), Situation: facts, SituationMissing: missing}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
 			v.UpdatesAfter = &after
@@ -457,6 +461,10 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 			next := turnAfter(x, his, sidesOf(x, theirs), debateSettings(d).Defining)
 			next.Person = holder(next, len(his), held) != nil
 			v.Next, v.CanStop = &next, mayStop
+			if len(his) == 0 && missing == nil && looksAhead(d) {
+				yes := true
+				v.MaySituate = &yes
+			}
 			if err := setAside(ctx, q, d, x, &v); err != nil {
 				return nil, err
 			}
@@ -769,6 +777,16 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 	if !moderates && b.Facts != nil {
 		if err := answerChecks(ctx, q, d, t, *b.Facts, by); err != nil {
 			return err
+		}
+	}
+	if !moderates && b.Disputes != nil {
+		for _, w := range *b.Disputes {
+			if !slices.ContainsFunc(x.Situation, func(f api.StartingFact) bool { return f.Id == w.Fact }) {
+				return errBadRequest("not_a_starting_fact", "contest a fact that the debate starts from")
+			}
+			if err := q.DisputeStartingFact(ctx, db.DisputeStartingFactParams{ID: uuid.New(), FactID: w.Fact, DebateID: situated(d), Side: sideNow(t), Text: strings.TrimSpace(w.Text), AuthorID: by}); err != nil {
+				return err
+			}
 		}
 	}
 	if moderates && b.Wordings != nil {

@@ -30,6 +30,10 @@ func debateSettings(d db.Debate) api.DebateSettings {
 		n := defaultChecks
 		out.FactChecks = &n
 	}
+	if out.StartingFacts == nil { // whoever wanted nothing looked up online did not hear of this
+		looks := *out.FactChecks > 0
+		out.StartingFacts = &looks
+	}
 	return out
 }
 

@@ -29,6 +29,7 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 | `llm.go`, `llm_guide.md` | The routes of language models, their keys, and what people do with their proposals. The guide is served to them |
 | `exchanges.go` | Agents that debate in turn: whose turn it is, what each role may write, when to stop. They run outside, with `scripts/agents.py` |
 | `documents.go` | The files that a group links to a private debate and what claims quote from them, for its members only: see [PLATFORM.md](../PLATFORM.md). `internal/documents` reads the files |
+| `documents_agents.go` | What agents read of these files in their turn: the outline, some passages, and formulas over the cells, all of it noted for the members of the group. It also checks the words that an agent quotes |
 | `comparisons.go` | Two debates of agents side by side: their points, and what an agent (`scripts/compare.py`) finds in both |
 | `connectors.go` | Programs that stay open on the computer of a person (`scripts/connector.py`) and run the exchanges and the comparisons that they start from the site: linking one, asking it for a run, and what it is told |
 | `fact_checks.go` | The real cases that agents cite, checked online between two turns by one more agent of `scripts/agents.py`: what it found with its page (PDF included, whose text `scripts/pdf_text.py` takes out), whether that settles all of it or one part, how many a debate can have (`fact_checks` in its settings, 0 for none), and what the sides, or who runs the debate, make of it. A check changes no computation |
@@ -69,7 +70,8 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   they change nothing in a debate: a new one is refused there too, or is added to that list.
 - Language models are outside the application, which calls none. `/llm/…` takes a key
   (`Authorization: Bearer elk_…`) and ignores who is signed in; a key opens nothing else. Its owner is
-  not the current user there, so only public debates are readable: keep it so. In a debate of models (`participants: MODELS`), what they write is published at once in the
+  not the current user there, so only public debates are readable: keep it so. The one exception is the key of an exchange, which opens the private debate where
+  a member of its group started it (`KeyOpensDebate`), as long as they stay in the group. In a debate of models (`participants: MODELS`), what they write is published at once in the
   name of the owner of the key (`publish`), and `openDebate` refuses people. A route added under
   `/llm/` is described in `llm_guide.md`, which is all that a model knows.
 - A connector makes its own key (`elc_…`) and the site links it from its SHA-256, so its secret never travels

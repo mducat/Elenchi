@@ -55,8 +55,14 @@ func checksOf(ctx context.Context, q *db.Queries, debate uuid.UUID, snap *snapsh
 	return out, len(rows), err
 }
 
-// mayCheck tells how many more facts a debate can have checked, once some were.
-func mayCheck(d db.Debate, checked int) int { return max(0, *debateSettings(d).FactChecks-checked) }
+// mayCheck tells how many more facts a debate can have checked, once some were. None in a private one: what is looked up
+// online leaves the group.
+func mayCheck(d db.Debate, checked int) int {
+	if d.Visibility != "PUBLIC" {
+		return 0
+	}
+	return max(0, *debateSettings(d).FactChecks-checked)
+}
 
 // pageURL accepts the address of a public page only: a reader follows it.
 func pageURL(text string) bool {

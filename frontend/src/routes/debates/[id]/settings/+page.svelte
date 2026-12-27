@@ -27,6 +27,7 @@
 	});
 
 	const locked = $derived(!debate?.can_set || !!debate.concluded_at);
+	const hidden = $derived(debate?.visibility === 'PRIVATE');
 	const changed = $derived(!!rules && JSON.stringify(tidy(rules)) !== JSON.stringify(tidy(debate!.settings)));
 	const who = $derived([{ value: 'RUNNERS' as const, label: t('rules.RUNNERS') }, { value: 'ANYONE' as const, label: t('rules.ANYONE') }]);
 </script>
@@ -40,8 +41,8 @@
 	<SettingsForm {changed} {locked} onsave={async () => show(await api.setDebateSettings(id, tidy(rules!)))}>
 		<section>
 			<h2>{t('participants.title')}</h2>
-			<ChoiceField legend={t('participants.legend')} hint={t(debate.visibility === 'PRIVATE' ? 'participants.private' : 'participants.hint')} bind:value={rules.participants}
-				options={PARTICIPANTS.filter((p) => p !== 'MODELS' || debate!.visibility === 'PUBLIC').map((p) => ({ value: p, label: `${t(`participants.${p}`)}. ${t(`participants.${p}.hint`)}` }))} />
+			<ChoiceField legend={t('participants.legend')} hint={t('participants.hint')} bind:value={rules.participants}
+				options={PARTICIPANTS.map((p) => ({ value: p, label: `${t(`participants.${p}`)}. ${t(`participants.${p}.${hidden ? 'private' : 'hint'}`)}` }))} />
 		</section>
 		<section>
 			<h2>{t('concepts.title')}</h2>
@@ -66,13 +67,13 @@
 			<h2>{t('rules.llm')}</h2>
 			<fieldset aria-describedby="llm-hint">
 				<legend>{t('rules.llm.legend')}</legend>
-				<p id="llm-hint">{t(debate.visibility === 'PRIVATE' ? 'rules.llm.private' : rules.participants === 'MODELS' ? 'rules.llm.among' : 'rules.llm.hint')}</p>
+				<p id="llm-hint">{t(rules.participants === 'MODELS' ? 'rules.llm.among' : hidden ? 'rules.llm.private' : 'rules.llm.hint')}</p>
 				{#each LLM_GAPS as g (g)}
 					<label><input type="checkbox" value={g} bind:group={rules.llm_gaps} /><span>{t(`rules.llm.${g}`)}</span></label>
 				{/each}
 			</fieldset>
-			{#if !rules.llm_gaps.length && debate.visibility === 'PUBLIC'}<p>{t('rules.llm.none')}</p>{/if}
-			{#if rules.participants === 'MODELS'}
+			{#if !rules.llm_gaps.length && !hidden}<p>{t('rules.llm.none')}</p>{/if}
+			{#if rules.participants === 'MODELS' && !hidden}
 				<ChoiceField legend={t('rules.checks')} hint={t('rules.checks.hint')} bind:value={rules.fact_checks}
 					options={[0, 3, 6, 12].map((n) => ({ value: n, label: n ? t('rules.checks.most', { n }) : t('rules.checks.none') }))} />
 			{/if}

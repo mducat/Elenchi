@@ -83,3 +83,12 @@ func Int2(i *int) pgtype.Int2 {
 
 // Int4 wraps an int as non-null.
 func Int4(i int) pgtype.Int4 { return pgtype.Int4{Int32: int32(i), Valid: true} }
+
+// IntPtr gives the value of a column that may have none.
+func IntPtr(i pgtype.Int4) *int {
+	if !i.Valid {
+		return nil
+	}
+	n := int(i.Int32)
+	return &n
+}

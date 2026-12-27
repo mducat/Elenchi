@@ -23,8 +23,8 @@ import (
 )
 
 // A group links documents to its private debates, and its claims quote them. Only its members read them: not even
-// administrators, and no model. What a file says never leaves these routes: neither the feed, nor the log, nor
-// the events hold its name or its words. Deleting one takes away all that came from it (0055_documents.sql).
+// administrators. Agents read the ones that a person lets them read (documents_agents.go). What a file says never leaves
+// these routes: neither the feed, nor the log, nor the events hold its name or its words. Deleting one takes away all that came from it (0055_documents.sql).
 
 const (
 	maxDocuments   = 20 // per debate
@@ -103,7 +103,7 @@ func (s *Server) documentViews(ctx context.Context, debate uuid.UUID, only uuid.
 	out := make([]api.Document, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, api.Document{Id: r.ID, Name: r.Name, Kind: api.DocumentKind(r.Kind), Size: int(r.Size), Pages: int(r.Pages), Passages: int(r.Passages),
-			Sheets: sheetsOf(r.Sheets), AddedBy: r.Handle, CreatedAt: ts(r.CreatedAt), Citations: int(r.Citations), Removable: r.AddedBy == u.ID || a.groupModerator()})
+			Sheets: sheetsOf(r.Sheets), AddedBy: r.Handle, CreatedAt: ts(r.CreatedAt), Citations: int(r.Citations), ForAgents: r.ForAgents, Removable: r.AddedBy == u.ID || a.groupModerator()})
 	}
 	return out, nil
 }
@@ -342,8 +342,11 @@ func (s *Server) CiteDocument(ctx context.Context, req api.CiteDocumentRequestOb
 		if err != nil {
 			return nil, err
 		}
-		quote := strings.Join(strings.Fields(*b.Quote), " ")
-		if quote == "" || len(found) == 0 || !strings.Contains(strings.Join(strings.Fields(found[0].Text), " "), quote) {
+		quote := ""
+		if len(found) > 0 {
+			quote = saidIn(found[0].Text, *b.Quote)
+		}
+		if quote == "" {
 			return nil, missing
 		}
 		c.Position, c.Quote = pg.Int4(*b.Position), pg.Text(quote)
@@ -363,6 +366,15 @@ func (s *Server) CiteDocument(ctx context.Context, req api.CiteDocumentRequestOb
 		return nil, err
 	}
 	return api.CiteDocument204Response{}, nil
+}
+
+// saidIn gives a quote with its spaces in order, or "" when a text does not say it.
+func saidIn(text, quote string) string {
+	quote = strings.Join(strings.Fields(quote), " ")
+	if !strings.Contains(strings.Join(strings.Fields(text), " "), quote) {
+		return ""
+	}
+	return quote
 }
 
 // documentCitations gives what claims quote, as the caller may read it: they have to belong to the group.
@@ -392,7 +404,7 @@ func (s *Server) documentCitations(ctx context.Context, which db.ListDocumentCit
 			moderates[r.DebateID] = a.groupModerator()
 		}
 		c := api.DocumentCitation{Id: r.ID, DebateId: r.DebateID, Debate: r.DebateTitle, StatementId: r.CurrentID, Claim: r.Claim, DocumentId: pg.UUIDOrNil(r.DocumentID), Document: pg.StrPtr(r.Name),
-			Quote: pg.StrPtr(r.Quote), Cells: pg.StrPtr(r.Cells), CitedBy: r.Handle, CreatedAt: ts(r.CreatedAt), Removable: r.CreatedBy == u.ID || moderates[r.DebateID]}
+			DocumentDebateId: pg.UUIDOrNil(r.DocumentDebateID), Quote: pg.StrPtr(r.Quote), Cells: pg.StrPtr(r.Cells), Formula: pg.StrPtr(r.Formula), Result: pg.StrPtr(r.Result), CitedBy: r.Handle, CreatedAt: ts(r.CreatedAt), Removable: r.CreatedBy == u.ID || moderates[r.DebateID]}
 		if hidden[r.CurrentID] {
 			c.Claim = hiddenText(ctx)
 		}
@@ -410,6 +422,10 @@ func (s *Server) documentCitations(ctx context.Context, which db.ListDocumentCit
 				c.SheetName = &all[n-1].Name
 			}
 			block, _ := documents.ParseRange(r.Cells.String)
+			if (block.LastRow-block.Row+1)*(block.LastColumn-block.Column+1) > maxQuotedCells { // what was calculated can read more
+				out = append(out, c)
+				continue
+			}
 			held, err := s.Store.Q.ListRows(ctx, db.ListRowsParams{DocumentID: r.DocumentID.UUID, Sheet: r.Sheet.Int32, First: int32(block.Row), Last: int32(block.LastRow)})
 			if err != nil {
 				return nil, err

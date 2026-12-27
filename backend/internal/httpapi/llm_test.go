@@ -377,7 +377,6 @@ func TestDebateOfModels(t *testing.T) {
 	}
 	var g groupView
 	call(t, h, ana, "POST", "/api/v1/groups", `{"name":"Class","description":""}`, 201, &g)
-	create(map[string]any{"participants": "MODELS", "visibility": "PRIVATE", "group_id": g.ID}, 400)
 	_, key := newKey(t, h, ana, "Model X")
 	_, rival := newKey(t, h, ben, "Model Y")
 

@@ -10,7 +10,7 @@ import type {
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
-import type { DebateDocument, DocumentCitation, DocumentPart, IdeaMap, IdeaPage, Participants } from './types';
+import type { DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -106,6 +106,8 @@ export const api = {
 		request<DocumentPart>('GET', `/debates/${debateId}/documents/${id}?${new URLSearchParams(Object.entries(part).flatMap(([k, v]) => (v ? [[k, String(v)]] : [])))}`),
 	documentFile: (debateId: string, id: string) => track(download(`/debates/${debateId}/documents/${id}/file`)),
 	deleteDocument: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/documents/${id}`),
+	letAgentsRead: (debateId: string, id: string, allowed: boolean) => request<void>('PUT', `/debates/${debateId}/documents/${id}/agents`, { allowed }),
+	documentsSent: (debateId: string) => request<DocumentSent[]>('GET', `/debates/${debateId}/documents-sent`),
 	/** Words of a passage, or cells of a sheet. Not kept with an idempotency key: the quote goes with the document. */
 	citeDocument: (debateId: string, id: string, b: { statement_id: string; position: number; quote: string } | { statement_id: string; sheet: number; cells: string }) =>
 		request<void>('POST', `/debates/${debateId}/documents/${id}/citations`, b, false),

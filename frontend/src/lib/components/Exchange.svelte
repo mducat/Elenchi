@@ -7,13 +7,15 @@
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { untrack } from 'svelte';
-	import type { DebateAnswers, Exchange } from '$lib/types';
+	import type { DebateAnswers, DebateDocument, DebateRef, Exchange } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
 	import Prose from './Prose.svelte';
+	import SentDocuments from './SentDocuments.svelte';
 	import YourTurn from './YourTurn.svelte';
 
-	/** `sub`: the debate is a sub-question of another one. `known`: what the page read, so that nothing moves once it is read again. */
-	let { debateId, version, open, answers, known, checks, sub = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; checks: number; sub?: boolean } = $props();
+	/** `parent`: the debate that this one is a sub-question of. `documents`: those of a private debate, for its members. `known`: what the page read, so that nothing moves once it is read again. */
+	let { debateId, version, open, answers, known, checks, parent, documents, isPrivate = false }: { debateId: string; version: number; open: boolean; answers: DebateAnswers['answers']; known: Exchange[]; checks: number; parent?: DebateRef; documents?: DebateDocument[]; isPrivate?: boolean } = $props();
+	const sub = $derived(!!parent);
 
 	let all = $state<Exchange[] | null>(untrack(() => (known.length ? known : null)));
 	let error = $state('');
@@ -40,7 +42,15 @@
 	const earlier = $derived(moderated.filter((x) => x !== latest));
 	const words = $derived(last?.turns.filter((x) => x.role !== 'MODERATOR' && x.note && x.number > (last.updates_after ?? 0)) ?? []); // what the sub-questions change for each side
 	const granted = $derived(last?.turns.flatMap((x) => x.granted.map((c) => ({ ...c, role: x.role, camp: x.camp, person: x.person }))) ?? []);
-	const canStart = $derived(!!session.handle && open && !last?.next && session.stale !== 'api');
+	const canStart = $derived(!!session.handle && open && !last?.next && session.stale !== 'api' && (!isPrivate || !!documents));
+	/** What agents may be given: a sub-question has the documents of the larger debate too. */
+	let larger = $state<{ of: string; list: DebateDocument[] } | null>(null);
+	$effect(() => {
+		const of = isPrivate && canStart && parent?.id;
+		if (of) api.documents(of).then((list) => (larger = { of, list }), (e) => (error = errorMessage(e)));
+	});
+	const files = $derived([...(documents ?? []).map((d) => ({ ...d, debate: debateId })), ...(larger?.list ?? []).map((d) => ({ ...d, debate: larger!.of }))]);
+	const given = $derived(files.filter((d) => d.for_agents).length);
 
 	let reads = 0;
 	async function load() {
@@ -156,6 +166,7 @@
 	{:else}
 		<p class="muted">{t('agents.intro')}</p>
 	{/if}
+	{#if isPrivate && documents}<SentDocuments {debateId} version={last?.turns.length} />{/if}
 	{#snippet said(list: Exchange['turns'])}
 		<dl>
 			{#each list as n (n.number)}
@@ -199,8 +210,19 @@
 			{#if !sub}
 				<label class="wide check"><input type="checkbox" bind:checked={opens} /><span>{t('agents.opens')} <span class="muted">{t('agents.opensHint')}</span></span></label>
 			{/if}
-			<p class="muted wide">{t('agents.cost')}{' '}{checks ? t('agents.checks', { n: checks }) : t('agents.noChecks')} <a href="/debates/{debateId}/settings">{t('agents.setChecks')}</a></p>
-			<button class="primary" type="submit" disabled={busy}>{t(connector ? 'agents.launch' : 'agents.start')}</button>
+			{#if isPrivate}
+				<div class="given">
+					<h3>{given ? t('given.some', { n: given }) : t('given.none')}</h3>
+					<p>{t('given.what')}</p>
+					{#if files.length}
+						<ul>{#each files as d (d.id)}<li><a href="/debates/{d.debate}/documents/{d.id}">{d.name}</a> <strong>{t(d.for_agents ? 'given.yes' : 'given.no')}</strong>{#if d.for_agents}<span class="muted">{t(d.sheets.length ? 'given.table' : 'given.text')}</span>{/if}</li>{/each}</ul>
+						<p><a href="/debates/{parent && !documents?.length ? parent.id : debateId}?tab=documents">{t('given.change')}</a></p>
+					{/if}
+					<p>{t('given.offline')}</p>
+				</div>
+			{/if}
+			<p class="muted wide">{t('agents.cost')}{#if !isPrivate}{' '}{checks ? t('agents.checks', { n: checks }) : t('agents.noChecks')} <a href="/debates/{debateId}/settings">{t('agents.setChecks')}</a>{/if}</p>
+			<button class="primary" type="submit" disabled={busy || (isPrivate && !!parent && !larger)}>{t(isPrivate ? (connector ? 'given.launch' : 'given.start') : connector ? 'agents.launch' : 'agents.start')}</button>
 			<p class="muted wide">{#if connector}{t('agents.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
 		</form>
 	{/snippet}
@@ -220,6 +242,10 @@
 	details form, details dl { margin-top: 14px; }
 	summary { cursor: pointer; font-weight: 600; }
 	form .wide { flex: 1 0 100%; max-width: 100%; }
+	.given { flex: 1 0 100%; display: grid; gap: 10px; min-width: 0; max-width: 46rem; padding: 16px 18px; border: 1px solid var(--field); border-radius: 10px; background: var(--paper); }
+	.given ul { margin: 0; padding: 0; list-style: none; }
+	.given li { display: flex; flex-wrap: wrap; gap: 2px 12px; overflow-wrap: anywhere; }
+	.given li a { min-width: 0; }
 	label { display: grid; gap: 4px; }
 	.check { display: flex; align-items: start; gap: 10px; }
 	.check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; }

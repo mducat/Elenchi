@@ -10,7 +10,7 @@ import type {
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
-import type { DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
+import type { OwnChoices, OwnView, DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -297,6 +297,10 @@ export const api = {
 	unaccept: (kind: 'statements' | 'inferences', id: string) => request<void>('DELETE', `/${kind}/${id}/acceptance`),
 	/** What the caller accepts in a debate, as a whole. */
 	position: (debateId: string) => request<Position>('GET', `/debates/${debateId}/position`),
+	/** Where the caller stands in a debate, from what they answered about its points: nobody else can read it. */
+	ownView: (debateId: string) => request<OwnView>('GET', `/debates/${debateId}/own-view`),
+	setOwnView: (debateId: string, c: OwnChoices) => request<OwnView>('PUT', `/debates/${debateId}/own-view`, c),
+	eraseOwnView: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/own-view`),
 	/** The groups that people show in a debate, against what the caller accepts. */
 	shownSets: (debateId: string) => request<ShownSet[]>('GET', `/debates/${debateId}/shown-sets`),
 	/** Holding together both sides of an objection. */

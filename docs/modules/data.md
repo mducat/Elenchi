@@ -48,6 +48,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0041` | The sub-questions of a debate: those opened, which are debates with a `parent_id`, those proposed, and when a summary took them up |
 | `0042` | The connectors linked to accounts, and where an exchange was asked to run |
 | `0043` | The sub-question that a moderator opens by itself, with the exchange made for it |
+| `0046` | The comparisons of two debates of agents, what each one matches, and what a person made of it |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

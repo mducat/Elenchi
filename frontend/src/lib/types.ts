@@ -240,6 +240,23 @@ export interface Thesis {
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
+/** What an agent runs on, when that was asked from the site. */
+export type AgentRun = NonNullable<Exchange['run']>;
+export interface ComparableDebate { id: UUID; title: string; question: string; created_at: string; close: boolean; compared: boolean }
+export interface ComparedPoint {
+	id: UUID; kind: 'ANSWER' | 'GRANTED' | 'ISSUE' | 'CLAIM'; text: string; by?: string; granted_by?: string[];
+	/** Of a point at stake: where each camp stands in the end. */
+	stances?: { camp: string; turn: number; holds: boolean; reason?: string }[];
+}
+export interface ComparedDebate { id: UUID; title: string; question: string; language: string; model: string; created_at: string; camps: string[]; points: ComparedPoint[] }
+/** `relation`: none when only one debate has it. SAME and OPPOSITE were found twice, CLOSE is unsure. `judged`: what the reader who asked says. */
+export interface ComparisonMatch {
+	number: number; kind: 'POINT' | 'CASE' | 'MEASURE'; name?: string; first: UUID[]; second: UUID[];
+	relation?: 'SAME' | 'OPPOSITE' | 'CLOSE'; note?: string; judged?: boolean;
+}
+export interface Comparison { id: UUID; model: string; created_at: string; mine: boolean; outdated?: boolean; can_run?: boolean; run?: AgentRun; matches: ComparisonMatch[] }
+/** Two debates of agents side by side, the older one first. */
+export interface ComparisonView { debates: [ComparedDebate, ComparedDebate]; found?: Comparison; waiting?: Comparison }
 /** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
 export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }

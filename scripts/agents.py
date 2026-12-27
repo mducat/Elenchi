@@ -2039,12 +2039,12 @@ class Agent:
                 return []
         return out if any(len(page) > 20 for page in out) else []
 
-    def look_up(self, prompt, steps=None):
+    def look_up(self, prompt, steps=STEPS):
         """Has Claude check facts online. It can only search and read pages: no file, no command, nothing of the machine. Gives
         what it answers, the pages that it opened with what they gave, from its tools and not from what it says, and the text of the PDF
         among them, which it could not read."""
         args = [self.program, "-p", "--system-prompt", CHECKER, "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch",
-                "--disallowedTools", "WebFetch(domain:localhost),WebFetch(domain:127.0.0.1)", "--strict-mcp-config", "--setting-sources", "", "--max-turns", str(steps or STEPS),
+                "--disallowedTools", "WebFetch(domain:localhost),WebFetch(domain:127.0.0.1)", "--strict-mcp-config", "--setting-sources", "", "--max-turns", str(steps),
                 "--no-session-persistence", "--output-format", "stream-json", "--verbose"] + (["--model", self.model] if self.model else [])
         LOG.quote("Reçu", prompt)
         asked, opened, files, ends = {}, {}, {}, []

@@ -1,7 +1,7 @@
 """Looks for a way out of a debate that agents had on Elenchi. `agents.py` runs it when its key was made for that.
 
 In the debate every agent defends its side to the end. Here each says what would change its mind, the facts among that
-are looked up online, then each agent leaves its side to write a proposal that the others could accept, the sides try
+are looked up online with where things stand today, then each agent leaves its side to write a proposal that the others could accept, the sides try
 to refuse each proposal, and an agent that takes no side recommends one, or tells which value decides. Elenchi gives
 the turns and keeps each of them, so the same command goes on from there. Standard library only.
 """
@@ -18,6 +18,7 @@ TITLES = {"PIVOT": "ce qui ferait changer d’avis", "FACTS": "les faits attendu
           "TRIAL": "l’épreuve des propositions", "CONCLUSION": "la recommandation, par un agent sans camp"}
 VERDICTS = {"accept": "ACCEPT", "condition": "CONDITION", "refuse": "REFUSE"}
 LOOKED_UP = 4  # facts, at most
+STANDS = 8  # facts on where things stand, at most
 OUTLINE = 12000  # characters of the debate that an agent reads
 
 # What makes a proposal one that decides, for whoever writes, judges or recommends it.
@@ -25,9 +26,10 @@ DECIDES = """A proposal is worth something only if somebody can refuse it. It sa
 question about what is true, which claims one commits to and which ones one gives up. “Finding a balance”, “case by case”, “both matter”,
 “more research is needed” or “a debate must be opened” decide nothing."""
 
-PIVOT = """You speak for {side}. The debate is over, and nobody is asked to win it any more. Say what would make your side change its mind, on the
-one to three points that keep it apart from the others the most. For each:
-- "point": what your side holds there and others contest, in one sentence.
+PIVOT = """The debate is over, and nobody is asked to win it any more. Speak for each of these sides in turn, as whoever defends it best would: {speaks}.
+Say what would make it change its mind, on the one to three points that keep it apart from the others the most. Each answers for itself:
+do not have one give way because of what you write for another. For each point:
+- "point": what the side holds there and others contest, in one sentence.
 - "kind": "fact" when something that can be found out would settle it: a figure, what came of a real case, a result. "value" when all
   could agree on the facts and still disagree, because they do not put the same thing first. Do not call a value a fact.
 - "change": for a fact, what one would have to find, precise enough for somebody else to check: what, where, how much. Somebody looks it
@@ -36,47 +38,64 @@ one to three points that keep it apart from the others the most. For each:
   have made, a count over many places or years, nor several conditions at once: “the official figure went down in the year
   after” can be found, “in at least five countries, over ten years, all else being equal” cannot. If only such a study would settle
   it, ask for the closest thing that is published and would already make you doubt. For a value, what one would have to put first to
-  leave your side, and up to where your side would follow.
+  leave the side, and up to where it would follow.
 Be honest rather than safe: a side that nothing would move teaches nothing, and “solid evidence” is not an answer. If a point is
 already lost in the debate, say it.
 
 Answer with this JSON only, in the language "{language}":
-{{"pivots": [{{"point": "<sentence>", "kind": "fact" or "value", "change": "<one or two sentences>"}}]}}"""
+{{"sides": [{{"side": "<side>", "pivots": [{{"point": "<sentence>", "kind": "fact" or "value", "change": "<one or two sentences>"}}]}}]}}"""
 
-FACTS = """In a debate that is over, each side said which facts would make it change its mind. Look them up.
+FACTS = """A debate is over, and a recommendation is about to be written from it. Look up online what it needs.
 Question of the debate: {question}
+What the sides defend:
+{defended}
+{tasks}
+{steps} searches and pages in all, at most: open the pages that settle something rather than search again. Rather a public body, a
+statistical office, a study or a reference work than a blog or an opinion. Never rely on your memory: it is what the page says that counts.
+
+Answer with this JSON only, with "text", "finding" and "source" in the language "{language}", and [] for what was not asked:
+{{"findings": [{{"fact": "<id, like 1.2>", "verdict": "shown", "refuted" or "not_found", "finding": "<what the page says, with its date or its figures, or
+  what is missing, in one or two sentences>", "url": "<the page that you opened>" or null, "source": "<who publishes it and its title>" or null}}],
+ "situation": [{{"text": "<sentence>", "url": "<the page that you opened>", "source": "<who publishes it and its title>"}}]}}"""
+
+ASKED = """
+"findings": each side said which facts would make it change its mind.
 <facts>
 {facts}
 </facts>
-Take the {most} at most that would settle the most and that a page can show. For each, search online, then open the page that settles it:
-rather a public body, a statistical office, a study or a reference work than a blog or an opinion. {steps} searches and pages in all, at
-most. Then give a verdict:
+Take the {most} at most that would settle the most and that a page can show. For each, search online, open the page that settles it, then give a verdict:
 - "shown": a page that you opened shows what would make that side change its mind.
 - "refuted": a page that you opened shows the contrary.
 - "not_found": nothing that you opened settles it, or sources disagree. It says nothing for or against the side.
 When exactly what a side asked for is not published, do not stop there: open a page with the closest figure or case that is, and give in
 "finding" what it shows, then what is still missing, with its "url". The verdict is still "not_found" if it does not settle the fact.
-Never rely on your memory for a verdict: it is what the page says that counts.
+"""
 
-Answer with this JSON only, with "finding" and "source" in the language "{language}":
-{{"findings": [{{"fact": "<id, like 1.2>", "verdict": "shown", "refuted" or "not_found", "finding": "<what the page says, with its date or its figures, or
-  what is missing, in one or two sentences>", "url": "<the page that you opened>" or null, "source": "<who publishes it and its title>" or null}}]}}"""
+SITUATION = """
+"situation": where things stand today, {most} facts at most. Nobody can judge an aim, a share or a budget without knowing where it starts
+from. Look for the size of the problem and which way it goes, what is already done about it and what came of it, and what the main
+measures that the sides defend cost, for one person, one place or one year. Take the latest official figure. One sentence each, with the
+figure, its date, and what it counts or leaves out. If the question asks what is true, or what one should think, and not what
+to do, "situation" is [].
+"""
 
 FACTS_AGAIN = """You looked up online facts that would change the mind of a side in a debate, and opened PDF documents that your tools do not read. A
 program took the passages below out of them: those that share the most words with each fact. The words can be out of order where there
-was a table. The facts:
+was a table. The facts, when some were asked for:
 {facts}
 What you found so far:
 {found}
 <documents>
 {passages}
 </documents>
-Give all your findings again, in the light of these passages only and of what you found on other pages, with the same verdicts: "shown",
-"refuted", or "not_found" when nothing there settles it. Give the page of the document that you rely on in "finding". Never rely on your memory.
+Give all of it again, in the light of these passages only and of what you found on other pages, with the same verdicts: "shown",
+"refuted", or "not_found" when nothing there settles it. Leave out of "situation" what no page nor passage shows. Give the page of the
+document that you rely on in "finding" or "text". Never rely on your memory.
 
-Answer with this JSON only, with "finding" and "source" in the language "{language}":
+Answer with this JSON only, with "text", "finding" and "source" in the language "{language}":
 {{"findings": [{{"fact": "<id, like 1.2>", "verdict": "shown", "refuted" or "not_found", "finding": "<one or two sentences>", "url": "<the address of the page or document>" or null,
-  "source": "<who publishes it and its title>" or null}}]}}"""
+  "source": "<who publishes it and its title>" or null}}],
+ "situation": [{{"text": "<sentence>", "url": "<the address of the page or document>", "source": "<who publishes it and its title>"}}]}}"""
 
 PROPOSAL = """You spoke for {side} in this debate. You leave it now. Nobody asks you to win, nor to please everybody: write the answer to the question that
 you would defend in front of all the sides, knowing what was granted, what was never answered, what each side said would change its mind,
@@ -85,7 +104,9 @@ and what was found since. It is not the thesis of your side with nicer words, no
 {others}Write:
 - "title": what it is, in 100 characters at most, so that one can tell it from the others.
 - "text": the answer that it gives to the question, in one to three sentences.
-- "measures": one to five things that are done, or held, each precise enough to be refused.
+- "measures": one to five things that are done, or held, each precise enough to be refused. For something to do, say who does it and from
+  when. When you aim for a figure, look at where things stand today: say how far it is from there. Not everything is for the
+  law: say what towns, associations, firms or people can do if it matters.
 - "conditions": what has to be true or done first for it to hold, three at most, [] if there is nothing.
 - "losses": for each side of the debate ({sides}), what it gives up of what it defended there. Name the real price, not
   a detail: a proposal that costs a side nothing is the one of that side.
@@ -124,12 +145,25 @@ refuses a proposal, or that one does, is never a reason in "text" nor in "becaus
 - If it hangs on what one puts first, give null in "proposal" and two or three "choices": for each, the "value" that somebody would hold most,
   the number of the "proposal" that they should then choose, each time another one, and "why". Only do this if the facts do not decide:
   it is not a way to avoid an answer.
+Each thing found on a page has an id, like s3. Wherever you use what a page says, write its id right after it, like this: [s3]. A figure
+without an id is an aim, or an estimate that you call one.
+- "practical": true if the question asks what to do, false if it asks what is true, or what one should think.
 - "text": three to six sentences. Start with what to do or to hold, not with the debate. Then why this rather than the others, with the
   facts found that count the most, also when they speak for another proposal. Say where it stays weak. Call proposals by what they
   say, never by their number. Before you write that a proposal is the only one, the first or the one that does the most of something,
   read each of the others for it: write it only if it is true, and otherwise say what this one does. What is marked “from memory” was
   looked up by nobody: do not rest your recommendation on it, and if you cite it, say that no source was given. Add no figure of your own.
-- "facts": for each finding above that comes with a page ({found}), one sentence on what it changes: which proposal it makes
+- "plan": null if "practical" is false. Otherwise what somebody needs to act on it. With "choices", put in it only what holds whichever is chosen.
+  - "start": where things stand today, in one to three sentences: the size of the problem, which way it goes, what is already done.
+  - "goals": one to four, each with a figure and a date in "goal", and in "start" the same figure as it is today. If nobody found
+    it, say so in "start", and that measuring it comes first: an aim whose start is unknown cannot be judged.
+  - "steps": three to eight, in the order in which they are done: "when", "who" does it, "what". Name the one who acts, not only the law:
+    towns, landlords, firms, associations, people too, when they can. Keep what the measures say.
+  - "cost": "estimate" is what it costs a year or in all, even roughly, as a range, and who pays. "basis" shows the sum: what
+    was multiplied by what, from which pages, what you assumed, and what is not counted. If nothing allows any sum, say in "estimate" what
+    would have to be known first.
+  - "priorities": if money or time is short, what to keep first, then second, and so on, two to five, each with why in a few words.
+- "facts": for each finding above on what a side asked for ({found}), one sentence on what it changes: which proposal it makes
   stronger or weaker, and how. If it changes nothing, why. Do not leave out one that speaks against what you recommend.
 - "left_out": whoever follows you does all that the proposal says, measure by measure. If you would not do one of its measures, or
   would do it otherwise, give its number and why. [] if you keep all of them as they are.
@@ -141,8 +175,10 @@ refuses a proposal, or that one does, is never a reason in "text" nor in "becaus
   costs. Those that hold are shown to readers as standing, and leaving them so is better than a poor answer.
 
 Answer with this JSON only, in the language "{language}":
-{{"text": "<text>", "proposal": <number> or null, "choices": [{{"value": "<value>", "proposal": <number>, "why": "<sentence>"}}] or null, "confidence": "high", "medium" or "low",
-  "because": "<sentence>", "facts": [{{"finding": "<id, like f1>", "text": "<sentence>"}}], "left_out": [{{"proposal": <number>, "measure": <number>, "text": "<why>"}}],
+{{"practical": true or false, "text": "<text>", "proposal": <number> or null, "choices": [{{"value": "<value>", "proposal": <number>, "why": "<sentence>"}}] or null, "confidence": "high", "medium" or "low",
+  "because": "<sentence>", "plan": {{"start": "<sentences>", "goals": [{{"goal": "<sentence>", "start": "<sentence>"}}], "steps": [{{"when": "<date or delay>", "who": "<who>", "what": "<sentence>"}}],
+    "cost": {{"estimate": "<sentence>", "basis": "<one to three sentences>"}}, "priorities": ["<sentence>"]}} or null,
+  "facts": [{{"finding": "<id, like s1>", "text": "<sentence>"}}], "left_out": [{{"proposal": <number>, "measure": <number>, "text": "<why>"}}],
   "changes": ["<sentence>"], "objections": [{{"proposal": <number>, "side": "<side>", "holds": "yes", "no" or "taken", "text": "<sentence>"}}]}}"""
 
 REREAD = """You check a recommendation before it is published. You did not write it, and you do not choose again: what it recommends stays. Above is
@@ -158,7 +194,10 @@ Compare it with what is above, line by line, and look for these mistakes only:
 4. A measure of what it recommends is replaced, weakened or contradicted by "text", and is not in "left_out" with why.
 5. An objection is said not to hold, or to be taken up, but "text" does not do what it asks for, or the answer misses its point.
 6. It gives as established what is marked “from memory” above, or a figure that is nowhere above. Take it out, or say in the same sentence
-   that no source was given for it. {figures}
+   that no source was given for it. Aims, dates and estimates called so are not concerned. {figures}
+7. What a page says has no id, like [s3], or the one of a page that does not say it. Or what is not above has one.
+8. In "plan", a goal is given a start that is not the same thing counted, a step does something else than the measures, or the
+   sum in "cost" is wrong: do it again.
 Write what you found in "mistakes", one sentence each, then the whole recommendation again with these mistakes corrected and all the rest
 word for word. If there is none, "mistakes" is [] and the recommendation is the same.
 
@@ -177,6 +216,15 @@ class Case:
         self.proposals = {self.sides.index(side) + 1: p for side, p in said("PROPOSAL", "proposal").items() if p}
         self.judged = {side: j or [] for side, j in said("TRIAL", "judgements").items()}
         self.findings = [f for s in self.steps for f in s["content"].get("findings") or []]
+        # What pages say, that a recommendation can cite: a name for each. What the debate started from comes first.
+        checks, self.sources = self.reading.facts, {}
+        self.situation = (exchange.get("situation") or []) + [f for s in self.steps for f in s["content"].get("situation") or []]
+        self.at = {}  # the name of each, by where it comes from
+        for key, text, page in ([(("situation", n), f["text"], f) for n, f in enumerate(self.situation)]
+                                + [(("check", f), c["finding"], c) for f, c in checks.items()] + [(("finding", n), f["finding"], f) for n, f in enumerate(self.findings)]):
+            if page.get("url"):
+                self.at[key] = f"s{len(self.sources) + 1}"
+                self.sources[self.at[key]] = {"text": text, "url": page["url"], "source": page.get("source") or ""}
 
     def side(self, name):
         """A side as agents are told about it."""
@@ -199,25 +247,30 @@ class Case:
         return {f"{n}.{i}": (side, i, p) for n, side in enumerate(self.sides, 1) for i, p in enumerate(self.pivots.get(side, []), 1) if p["kind"] == "FACT"}
 
     def weighable(self):
-        """The findings that a recommendation has to take into account, by id: those that come with a page."""
-        return {f"f{n}": f for n, f in enumerate(self.findings, 1) if f.get("url")}
+        """The findings that a recommendation has to take into account, by name: those that come with a page."""
+        return {self.at["finding", n]: f for n, f in enumerate(self.findings) if ("finding", n) in self.at}
 
-    def told(self):
+    def defended(self):
+        r = self.reading
+        if r.between:
+            return [f"- {name}: {r.claims[a]['text']}" if a in r.claims else f"- {name}" for name, a in r.camps.items()]
+        return [f"- FOR and AGAINST this answer: {r.claims[r.answer]['text']}" if r.answer in r.claims else "- FOR and AGAINST"]
+
+    def told(self, outline=True):
         """The debate, from what matters the most to get out of it to its outline."""
         r, x = self.reading, self.exchange
-        out = [f"Question: {self.debate['question']}", f"Language to write in: {self.language}", "", "The sides:"]
-        if r.between:
-            out += [f"- {name}, who defend: {r.claims[a]['text']}" if a in r.claims else f"- {name}" for name, a in r.camps.items()]
-        else:
-            out += [f"- FOR and AGAINST this answer: {r.claims[r.answer]['text']}" if r.answer in r.claims else "- FOR and AGAINST"]
+        out = [f"Question: {self.debate['question']}", f"Language to write in: {self.language}", "", "What the sides defend:"] + self.defended()
+        if self.situation:
+            out += ["", "Where things stand today, from pages:"] + [f"- {self.at.get(('situation', n), 'no page')}: {f['text']} ({f.get('source') or f.get('url')})" + (f" But: {f['caveat']}" if f.get("caveat") else "")
+                                                                           + "".join(f" Contested: {d['text']}" for d in f.get("disputes") or []) for n, f in enumerate(self.situation)]
+        if missing := self.exchange.get("situation_missing"):
+            out += ["", "Looked for, and not found:"] + [f"- {m}" for m in missing]
         if r.issues:
             out += ["", "Points at stake, with where each stands in the end:"] + r.stakes()
         if r.granted:
             out += ["", "Granted:"] + [f"- {r.line(c)}" for c in r.granted]
         if r.facts:
-            out += ["", "Facts checked online:"] + [r.fact(f) for f in r.facts]
-        if stand := r.starting_facts():
-            out += [""] + stand
+            out += ["", "Facts checked online:"] + [r.fact(f).replace(f"- {f},", f"- {self.at.get(('check', f), f)},", 1) for f in r.facts]
         for n, q in enumerate(x.get("sub_questions") or []):
             out += ["", "What the sub-questions came to:"] if not n else []
             out += [f"- “{q['question']}” {q['summary'].strip().split(chr(10) * 2)[0]}"]
@@ -226,6 +279,8 @@ class Case:
         noted = [t["note"] for t in x["turns"] if t["role"] == "MODERATOR" and t.get("note")]
         if noted:
             out += ["", "How the moderator summed it up:", noted[-1]]
+        if not outline:
+            return "\n".join(out)
         full = r.whole()
         if len(full) > WHOLE:
             full = r.whole(True)
@@ -239,11 +294,11 @@ class Case:
         for side, pivots in self.pivots.items():
             out += ["", "What would change the mind of each side:"] if not out else []
             out += [f"- {side}, on “{p['point']}” ({'a fact' if p['kind'] == 'FACT' else 'a value'}): {p['change']}" for p in pivots] or [f"- {side} did not say"]
-        for n, f in enumerate(self.findings, 1):
-            out += ["", "What was found about it online:"] if n == 1 else []
+        for n, f in enumerate(self.findings):
+            out += ["", "What was found about it online:"] if not n else []
             pivots = self.pivots.get(f["side"], [])
             what = pivots[f["pivot"] - 1]["change"] if f["pivot"] <= len(pivots) else "?"
-            out += [f"- f{n}: {f['side']} would change its mind if: “{what}” {f['verdict'].lower().replace('_', ' ')}. {f['finding']}" + (f" ({f.get('source') or f['url']})" if f.get("url") else "")]
+            out += [f"- {self.at.get(('finding', n), 'no page')}: {f['side']} would change its mind if: “{what}” {f['verdict'].lower().replace('_', ' ')}. {f['finding']}" + (f" ({f.get('source') or f['url']})" if f.get("url") else "")]
         for k, (n, p) in enumerate(self.proposals.items()):
             out += ["", "Proposals:"] if not k else []
             out += [f"Proposal {n}: {p['title']}", f"  {p['text']}"] + [f"  Measure {i}: {m}" for i, m in enumerate(p["measures"], 1)]
@@ -257,17 +312,27 @@ class Case:
         """All that was written before the sides judge the proposals."""
         return "\n".join([self.told(), self.since(trial=False)] + [c["text"] for c in self.debate["claims"]])
 
+    def searches(self):
+        """How many steps the agent that looks things up can take: more when it also finds out where things stand."""
+        return STEPS if self.situation else STEPS + 6
+
     def prompt(self, turn):
         """What the agent whose turn it is gets."""
         kind, side = turn["kind"], turn.get("side")
         if kind == "FACTS":
-            facts = "\n".join(f"- {n}, {s} would change its mind on “{p['point']}” if: {p['change']}" for n, (s, _, p) in self.facts().items())
-            return FACTS.format(question=self.debate["question"], facts=facts, most=LOOKED_UP, steps=STEPS, language=self.language)
-        more = {"language": self.language, "side": side and self.side(side), "sides": ", ".join(self.sides), "numbers": ", ".join(map(str, self.proposals)), "found": ", ".join(self.weighable()) or "none here",
+            facts, tasks = "\n".join(f"- {n}, {s} would change its mind on “{p['point']}” if: {p['change']}" for n, (s, _, p) in self.facts().items()), []
+            if facts:
+                tasks += [ASKED.format(facts=facts, most=LOOKED_UP)]
+            if not self.situation:
+                tasks += [SITUATION.format(most=STANDS)]
+            return FACTS.format(question=self.debate["question"], defended="\n".join(self.defended()), tasks="".join(tasks), steps=self.searches() - 2, language=self.language)
+        speaks = "; ".join(self.side(s) for s in self.sides[self.sides.index(side):] if s != self.resolution.get("held_side")) if kind == "PIVOT" else ""
+        more = {"language": self.language, "speaks": speaks, "side": side and self.side(side), "sides": ", ".join(self.sides), "numbers": ", ".join(map(str, self.proposals)), "found": ", ".join(self.weighable()) or "none here",
                 "others": ANOTHER if self.proposals else "", "losses": ", ".join(f"{json.dumps(s, ensure_ascii=False)}: \"<sentence>\"" for s in self.sides)}
         told = {"PIVOT": PIVOT, "PROPOSAL": PROPOSAL, "TRIAL": TRIAL, "CONCLUSION": CONCLUSION}[kind].format(**more)
         # What another side said is not told to one that judges, so that each finds its own reasons.
-        return f"The debate, written by its participants.\n<debate>\n{self.told()}\n{self.since(trial=kind == 'CONCLUSION')}\n</debate>\n{told}"
+        # One that judges goes by what was proposed, and by where its side stands: not by everything that was said.
+        return f"The debate, written by its participants.\n<debate>\n{self.told(outline=kind != 'TRIAL')}\n{self.since(trial=kind == 'CONCLUSION')}\n</debate>\n{told}"
 
 
 class Unusable(Exception):
@@ -300,11 +365,12 @@ def figures(text):
     return out
 
 
-def pivots(out, case):
+def pivots(out, side):
+    """What an agent wrote for one side."""
     found = [{"point": whole(p.get("point"), 300), "kind": str(p.get("kind")).upper(), "change": whole(p.get("change"), 500)} for p in dicts(out.get("pivots"))]
     found = [p for p in found if p["kind"] in ("FACT", "VALUE") and min(len(p["point"]), len(p["change"])) >= 3][:3]
     if not found:
-        raise Unusable("say at least one thing that would change the mind of your side")
+        raise Unusable(f"say at least one thing that would change the mind of {side}")
     return {"pivots": found}
 
 
@@ -325,7 +391,14 @@ def findings(out, case, opened):
             continue
         seen.add(name)
         kept.append(found)
-    return {"findings": kept[:LOOKED_UP]}
+    stands = []
+    for f in dicts(out.get("situation")) if not case.situation else []:
+        text, url = whole(f.get("text"), 400), text_of(f.get("url"), 2001)
+        if len(text) < 3 or not re.match("https?://", url) or len(url) > 2000 or same_page(url) not in opened:
+            say(f"   écarté (la page citée n’a pas été ouverte) {text}")
+        else:
+            stands.append({"text": text, "url": url, "source": text_of(f.get("source"), 300)})
+    return ({"findings": kept[:LOOKED_UP]} if kept or not stands else {}) | ({"situation": stands[:STANDS]} if stands else {})
 
 
 def proposal(out, case):
@@ -361,8 +434,51 @@ def judgements(out, case):
     return {"judgements": list(kept.values())}
 
 
+CITED = re.compile(r"\s*\[\s*s\d+(?:\s*[,;]\s*s\d+)*\s*\]", re.I)
+
+
+def plan(out, strict):
+    """What somebody needs to act on a recommendation, if it is about what to do."""
+    given, practical = out.get("plan") if isinstance(out.get("plan"), dict) else {}, out.get("practical") is True
+    if not practical and out.get("practical") is not None:
+        return None
+    goals = [{"goal": whole(g.get("goal"), 300), "start": whole(g.get("start"), 400)} for g in dicts(given.get("goals"))]
+    steps = [{k: whole(s.get(k), most) for k, most in (("when", 100), ("who", 150), ("what", 400))} for s in dicts(given.get("steps"))]
+    cost = {k: whole((given.get("cost") if isinstance(given.get("cost"), dict) else {}).get(k), 700) for k in ("estimate", "basis")}
+    kept = {"start": whole(given.get("start"), 800), "goals": [g for g in goals if len(g["goal"]) >= 3 and len(g["start"]) >= 3][:4],
+            "steps": [s for s in steps if min(map(len, s.values())) >= 2][:8], "priorities": texts(given.get("priorities"), 5, 300)}
+    kept |= {"cost": cost} if min(map(len, cost.values())) >= 3 else {}
+    missing = [f"“{k}”" for k in ("start", "goals", "steps", "cost", "priorities") if not kept.get(k)]
+    if strict and practical and (missing or len(kept["goals"]) < min(4, len(goals))):
+        raise Unusable("\"plan\" lacks " + (", ".join(missing) or "the start of a goal"))
+    if not kept["start"]:
+        del kept["start"]
+    return kept if any(kept.values()) else None
+
+
+def every(change, value):
+    """The same content, with each of its texts changed."""
+    if isinstance(value, dict):
+        return {k: every(change, v) for k, v in value.items()}
+    return [every(change, v) for v in value] if isinstance(value, list) else change(value).strip() if isinstance(value, str) else value
+
+
+def cite(kept, case):
+    """Has a recommendation cite its pages by number, in the order in which it is read, and gives them with it."""
+    order = []
+
+    def numbers(m):
+        found = [n for n in re.findall(r"s\d+", m.group().lower()) if n in case.sources]
+        order.extend(n for n in found if n not in order)
+        return "".join(f" [{order.index(n) + 1}]" for n in dict.fromkeys(found))
+
+    kept = {k: every(lambda text: CITED.sub(numbers, text), kept[k]) for k in ["text", "because", "choices", "plan", "weighed", "left_out", "changes", "answered", "proposal", "confidence"] if k in kept}
+    return kept | {"sources": [case.sources[n] for n in order]}
+
+
 def conclusion(out, case, strict=True):
-    """`strict`: an objection or a finding that it forgets is asked for. Otherwise the first stands, and nothing is said of the other."""
+    """`strict`: an objection, a finding or a part of the plan that it forgets is asked for. Otherwise the objection stands, and
+    nothing is said of the rest."""
     chosen, choices = case.number(out.get("proposal")), []
     for c in dicts(out.get("choices")):
         n = case.number(c.get("proposal"))
@@ -370,7 +486,7 @@ def conclusion(out, case, strict=True):
             choices.append({"value": needed(c.get("value"), 200, "a \"value\""), "proposal": n, "why": needed(c.get("why"), 400, "a \"why\"")})
     if chosen is None and len(choices) < 2:
         raise Unusable("give the number of one proposal in \"proposal\", or two \"choices\" that lead to different proposals")
-    kept = {"text": needed(out.get("text"), 1200, "\"text\""), "because": needed(out.get("because"), 500, "\"because\""), "changes": texts(out.get("changes"), 4, 400), "answered": []}
+    kept = {"text": needed(out.get("text"), 1500, "\"text\""), "because": needed(out.get("because"), 500, "\"because\""), "changes": texts(out.get("changes"), 4, 400), "answered": []}
     kept |= {"proposal": chosen} if chosen is not None else {"choices": choices[:3]}
     if not kept["changes"]:
         raise Unusable("\"changes\" is empty: say what would make you recommend something else")
@@ -403,7 +519,9 @@ def conclusion(out, case, strict=True):
         if n in recommended and measure and 1 <= int(measure.group()) <= len(case.proposals[n]["measures"]) and len(text) >= 3:
             left.setdefault((n, int(measure.group())), text)
     kept |= {"weighed": list(weighed.values()), "left_out": [{"proposal": n, "measure": m, "text": text} for (n, m), text in left.items()]}
-    return {"conclusion": kept}
+    if way := plan(out, strict and chosen is not None):  # little may hold for every choice
+        kept["plan"] = way
+    return {"conclusion": cite(kept, case)}
 
 
 def reread(agent, out, content, case):
@@ -411,8 +529,10 @@ def reread(agent, out, content, case):
     recommended: otherwise, or if its answer cannot be used, the first one is kept."""
     say("   (relecture de la recommandation)")
     first = content["conclusion"]
-    known = figures(case.read())
-    doubtful = [f for value, f in figures(json.dumps(out, ensure_ascii=False)).items() if value not in known]
+    known, checked = figures(case.read()), {k: v for k, v in out.items() if k != "plan"}
+    if isinstance(out.get("plan"), dict):
+        checked["start"] = [out["plan"].get("start"), [g.get("start") for g in dicts(out["plan"].get("goals"))]]  # the rest is aims and an estimate
+    doubtful = [f for value, f in figures(json.dumps(checked, ensure_ascii=False)).items() if value not in known]
     told = f"In it, these figures are in nothing that was read before the sides judged the proposals: {'; '.join(doubtful)}." if doubtful else ""
     prompt = f"What was said to get out of a debate about “{case.debate['question']}”.\n<said>\n{case.since()}\n</said>\n"
     try:
@@ -431,7 +551,7 @@ def reread(agent, out, content, case):
     return {"conclusion": after}
 
 
-TAKES = {"PIVOT": pivots, "PROPOSAL": proposal, "TRIAL": judgements}
+TAKES = {"PROPOSAL": proposal, "TRIAL": judgements}
 
 
 def show(content):
@@ -439,27 +559,31 @@ def show(content):
         say(f"   {'un fait' if p['kind'] == 'FACT' else 'une valeur'} : {p['change']}")
     for f in content.get("findings", []):
         say(f"   {({'SHOWN': 'montré', 'REFUTED': 'démenti', 'NOT_FOUND': 'pas trouvé'})[f['verdict']]} : {f['finding']}")
+    for f in content.get("situation", []):
+        say(f"   aujourd’hui : {f['text']}")
     if p := content.get("proposal"):
         say("\n".join([f"   {p['title']}"] + [f"   - {m}" for m in p["measures"]] + [f"   {NAMES.get(l['side'], l['side'])} y perd : {l['text']}" for l in p["losses"]]))
     for j in content.get("judgements", []):
         say(f"   proposition {j['proposal']} : {({'ACCEPT': 'acceptée', 'CONDITION': 'acceptée à une condition', 'REFUSE': 'refusée'})[j['verdict']]}. {j.get('text', '')}" + (f" (de mémoire, sans source : {'; '.join(j['unsourced'])})" if j.get("unsourced") else ""))
     if c := content.get("conclusion"):
         say(f"   {c['text']}")
+        for s in c.get("plan", {}).get("steps", []):
+            say(f"   {s['when']}, {s['who']} : {s['what']}")
 
 
 def read_again(agent, out, documents, case):
     """What was found, with what the PDF documents say that the agent opened without reading them."""
     facts = {n: f"{p['point']} {p['change']}" for n, (_, _, p) in case.facts().items()}
-    if not (text := passages(documents, list(facts.values()))):
-        unread = [same_page(url) for url in documents]
-        return {"findings": [f for f in dicts(out.get("findings")) if same_page(str(f.get("url"))) not in unread]}
+    found, unread = {k: dicts(out.get(k)) for k in ("findings", "situation")}, [same_page(url) for url in documents]
+    if not (text := passages(documents, list(facts.values()) + [str(f.get("text")) for f in found["situation"]])):
+        return {k: [f for f in v if same_page(str(f.get("url"))) not in unread] for k, v in found.items()}
     say("   (relu avec le texte des PDF)")
-    return agent.answer(FACTS_AGAIN.format(language=case.language, passages=text, found=json.dumps(out.get("findings"), ensure_ascii=False),
+    return agent.answer(FACTS_AGAIN.format(language=case.language, passages=text, found=json.dumps(found, ensure_ascii=False),
                                            facts="\n".join(f"- {n}: {f}" for n, f in facts.items())), system=CHECKER)
 
 
-def play(elenchi, agent, asked):
-    """One turn, published. Gives the resolution after it."""
+def play(elenchi, agent, asked, ahead):
+    """One turn, published. Gives the resolution after it. `ahead`: what was already written for the sides that speak next."""
     resolution, turn = asked["resolution"], asked["resolution"]["next"]
     debate = elenchi.must("GET", f"/debates/{asked['exchange']['debate_id']}")
     case, kind = Case(debate, asked["exchange"], resolution), turn["kind"]
@@ -468,8 +592,14 @@ def play(elenchi, agent, asked):
     prompt, trouble = case.prompt(turn), ""
     for again in (False, True):
         try:
-            if kind == "FACTS":
-                out, opened, documents = agent.look_up(prompt)
+            if kind == "PIVOT":
+                if turn["side"] not in ahead:
+                    ahead |= {case.named(s.get("side")): s for s in dicts(agent.answer(prompt + trouble).get("sides"))}
+                content = pivots(ahead.pop(turn["side"], {}), turn["side"])
+            elif kind == "FACTS" and not case.facts() and (case.situation or debate.get("kind") == "INQUIRY"):
+                content = {}  # nothing to look up
+            elif kind == "FACTS":
+                out, opened, documents = agent.look_up(prompt, case.searches())
                 if documents:  # nothing was read of them yet
                     out = read_again(agent, out, documents, case)
                 content = findings(out, case, opened)
@@ -478,7 +608,7 @@ def play(elenchi, agent, asked):
                 if kind == "CONCLUSION":
                     content = reread(agent, out, conclusion(out, case, strict=not again), case)
                 else:
-                    content = TAKES[kind](out, case)
+                    content = every(lambda text: CITED.sub("", text), TAKES[kind](out, case))  # only a recommendation gives its pages
         except Unusable as e:
             problem = str(e)
         except Stop as e:
@@ -536,13 +666,14 @@ def main(args):
         agent.system = SYSTEM
         asked = elenchi.must("GET", "/resolution")
         r = asked["resolution"]
+        ahead = {}
         LOG.open({"id": r["id"], "created_at": r["created_at"]}, args.key,
                  f"# Recherche d’une issue du {r['created_at'][:10]}\n\nModèle : {args.model or 'par défaut'}. Débat {asked['exchange']['debate_id']}.")
         if LOG.path:
             print(f"Journal : {LOG.path}")
         while asked["resolution"].get("next"):
             if not asked["resolution"]["next"]["person"]:
-                asked = play(elenchi, agent, asked)
+                asked = play(elenchi, agent, asked, ahead)
             elif args.no_wait:  # the connector comes back once they have written
                 return say("\nC’est à une personne d’écrire, sur la page du débat. Les agents reprendront ensuite.")
             else:

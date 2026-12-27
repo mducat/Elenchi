@@ -162,6 +162,7 @@ func TestSubQuestions(t *testing.T) {
 	// The moderator proposes some with its summary: three at most, each once.
 	ask := func(q string) any { return map[string]any{"question": q, "why": "Pas tranché"} }
 	first := start(d)
+	asModel(t, h, first.Secret, "POST", "/api/v1/llm/exchange/situation", `{"facts":[{"kind":"SCALE","text":"10 % détiennent 54 %","url":"https://example.org/parts","source":"Institut, Parts"}],"missing":[]}`, 200, nil)
 	x := play(first.Secret, 0, nil)
 	if x.MayAsk == nil || *x.MayAsk != 3 || x.Parent != nil {
 		t.Errorf("what its agents know: %+v", x)
@@ -217,6 +218,21 @@ func TestSubQuestions(t *testing.T) {
 
 	// Its agents know where it comes from, and propose nothing below.
 	second := start(child)
+	var same struct { // the facts that the larger debate starts from, that its sides can contest too
+		Situation []struct {
+			ID, Text string
+			Disputes []struct{ Side string }
+		}
+		MaySituate bool `json:"may_situate"`
+	}
+	asModel(t, h, second.Secret, "GET", "/api/v1/llm/exchange", "", 200, &same)
+	if len(same.Situation) != 1 || same.Situation[0].Text != "10 % détiennent 54 %" || same.MaySituate {
+		t.Fatalf("where things stand: %+v", same)
+	}
+	call(t, h, ana, "POST", "/api/v1/debates/"+child+"/situation/"+same.Situation[0].ID+"/contest", `{"text":"Année trop ancienne"}`, 204, nil)
+	if asModel(t, h, first.Secret, "GET", "/api/v1/llm/exchange", "", 200, &same); len(same.Situation[0].Disputes) != 1 {
+		t.Errorf("contested in the sub-question: %+v", same)
+	}
 	x = play(second.Secret, 1, nil)
 	if x.Parent == nil || x.Parent.Summary != "Premier bilan.\n\nLa suite." || len(x.Parent.Camps) != 2 || x.Parent.Camps[0].Text != "Taxer le stock" || x.MayAsk != nil {
 		t.Errorf("what its agents know: %+v", x)

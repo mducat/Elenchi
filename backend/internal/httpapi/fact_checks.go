@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/db"
@@ -154,10 +155,7 @@ func answerChecks(ctx context.Context, q *db.Queries, d db.Debate, t *turn, repl
 	if err != nil {
 		return err
 	}
-	who := t.camp()
-	if !who.Valid {
-		who = pg.Text(string(t.next.Role))
-	}
+	who := sideNow(t)
 	for _, r := range replies {
 		if !slices.ContainsFunc(checks, func(c db.ListFactChecksRow) bool { return c.ID == r.Check && c.ExchangeID == t.exchange.ID }) {
 			return errBadRequest("not_a_check", "answer a check of the exchange")
@@ -167,6 +165,14 @@ func answerChecks(ctx context.Context, q *db.Queries, d db.Debate, t *turn, repl
 		}
 	}
 	return nil
+}
+
+// sideNow names the side whose turn it is: FOR, AGAINST or a camp.
+func sideNow(t *turn) pgtype.Text {
+	if who := t.camp(); who.Valid {
+		return who
+	}
+	return pg.Text(string(t.next.Role))
 }
 
 func (s *Server) ContestFactCheck(ctx context.Context, req api.ContestFactCheckRequestObject) (api.ContestFactCheckResponseObject, error) {

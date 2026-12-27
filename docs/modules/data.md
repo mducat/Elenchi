@@ -58,6 +58,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0059` | The searches for a way out of a debate between agents, with what was said in each turn |
 | `0061` | Which claims bear on each issue between camps, as whoever wrote them said |
 | `0062` | The pages of the web copied into a private debate, with the address of each |
+| `0064` | Where things stand on the question of a debate between agents, looked up online before its first turn: facts with their page, what was not found, and why some are contested |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

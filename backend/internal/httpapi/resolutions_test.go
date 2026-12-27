@@ -189,7 +189,8 @@ func TestResolution(t *testing.T) {
 	say(obj{"findings": []any{finding("AGAINST", 1, "SHOWN", "https://example.org/a")}}, 400, "invalid_content")
 	say(obj{"findings": []any{finding("FOR", 1, "SHOWN", "")}}, 400, "source_needed")
 	say(obj{"findings": []any{finding("FOR", 1, "SHOWN", "http://localhost/a")}}, 400, "not_a_page")
-	say(obj{"findings": []any{finding("FOR", 1, "SHOWN", "https://example.org/a")}}, 200, "")
+	say(obj{"situation": []any{obj{"text": "343 000 en 2025", "url": "http://localhost/a"}}}, 400, "not_a_page")
+	say(obj{"findings": []any{finding("FOR", 1, "SHOWN", "https://example.org/a")}, "situation": []any{obj{"text": "343 000 en 2025", "url": "https://example.org/b"}}}, 200, "")
 
 	// Proposals tell what each side loses.
 	say(wayOut("Un seuil", "FOR"), 400, "losses_missing")
@@ -210,6 +211,8 @@ func TestResolution(t *testing.T) {
 	say(concluded("LOW", obj{"proposal": 1}), 400, "invalid_content")
 	say(concluded("HIGH", obj{"proposal": 2}), 400, "too_sure")
 	say(concluded("MEDIUM", obj{"proposal": 2, "answered": []any{obj{"proposal": 2, "side": "OTHER", "text": "Non"}}}), 400, "invalid_content")
+	cited := func(url string) obj { return obj{"text": "343 000 en 2025", "url": url} }
+	say(concluded("MEDIUM", obj{"proposal": 2, "sources": []any{cited("http://localhost/a")}}), 400, "not_a_page")
 	weighed := func(side string, pivot int) obj {
 		return obj{"side": side, "pivot": pivot, "text": "Cela pèse pour un seuil bas"}
 	}
@@ -221,7 +224,9 @@ func TestResolution(t *testing.T) {
 	say(concluded("MEDIUM", obj{"proposal": 2, "left_out": []any{left(2, 2)}}), 400, "invalid_content") // it has one measure
 	say(concluded("MEDIUM", obj{"proposal": 2, "left_out": []any{left(1, 1)}}), 400, "invalid_content")
 	say(concluded("MEDIUM", obj{"proposal": 2, "answered": []any{obj{"proposal": 2, "side": "AGAINST", "text": "C’est écrit"}},
-		"weighed": []any{weighed("FOR", 1)}, "left_out": []any{left(2, 1)}}), 200, "")
+		"weighed": []any{weighed("FOR", 1)}, "left_out": []any{left(2, 1)}, "sources": []any{cited("https://example.org/b")},
+		"plan": obj{"start": "343 000 [1]", "goals": []any{obj{"goal": "240 000 en 2031", "start": "343 000 [1]"}}, "steps": []any{obj{"when": "2028", "who": "L’État", "what": "Il finance"}},
+			"cost": obj{"estimate": "Un milliard par an", "basis": "Une supposition"}, "priorities": []string{"Les enfants"}}}), 200, "")
 	v := view(ben)
 	if v.Found == nil || v.Waiting != nil || v.Found.Outdated || v.Found.EndedAt == nil || v.Found.MaxTurns != 8 || v.Found.By != ana {
 		t.Fatalf("found: %+v", v)

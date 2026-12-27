@@ -9,6 +9,7 @@ asked, args = sys.stdin.read(), sys.argv
 id = lambda text: (re.search(r"(c\\d+)(?: \\[[^\\]]*\\])?: " + text, asked) or ["", "c999"])[1]
 if "WebSearch,WebFetch" in args:
     assert args[args.index("--output-format") + 1] == "stream-json" and "mcp" not in " ".join(args).replace("--strict-mcp-config", "")
+    if '"checks"' not in asked: sys.exit(1)  # where things stand: see situation.spec.ts
     page = "https://www.tallinn.ee/trams"
     event = lambda kind, *parts, **more: print(json.dumps({"type": kind, "message": {"content": list(parts)}, **more}))
     event("assistant", {"type": "tool_use", "id": "1", "name": "WebFetch", "input": {"url": page}}, {"type": "tool_use", "id": "2", "name": "WebFetch", "input": {"url": "https://example.org/closed"}})
@@ -72,6 +73,7 @@ test('whoever runs a debate has nothing looked up online', async ({ browser, req
 	const page = await pageAs(browser, ana, 'fr');
 	await page.goto(`/debates/${d.id}/settings`);
 	await page.getByRole('group', { name: 'Vérifier en ligne les cas réels cités' }).getByLabel('Non').check();
+	await page.getByLabel('Chercher en ligne un état des faits').uncheck();
 	await page.getByRole('button', { name: 'Enregistrer' }).click();
 	await expect(page.getByText('Enregistré.')).toBeVisible();
 	await page.goto(`/debates/${d.id}`);
@@ -80,7 +82,8 @@ test('whoever runs a debate has nothing looked up online', async ({ browser, req
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
 	expect(said).toContain('Échange terminé');
-	expect(said).not.toContain('Vérification en ligne');
+	expect(said).not.toMatch(/Vérification en ligne|État des faits en ligne/);
+	await expect(page.getByRole('region', { name: 'État des faits au départ' })).toHaveCount(0);
 	const [x] = await api(request, ana, 'GET', `/debates/${d.id}/exchanges`);
 	expect(x.checks).toEqual([]);
 });
@@ -88,6 +91,7 @@ test('whoever runs a debate has nothing looked up online', async ({ browser, req
 // The tool of Claude Code does not read a PDF: it leaves it in a folder of its own, that goes away with it.
 const WITH_PDF = CLAUDE.replace('if "WebSearch,WebFetch" in args:', `if "WebSearch,WebFetch" in args:
     import os, tempfile, time
+    if '"checks"' not in asked: sys.exit(1)
     assert "2 at most, those" in asked, "one of the three checks is kept for the end"
     url, secret, page = "https://www.gand.example.org/rapport.pdf", "https://www.gand.example.org/secret.pdf", {"type": "tool_use", "name": "WebFetch"}
     event = lambda kind, *parts, **more: print(json.dumps({"type": kind, "message": {"content": list(parts)}, **more}), flush=True)

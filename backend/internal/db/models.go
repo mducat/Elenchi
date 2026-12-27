@@ -1898,6 +1898,13 @@ type Review struct {
 	OutdatedAt  pgtype.Timestamptz `json:"outdated_at"`
 }
 
+type Situation struct {
+	DebateID   uuid.UUID          `json:"debate_id"`
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	Missing    []string           `json:"missing"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type Snapshot struct {
 	ID          uuid.UUID          `json:"id"`
 	DebateID    uuid.UUID          `json:"debate_id"`
@@ -1925,6 +1932,28 @@ type SourceDerivation struct {
 	SourceID    uuid.UUID   `json:"source_id"`
 	DerivedFrom uuid.UUID   `json:"derived_from"`
 	Note        pgtype.Text `json:"note"`
+}
+
+type StartingFact struct {
+	ID          uuid.UUID   `json:"id"`
+	DebateID    uuid.UUID   `json:"debate_id"`
+	Position    int32       `json:"position"`
+	Kind        string      `json:"kind"`
+	Text        string      `json:"text"`
+	Caveat      pgtype.Text `json:"caveat"`
+	SourceUrl   string      `json:"source_url"`
+	SourceTitle string      `json:"source_title"`
+}
+
+type StartingFactDispute struct {
+	ID        uuid.UUID          `json:"id"`
+	FactID    uuid.UUID          `json:"fact_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Side      pgtype.Text        `json:"side"`
+	UserID    uuid.NullUUID      `json:"user_id"`
+	AuthorID  uuid.NullUUID      `json:"author_id"`
+	Text      string             `json:"text"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type Statement struct {

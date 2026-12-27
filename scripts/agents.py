@@ -555,6 +555,7 @@ Under "Where things stand" is what was looked up online before the debate, the s
 turns on how big something is, on what is already done or on what was tried, rest it on this rather than on your memory: give the figure with
 who published it, and what limits it when that matters. Do not repeat it for its own sake: the others have read it too, and what counts is what it means for the
 question. A measure that is already in force is not a proposal: say what would change. What was not found is not known: do not state it.
+A message that rests on some of these facts gives their ids in one more field, "uses", like ["s2"]: if the fact changes one day, readers will know what to look at again.
 {dispute}"""
 DISPUTE = """If one of these facts is wrong, out of date, or does not count what it seems to, say so in "disputes", once, with what exactly is wrong: readers and the
 other sides see it. That a fact is inconvenient for you is no reason, and you lose nothing by leaving it.
@@ -2220,6 +2221,8 @@ def chosen(messages, reading):
         elif arguing and not other and p["target"] in targets:
             why = "deux réponses au même texte"
         else:
+            if used := [reading.situation[f]["id"] for f in dict.fromkeys(map(str, m["uses"])) if f in reading.situation][:5] if isinstance(m.get("uses"), list) else []:
+                p["facts"] = used
             if m.get("quotes"):
                 p["quotes"] = m["quotes"]
             if does_it:

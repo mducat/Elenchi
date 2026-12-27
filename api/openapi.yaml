@@ -578,6 +578,88 @@ paths:
               schema: {$ref: '#/components/schemas/PageWatches'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/watches/plan:
+    put:
+      operationId: followPages
+      tags: [llm]
+      description: |
+        Has the pages of a public debate read again every month, or stops it, for whoever runs it or started an exchange. The last
+        one who asked is told when a page is not what it was, and when a fact comes to a day that it names. Off until somebody asks.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monthly]
+              properties:
+                monthly: {type: boolean}
+      responses:
+        '200':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/{watchId}/claims/{statementId}:
+    put:
+      operationId: setFactUse
+      tags: [llm]
+      description: |
+        Says that a claim uses a fact, or that it does not, for whoever runs the debate or started an exchange. It takes the place of
+        what the figures suggest, and changes no computation.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: watchId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [used]
+              properties:
+                used: {type: boolean}
+      responses:
+        '200':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/{watchId}/rulings:
+    post:
+      operationId: ruleOnFact
+      tags: [llm]
+      description: |
+        What somebody makes of a change: what the debate says of this fact still holds, or not. It is kept with its date beside the
+        conclusion. Neither the conclusion nor any computation changes.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: watchId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [holds]
+              properties:
+                holds: {type: boolean}
+                note: {type: string, maxLength: 500}
+      responses:
+        '201':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/situation/{factId}/contest:
     post:
       operationId: contestStartingFact
@@ -5058,6 +5140,7 @@ components:
           items: {$ref: '#/components/schemas/AgentQuote'}
           description: 'In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word'
         issues: {type: array, maxItems: 2, items: {type: string, format: uuid}, description: 'In an exchange between camps, the issues that this claim bears on'}
+        facts: {type: array, maxItems: 5, items: {type: string, format: uuid}, description: 'In a debate of models, the facts that the debate starts from that this claim rests on. 400 unknown_fact for any other'}
     LLMAnswerRelation:
       type: object
       required: [first, second, exclusive, reason]
@@ -5573,18 +5656,54 @@ components:
       properties:
         facts: {type: array, items: {$ref: '#/components/schemas/PageWatch'}}
         may_read: {type: boolean, description: The viewer can have the pages read again}
-        may_find: {type: boolean, description: The viewer can say what they found}
+        may_find: {type: boolean, description: 'The viewer can say what they found, which claims use a fact, and what they make of a change'}
+        followed_by: {type: string, description: 'Who has the pages read again every month, if somebody does'}
     PageWatch:
       type: object
-      required: [id, kind, text, url, reading, readings]
+      required: [id, kind, text, url, reading, readings, to_review, claims, sentences, rulings]
       properties:
         id: {type: string, format: uuid, description: 'That of the starting fact, the check or the prediction'}
         kind: {type: string, enum: [STARTING_FACT, CHECK, PREDICTION]}
         text: {type: string, description: What the page is cited for}
+        found: {type: string, description: 'What the page said then, when a claim was checked against it'}
         url: {type: string}
         source: {type: string}
         reading: {type: boolean, description: It is about to be read}
         readings: {type: array, description: The latest first, items: {$ref: '#/components/schemas/PageReading'}}
+        change: {$ref: '#/components/schemas/PageReading'}
+        to_review: {type: boolean, description: 'It changed, and nobody decided what to make of it since'}
+        claims: {type: array, items: {$ref: '#/components/schemas/FactUse'}}
+        sentences: {type: array, items: {type: string}, description: 'Those of what the agents concluded that give the same figures'}
+        due: {$ref: '#/components/schemas/FactDue'}
+        rulings: {type: array, description: The latest first, items: {$ref: '#/components/schemas/FactRuling'}}
+    FactUse:
+      type: object
+      description: A claim that uses a fact
+      required: [id, text, why]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        why:
+          type: string
+          description: 'CHECKED: the fact was checked for it. FIGURES: it gives the same figures. AGENT, PERSON: who wrote it, or somebody, said so'
+          enum: [CHECKED, FIGURES, AGENT, PERSON]
+    FactDue:
+      type: object
+      description: The first day after it was found that a fact names, when it can change
+      required: ['on', why, past]
+      properties:
+        'on': {type: string, format: date}
+        why: {type: string, description: The words that name it}
+        past: {type: boolean}
+    FactRuling:
+      type: object
+      required: [id, holds, at]
+      properties:
+        id: {type: string, format: uuid}
+        holds: {type: boolean}
+        note: {type: string}
+        by: {type: string, description: 'The person, unless their account was deleted'}
+        at: {type: string, format: date-time}
     PageReadingOutcome:
       type: string
       description: |
@@ -7921,7 +8040,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, FACT_CHANGED, FACT_DUE, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}

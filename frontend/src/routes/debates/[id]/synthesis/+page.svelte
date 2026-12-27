@@ -11,6 +11,7 @@
 	import { followDebate } from '$lib/live.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { ClaimElsewhere, Debate, Synthesis } from '$lib/types';
+	import FactNews from '$lib/components/FactNews.svelte';
 	import QuestionTitle from '$lib/components/QuestionTitle.svelte';
 	import SayWhy from '$lib/components/SayWhy.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -133,6 +134,8 @@
 			{/if}
 		{/if}
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+		<FactNews debateId={id} />
 
 		{#key synthesis.conclusion?.number}<SynthesisArticle {synthesis} {links} />{/key}
 

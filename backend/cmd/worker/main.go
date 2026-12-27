@@ -81,6 +81,7 @@ func main() {
 		},
 	}
 	log.Info("worker started", "env_file", cfg.EnvFile, "concurrency", cfg.WorkerConcurrency)
+	go (&pipeline.Follower{Store: st, Pages: cfg.PageCopy, Log: log}).Run(ctx)
 	_ = r.Run(ctx)
 	log.Info("worker stopped")
 }

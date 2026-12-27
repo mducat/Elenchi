@@ -11,6 +11,7 @@ import type {
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
 import type { OwnChoices, OwnView, DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
+import type { PageReading, PageWatches } from './types';
 import type { DebatePredictions, NewForecast, NewPrediction, PredictionOutcome, PredictionReading } from './types';
 import type { Theme } from './themes';
 
@@ -226,6 +227,12 @@ export const api = {
 	/** All of it is published, or nothing: the error tells which message was refused. */
 	endPersonTurn: (id: string, exchange: string, b: { number: number; messages: TurnMessage[]; granted: string[]; stances: { issue: string; holds: boolean; reason?: string }[]; facts: { check: string; accepts: boolean; text: string }[]; note?: string; leave: boolean }) =>
 		request<Exchange>('POST', `/debates/${id}/exchanges/${exchange}/turn`, b),
+	watches: (id: string) => request<PageWatches>('GET', `/debates/${id}/watches`),
+	readPagesAgain: (id: string) => request<PageWatches>('POST', `/debates/${id}/watches/readings`),
+	addPageReading: (id: string, fact: string, r: { outcome: PageReading['outcome']; finding: string; url: string }) => request<PageWatches>('POST', `/debates/${id}/watches/${fact}/readings`, r),
+	setFactUse: (id: string, fact: string, claim: string, used: boolean) => request<PageWatches>('PUT', `/debates/${id}/watches/${fact}/claims/${claim}`, { used }),
+	ruleOnFact: (id: string, fact: string, holds: boolean, note: string) => request<PageWatches>('POST', `/debates/${id}/watches/${fact}/rulings`, { holds, note }),
+	followPages: (id: string, monthly: boolean) => request<PageWatches>('PUT', `/debates/${id}/watches/plan`, { monthly }),
 	contestStartingFact: (id: string, fact: string, text: string) => request<void>('POST', `/debates/${id}/situation/${fact}/contest`, { text }),
 	contestCheck: (id: string, check: string, text: string) => request<void>('POST', `/debates/${id}/checks/${check}/contest`, { text }),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),

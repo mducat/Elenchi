@@ -356,7 +356,8 @@ or two short sentences, 300 characters at most.
   agreement, nor is one that a side only accepts with an "if". When the list says that a claim was granted "when it said"
   something else, only these former words were granted: say those, and not that the other holds the later ones. If a side
   qualified afterwards what it had granted, say so. Eight at most, those that cost the most first. An empty list is a good answer.
-  "memory" names, in a few words, the real case, the figure or the event without a source that the sentence tells or rests on: see below. Otherwise it is null.
+  "memory" names, in a few words, the real case, the figure or the event without a source that the sentence tells or rests on: see below. It is null
+  when there is none, and for what has a source. When a check showed only a part of it, the sentence tells that part only, or says what was not shown.
 - "disputed": the two to five disagreements that matter most. For each, the point, then why it stays open:
   a principle that they rank differently, a fact that nobody established, a word taken in two senses.
 - "answers": for each other answer of the debate{options}, one sentence that names it and tells what the exchange says for or
@@ -571,7 +572,7 @@ HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé"
             "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer")}
 CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}
 
-FROM_MEMORY = {"fr": "Admis, mais sur un fait cité de mémoire, que rien ne vérifie ici", "en": "Granted, but on a fact cited from memory that nothing checks here"}
+UNPROVED = {"fr": "Admis, mais sur un fait qui n’est pas établi", "en": "Granted, but on a fact that is not established"}
 RESERVE = re.compile(r"à (ma|notre) connaissance|de mémoire|sauf erreur|si je me souviens|(as|so) far as (I|we) know|to (my|our) knowledge|from memory|if I remember", re.I)
 MORE_HEADINGS = {"fr": ("Ce que les sous-questions ont établi", "Ce que cela change pour le débat principal"),
                  "en": ("What the sub-questions came to", "What this changes for the main debate")}
@@ -1172,23 +1173,34 @@ class Reading:
         larger = (self.parent or {}).get("exchange") or {}
         return [*self.facts.values(), *(c for q in self.exchange.get("sub_questions") or [] for c in q.get("checks") or []), *(larger.get("checks") or [])]
 
-    def sourced(self, claim):
-        """Whether something shows what a claim says of the world: a page that was opened, a document of the group, or what the debate started from."""
-        if any(c["claim"]["id"] == claim and c["verdict"] in ("CONFIRMED", "PARTLY") for c in self.facts.values()):
-            return True
-        if self.library and any(q["claim"] == claim for q in self.library.held["quotes"]):
-            return True
-        # It gives a figure that was looked up before the debate, a year aside: two events can share one.
-        own = {f for f in figures(self.claims[claim]["text"]) if not re.fullmatch(r"(1[5-9]|20)\d\d", f)}
-        return any(own & figures(f["text"]) for f in self.situation.values() if not f["disputes"])
-
-    def from_memory(self, claims, text, told):
-        """Whether what is said to be agreed on, from these claims, rests on a fact that nobody gave a source for. The moderator tells it, in
-        `told`; what a side said with a reserve, or gave as a real case, tells it too when the text cites something real."""
-        claims = [c for c in claims if c in self.claims]
+    def unproved(self, claims, text, told):
+        """What keeps a sentence that is said to be agreed on, from these claims, from being established: "" for nothing, or a few words to
+        add to it. `told` is what the moderator says has no source: it can be wrong both ways. What a side said with a reserve, or gave as
+        a real case, counts too when the text cites something real."""
+        fr, told, checks = self.debate["language"].startswith("fr"), whole(told, 200), list(self.facts.values())[::-1]
+        for camp in self.camps:  # the name of a camp is no fact
+            text = text.replace(camp, "")
+        places = named(" ".join([self.debate["question"]] + [f["text"] for f in self.situation.values()]))  # those of the whole debate tell nothing
+        about = lambda c, words: any(w.startswith(n) for n in named(c["fact"]) - places for w in re.findall(r"\w+", plain(words))) or (
+            c["claim"]["id"] in claims and amounts(words) & amounts(c["fact"]))
+        known = set().union(*(amounts(f["text"]) for f in self.situation.values() if not f["disputes"]),
+                            *(amounts(c["finding"]) for c in checks if c["verdict"] in ("CONFIRMED", "PARTLY")), *(amounts(c["fact"]) for c in checks if c["verdict"] == "CONFIRMED"))
+        found = lambda words: bool(amounts(words)) and amounts(words) <= known
+        for c in checks:  # the last ones first
+            if c["verdict"] == "CONTRADICTED" and about(c, text) or c["verdict"] == "PARTLY" and about(c, text) and not found(text):
+                partly, finding = c["verdict"] == "PARTLY", c["finding"]  # whole: what was not shown often comes last
+                if fr:
+                    return f"{'vérifié en partie' if partly else 'contredit en ligne'} : {finding}"
+                return f"{'shown in part' if partly else 'contradicted online'}: {finding}"
+        if told and not found(told) and not (found(text) and not amounts(told) and any(about(c, told) for c in checks if c["verdict"] != "NOT_FOUND")):
+            return f"cité de mémoire, sans source : {told}" if fr else f"cited from memory, without a source: {told}"
+        shown = {c["claim"]["id"] for c in checks if c["verdict"] == "CONFIRMED"} | ({q["claim"] for q in self.library.held["quotes"]} if self.library else set())
         cases = {t for (_, what), t in self.given.items() if what == "case"}
-        doubtful = [c for c in claims if not self.sourced(c) and (RESERVE.search(self.claims[c]["text"]) or self.claims[c]["text"] in cases)]
-        return bool(text_of(told, 300)) or bool(RESERVE.search(text)) or bool(doubtful) and cites(text)
+        claims = [c for c in claims if c in self.claims]
+        doubtful = [c for c in claims if c not in shown and (RESERVE.search(self.claims[c]["text"]) or self.claims[c]["text"] in cases)]
+        if not found(text) and (RESERVE.search(text) or doubtful and cites(text)):
+            return "cité de mémoire, sans source" if fr else "cited from memory, without a source"
+        return ""
 
     def opens_round(self):
         """Whether the sides are about to speak in turn, or the moderator before them, so that they can all answer what is found.
@@ -1393,7 +1405,8 @@ def summary(out, reading):
         by = [long(c) for c in a["by"]] if isinstance(a, dict) and isinstance(a.get("by"), list) else []
         text = whole(a.get("text"), 450) if isinstance(a, dict) else ""
         if text and (len({reading.role.get(c) for c in by} - {None}) > 1 or any(c in reading.granted for c in by)):
-            (recalled if reading.from_memory(by, text, a.get("memory")) else agreed).append(text)
+            why = reading.unproved(by, text, a.get("memory"))
+            (recalled if why else agreed).append(f"{text} ({why})" if why else text)
         else:
             say(f"   écarté (accord que {'deux camps' if reading.between else 'les deux côtés'} n’ont pas écrit) {text}")
     for d in items("disputed"):
@@ -1410,7 +1423,7 @@ def summary(out, reading):
     learned = [whole(x, 450) for x in items("learned") if whole(x, 450)] if reading.updating or reading.exchange.get("sub_questions") else []
     larger = [whole(out.get("larger"), 450)] if reading.parent and whole(out.get("larger"), 450) else []
     first, *rest = (CAMP_HEADINGS if reading.between else HEADINGS)[language]
-    for title, found in zip((*MORE_HEADINGS[language], first, FROM_MEMORY[language], *rest), (learned, larger, agreed, recalled, disputed, others, feasible[:3], unanswered, brief)):
+    for title, found in zip((*MORE_HEADINGS[language], first, UNPROVED[language], *rest), (learned, larger, agreed, recalled, disputed, others, feasible[:3], unanswered, brief)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
             if len(note) + len(title) + len(x) > 14900:  # Elenchi takes 15000
@@ -1503,10 +1516,19 @@ def points(found, reading):
     return list(dict.fromkeys(reading.issues[p]["id"] for p in map(str, found if isinstance(found, list) else []) if p in reading.issues))[:2]
 
 
+def inside(text):
+    """The words with a capital letter inside the sentences of a text."""
+    return re.findall(r"(?<![.!?…:«“])\s(?:[dlnsjDLNSJ]’|[dlnsjDLNSJ]'|qu’)?([A-ZÀ-Þ][\w-]+)", text)
+
+
 def names(text):
-    """The names inside the sentences of a text: what starts with a capital there."""
-    inside = re.findall(r"(?<![.!?…:«“])\s(?:[dlnsjDLNSJ]’|[dlnsjDLNSJ]'|qu’)?([A-ZÀ-Þ][\w-]+)", text)
-    return set(inside) - {"État", "États", "Etat", "Etats", "State", "States", "Dieu", "God"}
+    """The names inside the sentences of a text, words that often have a capital aside."""
+    return set(inside(text)) - {"État", "États", "Etat", "Etats", "State", "States", "Dieu", "God"}
+
+
+def named(text):
+    """The first letters of the names in a text, so that Italy is found in Italian."""
+    return {plain(w)[:4] for w in inside(text) if len(w) >= 4}
 
 
 def cites(text):
@@ -1823,6 +1845,11 @@ def check(elenchi, agent, exchange, debate):
     if not found:
         say("   (rien à vérifier)")
     return after
+
+
+def amounts(text):
+    """The figures of a text without its years: two events can share one."""
+    return {f for f in figures(text) if not re.fullmatch(r"(1[5-9]|20)\d\d", f)}
 
 
 def figures(text):

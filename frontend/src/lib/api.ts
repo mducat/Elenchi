@@ -5,7 +5,7 @@ import type {
 	ArgumentHint,
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
-	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
@@ -208,6 +208,15 @@ export const api = {
 	runComparison: (id: string) => request<void>('POST', `/comparisons/${id}/run`),
 	/** Without `same`, what the agent found counts again. */
 	judgeMatch: (id: string, number: number, same?: boolean) => request<void>('PUT', `/comparisons/${id}/matches/${number}`, { same }),
+	/** What agents recommend to get out of a debate that they had, and the search in progress. */
+	resolution: (id: string) => request<ResolutionView>('GET', `/debates/${id}/resolutions`),
+	/** The secret is given this once. `defend`: the side that the reader speaks for. */
+	startResolution: (id: string, b: { model: string; defend?: string }) => request<{ id: string; secret: string }>('POST', `/debates/${id}/resolutions`, b, false),
+	runResolution: (id: string, resolution: string) => request<void>('POST', `/debates/${id}/resolutions/${resolution}/run`),
+	stopResolution: (id: string, resolution: string) => request<void>('POST', `/debates/${id}/resolutions/${resolution}/stop`),
+	/** With nothing in `content`, the turn is passed. */
+	endResolutionTurn: (id: string, resolution: string, b: { number: number; content: ResolutionContent }) => request<void>('POST', `/debates/${id}/resolutions/${resolution}/turn`, b),
+	leaveResolution: (id: string, resolution: string) => request<void>('DELETE', `/debates/${id}/resolutions/${resolution}/seat`),
 	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),
 	reviewDeduction: (id: string, b: { key: string; accept: boolean; text?: string }) =>
 		request<{ statement_id?: string; inference_id?: string }>('POST', `/debates/${id}/deductions/review`, b),

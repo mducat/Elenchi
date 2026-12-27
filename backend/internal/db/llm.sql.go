@@ -267,11 +267,11 @@ func (q *Queries) ListLLMDebates(ctx context.Context, arg ListLLMDebatesParams) 
 
 const listLLMKeys = `-- name: ListLLMKeys :many
 SELECT id, user_id, model, key_hash, created_at, last_used_at, revoked_at FROM llm_key k WHERE user_id = $1 AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM llm_exchange x WHERE x.key_id = k.id)
-  AND NOT EXISTS (SELECT 1 FROM debate_comparison c WHERE c.key_id = k.id)
+  AND NOT EXISTS (SELECT 1 FROM debate_comparison c WHERE c.key_id = k.id) AND NOT EXISTS (SELECT 1 FROM debate_resolution r WHERE r.key_id = k.id)
 ORDER BY created_at
 `
 
-// Without those made for an exchange or a comparison, which are of no use outside it.
+// Without those made for an exchange, a comparison or a resolution, which are of no use outside it.
 func (q *Queries) ListLLMKeys(ctx context.Context, userID uuid.UUID) ([]LlmKey, error) {
 	rows, err := q.db.Query(ctx, listLLMKeys, userID)
 	if err != nil {
@@ -445,16 +445,18 @@ func (q *Queries) RevokeLLMKey(ctx context.Context, arg RevokeLLMKeyParams) (int
 const useLLMKey = `-- name: UseLLMKey :one
 UPDATE llm_key k SET last_used_at = now() FROM app_user u
 WHERE k.key_hash = $1 AND k.revoked_at IS NULL AND u.id = k.user_id
-RETURNING k.id, k.user_id, k.model, k.key_hash, k.created_at, k.last_used_at, k.revoked_at, u.id, u.handle, u.oidc_subject, u.role, u.moderation_status, u.settings, u.created_at, u.deleted_at, EXISTS (SELECT 1 FROM debate_comparison c WHERE c.key_id = k.id)::bool AS compares
+RETURNING k.id, k.user_id, k.model, k.key_hash, k.created_at, k.last_used_at, k.revoked_at, u.id, u.handle, u.oidc_subject, u.role, u.moderation_status, u.settings, u.created_at, u.deleted_at, EXISTS (SELECT 1 FROM debate_comparison c WHERE c.key_id = k.id)::bool AS compares,
+  EXISTS (SELECT 1 FROM debate_resolution r WHERE r.key_id = k.id)::bool AS resolves
 `
 
 type UseLLMKeyRow struct {
 	LlmKey   LlmKey  `json:"llm_key"`
 	AppUser  AppUser `json:"app_user"`
 	Compares bool    `json:"compares"`
+	Resolves bool    `json:"resolves"`
 }
 
-// The key and who answers for it. One made for a comparison opens nothing else.
+// The key and who answers for it. One made for a comparison or a resolution opens little else.
 func (q *Queries) UseLLMKey(ctx context.Context, keyHash string) (UseLLMKeyRow, error) {
 	row := q.db.QueryRow(ctx, useLLMKey, keyHash)
 	var i UseLLMKeyRow
@@ -475,6 +477,7 @@ func (q *Queries) UseLLMKey(ctx context.Context, keyHash string) (UseLLMKeyRow, 
 		&i.AppUser.CreatedAt,
 		&i.AppUser.DeletedAt,
 		&i.Compares,
+		&i.Resolves,
 	)
 	return i, err
 }

@@ -75,6 +75,10 @@ func (s *Server) authenticateLLM(w http.ResponseWriter, r *http.Request, next ht
 		mapError(s.Log, w, r, err)
 		return
 	}
+	if row.Compares && r.URL.Path != comparisonRoute {
+		mapError(s.Log, w, r, errForbidden("comparison_key", "this key was made to compare two debates, and opens "+comparisonRoute+" only"))
+		return
+	}
 	next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), llmCtx, row.LlmKey)))
 }
 

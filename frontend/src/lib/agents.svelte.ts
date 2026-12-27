@@ -10,7 +10,7 @@ export function agentCommand(name: string, key: string) {
 	return `python scripts/agents.py --url ${location.origin}${model ? ` --model ${model}` : ''} --key ${key}`;
 }
 
-/** The commands given since the page was opened, by exchange: another tab of the debate does not lose them. */
+/** The commands given since the page was opened, by exchange or comparison: another tab of the debate does not lose them. */
 export const commands = $state<Record<string, string>>({});
 
 /** The connectors of the reader, once they are known. */
@@ -37,16 +37,18 @@ export function watchConnectors() {
 	return () => clearInterval(timer);
 }
 
-/** Runs an exchange that was just made on the open connector, or else leaves the command that does. */
-export async function launch(x: Exchange, secret: string) {
+/** Runs what was just made on the open connector, or else leaves the command that does, under its id. */
+async function launchOn(id: string, model: string, secret: string, run: () => Promise<void>) {
 	let failed: unknown;
 	if (openConnector()) {
 		try {
-			return await api.runExchange(x.debate_id, x.id);
+			return await run();
 		} catch (e) {
 			failed = e; // it was closed a moment ago
 		}
 	}
-	commands[x.id] = agentCommand(x.model, secret);
+	commands[id] = agentCommand(model, secret);
 	if (failed) console.warn(errorMessage(failed));
 }
+export const launch = (x: Exchange, secret: string) => launchOn(x.id, x.model, secret, () => api.runExchange(x.debate_id, x.id));
+export const launchComparison = (id: string, model: string, secret: string) => launchOn(id, model, secret, () => api.runComparison(id));

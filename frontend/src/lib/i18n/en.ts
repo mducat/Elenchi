@@ -461,6 +461,7 @@ export const en = {
 	'stmt.link': 'link',
 	'stmt.level': 'level {n} (triage aid)',
 	'stmt.group': 'group {g}',
+	'stmt.onlyGroup': 'seen only in the group {g}',
 	'stmt.at': 'at:',
 	'stmt.noSource': 'No source yet. A good source lets others find the passage: a link, a page, a table.',
 	'stmt.attach': 'Attach a source',

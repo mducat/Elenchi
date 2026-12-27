@@ -459,6 +459,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'stmt.link': 'lien',
 	'stmt.level': 'niveau {n} (aide au tri)',
 	'stmt.group': 'groupe {g}',
+	'stmt.onlyGroup': 'visible seulement dans le groupe {g}',
 	'stmt.at': 'emplacement :',
 	'stmt.noSource': 'Aucune source pour l’instant. Une bonne source permet de retrouver le passage : un lien, une page, un tableau.',
 	'stmt.attach': 'Joindre une source',

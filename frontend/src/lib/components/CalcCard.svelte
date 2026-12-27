@@ -1,0 +1,33 @@
+<script lang="ts">
+	// On the page of a debate that has a calculation: what each of its versions comes to, and the way there.
+	import { apply, Run } from '$lib/calc';
+	import { amount } from '$lib/calcView';
+	import { t } from '$lib/i18n.svelte';
+	import type { CalcChange, CalcModel, DebateCalculation } from '$lib/types';
+
+	let { debateId, calculation }: { debateId: string; calculation: DebateCalculation & { shared: CalcModel } } = $props();
+	const outcome = $derived(calculation.shared.outcome);
+	const result = (changes: CalcChange[]) => {
+		try {
+			return amount(Run.of(apply(calculation.shared, changes)).result, outcome.unit);
+		} catch {
+			return '?';
+		}
+	};
+	const rows = $derived([{ id: '', name: t('calc.sharedName'), changes: [] as CalcChange[] }, ...calculation.versions]);
+</script>
+
+<section class="card">
+	<h2>{t('calc.title')}</h2>
+	<p>{outcome.name}. {t('calc.resultIn', { y: outcome.year })}{t('support.colon')}</p>
+	<ul>{#each rows as r (r.id)}<li><a href={`/debates/${debateId}/calculation${r.id && `?version=${r.id}`}`}>{r.name}</a> <b>{result(r.changes)}</b></li>{/each}</ul>
+	<a class="btn" href={`/debates/${debateId}/calculation`}>{t('calc.open')}</a>
+</section>
+
+<style>
+	p { max-width: 46rem; margin-bottom: 8px; }
+	ul { list-style: none; max-width: 30rem; margin: 0 0 14px; padding: 0; }
+	li { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--rule); }
+	li a { min-width: 0; overflow-wrap: anywhere; }
+	b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+</style>

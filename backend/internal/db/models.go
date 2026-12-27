@@ -1196,6 +1196,53 @@ type AppUser struct {
 	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type Calculation struct {
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Content   json.RawMessage    `json:"content"`
+	First     json.RawMessage    `json:"first"`
+	AuthorID  uuid.UUID          `json:"author_id"`
+	Model     pgtype.Text        `json:"model"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type CalculationCritique struct {
+	ID           uuid.UUID          `json:"id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	VersionID    uuid.NullUUID      `json:"version_id"`
+	Kind         string             `json:"kind"`
+	Target       pgtype.Text        `json:"target"`
+	Text         string             `json:"text"`
+	Changes      json.RawMessage    `json:"changes"`
+	Was          pgtype.Float8      `json:"was"`
+	Would        pgtype.Float8      `json:"would"`
+	Url          pgtype.Text        `json:"url"`
+	Quote        pgtype.Text        `json:"quote"`
+	Speaker      pgtype.Text        `json:"speaker"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Verdict      pgtype.Text        `json:"verdict"`
+	Reply        pgtype.Text        `json:"reply"`
+	ReplyChanges json.RawMessage    `json:"reply_changes"`
+	RepliedBy    uuid.NullUUID      `json:"replied_by"`
+	ReplyModel   pgtype.Text        `json:"reply_model"`
+	RepliedAt    pgtype.Timestamptz `json:"replied_at"`
+}
+
+type CalculationVersion struct {
+	ID           uuid.UUID          `json:"id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	Name         string             `json:"name"`
+	Answer       string             `json:"answer"`
+	Reading      pgtype.Text        `json:"reading"`
+	LeftOut      json.RawMessage    `json:"left_out"`
+	Changes      json.RawMessage    `json:"changes"`
+	FirstChanges json.RawMessage    `json:"first_changes"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type ClaimLink struct {
 	A         uuid.UUID          `json:"a"`
 	B         uuid.UUID          `json:"b"`

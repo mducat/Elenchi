@@ -633,3 +633,34 @@ export interface IdeaPage extends IdeaRef {
 	agreed: { claim: IdeaClaim; debates: UUID[]; by: { debate_id: UUID; camp?: string; role?: IdeaClaim['role'] }[] }[];
 	can_define: boolean; can_close: boolean;
 }
+
+/** The calculation that a debate argues about (lib/calc.ts). */
+export type CalcKind = 'decision' | 'sourced' | 'estimated' | 'assumed';
+export interface CalcValue { id: string; name: string; unit: string; kind: CalcKind; value: number; low?: number; high?: number; url?: string; quote?: string; note?: string }
+export interface CalcLine { id: string; name: string; unit: string; formula: string; note?: string }
+/** `start` and `change` are formulas. */
+export interface CalcStock { id: string; name: string; unit: string; start: string; change: string; note?: string }
+export interface CalcModel {
+	years: [number, number];
+	outcome: { id: string; name: string; unit: string; year: number; goal: number; goal_direction: 'at_least' | 'at_most'; why?: string };
+	values: CalcValue[]; lines: CalcLine[]; stocks: CalcStock[]; left_out: string[];
+}
+export interface CalcChange extends Partial<Omit<CalcValue, 'id'>> {
+	op: 'set' | 'add' | 'remove'; part?: 'value' | 'line' | 'stock'; id: string; why?: string; formula?: string; start?: string; change?: string;
+}
+export interface CalcVersion {
+	id: UUID; name: string; answer: string; reading?: string; left_out: string[]; changes: CalcChange[]; /** Before any critique. */ first_changes: CalcChange[];
+	author?: string; model?: string; created_at: string; can_delete: boolean; can_reply: boolean;
+}
+export type CalcVerdict = 'ACCEPT' | 'PARTLY' | 'REFUSE';
+export interface CalcCritique {
+	id: UUID; /** What all share, without it. */ version_id?: UUID; kind: 'VALUE' | 'OMISSION' | 'CALCULATION'; target?: string; text: string; changes: CalcChange[];
+	/** The outcome when it was written, without its changes and with them. */ was?: number; would?: number; url?: string; quote?: string;
+	/** The camp that speaks. */ speaker?: string; author?: string; model?: string; created_at: string; can_delete: boolean; can_reply: boolean;
+	reply?: { verdict: CalcVerdict; text?: string; changes: CalcChange[]; author?: string; model?: string; created_at: string };
+}
+export interface DebateCalculation {
+	shared?: CalcModel; first?: CalcModel; author?: string; model?: string; created_at?: string;
+	can_write: boolean; can_add: boolean; can_criticize: boolean; can_delete: boolean; versions: CalcVersion[]; critiques: CalcCritique[];
+}
+export interface NewCalcCritique { version_id?: UUID; kind: CalcCritique['kind']; target?: string; text: string; changes?: CalcChange[]; url?: string }

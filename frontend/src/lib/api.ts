@@ -6,7 +6,7 @@ import type {
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
-	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebateSupport, NotificationList, ModerationReportView, ModerationAction,
+	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebateSupport, DebateCalculation, CalcModel, CalcChange, CalcVerdict, NewCalcCritique, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
 } from './types';
@@ -91,6 +91,17 @@ export const api = {
 	/** What each answer rests on, supposing some claims refuted. */
 	support: (debateId: string, refuted: string[] = []) =>
 		request<DebateSupport>('GET', `/debates/${debateId}/support${refuted.length ? `?${refuted.map((x) => `refuted=${x}`).join('&')}` : ''}`),
+	/** The calculation that the debate argues about, its versions and what was said of them. Every change gives it again. */
+	calculation: (debateId: string) => request<DebateCalculation>('GET', `/debates/${debateId}/calculation`),
+	setCalculation: (debateId: string, model: CalcModel) => request<DebateCalculation>('POST', `/debates/${debateId}/calculation`, model),
+	removeCalculation: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/calculation`),
+	addCalcVersion: (debateId: string, b: { name: string; answer: string; changes: CalcChange[] }) =>
+		request<DebateCalculation>('POST', `/debates/${debateId}/calculation/versions`, b),
+	removeCalcVersion: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/calculation/versions/${id}`),
+	criticizeCalc: (debateId: string, b: NewCalcCritique) => request<DebateCalculation>('POST', `/debates/${debateId}/calculation/critiques`, b),
+	removeCalcCritique: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/calculation/critiques/${id}`),
+	replyToCalcCritique: (debateId: string, id: string, b: { verdict: CalcVerdict; text: string; changes: CalcChange[] }) =>
+		request<DebateCalculation>('POST', `/debates/${debateId}/calculation/critiques/${id}/reply`, b),
 	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
 	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),
 	/** Published as an argument or an objection that someone else reviews. */

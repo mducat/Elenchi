@@ -2,16 +2,24 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	api "elenchi/internal/apigen"
+	"elenchi/internal/argumentation"
 	"elenchi/internal/db"
 	"elenchi/internal/pg"
 	"elenchi/internal/pipeline"
+	"elenchi/internal/recheck"
+	"elenchi/internal/snapshot"
 	"elenchi/internal/store"
 )
 
@@ -19,26 +27,34 @@ import (
 // whether they still give the same figures (internal/recheck), and a person can write down what they found. This is said beside
 // a debate, even a concluded one, and changes nothing in it.
 
-// watched is a page that a debate rests on. What to look for in it can be other words than those shown.
-type watched struct {
-	api.PageWatch
-	debate  uuid.UUID // whose fact it is: the larger debate, for what a sub-question starts from
-	measure string
-}
-
-// watchedPages lists those of a debate: the facts that it starts from, then the checks made on the way.
-func watchedPages(ctx context.Context, q *db.Queries, d db.Debate) ([]watched, error) {
-	out := []watched{}
+// watchedPages lists the pages that a debate rests on: those of the facts that it starts from, then of the checks made on the
+// way. pipeline.WatchFacts keeps the same ones.
+func watchedPages(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot) ([]api.PageWatch, error) {
+	out := []api.PageWatch{}
 	facts, _, err := situationOf(ctx, q, d)
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range facts {
-		out = append(out, watched{api.PageWatch{Id: f.Id, Kind: api.STARTINGFACT, Text: f.Text, Url: f.Url, Source: &f.Source}, situated(d), f.Text})
+	now := time.Now()
+	add := func(w api.PageWatch, words string, since time.Time) {
+		if day, why := recheck.Due(words, since); !day.IsZero() {
+			w.Due = &api.FactDue{On: openapi_types.Date{Time: day}, Why: why, Past: !day.After(now)}
+		}
+		w.Readings, w.Claims, w.Sentences, w.Rulings = []api.PageReading{}, []api.FactUse{}, []string{}, []api.FactRuling{}
+		out = append(out, w)
 	}
-	snap, err := store.LoadSnapshot(ctx, q, d.ID)
-	if err != nil {
-		return nil, err
+	if len(facts) > 0 {
+		was, err := q.GetSituation(ctx, situated(d))
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range facts {
+			words := f.Text
+			if f.Caveat != nil {
+				words += " " + *f.Caveat
+			}
+			add(api.PageWatch{Id: f.Id, Kind: api.STARTINGFACT, Text: f.Text, Url: f.Url, Source: &f.Source}, words, was.CreatedAt.Time)
+		}
 	}
 	byExchange, _, err := checksOf(ctx, q, d.ID, snap)
 	if err != nil {
@@ -56,10 +72,116 @@ func watchedPages(ctx context.Context, q *db.Queries, d db.Debate) ([]watched, e
 	})
 	for _, c := range checks {
 		if c.Url != nil { // what the page said is in the finding, which can differ from the fact
-			out = append(out, watched{api.PageWatch{Id: c.Id, Kind: api.CHECK, Text: c.Fact, Url: *c.Url, Source: c.Source}, d.ID, c.Finding})
+			add(api.PageWatch{Id: c.Id, Kind: api.CHECK, Text: c.Fact, Found: &c.Finding, Url: *c.Url, Source: c.Source}, c.Finding+" "+c.Fact, c.CreatedAt)
+			out[len(out)-1].Claims = append(out[len(out)-1].Claims, api.FactUse{Id: c.Claim.Id, Text: c.Claim.Text, Why: api.CHECKED})
 		}
 	}
 	return out, nil
+}
+
+// setUses finds what rests on each fact. The figures of a fact point at the claims and at the sentences of the conclusion that
+// give them too; the agent that wrote a claim, or a person, can say otherwise.
+func setUses(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, pages []api.PageWatch) error {
+	uses, err := q.ListFactUses(ctx, d.ID)
+	if err != nil {
+		return err
+	}
+	said, err := endedOn(ctx, q, d)
+	if err != nil {
+		return err
+	}
+	type claim struct {
+		id, canonical uuid.UUID
+		text          string
+		figures       []string
+	}
+	var claims []claim
+	find := argumentation.Finder(snap)
+	for _, st := range snap.Statements {
+		if find(st.ID) == st.ID && st.Text != hiddenText(ctx) { // not one that says the same as another
+			claims = append(claims, claim{uuid.MustParse(st.ID), uuid.MustParse(st.CanonicalID), st.Text, recheck.Figures(st.Text)})
+		}
+	}
+	for i := range pages {
+		p := &pages[i]
+		words := p.Text
+		if p.Found != nil {
+			words += " " + *p.Found
+		}
+		figures := recheck.Figures(words)
+		for _, c := range claims {
+			at := slices.IndexFunc(p.Claims, func(u api.FactUse) bool { return u.Id == c.id })
+			if at < 0 && len(recheck.Shared(figures, c.figures)) > 0 {
+				at = len(p.Claims)
+				p.Claims = append(p.Claims, api.FactUse{Id: c.id, Text: c.text, Why: api.FIGURES})
+			}
+			for _, u := range uses {
+				if u.WatchID != p.Id || u.StatementID != c.canonical {
+					continue
+				}
+				why := api.AGENT
+				if u.ByID.Valid {
+					why = api.PERSON
+				}
+				switch {
+				case !u.Used && at >= 0:
+					p.Claims = slices.Delete(p.Claims, at, at+1)
+				case u.Used && at >= 0:
+					p.Claims[at].Why = why
+				case u.Used:
+					p.Claims = append(p.Claims, api.FactUse{Id: c.id, Text: c.text, Why: why})
+				}
+			}
+		}
+		for _, s := range said {
+			if len(recheck.Shared(figures, recheck.Figures(s))) > 0 {
+				p.Sentences = append(p.Sentences, s)
+			}
+		}
+	}
+	return nil
+}
+
+// endedOn gives the sentences that the agents ended on: the way out that they recommend last, or else what the moderator
+// made of the last exchange.
+func endedOn(ctx context.Context, q *db.Queries, d db.Debate) ([]string, error) {
+	steps, err := q.ListResolutionSteps(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	var last *db.ResolutionStep
+	for i, s := range steps {
+		if s.Kind == "CONCLUSION" && len(s.Content) > 0 && (last == nil || s.CreatedAt.Time.After(last.CreatedAt.Time)) {
+			last = &steps[i]
+		}
+	}
+	var out []string
+	if last != nil {
+		var c api.ResolutionContent
+		if err := json.Unmarshal(last.Content, &c); err != nil {
+			return nil, err
+		}
+		if c.Conclusion != nil {
+			for _, text := range append([]string{c.Conclusion.Text, c.Conclusion.Because}, c.Conclusion.Changes...) {
+				out = append(out, recheck.Sentences(text)...)
+			}
+		}
+	}
+	turns, err := q.ListDebateTurns(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	exchanges, err := q.ListExchanges(ctx, d.ID)
+	if err != nil || len(exchanges) == 0 || !exchanges[0].LlmExchange.EndedAt.Valid {
+		return out, err
+	}
+	note := ""
+	for _, t := range turns {
+		if t.ExchangeID == exchanges[0].LlmExchange.ID && t.Role == string(api.RoleModerator) {
+			note = t.Note.String
+		}
+	}
+	return append(out, recheck.Sentences(note)...), nil
 }
 
 // mayRecheck tells whether the caller looks after a debate: they run it or started an exchange in it. Unlike most of what
@@ -81,8 +203,24 @@ func mayRecheck(ctx context.Context, q *db.Queries, d db.Debate) (bool, error) {
 
 func (s *Server) pageWatches(ctx context.Context, q *db.Queries, d db.Debate) (api.PageWatches, error) {
 	out := api.PageWatches{Facts: []api.PageWatch{}}
-	pages, err := watchedPages(ctx, q, d)
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
 	if err != nil {
+		return out, err
+	}
+	pages, err := watchedPages(ctx, q, d, snap)
+	if err != nil {
+		return out, err
+	}
+	if err := setUses(ctx, q, d, snap, pages); err != nil {
+		return out, err
+	}
+	rulings, err := q.ListFactRulings(ctx, d.ID)
+	if err != nil {
+		return out, err
+	}
+	if plan, err := q.GetPagePlan(ctx, d.ID); err == nil {
+		out.FollowedBy = &plan.Handle
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return out, err
 	}
 	ids := make([]uuid.UUID, len(pages))
@@ -99,7 +237,6 @@ func (s *Server) pageWatches(ctx context.Context, q *db.Queries, d db.Debate) (a
 	}
 	for _, p := range pages {
 		p.Reading = slices.ContainsFunc(known, func(w db.ListPageWatchesRow) bool { return w.ID == p.Id && w.Reading })
-		p.Readings = []api.PageReading{}
 		for _, row := range readings {
 			r := row.PageReading
 			if r.WatchID != p.Id {
@@ -116,11 +253,58 @@ func (s *Server) pageWatches(ctx context.Context, q *db.Queries, d db.Debate) (a
 			}
 			p.Readings = append(p.Readings, v)
 		}
-		out.Facts = append(out.Facts, p.PageWatch)
+		p.Change = changeIn(p.Readings)
+		for _, r := range rulings {
+			if r.FactRuling.WatchID == p.Id {
+				v := api.FactRuling{Id: r.FactRuling.ID, Holds: r.FactRuling.Holds, Note: pg.StrPtr(r.FactRuling.Note), At: ts(r.FactRuling.CreatedAt)}
+				if !r.AuthorDeletedAt.Valid {
+					v.By = &r.Handle
+				}
+				p.Rulings = append(p.Rulings, v)
+			}
+		}
+		p.ToReview = p.Change != nil && (len(p.Rulings) == 0 || p.Rulings[0].At.Before(p.Change.ReadAt))
+		out.Facts = append(out.Facts, p)
 	}
 	out.MayFind, err = mayRecheck(ctx, q, d)
 	out.MayRead = out.MayFind && s.Pages != nil && d.Visibility == "PUBLIC" && len(pages) > 0
 	return out, err
+}
+
+// changeIn finds what is new about a fact among its readings, the latest first. What a person found stays until they find
+// something else. What the server found is dated from the first time that it found it, so that a decision still stands after the
+// next reading says the same.
+func changeIn(readings []api.PageReading) *api.PageReading {
+	var person, server *api.PageReading
+	still := true
+	for i := range readings {
+		r := &readings[i]
+		switch {
+		case r.ByPerson:
+			if person == nil {
+				person = r
+			}
+		case still && pipeline.Changed(string(r.Outcome), troubleOf(r)) && (server == nil || server.Outcome == r.Outcome):
+			server = r
+		case r.Trouble != nil && troubleOf(r) != string(recheck.Gone): // the site did not answer that day: says nothing
+		default:
+			still = false
+		}
+	}
+	if person != nil && (server == nil || person.ReadAt.After(server.ReadAt)) {
+		if person.Outcome == api.PageReadingOutcomeSAME {
+			return nil
+		}
+		return person
+	}
+	return server
+}
+
+func troubleOf(r *api.PageReading) string {
+	if r.Trouble == nil {
+		return ""
+	}
+	return string(*r.Trouble)
 }
 
 func (s *Server) ListPageWatches(ctx context.Context, req api.ListPageWatchesRequestObject) (api.ListPageWatchesResponseObject, error) {
@@ -149,8 +333,22 @@ func (s *Server) lookedAfter(ctx context.Context, id uuid.UUID) (db.Debate, erro
 	return d, nil
 }
 
-func keepWatch(ctx context.Context, q *db.Queries, p watched) error {
-	return q.WatchPage(ctx, db.WatchPageParams{ID: p.Id, DebateID: p.debate, Kind: string(p.Kind), Measure: p.measure, Url: p.Url})
+// keepWatches keeps every page that a debate rests on, those of the larger debate included.
+func keepWatches(ctx context.Context, q *db.Queries, d db.Debate) error {
+	if _, err := pipeline.WatchFacts(ctx, q, d.ID); err != nil || !d.ParentID.Valid {
+		return err
+	}
+	_, err := pipeline.WatchFacts(ctx, q, d.ParentID.UUID)
+	return err
+}
+
+func errPagesOff() error {
+	return &apiError{http.StatusServiceUnavailable, "pages_off", "this server opens no page"}
+}
+
+// errPrivatePages is for a private debate: the sites would learn what the group talks about.
+func errPrivatePages() error {
+	return errConflict("private_debate", "the pages that a private debate cites are not opened by the server")
 }
 
 func (s *Server) ReadPagesAgain(ctx context.Context, req api.ReadPagesAgainRequestObject) (api.ReadPagesAgainResponseObject, error) {
@@ -163,25 +361,25 @@ func (s *Server) ReadPagesAgain(ctx context.Context, req api.ReadPagesAgainReque
 		return nil, err
 	}
 	if s.Pages == nil {
-		return nil, &apiError{http.StatusServiceUnavailable, "pages_off", "this server opens no page"}
+		return nil, errPagesOff()
 	}
-	if d.Visibility != "PUBLIC" { // the sites would learn what the group talks about
-		return nil, errConflict("private_debate", "the pages that a private debate cites are not opened by the server")
+	if d.Visibility != "PUBLIC" {
+		return nil, errPrivatePages()
 	}
 	var out api.PageWatches
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		pages, err := watchedPages(ctx, q, d)
+		before, err := s.pageWatches(ctx, q, d)
 		if err != nil {
 			return err
 		}
-		if len(pages) == 0 {
+		if len(before.Facts) == 0 {
 			return errConflict("no_page", "this debate cites no page found online")
 		}
+		if err := keepWatches(ctx, q, d); err != nil {
+			return err
+		}
 		asked := false
-		for _, p := range pages {
-			if err := keepWatch(ctx, q, p); err != nil {
-				return err
-			}
+		for _, p := range before.Facts {
 			ok, err := pipeline.AskReading(ctx, q, p.Id, pg.UUID(u.ID))
 			if err != nil {
 				return err
@@ -216,21 +414,111 @@ func (s *Server) AddPageReading(ctx context.Context, req api.AddPageReadingReque
 	if !pageURL(req.Body.Url) {
 		return nil, errBadRequest("not_a_page", "give the address of a public page")
 	}
-	var out api.PageWatches
+	out, err := s.aboutFact(ctx, d, req.WatchId, func(q *db.Queries) error {
+		// Where the fact is now is looked at too, once its first page is gone.
+		if err := q.SetSparePage(ctx, db.SetSparePageParams{ID: req.WatchId, SpareUrl: pg.Text(req.Body.Url)}); err != nil {
+			return err
+		}
+		return q.AddPageReading(ctx, db.AddPageReadingParams{ID: uuid.New(), WatchID: req.WatchId, Outcome: string(req.Body.Outcome), Figures: []string{}, Missing: []string{},
+			Value: pg.TextPtr(req.Body.Value), Finding: pg.Text(finding), Url: req.Body.Url, SourceTitle: pg.TextPtr(req.Body.Source), ByID: pg.UUID(u.ID), ByPerson: true})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.AddPageReading201JSONResponse(out), nil
+}
+
+// aboutFact writes something about a fact of a debate, and gives all of them after it.
+func (s *Server) aboutFact(ctx context.Context, d db.Debate, fact uuid.UUID, write func(*db.Queries) error) (out api.PageWatches, err error) {
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
-		pages, err := watchedPages(ctx, q, d)
+		before, err := s.pageWatches(ctx, q, d)
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(pages, func(p watched) bool { return p.Id == req.WatchId })
-		if i < 0 {
+		if !slices.ContainsFunc(before.Facts, func(p api.PageWatch) bool { return p.Id == fact }) {
 			return errNotFound("fact")
 		}
-		if err := keepWatch(ctx, q, pages[i]); err != nil {
+		if err := keepWatches(ctx, q, d); err != nil {
 			return err
 		}
-		if err := q.AddPageReading(ctx, db.AddPageReadingParams{ID: uuid.New(), WatchID: req.WatchId, Outcome: string(req.Body.Outcome), Figures: []string{}, Missing: []string{},
-			Value: pg.TextPtr(req.Body.Value), Finding: pg.Text(finding), Url: req.Body.Url, SourceTitle: pg.TextPtr(req.Body.Source), ByID: pg.UUID(u.ID), ByPerson: true}); err != nil {
+		if err := write(q); err != nil {
+			return err
+		}
+		out, err = s.pageWatches(ctx, q, d)
+		return err
+	})
+	return out, err
+}
+
+func (s *Server) SetFactUse(ctx context.Context, req api.SetFactUseRequestObject) (api.SetFactUseResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.lookedAfter(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.aboutFact(ctx, d, req.WatchId, func(q *db.Queries) error {
+		snap, err := store.LoadSnapshot(ctx, q, d.ID)
+		if err != nil {
+			return err
+		}
+		claim, ok := snap.StatementByID()[req.StatementId.String()]
+		if !ok {
+			return errNotFound("claim")
+		}
+		return q.SetFactUse(ctx, db.SetFactUseParams{WatchID: req.WatchId, DebateID: d.ID, StatementID: uuid.MustParse(claim.CanonicalID), Used: req.Body.Used, ByID: pg.UUID(u.ID)})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.SetFactUse200JSONResponse(out), nil
+}
+
+func (s *Server) RuleOnFact(ctx context.Context, req api.RuleOnFactRequestObject) (api.RuleOnFactResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.lookedAfter(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	note := ""
+	if req.Body.Note != nil {
+		note = strings.TrimSpace(*req.Body.Note)
+	}
+	out, err := s.aboutFact(ctx, d, req.WatchId, func(q *db.Queries) error {
+		return q.AddFactRuling(ctx, db.AddFactRulingParams{ID: uuid.New(), WatchID: req.WatchId, DebateID: d.ID, Holds: req.Body.Holds, Note: pg.Text(note), ByID: u.ID})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.RuleOnFact201JSONResponse(out), nil
+}
+
+func (s *Server) FollowPages(ctx context.Context, req api.FollowPagesRequestObject) (api.FollowPagesResponseObject, error) {
+	u, err := requireUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.lookedAfter(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	var out api.PageWatches
+	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		if !req.Body.Monthly {
+			err = q.UnplanPages(ctx, d.ID)
+		} else if s.Pages == nil {
+			return errPagesOff()
+		} else if d.Visibility != "PUBLIC" {
+			return errPrivatePages()
+		} else if err = keepWatches(ctx, q, d); err == nil {
+			err = q.PlanPages(ctx, db.PlanPagesParams{DebateID: d.ID, ByID: u.ID})
+		}
+		if err != nil {
 			return err
 		}
 		out, err = s.pageWatches(ctx, q, d)
@@ -239,5 +527,5 @@ func (s *Server) AddPageReading(ctx context.Context, req api.AddPageReadingReque
 	if err != nil {
 		return nil, err
 	}
-	return api.AddPageReading201JSONResponse(out), nil
+	return api.FollowPages200JSONResponse(out), nil
 }

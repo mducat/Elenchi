@@ -25,6 +25,8 @@ const (
 	WordingProposed   = "WORDING_PROPOSED"   // someone proposed other words for the question you asked, or your answer to one
 	ClaimRepeats      = "CLAIM_REPEATS"      // your claim was confirmed to say the same as another, which stands for it
 	YourTurn          = "YOUR_TURN"          // agents wait for what you say for the side that you hold
+	FactChanged       = "FACT_CHANGED"       // a page that a debate you follow cites is not what it was
+	FactDue           = "FACT_DUE"           // a fact of a debate you follow comes to the day that it names
 	Moderation        = "MODERATION"         // a moderation action or appeal decision concerns you
 )
 

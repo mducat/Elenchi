@@ -88,4 +88,4 @@ export function ago(iso: string): string {
 	return new Date(iso).toLocaleDateString(i18n.locale);
 }
 /** "24 December 2026", "24 décembre 2026". */
-export const day = (iso: string) => new Date(iso).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'long', year: 'numeric' });
+export const day = (iso: string) => new Date(iso).toLocaleDateString(i18n.locale, { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 (?=\D)/, i18n.locale === 'fr' ? '1er ' : '1 ');

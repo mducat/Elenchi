@@ -46,6 +46,9 @@ func (p *PageReader) Handle(ctx context.Context, job db.Job) (any, error) {
 	}
 	text := func(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 	err = p.Store.InTx(ctx, func(q *db.Queries) error {
+		if err := tellChange(ctx, q, w, r); err != nil {
+			return err
+		}
 		if err := q.AddPageReading(ctx, db.AddPageReadingParams{ID: uuid.New(), WatchID: w.ID, Outcome: string(r.Outcome), Trouble: text(string(r.Trouble)),
 			Figures: append([]string{}, r.Figures...), Missing: append([]string{}, r.Missing...), Passage: text(r.Passage), Url: r.URL}); err != nil {
 			return err

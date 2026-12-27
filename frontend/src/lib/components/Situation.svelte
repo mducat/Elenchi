@@ -37,6 +37,7 @@
 	<div>
 		<h2 id="start-h">{t('start.title')}</h2>
 		<p class="muted">{facts.length ? t('start.hint') : t('start.none')}{#if larger}{' '}{t('start.larger')}{/if}</p>
+		{#if facts.length}<p><a href={`/debates/${debateId}/facts`}>{t('watch.ask')}</a></p>{/if}
 	</div>
 	{#if facts.length || missing.length}
 		<details>

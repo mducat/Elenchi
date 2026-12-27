@@ -26,6 +26,7 @@
 	import Exchange from '$lib/components/Exchange.svelte';
 	import Resolution from '$lib/components/Resolution.svelte';
 	import CompareWith from '$lib/components/CompareWith.svelte';
+	import FactNews from '$lib/components/FactNews.svelte';
 	import FactChecks from '$lib/components/FactChecks.svelte';
 	import Situation from '$lib/components/Situation.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
@@ -321,6 +322,7 @@
 		{/if}
 		{#if closed === 'models'}<p class="notice closed">{t(exchanges.some((x) => x.seats.length || x.turns.some((n) => n.person)) ? 'participants.closedBut' : 'participants.closed')}</p>{/if}
 		{#if tab === 'overview'}
+			{#if exchanges.some((x) => x.situation.length || x.checks.length)}<FactNews debateId={id} {version} />{/if}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />

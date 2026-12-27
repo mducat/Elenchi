@@ -22,6 +22,7 @@
 	import EvaluationPanel from '$lib/components/EvaluationPanel.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import Exchange from '$lib/components/Exchange.svelte';
+	import CompareWith from '$lib/components/CompareWith.svelte';
 	import FactChecks from '$lib/components/FactChecks.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
 	import SubQuestions from '$lib/components/SubQuestions.svelte';
@@ -301,7 +302,8 @@
 				{#key id}<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} sub={!!debate.parent} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
-					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}{/key}
+					{:else if subs}<SubQuestions debateId={id} {subs} latest={exchanges[0]} onchange={refresh} />{/if}
+					{#if exchanges[0]?.ended_at && exchanges[0].end_reason !== 'STOPPED'}<CompareWith debateId={id} />{/if}{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}

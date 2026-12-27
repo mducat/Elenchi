@@ -9,7 +9,8 @@ nothing is spent, between two turns. An agent gets an outline of the debate with
 answer, and reads the branches it chooses with two tools that this script serves to it (`--read`, over
 MCP). It has no others. Before some turns, one more agent that takes no side looks up online the real cases that
 the others cite: it only has a search and a reader of pages, and what it finds is kept with the page that it opened. What the script shows, and what each agent received, read and answered, is kept
-in `logs/agents`, one file for each exchange. Standard library only.
+in `logs/agents`, one file for each exchange. With a key made to compare two debates,
+`compare.py` does it instead. Standard library only.
 """
 import argparse
 import json
@@ -225,12 +226,16 @@ What the larger debate said is under "Outline of the larger debate", with ids th
 again. You cannot answer there, so never give one of these ids as a target. The tool "read" gives its claims in full, with
 what was said below them, and "search" looks in both debates. {looks} calls at most."""
 OPENS = """
-One disagreement can have a short debate of its own right now, apart, with the same camps: this one waits for it, then goes on with
-what it came to. This is possible once, and it costs about as much as this whole debate so far. Do it only if several points here
-turn on one narrower question, that can be gone into by itself, and whose answer would change what the sides can still say. Not for what they are
-about to settle here, nor for a question under "Already asked". If so, put it in "opens": "question" is one open question of at most 200
-characters that stands on its own, for people who did not read this debate, and that several answers can face each other on; "why"
-says in one sentence what would change here with its answer. Otherwise "opens" is null."""
+Decide whether one narrower question deserves a short debate of its own right now, apart, with the same camps: this one waits for
+it, then goes on with what it came to. This is possible once. Whoever started this debate wants it as soon as the answer could change a lot
+here, and accepted what it costs: do not weigh the cost, nor wait until the question is worn out here. Open it when the answer of a
+camp, or two of the points disputed here, would hold, fall or have to be limited depending on it. It is often what your own note
+says that the rest hangs on. It has to be a question that can be gone into by itself, not one that a single reply would settle, nor one under "Already asked".{last}
+If so, put it in "opens": "question" is one open question of at most 200 characters that stands on its own, for people who did not
+read this debate, and that several answers can face each other on; "why" says in one sentence what would change here with its
+answer. Otherwise "opens" is null, and "not_opened" tells the readers in one sentence, without ids, why no answer would change enough."""
+LAST_CHANCE = """
+This is the last turn in which one can be opened: if you already see the question that you would propose first in your summary, it belongs here."""
 TAKEN = """
 A sub-question was debated apart meanwhile: what it came to is under "What the sub-questions came to". Use it: say what it changes for
 the claims here, take back what it weakened, and do not argue again about what it settled."""
@@ -433,7 +438,7 @@ class Log:
     def __init__(self):
         self.path, self.keys = None, []
 
-    def open(self, exchange, key):
+    def open(self, exchange, key, title=None):
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "logs", "agents")
         self.path, self.keys = os.path.join(folder, f"{exchange['created_at'][:10]}-{exchange['id'][:8]}.md"), [key]
         try:
@@ -441,7 +446,7 @@ class Log:
         except OSError as e:
             self._fails(e)
         if self.path and not os.path.exists(self.path):
-            self.write(f"# Échange du {exchange['created_at'][:10]}\n\nModèle : {exchange['model']}. {exchange['max_turns']} tours au plus. Débat {exchange['debate_id']}.")
+            self.write(title or f"# Échange du {exchange['created_at'][:10]}\n\nModèle : {exchange['model']}. {exchange['max_turns']} tours au plus. Débat {exchange['debate_id']}.")
 
     def write(self, text):
         if self.path:
@@ -487,7 +492,8 @@ class Elenchi:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             with opener.open(req, timeout=60) as r:
-                return r.status, json.load(r)
+                raw = r.read()
+                return r.status, json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
             try:
                 return e.code, json.load(e)
@@ -973,6 +979,11 @@ class Reading:
         claim = ask.get("claim", {}).get("id")
         return f"- {ask['text']}" + (f" (about {self.line(claim)})" if claim in self.claims else "")
 
+    def last_chance(self):
+        """Whether the moderator sums up the next time it speaks, at the latest: see nextTurn in Elenchi."""
+        sides = len(self.camps) if self.between else 2
+        return self.exchange["max_turns"] - (self.exchange["next"]["number"] + 2 * sides + 1) < sides + 1
+
     def limits(self):
         """How many texts the side whose turn it is keeps for what waits for it, and how many points it can open."""
         kept = min(KEPT, len(self.waiting(self.me)))
@@ -1056,8 +1067,8 @@ def told(reading, more):
             '"questions": [{"question": "<question>", "why": "<sentence>"}], ' if room else "")
         return fit(SUMMARY).format(answer=named, clearer="\n".join(fit(p).strip() for p in parts)).replace('"unanswered": [', fields + '"unanswered": [', 1)
     asks = fit(ASKS_FOR).format(to="the name of a camp" if reading.between else "\"FOR\" or \"AGAINST\"") + (ASKED_BEFORE if reading.asks else "") + (ASKS_CLOSING if reading.closing else "")
-    asks += taken + (OPENS if exchange.get("may_open") else "")
-    with_opens = lambda text: text.replace('"directions": ["<direction>", ...]', '"directions": ["<direction>", ...], "opens": {"question": "<question>", "why": "<sentence>"} or null', 1) if exchange.get("may_open") else text
+    asks += taken + (OPENS.format(last=LAST_CHANCE if reading.last_chance() else "") if exchange.get("may_open") else "")
+    with_opens = lambda text: text.replace('"directions": ["<direction>", ...]', '"directions": ["<direction>", ...], "opens": {"question": "<question>", "why": "<sentence>"} or null, "not_opened": "<sentence>" or null', 1) if exchange.get("may_open") else text
     if reading.between:
         missing = (LATE_CAMP.format(late=named_camps(reading.late)) if reading.late else "") + (UNTOUCHED if reading.issues else "") + (WORN if reading.far else "") + (MISSING_CAMP if reading.can_propose() else NO_CAMP) + (MORE_ISSUES if len(reading.issues) < ISSUES else ' "issues" is [].')
         return with_opens(fit(MODERATE).format(asks=fit(asks), explore=explore, clearer=fit(CLEARER), directions=NO_AHEAD if reading.closing or reading.left <= 0 else fit(AHEAD), missing=missing))
@@ -1394,7 +1405,7 @@ def read_json(text):
 
 class Agent:
     def __init__(self, program, model):
-        self.program, self.model = shutil.which(program), model
+        self.program, self.model, self.system = shutil.which(program), model, SYSTEM
         self.given = {}  # by each side: see Reading
         self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
         if not self.program:
@@ -1403,7 +1414,7 @@ class Agent:
     def ask(self, prompt, reading):
         """Gives a prompt to Claude, and a debate to read with tools, if any."""
         # In an empty folder, without other tools nor settings: the instructions of a project are not for it.
-        args = [self.program, "-p", "--system-prompt", SYSTEM, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+        args = [self.program, "-p", "--system-prompt", self.system, "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--no-session-persistence", "--output-format", "json"] + (["--model", self.model] if self.model else [])
         LOG.quote("Reçu", prompt)
         with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as kept:
@@ -1565,6 +1576,8 @@ def play(elenchi, agent, exchange):
             end["asks"] = asks(out.get("asks"), reading)
             if exchange.get("may_open") and (opens := questions([out.get("opens")], 1)):
                 end["opens"] = opens[0]
+            elif exchange.get("may_open") and (why := whole(out.get("not_opened"), 450)):
+                end["not_opened"] = why
         if reading.between and not turn["last"]:
             opens, room = not exchange["turns"], ISSUES - len(reading.issues)
             end["camps"], end["issues"] = camps(out.get("camps" if opens else "camp"))[:max(START, len(reading.parent["camps"]) if reading.parent else 0)], issues(out.get("issues"), room if opens else min(2, room))
@@ -1577,7 +1590,8 @@ def play(elenchi, agent, exchange):
             for i in end["issues"]:
                 say(f"   point en jeu : {i}")
         say("\n".join([f"   {end['note']}"] + [f"   → {d}" for d in end["directions"]] + [f"   demande à {a['to']} : {a['text']}" for a in end.get("asks", [])] + [f"   propose plus clair : {w['text']}" for w in end["wordings"]] + [f"   propose une sous-question : {q['question']}" for q in end.get("questions", [])]
-                      + [f"   ouvre une sous-question : {q['question']}" for q in [end.get("opens")] if q]))
+                      + [f"   ouvre une sous-question : {q['question']}" for q in [end.get("opens")] if q]
+                      + [f"   n’ouvre pas de sous-question : {why}" for why in [end.get("not_opened")] if why]))
     elif turn["phase"] == "ARGUE":
         if reading.updating:
             end["note"] = whole(out.get("note"), 1000)
@@ -1623,7 +1637,12 @@ def main():
         ap.error("il manque --key")
     try:
         elenchi, agent = Elenchi(args.url, args.key), Agent(args.claude, args.model)
-        exchange = elenchi.must("GET", "/exchange")
+        code, exchange = elenchi.call("GET", "/exchange")
+        if exchange.get("code") == "comparison_key":  # it was made to compare two debates
+            import compare
+            return compare.main(args)
+        if code >= 400:
+            raise Stop(f"Elenchi refuse : {exchange.get('message', code)}")
         LOG.open(exchange, args.key)
         if LOG.path:
             print(f"Journal : {LOG.path}")

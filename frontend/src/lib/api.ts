@@ -5,7 +5,7 @@ import type {
 	ArgumentHint,
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
-	ClaimElsewhere, LikelyRepeat, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
+	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
@@ -166,6 +166,14 @@ export const api = {
 	dismissSubQuestion: (id: string, question: string) => request<void>('POST', `/debates/${id}/subquestions/${question}/dismiss`),
 	/** The exchange goes on, with that secret, until its summary took up the sub-questions. */
 	updateSummary: (id: string, exchange: string) => request<{ exchange: Exchange; secret: string }>('POST', `/debates/${id}/exchanges/${exchange}/update`, undefined, false),
+	/** The debates that this one can be compared with, the closest questions first. */
+	comparable: (id: string) => request<ComparableDebate[]>('GET', `/debates/${id}/comparisons`),
+	comparison: (id: string, other: string) => request<ComparisonView>('GET', `/debates/${id}/comparisons/${other}`),
+	/** The secret is given this once. */
+	startComparison: (debates: string[], model: string) => request<{ id: string; secret: string }>('POST', '/comparisons', { debates, model }, false),
+	runComparison: (id: string) => request<void>('POST', `/comparisons/${id}/run`),
+	/** Without `same`, what the agent found counts again. */
+	judgeMatch: (id: string, number: number, same?: boolean) => request<void>('PUT', `/comparisons/${id}/matches/${number}`, { same }),
 	deductions: (id: string) => request<Deduction[]>('GET', `/debates/${id}/deductions`),
 	reviewDeduction: (id: string, b: { key: string; accept: boolean; text?: string }) =>
 		request<{ statement_id?: string; inference_id?: string }>('POST', `/debates/${id}/deductions/review`, b),

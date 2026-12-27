@@ -114,11 +114,19 @@ A debate can have sub-questions, each a debate of its own. The moderator propose
 three at most, `{"question", "why"}`. `may_ask` says how many still can wait, `asked` which were opened or proposed. A
 person opens them. The exchange of a sub-question has a `parent`: the larger `question`, the `camps` that come from it,
 to name again with their answer to this one, what was `granted` there, and its `summary`. It proposes none.
-When `may_open` is true, the moderator may open one by itself in that turn, with `"opens": {"question", "why"}`: the
+When `may_open` is true, the moderator may open one by itself in that turn, with `"opens": {"question", "why"}`, or say why not in `not_opened`. If it does, the
 exchange then has an `aside`, and ends no turn until this sub-question is over. `POST /exchange/aside` gives its exchange with
 a key of its own: play that one first. What it came to is under `sub_questions` afterwards.
 While `updates_after` is there and the exchange goes on, its summary, in that turn, is brought up to date with
 `sub_questions`: each side ends one turn with a `note` that says what they change for it, then the moderator sums up again.
+
+### Comparisons
+
+A key can be made to compare two debates that are over. `GET /comparison` gives both, each with its `question`, its `camps` and its
+`points`: `ANSWER`, `GRANTED`, `ISSUE` with the `stances` of the camps, or `CLAIM`. It opens nothing else. `POST /comparison` takes
+`matches`, once, and ends it. A `POINT` has one id in `first` and one in `second`, a `CASE` or a `MEASURE` has a `name` and the ids
+of the claims that speak of it, with an empty list for the debate that does not. When both have it, `relation` is `SAME`, `OPPOSITE`
+(the same point worded the other way round) or `CLOSE`, for whatever is not sure. `note` says what one has and the other does not.
 
 ## Linking a claim that is already there
 

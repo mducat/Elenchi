@@ -520,6 +520,64 @@ paths:
                   result: {type: number, format: double, description: 'What the outcome comes to with what was written, if anything was'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/watches:
+    parameters:
+      - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listPageWatches
+      tags: [llm]
+      description: |
+        The facts found online that a debate rests on, each with what its page said when it was read again. For a sub-question, the
+        facts that the larger debate started from are among them.
+      responses:
+        '200':
+          description: What can be read again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/readings:
+    post:
+      operationId: readPagesAgain
+      tags: [llm]
+      description: |
+        Has the server open again every page that a public debate rests on, for whoever runs it or started an exchange, even once it is
+        concluded. It looks for the figures of each fact and calls no language model. One read less than an hour ago is left alone:
+        409 read_lately when all were. Nothing changes in the debate.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '202':
+          description: The pages, those that will be read marked so
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/{watchId}/readings:
+    post:
+      operationId: addPageReading
+      tags: [llm]
+      description: |
+        What a person found by themselves about a fact, for whoever runs the debate or started an exchange, even once it is concluded.
+        It is kept beside the fact with its date, and changes nothing in the debate.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: watchId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PageReadingCreate'}
+      responses:
+        '201':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/situation/{factId}/contest:
     post:
       operationId: contestStartingFact
@@ -5259,6 +5317,59 @@ components:
           properties:
             kind: {$ref: '#/components/schemas/StartingFactKind'}
             caveat: {type: string, minLength: 3, maxLength: 300, description: What limits it}
+    PageWatches:
+      type: object
+      required: [facts, may_read, may_find]
+      properties:
+        facts: {type: array, items: {$ref: '#/components/schemas/PageWatch'}}
+        may_read: {type: boolean, description: The viewer can have the pages read again}
+        may_find: {type: boolean, description: The viewer can say what they found}
+    PageWatch:
+      type: object
+      required: [id, kind, text, url, reading, readings]
+      properties:
+        id: {type: string, format: uuid, description: 'That of the starting fact, the check or the prediction'}
+        kind: {type: string, enum: [STARTING_FACT, CHECK, PREDICTION]}
+        text: {type: string, description: What the page is cited for}
+        url: {type: string}
+        source: {type: string}
+        reading: {type: boolean, description: It is about to be read}
+        readings: {type: array, description: The latest first, items: {$ref: '#/components/schemas/PageReading'}}
+    PageReadingOutcome:
+      type: string
+      description: |
+        SAME: the page still gives the figures. THERE: the page is there, and there was no figure to look for. MISSING: the page no
+        longer gives some of them. UNVERIFIABLE: nothing can be said, which never means that the fact is wrong. RETRACTED: the
+        publication was withdrawn. Only a person says UPDATED or CONTRADICTED.
+      enum: [SAME, THERE, MISSING, UNVERIFIABLE, UPDATED, CONTRADICTED, RETRACTED]
+    PageReading:
+      type: object
+      required: [id, outcome, missing, url, by_person, read_at]
+      properties:
+        id: {type: string, format: uuid}
+        outcome: {$ref: '#/components/schemas/PageReadingOutcome'}
+        trouble:
+          type: string
+          description: 'Why nothing can be said. GONE: the page does not exist any more. SILENT: the site does not answer, or refuses. UNREADABLE: its text cannot be read. NOT_FOUND: the figures were not found, and never had been'
+          enum: [GONE, SILENT, UNREADABLE, NOT_FOUND]
+        missing: {type: array, items: {type: string}, description: 'The figures that are gone, as in 3.1M, 88% or 16/12'}
+        value: {type: string, description: 'What was read, with its unit'}
+        passage: {type: string, description: The words of the page around the figures}
+        finding: {type: string, description: What a person says of it}
+        url: {type: string}
+        source: {type: string}
+        by_person: {type: boolean, description: 'Read by somebody, not by the server'}
+        by: {type: string, description: 'The person, unless their account was deleted'}
+        read_at: {type: string, format: date-time}
+    PageReadingCreate:
+      type: object
+      required: [outcome, finding, url]
+      properties:
+        outcome: {type: string, enum: [SAME, UPDATED, CONTRADICTED, RETRACTED]}
+        finding: {type: string, minLength: 3, maxLength: 500}
+        value: {type: string, maxLength: 100}
+        url: {type: string, maxLength: 2000}
+        source: {type: string, maxLength: 200}
     StartingFact:
       allOf:
         - {$ref: '#/components/schemas/StartingFactCreate'}

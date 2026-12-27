@@ -25,6 +25,7 @@ import (
 const (
 	KindExtraction = "extraction"
 	KindEvaluation = "evaluation"
+	KindReading    = "reading" // of a page of the web, again
 )
 
 // Enqueue inserts a job using q (bind q to a transaction to enqueue atomically).

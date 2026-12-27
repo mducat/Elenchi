@@ -70,6 +70,20 @@ func (q *Queries) AddIssue(ctx context.Context, arg AddIssueParams) error {
 	return err
 }
 
+const addIssueClaim = `-- name: AddIssueClaim :exec
+INSERT INTO llm_issue_claim (issue_id, statement_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type AddIssueClaimParams struct {
+	IssueID     uuid.UUID `json:"issue_id"`
+	StatementID uuid.UUID `json:"statement_id"`
+}
+
+func (q *Queries) AddIssueClaim(ctx context.Context, arg AddIssueClaimParams) error {
+	_, err := q.db.Exec(ctx, addIssueClaim, arg.IssueID, arg.StatementID)
+	return err
+}
+
 const addStance = `-- name: AddStance :exec
 INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5)
 `
@@ -617,6 +631,31 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 			&i.Connector,
 			&i.ConnectorOpen,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIssueClaims = `-- name: ListIssueClaims :many
+SELECT c.issue_id, c.statement_id FROM llm_issue_claim c JOIN llm_issue i ON i.id = c.issue_id JOIN statement s ON s.id = c.statement_id
+WHERE i.debate_id = $1 ORDER BY s.created_at, s.id
+`
+
+func (q *Queries) ListIssueClaims(ctx context.Context, debateID uuid.UUID) ([]LlmIssueClaim, error) {
+	rows, err := q.db.Query(ctx, listIssueClaims, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LlmIssueClaim{}
+	for rows.Next() {
+		var i LlmIssueClaim
+		if err := rows.Scan(&i.IssueID, &i.StatementID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

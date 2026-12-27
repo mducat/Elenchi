@@ -107,3 +107,10 @@ SELECT s.* FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debat
 
 -- name: AddStance :exec
 INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5);
+
+-- name: ListIssueClaims :many
+SELECT c.issue_id, c.statement_id FROM llm_issue_claim c JOIN llm_issue i ON i.id = c.issue_id JOIN statement s ON s.id = c.statement_id
+WHERE i.debate_id = $1 ORDER BY s.created_at, s.id;
+
+-- name: AddIssueClaim :exec
+INSERT INTO llm_issue_claim (issue_id, statement_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;

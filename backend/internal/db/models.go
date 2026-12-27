@@ -1654,6 +1654,11 @@ type LlmIssue struct {
 	Turn       int32     `json:"turn"`
 }
 
+type LlmIssueClaim struct {
+	IssueID     uuid.UUID `json:"issue_id"`
+	StatementID uuid.UUID `json:"statement_id"`
+}
+
 type LlmKey struct {
 	ID         uuid.UUID          `json:"id"`
 	UserID     uuid.UUID          `json:"user_id"`

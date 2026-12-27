@@ -113,7 +113,8 @@ answer of the debate or a new one, and with `issues`: claims that some camps hol
 Later it can send one more in `camps`, with `why`, when nobody holds a position that the debate leaves open: a person
 has it join or not, and three at most wait. A camp ends its turn with `stances`, `{"issue", "holds", "reason"}`, on the issues where it had
 not said or changed its mind, and in its `closing` turn also where it still stands, but for another reason or within
-limits that `reason` tells. `granted` and `step` work as above, between any two camps.
+limits that `reason` tells. Send with each proposal the `issues` that its claim bears on, two ids at most, or none: a reader opens an
+issue to see what each camp says about it, in its `claims`. `granted` and `step` work as above, between any two camps.
 
 A debate can have sub-questions, each a debate of its own. The moderator proposes some with its summary: `questions`,
 three at most, `{"question", "why"}`. `may_ask` says how many still can wait, `asked` which were opened or proposed. A

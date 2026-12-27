@@ -208,8 +208,8 @@ export interface Exchange {
 	between_camps: boolean; can_join?: boolean; more_turns?: number;
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
-	/** What sets the camps apart. `stances`: every one that they took, in order. */
-	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[] }[];
+	/** What sets the camps apart. `stances`: every one that they took, in order. `claims`: what was said on it, as whoever wrote it said; none in the first debates. */
+	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[]; claims: UUID[] }[];
 	/** The real cases that were looked up online. `can_contest`: the reader may say that one is wrong. */
 	checks: FactCheck[]; can_contest: boolean;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
@@ -228,7 +228,7 @@ export interface PersonTurn {
 	/** Said by this side, contradicted by a page, and not answered yet. */
 	checks: FactCheck[];
 }
-export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string } }
+export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string }; issues?: UUID[] }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */

@@ -172,6 +172,7 @@ type campsView struct {
 			Turn         int
 			Holds        bool
 		}
+		Claims []string
 	}
 	Next *struct {
 		Number     int
@@ -253,8 +254,11 @@ func TestCamps(t *testing.T) {
 	say(map[string]any{"kind": "OBJECTION", "target": mine, "text": "Rien ne montre un esprit sans corps"}, "not_your_role")
 	say(map[string]any{"kind": "REASON", "target": theirs, "text": "Une lésion change la personne"}, "not_your_role")
 	red := "Aucune description du cerveau ne dit ce que cela fait de voir du rouge"
-	say(map[string]any{"kind": "REASON", "target": mine, "text": red}, "")
 	senses, machines := x.Issues[0].ID, x.Issues[1].ID
+	if got := asModel(t, h, key, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "REASON", "target": mine, "text": red, "issues": []string{mine}}), 400, nil); got != "not_an_issue" {
+		t.Errorf("a claim on something else than an issue: %q", got)
+	}
+	say(map[string]any{"kind": "REASON", "target": mine, "text": red, "issues": []string{senses}}, "")
 	end(map[string]any{"stances": []any{map[string]any{"issue": d.ID, "holds": true}}}, 400, "not_an_issue")
 	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": false}}, "issues": []string{"Autre"}}, 200, "")
 	if x.Next.Camp != "Matérialistes stricts" || len(x.Issues) != 2 || len(x.Issues[0].Stances) != 1 {
@@ -279,6 +283,9 @@ func TestCamps(t *testing.T) {
 	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": true, "reason": "Penser n’est pas sentir"}}}, 200, "")
 	if s := x.Issues[1].Stances; len(x.Issues[0].Stances) != 2 || len(s) != 2 || s[1].Turn != 4 || !s[1].Holds || s[1].Reason == "" {
 		t.Errorf("stances: %+v", x.Issues)
+	}
+	if now := claim(red + ", même au savant qui le connaît"); !slices.Equal(x.Issues[0].Claims, []string{now}) || len(x.Issues[1].Claims) != 0 { // worded again, it still bears on it
+		t.Errorf("claims on the issues: %+v, want %s", x.Issues, now)
 	}
 	if g := x.Turns[2].Granted; len(g) != 1 || g[0].Text != red+", même au savant qui le connaît" || g[0].Said != red {
 		t.Errorf("granted, then worded again: %+v", g)

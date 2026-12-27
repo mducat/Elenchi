@@ -27,10 +27,11 @@
 		theses: { text: string; about: string }[];
 		meanings: { concept: string; text: string }[];
 		stances: Record<string, { holds: '' | 'yes' | 'no'; reason: string }>; // by point at stake
+		points: Record<string, string>; // the point at stake that a text bears on, by the key of its message
 		facts: Record<string, { accepts: '' | 'yes' | 'no'; text: string }>; // by check
 		note: string;
 	}
-	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, facts: {}, note: '' });
+	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, points: {}, facts: {}, note: '' });
 	let draft = $state<Draft>(empty());
 	const kept = $derived(`elenchi.turn.${x.id}.${next.number}`);
 
@@ -79,7 +80,7 @@
 	const said = $derived.by(() => {
 		if (!turn || updating) return [];
 		const out: { key: string; m: TurnMessage }[] = [];
-		const say = (key: string, text: string, m: Omit<TurnMessage, 'text'>) => text.trim() && out.push({ key, m: { ...m, text: text.trim() } });
+		const say = (key: string, text: string, m: Omit<TurnMessage, 'text'>) => text.trim() && out.push({ key, m: { ...m, text: text.trim(), issues: x.issues.some((i) => i.id === draft.points[key]) ? [draft.points[key]] : undefined } });
 		for (const o of turn.objections) {
 			const r = draft.replies[o.id];
 			const thesis = draft.wordings[o.thesis.id].trim();
@@ -132,6 +133,13 @@
 </script>
 
 {#snippet claim(c: ClaimRef)}<a href="/statements/{c.id}">{spaced(c.text)}</a>{/snippet}
+{#snippet bears(key: string)}
+	{#if x.issues.length && next.phase === 'ARGUE'}
+		<label>{t('issue.bears')}
+			<select bind:value={() => draft.points[key] ?? '', (v) => (draft.points[key] = v)}><option value="">{t('issue.bearsNone')}</option>{#each x.issues as i (i.id)}<option value={i.id}>{i.text}</option>{/each}</select>
+		</label>
+	{/if}
+{/snippet}
 {#snippet no(key: string)}{#if refused === key}<p class="error" role="alert">{t('turn.refused', { x: error })}</p>{/if}{/snippet}
 
 <section class="card" aria-labelledby="turn-h">
@@ -219,7 +227,7 @@
 									{#if !o.worn && !lastWord && !updating}<button type="button" aria-describedby="other-{id}" aria-expanded={id in draft.objections} onclick={() => { if (id in draft.objections) delete draft.objections[id]; else { draft.objections[id] = ''; delete draft.admitted[id]; } }}>{t('turn.object')}</button>{/if}
 									<button type="button" aria-describedby="other-{id}" aria-pressed={!!draft.admitted[id]} disabled={!draft.admitted[id] && granted.length >= GRANTS} onclick={() => { if (draft.admitted[id]) delete draft.admitted[id]; else { draft.admitted[id] = true; delete draft.objections[id]; } }}>{t('turn.admit')}</button>
 								</div>
-								{#if id in draft.objections}<label>{t('turn.objection')}<textarea rows="2" minlength="3" maxlength="500" required bind:value={draft.objections[id]}></textarea></label>{/if}
+								{#if id in draft.objections}<label>{t('turn.objection')}<textarea rows="2" minlength="3" maxlength="500" required bind:value={draft.objections[id]}></textarea></label>{@render bears(id)}{/if}
 								{@render no(id)}
 							</li>
 						{/each}
@@ -259,6 +267,7 @@
 									</label>
 								{/if}
 								<label>{t('turn.thesis')}<textarea rows="2" minlength="3" maxlength="500" bind:value={n.text}></textarea></label>
+								{@render bears(`thesis-${i}`)}
 								{@render no(`thesis-${i}`)}
 							</li>
 						{/each}

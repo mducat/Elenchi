@@ -1180,8 +1180,10 @@ class Reading:
         fr, told, checks = self.debate["language"].startswith("fr"), whole(told, 200), list(self.facts.values())[::-1]
         for camp in self.camps:  # the name of a camp is no fact
             text = text.replace(camp, "")
-        places = named(" ".join([self.debate["question"]] + [f["text"] for f in self.situation.values()]))  # those of the whole debate tell nothing
-        about = lambda c, words: any(w.startswith(n) for n in named(c["fact"]) - places for w in re.findall(r"\w+", plain(words))) or (
+        # The names of the whole debate tell nothing, nor do words that it also writes without a capital letter, like a bank.
+        usual = {"france", "europe"} | named(" ".join([self.debate["question"]] + [f["text"] for f in self.situation.values()])) | {
+            plain(w) for c in self.claims.values() for w in re.findall(r"\b[^\W\d_A-ZÀ-Þ]\w+", c["text"])}
+        about = lambda c, words: any(tells_of(n, words) for n in named(c["fact"]) - usual) or (
             c["claim"]["id"] in claims and amounts(words) & amounts(c["fact"]))
         known = set().union(*(amounts(f["text"]) for f in self.situation.values() if not f["disputes"]),
                             *(amounts(c["finding"]) for c in checks if c["verdict"] in ("CONFIRMED", "PARTLY")), *(amounts(c["fact"]) for c in checks if c["verdict"] == "CONFIRMED"))
@@ -1527,8 +1529,24 @@ def names(text):
 
 
 def named(text):
-    """The first letters of the names in a text, so that Italy is found in Italian."""
-    return {plain(w)[:4] for w in inside(text) if len(w) >= 4}
+    """The names in a text."""
+    return {plain(w) for w in names(text) if len(w) >= 4}
+
+
+# The adjectives that do not start like the name of their country.
+ADJECTIVES = {"angleterre": "anglais", "royaume": "britanni", "danemark": "danois", "belgique": "belge", "grece": "grec", "turquie": "turc",
+              "england": "english", "ireland": "irish", "united": "british", "denmark": "danish", "spain": "spanish"}
+
+
+def tells_of(name, text):
+    """Whether a text has a name, or the adjective made from a place: Italy in Italian."""
+    if name in map(plain, re.findall(r"[A-ZÀ-Þ][\w-]+", text)):
+        return True
+    words, other = re.findall(r"\w+", plain(text)), ADJECTIVES.get(re.split(r"\W", name)[0])
+    if other:
+        return any(w.startswith(other) for w in words)
+    ends = r"\w*(ais|aise|ois|oise|ien|ienne|een|eenne|ain|aine|ol|ole|and|ande|ian|ean|ish|ese|an)(s|es)?"
+    return any(w.startswith(name[:max(4, len(name) - 3)]) and re.fullmatch(ends, w) for w in words)
 
 
 def cites(text):

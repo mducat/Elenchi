@@ -8,10 +8,12 @@
 	import { spaced } from '$lib/prose';
 	import { costOf, readResolution } from '$lib/resolution';
 	import { session } from '$lib/session.svelte';
-	import type { Exchange, Resolution, ResolutionView } from '$lib/types';
+	import type { Exchange, Resolution, ResolutionView, SourcedFact } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
+	import Cited from './Cited.svelte';
 	import Prose from './Prose.svelte';
 	import ProposedWayOut from './ProposedWayOut.svelte';
+	import ResolutionPlan from './ResolutionPlan.svelte';
 	import ResolutionTurn from './ResolutionTurn.svelte';
 
 	/** `known`: what the page read, so that nothing moves once it is read again. */
@@ -120,20 +122,28 @@
 	</div>
 {/snippet}
 
+{#snippet page(s: SourcedFact)}{spaced(s.text)}{' '}<a href={s.url} target="_blank" rel="noopener noreferrer nofollow">{s.source || site(s.url)}</a>{/snippet}
+
+{#snippet stands(list: SourcedFact[])}
+	{#if list.length}<div class="stage"><h3>{t('resolve.situation')}</h3><ul>{#each list as s, i (i)}<li>{@render page(s)}</li>{/each}</ul></div>{/if}
+{/snippet}
+
 {#if mine && waiting && sofar}
 	{#key `${waiting.id} ${waiting.next!.number}`}<ResolutionTurn {debateId} resolution={waiting} proposals={sofar.proposals} onchange={load} />{/key}
 {/if}
 
 {#if found && read?.conclusion}
 	{@const c = read.conclusion}
+	{@const sources = c.sources ?? []}
 	<section class="card found" aria-labelledby="way-h">
 		<div>
 			<h2 id="way-h">{t('resolve.title')}</h2>
 			<p class="muted">{t('resolve.what', { x: found.model })}{#if open}{' '}<a href="/debates/{debateId}/synthesis">{t('resolve.conclude')}</a>{/if}</p>
 		</div>
 		{#if found.outdated}<p class="notice">{t('resolve.outdated')}</p>{/if}
-		<div class="lead"><Prose text={c.text} /></div>
-		<p><strong>{t(`resolve.confidence.${c.confidence}`)}</strong> {spaced(c.because)}</p>
+		<div class="lead"><Prose text={c.text} {sources} /></div>
+		<p><strong>{t(`resolve.confidence.${c.confidence}`)}</strong> <Cited text={c.because} {sources} /></p>
+		{#if c.plan}<ResolutionPlan plan={c.plan} {sources} />{/if}
 		{#if c.choices}
 			<div class="stage">
 				<h3>{t('resolve.depends')}</h3>
@@ -141,28 +151,30 @@
 					{@const p = read.recommended.find((x) => x.number === o.proposal)}
 					<div class="choice">
 						<h4>{t('resolve.ifValue', { x: o.value })}</h4>
-						<p>{#if p?.proposal}<strong>{t('resolve.choose', { x: p.proposal.title })}</strong>{' '}{/if}{spaced(o.why)}</p>
-						{#if p}<ProposedWayOut of={p} leftOut={c.left_out} />{/if}
+						<p>{#if p?.proposal}<strong>{t('resolve.choose', { x: p.proposal.title })}</strong>{' '}{/if}<Cited text={o.why} {sources} /></p>
+						{#if p}<ProposedWayOut of={p} leftOut={c.left_out} {sources} />{/if}
 					</div>
 				{/each}
 			</div>
 		{:else}
 			<div class="stage">
 				<h3>{t('resolve.recommended')}</h3>
-				{#each read.recommended as p (p.number)}<ProposedWayOut of={p} leftOut={c.left_out} />{/each}
+				{#each read.recommended as p (p.number)}<ProposedWayOut of={p} leftOut={c.left_out} {sources} />{/each}
 			</div>
 		{/if}
 		{#if read.weighed.length}
 			<div>
 				<h3>{t('resolve.weighed')}</h3>
-				<ul>{#each read.weighed as w, i (i)}<li><p>{spaced(w.finding.finding)}{#if w.finding.url}{' '}<a href={w.finding.url} target="_blank" rel="noopener noreferrer nofollow">{w.finding.source || site(w.finding.url)}</a>{/if}</p><p><strong>{t('resolve.effect')}</strong> {spaced(w.text)}</p></li>{/each}</ul>
+				<ul>{#each read.weighed as w, i (i)}<li><p>{spaced(w.finding.finding)}{#if w.finding.url}{' '}<a href={w.finding.url} target="_blank" rel="noopener noreferrer nofollow">{w.finding.source || site(w.finding.url)}</a>{/if}</p><p><strong>{t('resolve.effect')}</strong> <Cited text={w.text} {sources} /></p></li>{/each}</ul>
 			</div>
 		{/if}
-		<div><h3>{t('resolve.changes')}</h3><ul>{#each c.changes as x, i (i)}<li>{spaced(x)}</li>{/each}</ul></div>
+		<div><h3>{t('resolve.changes')}</h3><ul>{#each c.changes as x, i (i)}<li><Cited text={x} {sources} /></li>{/each}</ul></div>
+		{#if sources.length}<div><h3>{t('resolve.sources')}</h3><ol>{#each sources as s, i (i)}<li>{@render page(s)}</li>{/each}</ol></div>{/if}
 		<details>
 			<summary>{t('resolve.how')}</summary>
 			<div class="inside">
 				{@render pivots(read.pivots)}
+				{@render stands(read.situation)}
 				{#if read.others.length}<div class="stage"><h3>{t('resolve.others')}</h3>{#each read.others as p (p.number)}<ProposedWayOut of={p} />{/each}</div>{/if}
 			</div>
 		</details>
@@ -199,6 +211,7 @@
 			<details><summary>{t('resolve.sofar')}</summary>
 				<div class="inside">
 					{@render pivots(sofar.pivots)}
+					{@render stands(sofar.situation)}
 					<!-- What the others say of the proposals is not told to a person who is about to judge them. -->
 					{#if sofar.proposals.length}<div class="stage"><h3>{t('resolve.proposals')}</h3>{#each sofar.proposals as p (p.number)}<ProposedWayOut of={p} trial={false} />{/each}</div>{/if}
 				</div>
@@ -228,8 +241,8 @@
 	.stage { display: grid; gap: 16px; }
 	.choice { display: grid; gap: 10px; padding-left: 16px; border-left: 3px solid var(--rule); }
 	.choice > :global(.proposal) { margin-top: 6px; }
-	ul { display: grid; gap: 12px; padding-left: 1.2rem; }
-	h3 + ul, h4 + ul, h4 + p { margin-top: 6px; }
+	ul, ol { display: grid; gap: 12px; margin: 0; padding-left: 1.4rem; }
+	h3 + ul, h3 + ol, h4 + ul, h4 + p { margin-top: 6px; }
 	.SHOWN { color: var(--ok); }
 	.REFUTED { color: var(--attack); }
 	form { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; }

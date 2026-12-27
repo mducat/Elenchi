@@ -14,13 +14,16 @@ if "WebSearch,WebFetch" in args:
     event("user", {"type": "tool_result", "tool_use_id": "1", "content": "Moins 18 %."}, tool_use_result={"code": 200, "url": page})
     found = [{"fact": "1.1", "verdict": "refuted", "finding": "Le trafic y a baissé de 18 %, et la baisse a duré dix ans.", "url": page, "source": "Bilan de la ville"},
              {"fact": "2.1", "verdict": "shown", "finding": "Rien de tel", "url": "https://example.org/jamais-ouverte"}]
-    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps({"findings": found}), "usage": {"output_tokens": 10}}))
+    assert "where things stand today" in asked and "- Tramway: Il faut une ligne de tramway" in asked
+    stands = [{"text": "42 000 voitures entrent chaque jour au centre, en 2026.", "url": page, "source": "Comptage de la ville"}, {"text": "Un milliard par an", "url": "https://example.org/jamais-ouverte"}]
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps({"findings": found, "situation": stands}), "usage": {"output_tokens": 10}}))
     sys.exit()
-if "Say what would make your side change its mind" in asked:
-    out = {"pivots": [{"point": "Un péage fait baisser le trafic pour longtemps", "kind": "fact", "change": "Une ville où le trafic est revenu à son niveau en moins de cinq ans"},
-                      {"point": "Celui qui roule doit payer", "kind": "value", "change": "Mettre la liberté de circuler avant l’air qu’on respire"}]}
+if "Say what would make it change its mind" in asked:
+    pivots = [{"point": "Un péage fait baisser le trafic pour longtemps", "kind": "fact", "change": "Une ville où le trafic est revenu à son niveau en moins de cinq ans"},
+                      {"point": "Celui qui roule doit payer", "kind": "value", "change": "Mettre la liberté de circuler avant l’air qu’on respire"}]
+    out = {"sides": [{"side": side, "pivots": pivots} for side in ("Péage", "the camp “Tramway”") if side in asked.split("whoever defends it best")[1]]}
 elif "You leave it now" in asked:
-    out = {"title": "Un péage à l’heure de pointe, qui paie les bus", "text": "On fait payer l’entrée en ville aux heures où elle est bouchée, et tout ce qui est gagné va aux bus.",
+    out = {"title": "Un péage à l’heure de pointe, qui paie les bus", "text": "On fait payer l’entrée en ville aux heures où elle est bouchée [s1], et tout ce qui est gagné va aux bus.",
            "measures": ["2 € pour entrer entre 7 h et 9 h, les jours ouvrés", "Toute la recette finance des bus, publiée chaque année", "Gratuit pour les soignants et les habitants sans bus à moins de 500 m"],
            "conditions": ["Les nouveaux bus roulent six mois avant le péage"], "losses": {"péage": "Le péage permanent, à toute heure"}, "fails_if": "Le trafic de 8 h n’a pas baissé de 10 % au bout de deux ans"}
     if "could not be taken" in asked:
@@ -39,13 +42,17 @@ elif "You check a recommendation" in asked:
 else:
     assert "Tramway: condition. Que le tarif" in asked
     by_value = "CHOIX" in asked
-    out = {"text": "Mettez en place un péage à l’heure de pointe, et donnez-en toute la recette aux bus. C’est la seule issue qui agit avant dix ans. Une ligne coûte 480 millions. Elle reste faible pour ceux qui commencent tôt et n’ont pas de bus.",
+    out = {"text": "Mettez en place un péage à l’heure de pointe, et donnez-en toute la recette aux bus : 42 000 voitures entrent chaque jour [s1, s9]. C’est la seule issue qui agit avant dix ans. Une ligne coûte 480 millions. Elle reste faible pour ceux qui commencent tôt et n’ont pas de bus.",
            "proposal": None if by_value else 1, "choices": [{"value": "agir vite", "proposal": 1, "why": "Le péage agit dès la première année."}, {"value": "ne faire payer personne", "proposal": 2, "why": "La ligne est gratuite pour qui roule."}] if by_value else None,
            "confidence": "high" if by_value else "medium", "because": "La baisse durable du trafic a été montrée, mais dans une seule ville.",
-           "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "facts": [{"finding": "f1", "text": "Il soutient le péage, pas la ligne."}], "left_out": [{"proposal": 1, "measure": 3, "text": "Les habitants sans bus attendent la première année."}],
+           "changes": ["Une ville comparable où les commerces du centre ont fermé après un péage"], "practical": True, "plan": {"start": "42 000 voitures entrent chaque jour au centre [s1].", "goals": [{"goal": "36 000 voitures par jour fin 2029", "start": "42 000 en 2026 [s1]"}],
+             "steps": [{"when": "Janvier 2028", "who": "la ville", "what": "Elle ouvre les nouvelles lignes de bus."}], "cost": {"estimate": "Entre 3 et 5 millions d’euros par an, payés par la ville", "basis": "Une supposition : 20 bus à 200 000 € par an."},
+             "priorities": ["Les bus, car sans eux le péage punit"]},
+           "facts": [{"finding": "s2", "text": "Il soutient le péage, pas la ligne."}], "left_out": [{"proposal": 1, "measure": 3, "text": "Les habitants sans bus attendent la première année."}],
            "objections": [{"proposal": 1, "side": "Péage", "holds": "no", "text": "Personne ne l’a dit"}, {"proposal": 2, "side": "Tramway", "holds": "yes", "text": "Trop cher"}, {"proposal": 2, "side": "Péage", "holds": "yes", "text": "Trop cher"}]}
     if "could not be taken" in asked:
         assert '"objections" has to say whether these hold: the one of Tramway to proposal 1' in asked
+        out["plan"]["cost"]["basis"] += " Sans les travaux."
         out["objections"].append({"proposal": 1, "side": "the camp “Tramway”", "holds": "yes", "text": "Il faut choisir un tarif"})
 print(json.dumps({"result": json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
 `;
@@ -110,6 +117,12 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	await expect(found).toContainText('Il agit dès la première année.');
 	await expect(found).not.toContainText('la seule issue');
 	await expect(found).toContainText('Confiance moyenne.');
+	await expect(found).toContainText('36 000 voitures par jour fin 2029');
+	await expect(found).toContainText('Aujourd’hui : 42 000 en 2026[1]');
+	await expect(found).toContainText('Janvier 2028, la ville : Elle ouvre les nouvelles lignes de bus.');
+	await expect(found).toContainText('Comment il l’a calculé : Une supposition');
+	await expect(found.getByRole('link', { name: 'Page 1 : Comptage de la ville' }).first()).toHaveAttribute('href', 'https://www.example.org/bilan');
+	await expect(found).not.toContainText('[s');
 	await expect(found).toContainText('Ce que cela change : Il soutient le péage, pas la ligne.');
 	await expect(found).toContainText('Pas repris tel quel : Les habitants sans bus attendent la première année.');
 	await expect(found).toContainText('Tramway (une personne) accepte à une condition. Que le tarif soit nul pour les bas revenus.');

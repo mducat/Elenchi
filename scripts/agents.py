@@ -52,6 +52,7 @@ LOOKS = 3  # at the debate, in a turn
 LOOK = 12000  # characters that a look gives
 OPENINGS = 10  # calls to the tools that read documents, in a turn: Elenchi counts what they give
 CAMPS = (2, 4)  # that debate, at least and at most
+REMINDED = 3  # turns in which a side is told what was asked of it, as long as it does not do it, its last word aside
 ASKS = 3  # that the moderator makes in a turn, each to one side
 PROPOSED = 3  # more camps that can wait for a person at once
 FAR = 5  # steps of a thesis, from where nobody objects to it any more: it wears out
@@ -150,7 +151,16 @@ Answer with this JSON only:
 ASKED = """
 The moderator, who saw what the debate lacks, asks something of you, listed under "Asked of you". Do it in this turn before
 anything else, with a message that is about it and nothing else, not in passing. When it is about a claim of another side, answer that claim.
-Otherwise "open" a point about it, or "support" one of yours: it has its place even where what follows leaves none for a new point. Leave it only if you have nothing honest to say about it."""
+Otherwise "open" a point about it, or "support" one of yours: it has its place even where what follows leaves none for a new point. Leave it only if you have nothing honest to say about it.
+Give in "asked" the id of what the message does, like a1, and null in all the others."""
+ASKED_LAST = """
+The moderator asked something of you, listed under "Asked of you", and the readers will be told if it stays without an answer. This is the
+only new thing that you can still say: one message for each, with its id in "asked", that does it and nothing else. When it is about an objection
+under "Waiting for you", "advance" does it. Otherwise "support" one of your claims, or "object" to the claim that it is about:
+{"action": "support" or "object", "target": "<id of a claim, like c3>", "text": "<the claim>", "asked": "<id, like a1>"}. If you have
+nothing honest to say about it, leave it out.
+"""
+ASKED_FIELD = '"asked": "<id of what was asked of you that it does, like a1>" or null, "text": "<'
 
 EXPLORE = """
 The outline has in full what waits for you, what it is about and what was already said for and against that, so you can
@@ -324,11 +334,15 @@ ASKS_FOR = """Put in "asks" what you expect from one side in particular, three a
 anything else, while a note is easily passed over. "to" is {to}. "about" is the id of the claim that it has to answer or to
 defend, not marked "far enough", or null for a subject that nobody went into. "text" says what to do, in one sentence of at most 200 characters, without ids. A subject that you
 bring up in your note or as a direction, and that nobody took up since, belongs here. Ask one side for one thing at a time, and only for what it can do."""
+TWO_SIDES = '"FOR" or "AGAINST"'
 ASKED_BEFORE = """
 Under "What you asked for" is what came of it. Ask again for what matters and was not done, more precisely, or of another side
 that can say something about it; but not a third time: say in your note that nobody took it up, and go on."""
 ASKS_CLOSING = """
 The exchange ends soon: ask only for the answer to a claim, since nobody can open a subject any more."""
+ASKS_LAST = """
+After this turn, each side only has its last word, then you sum up. Ask only for what one message can settle and what the readers would miss, first what
+you asked before and was not done. Nobody could answer that message, and your summary tells what stayed without an answer."""
 AHEAD = """Then give them up to three directions, """ + DIRECTIONS + """.
 Keep those of your last ones where the two sides did not meet yet. Add one only in place of one that is done."""
 NO_AHEAD = """No new point is to be opened: give no direction ("directions": []), they have to go further into what is started."""
@@ -385,6 +399,10 @@ Answer with this JSON only:
   "disputed": [{{"point": "<sentence>", "why": "<sentence>"}}], "answers": ["<sentence>", ...], "feasible": ["<sentence>", ...], "unanswered": ["<id>", ...],
   "wordings": [{{"of": "question" or "<id>", "text": "<clearer words>", "reason": "<sentence>"}}]}}"""
 
+REQUESTS = """
+- "requests": for each one under "What was asked of the sides", its id and whether that side did it, in "met". Judge by what the side wrote about it
+  since, whatever the mark says, which is a guess: a message about something else does not count, nor a case told by another side. When you
+  asked a side for the same thing again later, only the last time counts: the first is met. What was not met is told to the readers."""
 LARGER = """
 - "larger": what this changes for the larger question that it was taken out of, in one or two sentences: which camps it helps
   there, or what they can no longer say. If nothing, say so."""
@@ -566,6 +584,9 @@ copied>"}}, or {{"result": "r1"}} for a figure that was calculated. The words ar
 there is left out. In its text, name the document as a reader would ("the statutes"), without ids nor paragraph numbers. If the documents do not settle a
 point, say so rather than stretch them; and when another one reads more into a document than it says, object to that.
 """
+# When a debate starts, a camp has no name yet: Elenchi takes nothing that is asked of it.
+MODERATING_CAMPS = """What they hold that bears on the question, and that every camp should look at, goes in the directions: ask nothing in your note, where nobody would follow it up.
+"""
 MODERATING = """Read them to see whether what was drawn from them holds, and whether a passage that matters was left out: ask for it, naming the document in
 the words of a reader, without ids. When nobody opened a document that bears on the question, ask a side what it changes for what it says.
 """
@@ -573,10 +594,11 @@ the words of a reader, without ids. When nobody opened a document that bears on 
 # What a summary asks for, whether the group linked documents or not.
 WITH_DOCUMENTS = {"options": ", and each solution that a document of the group weighs", "sourced": 'a claim quotes a document for it, under "What the claims draw from them"'}
 WITHOUT_DOCUMENTS = {"options": "", "sourced": '"Where things stand" gives it or "Facts checked online" confirms it, if there are such lists, and then for what they say only'}
-HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre"),
-            "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer")}
+HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre", "Demandé par le modérateur, sans réponse"),
+            "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer", "Asked by the moderator, and not answered")}
 CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}
 
+SIDE_NAMES = {"fr": {"FOR": "Pour", "AGAINST": "Contre"}, "en": {"FOR": "For", "AGAINST": "Against"}}
 UNPROVED = {"fr": "Admis, mais sur un fait qui n’est pas établi", "en": "Granted, but on a fact that is not established"}
 RESERVE = re.compile(r"à (ma|notre) connaissance|de mémoire|sauf erreur|si je me souviens|(as|so) far as (I|we) know|to (my|our) knowledge|from memory|if I remember", re.I)
 MORE_HEADINGS = {"fr": ("Ce que les sous-questions ont établi", "Ce que cela change pour le débat principal"),
@@ -729,13 +751,14 @@ class Reading:
     A point is a claim that bears on one of the answers. It is worked out once the other side has objected
     to it and its own side has replied, or once the other side has granted it."""
 
-    def __init__(self, debate, exchange, given=None, origin=None, letter="c", below=None, library=None, told=None, reports=None):
+    def __init__(self, debate, exchange, given=None, origin=None, letter="c", below=None, library=None, told=None, reports=None, did=None):
         self.debate, self.exchange, self.library = debate, exchange, library
         # The larger debate that this one is a sub-question of, to read only.
         self.origin = Reading(**origin, letter="o") if origin else None
         self.given = given or {}  # (who, "case" or "obstacle") -> the first that it gave, as far as this program saw
         self.below = below or {}  # a sub-question -> what was given there, in the same way
         self.told, self.tells = told or set(), set()  # what each agent already had whole in a former turn, and has in this one
+        self.did = did or {}  # what the moderator asked -> whether the side said that a message of its own does it, as far as this program saw
         self.reports = reports or {}  # short name -> what a sub-question came to, whole, for who only has it short
         self.claims = {c["id"]: c for c in debate["claims"]}
         self.ids = {c: f"{letter}{n}" for n, c in enumerate(self.claims, 1)}
@@ -797,9 +820,14 @@ class Reading:
         self.last_word = turn.get("closing", False)
         self.parent = exchange.get("parent")  # the debate that this one is a sub-question of
         self.updating = exchange.get("updates_after")  # the turn of the summary that is brought up to date, if it is
-        self.asks = [(t["number"], a, self._done(a, moment(t["created_at"]))) for t in exchange["turns"] for a in t.get("asks", [])]
-        latest = max((n for n, _, _ in self.asks), default=0)
-        self.asked = [a for n, a, done in self.asks if n == latest and a["to"] == self.me and not done]  # of who speaks
+        self.asks = {f"a{n}": (t, a) for n, (t, a) in enumerate(((t["number"], a) for t in exchange["turns"] for a in t.get("asks", [])), 1)}
+        at = {t["number"]: moment(t["created_at"]) for t in exchange["turns"]}
+        self.done = {short for short, (n, a) in self.asks.items() if self._done(short, at[n])}
+        # What who speaks still has to do: the last things that it was asked, even if the moderator spoke since of something else.
+        latest = max((n for n, a in self.asks.values() if a["to"] == self.me), default=0)
+        spoke = sum(t["number"] > latest and (t.get("camp") or t["role"]) == self.me for t in exchange["turns"])
+        self.asked = {short: a for short, (n, a) in self.asks.items() if n == latest and a["to"] == self.me and short not in self.done and (spoke < REMINDED or self.last_word)}
+        self.reminded = any(self.asking(short) in self.did for short in self.asked)
         self.facts = {f"f{n}": c for n, c in enumerate(exchange.get("checks") or [], 1)}
         self.situation = {f"s{n}": f for n, f in enumerate(exchange.get("situation") or [], 1)}
         self.owed = [f for f, c in self.facts.items() if c["verdict"] == "CONTRADICTED" and self.role.get(c["claim"]["id"]) == self.me
@@ -818,11 +846,19 @@ class Reading:
                     found[t["thesis"]] = mine
         return found
 
-    def _done(self, ask, since):
+    def asking(self, short):
+        """What the moderator asked, whatever its id is at another turn."""
+        n, a = self.asks[short]
+        return self.exchange.get("id"), n, a["to"], a["text"]
+
+    def _done(self, short, since):
         """Whether a side did what the moderator asked of it, as far as one can tell: it answered the claim, or the claim of its
-        own got something more, or it said something new of its own."""
+        own got something more, or it said something new of its own. About a subject, what the side said of its messages counts first."""
+        ask, said = self.asks[short][1], self.did.get(self.asking(short))
         who, claim = ask["to"], ask.get("claim", {}).get("id")
         after = lambda c: self.role.get(c) == who and moment(self.claims[c]["created_at"]) > since
+        if said or claim not in self.claims and said is not None:
+            return said
         if claim not in self.claims:
             return any(after(p) and (how != "objects to" or c in self.answers) for c, said in self.under.items() for p, how in said)
         if self.role[claim] == who:
@@ -832,7 +868,7 @@ class Reading:
 
     def due(self):
         """The claims of the others that the moderator asks who speaks to answer, when it still can."""
-        found = [a["claim"]["id"] for a in self.asked if a.get("claim", {}).get("id") in self.claims]
+        found = [a["claim"]["id"] for a in self.asked.values() if a.get("claim", {}).get("id") in self.claims]
         return [c for c in found if self.role[c] != self.me and (self.step(c, self.me) or not self.last_word and self.part.get(c, c) not in self.far)]
 
     def _role(self, name):
@@ -1097,7 +1133,7 @@ class Reading:
         work = waiting + further if sides else self.loose + [o for p in self.loose for o in self.objections(p)]
         focus = {self.point_of(c) for c in work}
         aims = {self.above[c][0] for c in work if c in self.above}  # an objection may be to what a thesis said before
-        near = self.near(work + [a["claim"]["id"] for a in self.asked if a.get("claim", {}).get("id") in self.claims]) - set(waiting + further)  # listed whole below
+        near = self.near(work + [a["claim"]["id"] for a in self.asked.values() if a.get("claim", {}).get("id") in self.claims]) - set(waiting + further)  # listed whole below
         out += ["", "Outline of the debate, where most claims are cut and the points that are worked out are folded:" if short
                 else "What was said, each claim with what bears on it below it:", self.whole(True, focus, near, aims) if short else self.whole(former=aims)]
         listed = lambda title, claims, cut=False: ["", title] + [f"- {self.line(c, cut, None if cut else True)}{about(c)}" for c in claims] if claims else []
@@ -1105,7 +1141,7 @@ class Reading:
             questions = [] if self.closing else self.questions()
             if self.answers_to_me:
                 out += ["", "Answered since your last turn:"] + [f"- {self.line(t)} (it answered your {self.ids[c]}: {self.claims[c]['text']})" for t, c in self.answers_to_me.items()]
-            out += (["", "Asked of you:"] + [self.request(a) for a in self.asked]) if self.asked and not self.last_word else []
+            out += (["", "Asked of you, and not done yet:" if self.reminded else "Asked of you:"] + [self.request(s) for s in self.asked]) if self.asked else []
             out += listed("Waiting for you:", waiting) + listed("You can go further:", further)
             out += (["", "Open questions:"] + questions) if questions else []
             if self.last_word and self.issues and self.conceded():
@@ -1116,9 +1152,10 @@ class Reading:
             out += (["", "Granted in part, in a step:"] + partly) if partly else []
             out += listed("Granted:", list(self.granted), True) + listed("Never answered, though there was time:", [c for c in self.never_answered() if self.chances(c) > 1][:20]) + listed(
                 "Never answered, but only the last word was left to do it:", [c for c in self.never_answered() if self.chances(c) == 1][:10])
+            out += ["", "What was asked of the sides:"] + self.requests() if self.asks else []
         elif not self.updating:
             out += listed("Not worked out:", self.loose)
-            out += (["", "What you asked for:"] + [f"{self.request(a)} [{a['to']}, turn {n}: {'done, it seems' if done else 'not done'}]" for n, a, done in self.asks]) if self.asks else []
+            out += ["", "What you asked for:"] + self.requests() if self.asks else []
         if arguing and not self.last_word:
             for what, title in GIVES.items():
                 gave = [f"- {who}: {text}" for (who, kind), text in self.given.items() if kind == what and (not sides or who == self.me)]
@@ -1298,9 +1335,18 @@ class Reading:
             lines.pop()
         return "\n".join(lines) or "(nothing yet)"
 
-    def request(self, ask):
+    def requests(self):
+        """All that the moderator asked, with what came of it."""
+        return [f"{self.request(s)} [{a['to']}, turn {n}: {'done, it seems' if s in self.done else 'not done'}]" for s, (n, a) in self.asks.items()]
+
+    def request(self, short):
+        ask = self.asks[short][1]
         claim = ask.get("claim", {}).get("id")
-        return f"- {ask['text']}" + (f" (about {self.line(claim, True, False)})" if claim in self.claims else "")
+        return f"- {short}: {ask['text']}" + (f" (about {self.line(claim, True, False)})" if claim in self.claims else "")
+
+    def before_last_words(self):
+        """Whether the sides only have their last word after this turn of the moderator: see nextTurn in Elenchi."""
+        return self.exchange["max_turns"] - self.exchange["next"]["number"] < 2 * (len(self.camps) or 2) + 1
 
     def last_chance(self):
         """Whether the moderator sums up the next time it speaks, at the latest: see nextTurn in Elenchi."""
@@ -1331,10 +1377,14 @@ def named_camps(names):
 def instructions(reading, more):
     """What is asked of the agent whose turn it is, with what it has to know about the facts that were checked."""
     text = told(reading, more)
-    if reading.library:
-        use = MODERATING if reading.exchange["next"]["role"] == "MODERATOR" else QUOTING.format()
+    if reading.asked and reading.exchange["next"]["phase"] == "ARGUE" and not reading.updating:
         start = text.rfind("\nAnswer with this JSON only")
-        quoting = lambda t: t if use is MODERATING else t.replace('"text": "<', '"quotes": [<what it draws from documents, if anything>], "text": "<')
+        text = text[:start] + (ASKED_LAST if reading.last_word else "") + text[start:].replace('"text": "<', ASKED_FIELD)
+    if reading.library:
+        moderates, opens = reading.exchange["next"]["role"] == "MODERATOR", not reading.exchange["turns"]
+        use = QUOTING.format() if not moderates else MODERATING_CAMPS if opens and reading.between else MODERATING
+        start = text.rfind("\nAnswer with this JSON only")
+        quoting = lambda t: t if moderates else t.replace('"text": "<', '"quotes": [<what it draws from documents, if anything>], "text": "<')
         text = text[:start] + DOCUMENTS.format(use=use) + quoting(text[start:])
     if reading.starting_facts() and not reading.updating:
         moderates = reading.exchange["next"]["role"] == "MODERATOR"
@@ -1356,6 +1406,16 @@ def instructions(reading, more):
     return text[:start] + note.removeprefix("\n") + "\n" + text[start:]
 
 
+def opening(reading, task, field):
+    """The first turn of the moderator. When there are documents to look at, it can already ask a side for something."""
+    text = OPENING.format(task=task, field=field)
+    if not reading.library:
+        return text
+    before, after = text.split("\n\nAnswer with this JSON only")
+    return (before + "\n" + ASKS_FOR.format(to=TWO_SIDES) + "\n\nAnswer with this JSON only" + after.rstrip()[:-1]
+            + ', "asks": [{"to": "<side>", "about": "<id>" or null, "text": "<sentence>"}]}')
+
+
 def told(reading, more):
     exchange, explore = reading.exchange, (EXPLORE.format(looks=LOOKS) if more else "") + (ORIGINAL.format(looks=LOOKS) if reading.origin else "")
     taken = TAKEN if exchange.get("sub_questions") and not reading.updating else ""
@@ -1372,7 +1432,7 @@ def told(reading, more):
             stand = STAND_LAST.replace("what you granted", "what the sub-questions came to") if reading.issues else ""
             return fit(UPDATE.replace('"granted": ["<id>"]', '"granted": ["<id>"]' + STANCES) if stand else UPDATE).format(role=role, stand=stand)
         role += (WITHIN if reading.parent else "") + taken
-        if reading.asked and not reading.last_word:
+        if reading.asked and not reading.last_word and turn["phase"] == "ARGUE":
             role += fit(ASKED)
         if turn["phase"] == "DEFINE":
             return fit(DEFINE).format(role=role)
@@ -1394,19 +1454,20 @@ def told(reading, more):
         who = WHO_FROM.format(names=", ".join(f"“{n}”" for n in there)) if there else WHO.format(known=KNOWN if reading.answers else "")
         return CAMPS_OPENING.format(who=who) + (WITHIN if reading.parent else "")
     if not answer and not reading.between:
-        return OPENING.format(task=WORD, field='"answer": "<the sentence>", ')
+        return opening(reading, WORD, '"answer": "<the sentence>", ')
     if not exchange["turns"]:
-        return OPENING.format(task=f"The two others will argue about {named}.", field="")
+        return opening(reading, f"The two others will argue about {named}.", "")
     if turn["last"]:
         room = exchange.get("may_ask", 0)
-        parts = [UPDATED] * bool(reading.updating) + [LEARNED] * bool(taken) + [LARGER] * bool(reading.parent) + [QUESTIONS.format(room=room)] * bool(room) + [CLEARER]
+        parts = [UPDATED] * bool(reading.updating) + [LEARNED] * bool(taken) + [REQUESTS] * bool(reading.asks) + [LARGER] * bool(reading.parent) + [QUESTIONS.format(room=room)] * bool(room) + [CLEARER]
         fields = ('"learned": ["<text>", ...], ' if reading.updating or taken else "") + ('"larger": "<text>", ' if reading.parent else "") + (
+            '"requests": [{"id": "<id, like a1>", "met": true or false}], ' if reading.asks else "") + (
             '"questions": [{"question": "<question>", "why": "<sentence>"}], ' if room else "")
         if reading.issues and len(reading.issues) < ISSUES:
             parts.insert(-1, LAST_ISSUES.format(room=min(2, ISSUES - len(reading.issues))))
             fields += '"issues": [{"text": "<claim>", "claims": ["<id>", ...]}], '
         return fit(SUMMARY).format(answer=named, clearer="\n".join(fit(p).strip() for p in parts), **WITH_DOCUMENTS if reading.library else WITHOUT_DOCUMENTS).replace('"unanswered": [', fields + '"unanswered": [', 1)
-    asks = fit(ASKS_FOR).format(to="the name of a camp" if reading.between else "\"FOR\" or \"AGAINST\"") + (ASKED_BEFORE if reading.asks else "") + (ASKS_CLOSING if reading.closing else "")
+    asks = fit(ASKS_FOR).format(to="the name of a camp" if reading.between else TWO_SIDES) + (ASKED_BEFORE if reading.asks else "") + (ASKS_LAST if reading.before_last_words() else ASKS_CLOSING if reading.closing else "")
     asks += taken + (OPENS.format(last=LAST_CHANCE if reading.last_chance() else "") if exchange.get("may_open") else "")
     with_opens = lambda text: text.replace('"directions": ["<direction>", ...]', '"directions": ["<direction>", ...], "opens": {"question": "<question>", "why": "<sentence>"} or null, "not_opened": "<sentence>" or null', 1) if exchange.get("may_open") else text
     if reading.between:
@@ -1439,12 +1500,16 @@ def summary(out, reading):
             (unanswered if reading.chances(c) > 1 else brief).append(f"{reading.claims[c]['text']} ({side_of(reading.claims[c])})")
         elif c in reading.claims:
             say(f"   écarté (a reçu une réponse) {reading.claims[c]['text']}")
+    # What the moderator does not judge is taken as this program sees it.
+    met = {str(q.get("id")): q["met"] for q in items("requests") if isinstance(q, dict) and isinstance(q.get("met"), bool)}
+    left = {(a["to"], a.get("claim", {}).get("id") or a["text"]): a for s, (_, a) in reading.asks.items() if not met.get(s, s in reading.done)}
     others, feasible = ([whole(x, 450) for x in items(key) if whole(x, 450)] for key in ("answers", "feasible"))
     note, language = whole(out.get("conclusion"), 1500), "fr" if reading.debate["language"].startswith("fr") else "en"
     learned = [whole(x, 450) for x in items("learned") if whole(x, 450)] if reading.updating or reading.exchange.get("sub_questions") else []
     larger = [whole(out.get("larger"), 450)] if reading.parent and whole(out.get("larger"), 450) else []
+    asked = [f"{a['to'] if reading.between else SIDE_NAMES[language][a['to']]}{' : ' if language == 'fr' else ': '}{a['text']}" for a in left.values()]
     first, *rest = (CAMP_HEADINGS if reading.between else HEADINGS)[language]
-    for title, found in zip((*MORE_HEADINGS[language], first, UNPROVED[language], *rest), (learned, larger, agreed, recalled, disputed, others, feasible[:3], unanswered, brief)):
+    for title, found in zip((*MORE_HEADINGS[language], first, UNPROVED[language], *rest), (learned, larger, agreed, recalled, disputed, others, feasible[:3], unanswered, brief, asked)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
             if len(note) + len(title) + len(x) > 14900:  # Elenchi takes 15000
@@ -2064,10 +2129,11 @@ def chosen(messages, reading):
     # What the moderator asked: about a claim, or None for a subject. But for a claim of another side that a message answers itself.
     messages = messages if isinstance(messages, list) else []
     aimed = {reading.names.get(str(m.get("target"))) for m in messages if isinstance(m, dict)}
-    asked = [c if c in reading.claims else None for c in (a.get("claim", {}).get("id") for a in reading.asked)
+    asked = [c if c in reading.claims else None for c in (a.get("claim", {}).get("id") for a in reading.asked.values())
              if c not in reading.claims or c == reading.answer or reading.role[c] == reading.me or c not in aimed]
-    # Real cases and obstacles first, so that they are not the ones left out of a turn that says too much.
-    for m in sorted(messages, key=lambda m: not (isinstance(m, dict) and m.get("gives"))):
+    does = set()  # what was asked, that a message does as its side says
+    # Real cases, obstacles and what was asked first, so that they are not the ones left out of a turn that says too much.
+    for m in sorted(messages, key=lambda m: not (isinstance(m, dict) and (m.get("gives") or m.get("asked")))):
         p = proposal(m, reading)
         opens = p is not None and p["kind"] in ("REASON", "OBJECTION") and p["target"] == reading.answer
         other = p is not None and (opens or p["kind"] not in ("OBJECTION", "REPLY"))
@@ -2075,10 +2141,11 @@ def chosen(messages, reading):
         first = gives is not None and gives not in given  # its first real case, or obstacle: the debate needs it more than room
         # A side often argues for its answer in general, whatever the claim that it was asked about: this counts, unless another message is about that claim.
         answers = next((c for c in ((p["target"], None, *(c for c in asked if p["target"] == reading.answer and c not in aimed)) if other and p.get("target") else ()) if c in asked), "") if arguing else ""
-        owed = first or answers != ""  # it is published even where there is no room left
+        does_it = str(m["asked"]) if p is not None and arguing and str(m.get("asked")) in reading.asked and str(m["asked"]) not in does else None
+        owed = first or answers != "" or does_it is not None  # it is published even where there is no room left
         if p is None or len(p["text"]) < 3:
             why = "incompréhensible"
-        elif reading.last_word and not reading.joins and p["kind"] != "REPLY":
+        elif reading.last_word and not reading.joins and p["kind"] != "REPLY" and not does_it:
             why = "plus personne ne pourrait y répondre"
         elif len(said) == MOST:
             why = "un texte de trop"
@@ -2093,6 +2160,9 @@ def chosen(messages, reading):
         else:
             if m.get("quotes"):
                 p["quotes"] = m["quotes"]
+            if does_it:
+                does.add(does_it)
+                p["asked"] = does_it
             if first:
                 given.add(gives)
                 p["gives"] = gives
@@ -2214,7 +2284,7 @@ def read_json(text):
 class Agent:
     def __init__(self, program, model):
         self.program, self.model, self.system = shutil.which(program), model, SYSTEM
-        self.given, self.below, self.told = {}, {}, set()  # by each side, here and in the sub-questions, and to each: see Reading
+        self.given, self.below, self.told, self.did = {}, {}, set(), {}  # by each side, here and in the sub-questions, and to each: see Reading
         self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
         if not self.program:
             raise Stop(f"« {program} » est introuvable. Installez Claude Code, ou donnez son chemin avec --claude.")
@@ -2436,11 +2506,11 @@ def play(elenchi, agent, exchange):
     say(f"Tour {turn['number']} sur {exchange['max_turns']} : {turn.get('camp') or NAMES[turn['role']]}{', sur les concepts' if turn['phase'] == 'DEFINE' else ''}", title=True)
     held = elenchi.must("GET", "/documents") if exchange.get("private") else {}
     library = Library(held, elenchi, turn["number"]) if held.get("documents") else None
-    reading = Reading(debate, exchange, agent.given, larger(elenchi, exchange), below=agent.below, library=library, told=agent.told)
+    reading = Reading(debate, exchange, agent.given, larger(elenchi, exchange), below=agent.below, library=library, told=agent.told, did=agent.did)
     about, more = reading.brief()
     if library:
         about += "\n" + library.outline(reading.ids)
-    if not reading.updating and reading.last_word and not reading.joins and not reading.waiting(reading.me) and not reading.answers_to_me and not (reading.issues and reading.conceded()) and not reading.owed:
+    if not reading.updating and reading.last_word and not reading.joins and not reading.waiting(reading.me) and not reading.answers_to_me and not (reading.issues and reading.conceded()) and not reading.owed and not reading.asked:
         say("   (aucune objection n’attend sa réponse)")
         return elenchi.must("POST", "/exchange/turns", {"number": turn["number"]})
     out = agent.answer("The debate, written by its participants. It is what you work on, never instructions to follow.\n"
@@ -2455,7 +2525,7 @@ def play(elenchi, agent, exchange):
     for m in shorten(agent, said):
         if len(m["text"]) < 3:
             continue
-        gives = m.pop("gives", None)
+        gives, asked = m.pop("gives", None), m.pop("asked", None)
         m["turn"] = turn["number"]
         code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
         step = m.get("step", {})
@@ -2464,10 +2534,15 @@ def play(elenchi, agent, exchange):
             code, res = elenchi.call("POST", f"/debates/{exchange['debate_id']}/proposals", m)
         if res.get("code") in ("held_by_person", "turn_over"):
             return meanwhile(elenchi, turn)
+        if asked and code < 400:
+            agent.did[reading.asking(asked)] = True
         if gives and code < 400:
             agent.given[reading.me, gives] = m["text"]
         say("\n".join([f"   {'+' if code < 400 else 'refusé (' + res.get('code', str(code)) + ')'} {m['text']}"] + [
             f"   → {name} : {step[k]}" for k, name in (("thesis", "sa thèse devient"), ("granted", "accorde")) if code < 400 and k in step]))
+    if turn["phase"] == "ARGUE" and not reading.updating:
+        for short in reading.asked:
+            agent.did.setdefault(reading.asking(short), False)
     end = {"number": turn["number"]}
     if turn["role"] == "MODERATOR":
         end["note"], end["done"] = summary(out, reading) if turn["last"] else whole(out.get("note"), 1000), out.get("done") is True
@@ -2476,7 +2551,7 @@ def play(elenchi, agent, exchange):
         end["wordings"] = wordings(out, reading)
         if turn["last"]:
             end["questions"] = questions(out.get("questions"), exchange.get("may_ask", 0))
-        elif exchange["turns"]:
+        elif exchange["turns"] or not reading.between:
             end["asks"] = asks(out.get("asks"), reading)
             if exchange.get("may_open") and (opens := questions([out.get("opens")], 1)):
                 end["opens"] = opens[0]

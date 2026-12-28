@@ -65,7 +65,7 @@
 	let debate = $state<Debate | null>(null);
 	const closed = $derived(closedBy(debate));
 	const defining = $derived(!!debate?.settings.defining && !debate.concluded_at);
-	readOnlyWhen(() => closed, () => defining);
+	readOnlyWhen(() => closed, () => defining, () => debate?.language);
 	let feed = $state<Feed | null>(null);
 	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false, total_arguments: 0 });
 	let standing = $state<Standing | null>(null); // what holds for now
@@ -254,7 +254,7 @@
 	<header class="head" class:brief={tab === 'points'}>
 		{#if debate.parent}<a class="crumb" href="/debates/{debate.parent.id}">{t('subs.back', { x: debate.parent.title })}</a>
 		{:else}<a class="crumb" href="/">{t('debate.all')}</a>{/if}
-		<QuestionTitle question={debate.question} />
+		<QuestionTitle question={debate.question} language={debate.language} />
 		{#if wordings}<QuestionWordings {debate} {wordings} {concepts} bind:writing={rewording} onchange={refresh} />{/if}
 		{#if tab !== 'points'}
 		<div class="under">

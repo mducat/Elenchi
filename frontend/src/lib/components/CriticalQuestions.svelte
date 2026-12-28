@@ -3,7 +3,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t, kindLabel } from '$lib/i18n.svelte';
 	import type { CriticalQuestion, CrucialQuestion, Graph, GraphEdge, ResearchTask, StatementKind, Verdict } from '$lib/types';
-	import { onScreen, writer } from '$lib/writing.svelte';
+	import { onScreen, writer, writingIn } from '$lib/writing.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import Research from './Research.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -125,7 +125,7 @@
 										<div class="row"><button class="primary" type="submit">{t('research.create')}</button><button type="button" onclick={() => (searching = false)}>{t('home.cancel')}</button></div>
 									</form>
 								{:else}
-									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.answerQuestion(q.id, { mode: 'ANSWER', answer: { text: answerText, kind: answerKind, language: i18n.locale } })); }}>
+									<form class="stack" onsubmit={(e) => { e.preventDefault(); act(() => api.answerQuestion(q.id, { mode: 'ANSWER', answer: { text: answerText, kind: answerKind, language: writingIn() } })); }}>
 										<!-- svelte-ignore a11y_autofocus -->
 										<textarea aria-label={t('cq.answerLabel')} bind:value={answerText} required rows="2" autofocus></textarea>
 										<div class="row">

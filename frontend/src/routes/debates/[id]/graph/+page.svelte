@@ -22,7 +22,7 @@
 	const id = $derived(page.params.id as string);
 
 	let debate = $state<Debate | null>(null);
-	readOnlyWhen(() => closedBy(debate));
+	readOnlyWhen(() => closedBy(debate), undefined, () => debate?.language);
 	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[]; theses: Thesis[]; camps: string[] }
 	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');

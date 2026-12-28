@@ -8,7 +8,7 @@
 	// PROPOSED and still need another participant's review.
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
-	import { onScreen } from '$lib/writing.svelte';
+	import { onScreen, writingIn } from '$lib/writing.svelte';
 	import { i18n, t, tOr, kindLabel } from '$lib/i18n.svelte';
 	import type { ConflictKind, Graph, GraphNode, Scheme, StatementKind, ObjectionType } from '$lib/types';
 	import { OBJECTION_TYPES } from '$lib/reviews';
@@ -95,7 +95,7 @@
 		}
 		busy = true;
 		error = '';
-		const language = i18n.locale;
+		const language = writingIn();
 		let created: string | null = null;
 		try {
 			if (action === 'answer') {

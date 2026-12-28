@@ -3,7 +3,8 @@
 	// with the debates each claim appears in ("this claim also appears in…").
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { t, kindLabel } from '$lib/i18n.svelte';
+	import { i18n, t, kindLabel } from '$lib/i18n.svelte';
+	import { base, languageName } from '$lib/languages';
 	import type { SearchResults } from '$lib/types';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 
@@ -89,8 +90,9 @@
 			<h2 id="sd-h" class="label">{t('search.debates', { n: results.debates.length })}</h2>
 			{#each results.debates as d (d.id)}
 				<a class="hit card" href={`/debates/${d.id}`}>
-					<span class="title">{#each parts(d.title) as p}{#if p.hit}<mark>{p.s}</mark>{:else}{p.s}{/if}{/each}</span>
-					<span class="sub">{#each parts(d.question) as p}{#if p.hit}<mark>{p.s}</mark>{:else}{p.s}{/if}{/each}</span>
+					<span class="title" lang={d.language}>{#each parts(d.title) as p}{#if p.hit}<mark>{p.s}</mark>{:else}{p.s}{/if}{/each}</span>
+					<span class="sub" lang={d.language}>{#each parts(d.question) as p}{#if p.hit}<mark>{p.s}</mark>{:else}{p.s}{/if}{/each}</span>
+					{#if base(d.language) !== i18n.locale}<span class="meta" lang={d.language}>{languageName(d.language)}</span>{/if}
 					{#if d.group_name}<span class="meta">{d.visibility === 'PRIVATE' ? '🔒 ' : ''}{d.group_name}</span>{/if}
 				</a>
 			{/each}

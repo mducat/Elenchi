@@ -52,6 +52,7 @@ WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND (sqlc.narg('before')::timestamptz IS NULL OR d.created_at < sqlc.narg('before'))
   AND (sqlc.narg('theme')::text IS NULL OR sqlc.narg('theme') = ANY (d.themes))
+  AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
 ORDER BY d.created_at DESC
 LIMIT $1;
 
@@ -61,7 +62,17 @@ SELECT t.theme::text AS theme, count(*) AS debates
 FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
 WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
    OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+  AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
 GROUP BY t.theme;
+
+-- name: CountVisibleLanguages :many
+-- How many of these debates are in each language, "fr-BE" being French.
+SELECT split_part(lower(d.language), '-', 1)::text AS language, count(*) AS debates
+FROM debate d
+WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+GROUP BY 1
+ORDER BY 2 DESC, 1;
 
 -- name: DebateAccess :one
 -- What a viewer may do in a debate: whether they see it, and their role in its group.

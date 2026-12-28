@@ -3,7 +3,7 @@
 	// a published fact-check (schema.org ClaimReview) as a source.
 	import { api, errorMessage } from '$lib/api';
 	import { download, slug } from '$lib/download';
-	import { t } from '$lib/i18n.svelte';
+	import { t, quoted } from '$lib/i18n.svelte';
 	import type { ClaimReviewImportResult } from '$lib/types';
 	import { writer } from '$lib/writing.svelte';
 
@@ -120,7 +120,7 @@
 		{#if result}
 			<p class="notice small" role="status">
 				{result.created ? t('tools.importedNew') : t('tools.importedExisting')}
-				— {t(`tools.role.${result.role}`)} (« {result.rating} »).
+				— {t(`tools.role.${result.role}`)} ({quoted(result.rating)}).
 				<a href={`/statements/${result.statement_id}`}>{t('tools.openClaim')}</a>
 			</p>
 		{/if}

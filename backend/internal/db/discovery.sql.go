@@ -29,14 +29,16 @@ LEFT JOIN app_user u ON u.id = q.answered_by
 WHERE q.status = 'ANSWERED' AND q.updated_at >= $1
   AND NOT argument_withdrawn(i.id)
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
+  AND ($3::text IS NULL OR split_part(lower(d.language), '-', 1) = $3)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (c.id, q.answer_statement_id))
 ORDER BY q.updated_at DESC
-LIMIT $3
+LIMIT $4
 `
 
 type FeedAnswersParams struct {
 	Since      pgtype.Timestamptz `json:"since"`
 	Viewer     uuid.NullUUID      `json:"viewer"`
+	Language   pgtype.Text        `json:"language"`
 	MaxResults int32              `json:"max_results"`
 }
 
@@ -58,7 +60,12 @@ type FeedAnswersRow struct {
 // Critical questions answered since a date; main_claim: the argument concludes a possible
 // answer of the debate or, when it lists none, a claim that nothing else rests on.
 func (q *Queries) FeedAnswers(ctx context.Context, arg FeedAnswersParams) ([]FeedAnswersRow, error) {
-	rows, err := q.db.Query(ctx, feedAnswers, arg.Since, arg.Viewer, arg.MaxResults)
+	rows, err := q.db.Query(ctx, feedAnswers,
+		arg.Since,
+		arg.Viewer,
+		arg.Language,
+		arg.MaxResults,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -98,18 +105,20 @@ FROM statement s
 JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
+                AND ($2::text IS NULL OR split_part(lower(d.language), '-', 1) = $2)
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = s.created_by
-WHERE s.created_at >= $2 AND (s.supersedes IS NOT NULL OR s.kind = 'DEF')
+WHERE s.created_at >= $3 AND (s.supersedes IS NOT NULL OR s.kind = 'DEF')
   AND s.status <> 'RETRACTED' AND NOT EXISTS (SELECT 1 FROM statement o WHERE o.id = s.supersedes AND o.status = 'RETRACTED')
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
 ORDER BY s.created_at DESC
-LIMIT $3
+LIMIT $4
 `
 
 type FeedClarificationsParams struct {
 	Viewer     uuid.NullUUID      `json:"viewer"`
+	Language   pgtype.Text        `json:"language"`
 	Since      pgtype.Timestamptz `json:"since"`
 	MaxResults int32              `json:"max_results"`
 }
@@ -129,7 +138,12 @@ type FeedClarificationsRow struct {
 // Claims revised since a date (scope or wording clarified), and new definitions. Withdrawing a
 // claim or putting it back clarifies nothing.
 func (q *Queries) FeedClarifications(ctx context.Context, arg FeedClarificationsParams) ([]FeedClarificationsRow, error) {
-	rows, err := q.db.Query(ctx, feedClarifications, arg.Viewer, arg.Since, arg.MaxResults)
+	rows, err := q.db.Query(ctx, feedClarifications,
+		arg.Viewer,
+		arg.Language,
+		arg.Since,
+		arg.MaxResults,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -177,18 +191,20 @@ WHERE k.review_status = 'VALIDATED' AND COALESCE(k.reviewed_at, k.created_at) >=
   AND NOT claim_withdrawn(t.id) AND NOT claim_withdrawn(src.id)
   AND NOT argument_withdrawn(k.source_inference_id) AND NOT argument_withdrawn(k.target_inference_id)
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
+  AND ($3::text IS NULL OR split_part(lower(d.language), '-', 1) = $3)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (t.id, src.id))
   AND (k.target_inference_id IS NOT NULL
        OR EXISTS (SELECT 1 FROM inference_premise p JOIN inference j ON j.id = p.inference_id
                    WHERE p.statement_id = k.target_statement_id AND j.review_status = 'VALIDATED')
        OR EXISTS (SELECT 1 FROM inference j WHERE j.conclusion_id = k.target_statement_id AND j.review_status = 'VALIDATED'))
 ORDER BY at DESC
-LIMIT $3
+LIMIT $4
 `
 
 type FeedObjectionsParams struct {
 	Since      pgtype.Timestamptz `json:"since"`
 	Viewer     uuid.NullUUID      `json:"viewer"`
+	Language   pgtype.Text        `json:"language"`
 	MaxResults int32              `json:"max_results"`
 }
 
@@ -210,7 +226,12 @@ type FeedObjectionsRow struct {
 // Objections validated since a date that hit something others rest on: an inference
 // (a link), or a claim used as a premise or concluded by an argument.
 func (q *Queries) FeedObjections(ctx context.Context, arg FeedObjectionsParams) ([]FeedObjectionsRow, error) {
-	rows, err := q.db.Query(ctx, feedObjections, arg.Since, arg.Viewer, arg.MaxResults)
+	rows, err := q.db.Query(ctx, feedObjections,
+		arg.Since,
+		arg.Viewer,
+		arg.Language,
+		arg.MaxResults,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -255,20 +276,22 @@ JOIN statement s ON s.id = ss.statement_id
 JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id AND source_shown_in(ss.group_id, d.id)
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
+                AND ($2::text IS NULL OR split_part(lower(d.language), '-', 1) = $2)
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = ss.created_by
-WHERE ss.created_at >= $2 AND ss.role <> 'CONTEXT' AND src.correction_status <> 'RETRACTED'
+WHERE ss.created_at >= $3 AND ss.role <> 'CONTEXT' AND src.correction_status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
   AND NOT claim_withdrawn(s.id)
   AND (ss.independence_group IS NULL OR NOT EXISTS (
         SELECT 1 FROM statement_source o WHERE o.statement_id = ss.statement_id AND o.created_at < ss.created_at
           AND o.independence_group = ss.independence_group AND source_shown_in(o.group_id, d.id)))
 ORDER BY ss.created_at DESC
-LIMIT $3
+LIMIT $4
 `
 
 type FeedSourcesParams struct {
 	Viewer     uuid.NullUUID      `json:"viewer"`
+	Language   pgtype.Text        `json:"language"`
 	Since      pgtype.Timestamptz `json:"since"`
 	MaxResults int32              `json:"max_results"`
 }
@@ -291,7 +314,12 @@ type FeedSourcesRow struct {
 // Sources added since a date that open a new line of evidence for a claim: the first
 // source of the claim, or one outside every independence group already on file.
 func (q *Queries) FeedSources(ctx context.Context, arg FeedSourcesParams) ([]FeedSourcesRow, error) {
-	rows, err := q.db.Query(ctx, feedSources, arg.Viewer, arg.Since, arg.MaxResults)
+	rows, err := q.db.Query(ctx, feedSources,
+		arg.Viewer,
+		arg.Language,
+		arg.Since,
+		arg.MaxResults,
+	)
 	if err != nil {
 		return nil, err
 	}

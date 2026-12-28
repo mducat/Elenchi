@@ -30,7 +30,7 @@ func (s *Server) ListDebates(ctx context.Context, req api.ListDebatesRequestObje
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit, 50)
-	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx), Theme: pg.TextPtr((*string)(req.Params.Theme))})
+	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx), Theme: pg.TextPtr((*string)(req.Params.Theme)), Language: pg.TextPtr(req.Params.Language)})
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +48,8 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		return nil, err
 	}
 	lang := "en"
-	if req.Body.Language != nil && *req.Body.Language != "" {
-		lang = *req.Body.Language
+	if req.Body.Language != nil {
+		lang = string(*req.Body.Language)
 	}
 	visibility := "PUBLIC"
 	if req.Body.Visibility != nil {

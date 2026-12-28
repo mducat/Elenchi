@@ -32,8 +32,8 @@ func themeCodes(themes *[]api.Theme) []string {
 	return out
 }
 
-func (s *Server) ListThemes(ctx context.Context, _ api.ListThemesRequestObject) (api.ListThemesResponseObject, error) {
-	rows, err := s.Store.Q.CountVisibleThemes(ctx, viewerID(ctx))
+func (s *Server) ListThemes(ctx context.Context, req api.ListThemesRequestObject) (api.ListThemesResponseObject, error) {
+	rows, err := s.Store.Q.CountVisibleThemes(ctx, db.CountVisibleThemesParams{Viewer: viewerID(ctx), Language: pg.TextPtr(req.Params.Language)})
 	if err != nil {
 		return nil, err
 	}
@@ -44,6 +44,18 @@ func (s *Server) ListThemes(ctx context.Context, _ api.ListThemesRequestObject) 
 	slices.SortFunc(out, func(a, b api.ThemeCount) int {
 		return cmp.Or(cmp.Compare(b.Debates, a.Debates), cmp.Compare(a.Theme, b.Theme))
 	})
+	return out, nil
+}
+
+func (s *Server) ListLanguages(ctx context.Context, _ api.ListLanguagesRequestObject) (api.ListLanguagesResponseObject, error) {
+	rows, err := s.Store.Q.CountVisibleLanguages(ctx, viewerID(ctx))
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListLanguages200JSONResponse{}
+	for _, r := range rows {
+		out = append(out, api.LanguageCount{Language: r.Language, Debates: int(r.Debates)})
+	}
 	return out, nil
 }
 
@@ -60,12 +72,19 @@ func (s *Server) SetDebateThemes(ctx context.Context, req api.SetDebateThemesReq
 		return nil, errForbidden("cannot_choose_themes", "the rules of this debate do not let you choose its themes")
 	}
 	themes := themeCodes(&req.Body.Themes)
+	filed := map[string]any{"themes": themes}
 	err = s.Store.InTx(ctx, func(q *db.Queries) error {
+		if l := req.Body.Language; l != nil && string(*l) != d.Language {
+			if err := q.SetDebateLanguage(ctx, db.SetDebateLanguageParams{ID: d.ID, Language: string(*l)}); err != nil {
+				return err
+			}
+			filed["language"] = *l
+		}
 		if d, err = q.SetDebateThemes(ctx, db.SetDebateThemesParams{ID: d.ID, Themes: themes}); err != nil {
 			return err
 		}
 		return events.Append(ctx, q, service, events.Event{Type: events.DebateThemesChosen, AggregateType: "debate",
-			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"themes": themes}})
+			AggregateID: d.ID, Actor: pg.UUID(u.ID), Payload: filed})
 	})
 	if err != nil {
 		return nil, err

@@ -4,7 +4,7 @@
 	// swapped — that would change it. A map of what the conclusion hangs on, not advice.
 	import { api, errorMessage } from '$lib/api';
 	import { track } from '$lib/pending';
-	import { t, tOr, statusLabel, i18n } from '$lib/i18n.svelte';
+	import { t, tOr, statusLabel, i18n, quoted, nameOfValue } from '$lib/i18n.svelte';
 	import type { Graph, Semantics, Value, ValueProfile, WhatIf, WhatIfChange } from '$lib/types';
 	import Skeleton from './Skeleton.svelte';
 
@@ -12,7 +12,7 @@
 		{ debateId: string; graph: Graph; profiles: ValueProfile[]; values: Value[]; initial?: string } = $props();
 
 	const label = $derived(Object.fromEntries(graph.nodes.map((n) => [n.id, n.label])));
-	const valueName = $derived(Object.fromEntries(values.map((v) => [v.id, v.name])));
+	const valueName = $derived(Object.fromEntries(values.map((v) => [v.id, nameOfValue(v)])));
 
 	// Main claims first: concluded by an argument and not used as a premise.
 	const claims = $derived.by(() => {
@@ -55,16 +55,15 @@
 		}
 	}
 
-	const quote = (x: string) => (i18n.locale === 'fr' ? `«\u00a0${x}\u00a0»` : `“${x}”`);
 	const short = (x: string) => (x.length > 90 ? x.slice(0, 88).trimEnd() + '…' : x);
-	const q = (id?: string) => (id && label[id] ? quote(short(label[id])) : t('whatif.unknown'));
+	const q = (id?: string) => (id && label[id] ? quoted(short(label[id])) : t('whatif.unknown'));
 	let showAll = $state(false);
 	function sentence(c: WhatIfChange): string {
 		switch (c.type) {
 			case 'SWAP_VALUES':
 				return t('whatif.c.SWAP_VALUES', { a: valueName[c.values?.[0] ?? ''] ?? '?', b: valueName[c.values?.[1] ?? ''] ?? '?' });
 			case 'CONCEDE_QUESTION':
-				return t('whatif.c.CONCEDE_QUESTION', { q: quote(c.prompt ?? '?'), c: q(c.object_statement_id) });
+				return t('whatif.c.CONCEDE_QUESTION', { q: quoted(c.prompt ?? '?'), c: q(c.object_statement_id) });
 			default:
 				return tOr(`whatif.c.${c.type}`, c.type, { s: q(c.subject_statement_id), o: q(c.object_statement_id) });
 		}

@@ -587,12 +587,13 @@ export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRela
 
 /** A claim said for a view, or against it. `plain`: the same as a short question. */
 export interface PointSaying { id: UUID; text: string; plain?: string; author?: string; llm?: string; camp?: string; /** By the reader. */ accepted: boolean }
-/** One of the views that a point opposes. `text`: what it proposes; without it, `stand` says whether it holds the point, and `answer` what its camp defends in the whole debate. */
+/** One of the views that a point opposes. `text`: what it proposes; without it, `answer` is what its camp defends in the whole debate. `stand`: whether it holds the claim of the point. */
 export interface PointView { key: string; stand?: boolean; text?: string; reason?: string; camps: string[]; author?: string; answer?: string; for: PointSaying[]; against: PointSaying[] }
 /** What a message does: a reason for a view, an objection to a claim or a limit to it, or nothing of that. */
 export interface PointPlace { view?: string; answers?: UUID; limits?: boolean }
 export interface PointPost { id: UUID; author: string; mine: boolean; text: string; created_at: string; place: PointPlace; /** It added a view. */ adds: boolean; claim?: PointSaying; answered?: ClaimRef }
-export interface Point { id: UUID; kind: 'ISSUE' | 'QUESTION' | 'CLAIM'; text: string; settled: boolean; result?: string; /** The view that the reader takes: nobody else knows. */ choice?: string; views: PointView[]; posts: PointPost[] }
+/** `claim`: what the camps agree with or not, when `text` asks a question about it, whose yes can be their no. */
+export interface Point { id: UUID; kind: 'ISSUE' | 'QUESTION' | 'CLAIM'; text: string; claim?: string; settled: boolean; result?: string; /** The view that the reader takes: nobody else knows. */ choice?: string; views: PointView[]; posts: PointPost[] }
 /** What others did since the reader last came. */
 export interface PointNews {
 	since: string; replies: { to: ClaimRef; saying: PointSaying; objects: boolean; point?: UUID }[]; moved: { camp: string; point: UUID; text: string; before?: string; after: string }[];

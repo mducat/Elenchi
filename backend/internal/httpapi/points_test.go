@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	api "elenchi/internal/apigen"
 )
 
 type pointSaying struct {
@@ -255,6 +257,18 @@ func TestPointsBetweenCamps(t *testing.T) {
 		x = *into
 	}
 	const comes = "Obliger fait venir des médecins"
+	for _, c := range []struct {
+		outcome      api.LLMIssueOutcome
+		agreed, want bool
+	}{{"", true, true}, {"", false, false}, {api.IssueNarrowed, true, true}, {api.IssueOpen, true, true}, {api.IssueOpen, false, false}, {api.IssueChoice, true, false}, {api.IssueSettled, false, true}} {
+		i := api.LLMIssue{}
+		if c.outcome != "" {
+			i.Outcome = &c.outcome
+		}
+		if got := isSettled(i, c.agreed); got != c.want {
+			t.Errorf("settled %+v: %v", c, got)
+		}
+	}
 	end(map[string]any{"issues": []string{comes, "La liberté passe avant l’égalité"}, "camps": []any{
 		map[string]any{"name": "Régulateurs", "text": "Limiter les cabinets en ville"}, map[string]any{"name": "Attractivité", "text": "Payer mieux à la campagne"}}})
 	why := "Un refus pousse à s’installer ailleurs"

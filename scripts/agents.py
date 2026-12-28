@@ -2943,7 +2943,7 @@ def play(elenchi, agent, exchange):
     end |= dug
     if turn["role"] == "MODERATOR" and turn["last"]:
         import plain
-        plain.write(elenchi, agent, debate)
+        plain.write(elenchi, agent, debate, exchange.get("checks") or [])
     predicted = predict.said(exchange, out)
     code, after = elenchi.call("POST", "/exchange/turns", end | predicted)
     if predicted and after.get("code") in predict.REFUSED:

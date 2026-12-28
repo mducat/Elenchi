@@ -75,6 +75,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0079` | The messages written on a point of a debate and what each does there, the view that a person takes on a point, and when they last came. The last two are for them alone |
 | `0081` | What each version of a calculation has in its own way and that was corrected since for everybody, with the reason of its author if they gave one |
 | `0082` | The models that a connector says its computer has, never their keys. None for a connector from before |
+| `0084` | The step where the values without a source that weigh the most on a calculation are looked up online |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

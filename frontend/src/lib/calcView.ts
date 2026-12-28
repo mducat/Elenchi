@@ -42,6 +42,9 @@ export const apartUnit = (unit: string) => (unit.length > 14 && !share(unit) && 
 /** A result in such a list. */
 export const listed = (x: number, unit: string) => (apartUnit(unit) ? short(x) : amount(x, unit));
 
+/** The ends of a range beside a result, that already has the unit. */
+export const ends = ([a, b]: [number, number], unit: string) => (share(unit) ? { a: amount(a, unit), b: amount(b, unit) } : counted(unit) ? { a: number(a), b: number(b) } : { a: short(a), b: short(b) });
+
 export const kindOf = (n: CalcNode) => ('kind' in n ? n.kind : 'calculated');
 
 export function phrases(year: number, first: number): Phrases {

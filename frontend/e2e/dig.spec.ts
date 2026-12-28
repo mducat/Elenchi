@@ -101,9 +101,14 @@ test('a debate between camps goes into the few points that can move one of them'
 	// The debate then opens on these points: a view says what its camp proposes, not only no.
 	await page.goto(`/debates/${d.id}`);
 	const views = page.getByRole('group', { name: 'Les avis sur ce point' }).getByRole('button');
+	await expect(page.getByRole('heading', { name: 'Qui paie les trams, la ville ou les voyageurs' })).toBeVisible();
+	await page.getByText('2 points qui ne sont plus disputés').click(); // both camps say yes to the fact, though nobody has proved it
+	await page.getByRole('button', { name: 'Un tram gratuit remplace-t-il la voiture ?' }).click();
+	await expect(page.getByText('Tous les camps sont d’accord avec cette phrase. Cela ne prouve pas qu’elle est vraie.')).toBeVisible();
 	await page.getByRole('button', { name: 'Qui paie les trams, la ville ou les voyageurs' }).click();
-	await expect(views.first()).toHaveText(/Gratuité\s*La ville paie, avec l’impôt de tous\.\s*C’est un service pour tous/);
-	await expect(views.last()).toHaveText(/Tarif\s*Chaque voyageur paie un petit prix\.\s*Chacun paie ce qu’il prend/);
+	await expect(views.first()).toHaveText(/Gratuité\s*La ville paie, avec l’impôt de tous\.\s*D’accord avec la phrase\s*C’est un service pour tous/);
+	await expect(views.last()).toHaveText(/Tarif\s*Chaque voyageur paie un petit prix\.\s*Pas d’accord avec la phrase\s*Chacun paie ce qu’il prend/);
+	await expect(page.getByText('La phrase sur laquelle les camps se prononcent :')).toBeVisible(); // a yes to the question can be a no to it
 	await views.last().click();
 	await expect(views.last()).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.getByRole('link', { name: /ouvrez-le aux utilisateurs/ })).toBeVisible();

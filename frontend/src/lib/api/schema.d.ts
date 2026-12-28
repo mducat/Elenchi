@@ -6799,7 +6799,7 @@ export interface components {
         };
         PointView: {
             key: string;
-            /** @description Whether it agrees with the point, when it has no words of its own */
+            /** @description Whether it agrees with the claim of the point. None for a view in words of its own that no camp holds */
             stand?: boolean;
             /** @description What it proposes, in words that stand alone */
             text?: string;
@@ -6835,6 +6835,8 @@ export interface components {
             kind: components["schemas"]["PointKind"];
             /** @description The question that it asks, or the claim disputed */
             text: string;
+            /** @description The claim that the camps agree with or not, when `text` asks a question about it: a yes to one can be a no to the other */
+            claim?: string;
             settled: boolean;
             /** @description What it came to */
             result?: string;

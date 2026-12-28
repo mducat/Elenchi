@@ -7538,7 +7538,7 @@ components:
       required: [key, camps, for, against]
       properties:
         key: {type: string}
-        stand: {type: boolean, description: 'Whether it agrees with the point, when it has no words of its own'}
+        stand: {type: boolean, description: 'Whether it agrees with the claim of the point. None for a view in words of its own that no camp holds'}
         text: {type: string, description: 'What it proposes, in words that stand alone'}
         reason: {type: string}
         camps: {type: array, items: {type: string}, description: The camps that hold it}
@@ -7570,6 +7570,7 @@ components:
         id: {type: string, format: uuid}
         kind: {$ref: '#/components/schemas/PointKind'}
         text: {type: string, description: 'The question that it asks, or the claim disputed'}
+        claim: {type: string, description: 'The claim that the camps agree with or not, when `text` asks a question about it: a yes to one can be a no to the other'}
         settled: {type: boolean}
         result: {type: string, description: What it came to}
         choice: {type: string, description: 'The view that the caller takes, or `UNSURE`'}

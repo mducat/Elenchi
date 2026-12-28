@@ -7,7 +7,9 @@
 	import { onMount } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { takeDraft } from '$lib/draft';
-	import { i18n, t, LOCALES } from '$lib/i18n.svelte';
+	import { t } from '$lib/i18n.svelte';
+	import { languageName, languagesWith } from '$lib/languages';
+	import { writingIn } from '$lib/writing.svelte';
 	import type { Contribution } from '$lib/types';
 
 	let { debateId, to, edited, onposted, onclose }: {
@@ -20,7 +22,7 @@
 	// svelte-ignore state_referenced_locally
 	let text = $state(to || edited ? '' : takeDraft());
 	// svelte-ignore state_referenced_locally
-	let language = $state<string>(edited?.language ?? i18n.locale);
+	let language = $state<string>(edited?.language ?? writingIn());
 	// svelte-ignore state_referenced_locally
 	let consent = $state(edited?.extraction_consent ?? true);
 	let error = $state('');
@@ -62,7 +64,7 @@
 	<div class="row">
 		<label for="lang" class="small">{t('common.language')}</label>
 		<select id="lang" bind:value={language} style="width:auto">
-			{#each LOCALES as l (l.code)}<option value={l.code}>{l.name}</option>{/each}
+			{#each languagesWith(language) as l (l)}<option value={l}>{languageName(l)}</option>{/each}
 		</select>
 		<label class="inline small">
 			<input type="checkbox" bind:checked={consent} />

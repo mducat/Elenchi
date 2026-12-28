@@ -4,6 +4,7 @@
 	import { tick } from 'svelte';
 	import { api } from '$lib/api';
 	import { i18n, t } from '$lib/i18n.svelte';
+	import { guessLanguage } from '$lib/languages';
 
 	let { answers = $bindable(), question, suggested = [] }: {
 		answers: string[];
@@ -19,7 +20,7 @@
 	$effect(() => {
 		if (question === undefined || changed) return;
 		const q = question.trim();
-		const language = i18n.locale;
+		const language = guessLanguage(q) ?? i18n.locale;
 		let current = true;
 		const timer = setTimeout(async () => {
 			const read = q.length < 3 ? [] : await api.readAnswers(q, language).then((r) => r.answers, () => []);

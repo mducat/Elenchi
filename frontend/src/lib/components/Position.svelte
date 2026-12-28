@@ -4,7 +4,7 @@
 	// for the named groups they choose to show.
 	import { acceptances, loadAcceptances } from '$lib/acceptances.svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { t } from '$lib/i18n.svelte';
+	import { t, quoted } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { ClaimRef, CoherentGroup, Opposition, Position } from '$lib/types';
 
@@ -61,7 +61,7 @@
 	}
 	let showing = $state(''); // the named group about to be shown: what others will see is said first
 	const focus = (el: HTMLElement) => el.focus();
-	const list = (cs: ClaimRef[]) => cs.map((c) => `« ${c.text} »`).join(', ');
+	const list = (cs: ClaimRef[]) => cs.map((c) => quoted(c.text)).join(', ');
 </script>
 
 {#if position?.starting_points.length}

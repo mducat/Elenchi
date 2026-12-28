@@ -1,5 +1,5 @@
 import { noteBuild, session } from './session.svelte';
-import { i18n, tOr } from './i18n.svelte';
+import { i18n, t, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
 	ArgumentHint,
@@ -61,13 +61,15 @@ async function download(path: string): Promise<Blob> {
 }
 
 export const api = {
-	listDebates: (theme?: Theme | null, cursor?: string) =>
-		request<{ items: Debate[]; next_cursor?: string }>('GET', `/debates?${new URLSearchParams({ ...(theme && { theme }), ...(cursor && { cursor }) })}`),
+	listDebates: (theme?: Theme | null, language?: string, cursor?: string) =>
+		request<{ items: Debate[]; next_cursor?: string }>('GET', `/debates?${new URLSearchParams({ ...(theme && { theme }), ...(language && { language }), ...(cursor && { cursor }) })}`),
 	/** Those of the debates that the reader sees, most first. */
 	setDebateSettings: (id: string, s: DebateSettings) => request<Debate>('PUT', `/debates/${id}/settings`, s),
 	setMySettings: (s: UserSettings) => request<User>('PUT', '/users/me/settings', s),
-	themes: () => request<{ theme: Theme; debates: number }[]>('GET', '/themes'),
-	setThemes: (id: string, themes: Theme[]) => request<Debate>('PUT', `/debates/${id}/themes`, { themes }),
+	themes: (language?: string) => request<{ theme: Theme; debates: number }[]>('GET', `/themes${language ? `?language=${language}` : ''}`),
+	/** Those of the debates that the reader sees, most first. */
+	languages: () => request<{ language: string; debates: number }[]>('GET', '/languages'),
+	setThemes: (id: string, themes: Theme[], language?: string) => request<Debate>('PUT', `/debates/${id}/themes`, { themes, language }),
 	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; participants?: Participants; defining?: boolean; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
 		request<Debate>('POST', '/debates', b),
 	previewAnalysis: (text: string, language: string) => request<AnalysisPreview>('POST', '/analysis/preview', { text, language }, false),
@@ -171,8 +173,8 @@ export const api = {
 		if (o.max) p.set('max_changes', String(o.max));
 		return request<WhatIf>('GET', `/debates/${debateId}/what-if?${p}`);
 	},
-	discover: (order: 'value' | 'recent' = 'value', kind?: DiscoveryKind, limit = 40) =>
-		request<DiscoveryItem[]>('GET', `/discover?order=${order}&limit=${limit}${kind ? `&kind=${kind}` : ''}`),
+	discover: (order: 'value' | 'recent' = 'value', kind?: DiscoveryKind, limit = 40, language?: string) =>
+		request<DiscoveryItem[]>('GET', `/discover?order=${order}&limit=${limit}${kind ? `&kind=${kind}` : ''}${language ? `&language=${language}` : ''}`),
 	userProfile: (handle: string) => request<UserProfile>('GET', `/users/${encodeURIComponent(handle)}/profile`),
 	integritySignals: (days = 14) => request<IntegritySignal[]>('GET', `/moderation/signals?days=${days}`),
 	dismissSignal: (key: string, reason: string) => request<void>('POST', `/moderation/signals/${encodeURIComponent(key)}/dismiss`, { reason }),
@@ -391,7 +393,7 @@ export async function waitForJob(id: string, onUpdate?: (j: Job) => void, timeou
 export function errorMessage(e: unknown): string {
 	if (e instanceof HttpError) {
 		const code = e.body?.code ?? String(e.status);
-		return tOr(`err.${code}`, `${code}: ${e.body?.message ?? ''}`, { message: e.body?.message ?? '' });
+		return tOr(`err.${code}`, t('err.other', { message: e.body?.message || code }), { message: e.body?.message ?? '' });
 	}
 	return e instanceof Error ? e.message : String(e);
 }

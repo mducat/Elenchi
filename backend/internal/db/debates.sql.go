@@ -190,6 +190,21 @@ func (q *Queries) ListDebates(ctx context.Context, arg ListDebatesParams) ([]Deb
 	return items, nil
 }
 
+const setDebateLanguage = `-- name: SetDebateLanguage :exec
+UPDATE debate SET language = $2 WHERE id = $1 OR parent_id = $1
+`
+
+type SetDebateLanguageParams struct {
+	ID       uuid.UUID `json:"id"`
+	Language string    `json:"language"`
+}
+
+// Its sub-questions go with it.
+func (q *Queries) SetDebateLanguage(ctx context.Context, arg SetDebateLanguageParams) error {
+	_, err := q.db.Exec(ctx, setDebateLanguage, arg.ID, arg.Language)
+	return err
+}
+
 const setDebateSettings = `-- name: SetDebateSettings :one
 UPDATE debate SET settings = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at
 `

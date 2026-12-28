@@ -8906,6 +8906,11 @@ export interface operations {
                     /** @description FOR and CAMP only: what the answer of this side says from now on, once it granted, in this turn or before, an objection that contradicts it. The objection is then answered */
                     answer?: string;
                     /**
+                     * Format: uuid
+                     * @description With `answer`, when no objection that contradicts it was granted: a claim that this side granted, or a thesis of its own that granted something in a step, since the answer was last worded, and that the answer did not agree with any more. The objections to the answer stay
+                     */
+                    answer_for?: string;
+                    /**
                      * @description MODERATOR only, in an exchange between camps. In its first turn, those who debate, two at least.
                      *     Later, one that is missing, because nobody holds a position that the debate leaves open: a person
                      *     has it join or not. Three at most wait; one with the name of another that waits replaces it.

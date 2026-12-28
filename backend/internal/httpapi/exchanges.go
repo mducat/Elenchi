@@ -766,18 +766,44 @@ func relateAnswers(ctx context.Context, q *db.Queries, d db.Debate, exchange uui
 	return nil
 }
 
-// wordAnswer words again the answer of the side whose turn ends, when this side admitted an objection that contradicts it.
-func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text string, actor uuid.UUID) error {
+// wordAnswer words again the answer of the side whose turn ends, when this side admitted an objection that contradicts it, or something
+// else that the answer has to agree with: the objections to it then stay as they are.
+func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text string, agrees *uuid.UUID, actor uuid.UUID) error {
 	snap, err := store.LoadSnapshot(ctx, q, d.ID)
 	if err != nil {
 		return err
 	}
 	answer := t.answer(snap)
 	find := argumentation.Finder(snap)
-	if answer == "" || !slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+	refused := errUnprocessable("nothing_admitted", "a side words its answer again once it granted an objection that contradicts it, or something that it says in answer_for")
+	if answer == "" {
+		return refused
+	}
+	was, err := q.GetStatement(ctx, uuid.MustParse(answer))
+	if err != nil {
+		return err
+	}
+	reason := ""
+	if !slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
 		return c.Admitted && !c.Answered && find(c.TargetStatementID) == answer
 	}) {
-		return errUnprocessable("nothing_admitted", "a side words its answer again once it granted an objection that contradicts it")
+		if agrees == nil {
+			return refused
+		}
+		held, ok := snap.StatementByID()[find(agrees.String())]
+		if !ok {
+			return refused
+		}
+		if granted, err := q.GrantedSince(ctx, db.GrantedSinceParams{ExchangeID: t.exchange.ID, Role: string(t.next.Role), Camp: t.camp(),
+			Claim: uuid.MustParse(held.CanonicalID), Since: was.CreatedAt}); err != nil {
+			return err
+		} else if !granted {
+			return refused
+		}
+		reason = "To agree with what its side granted: " + held.Text
+		if strings.HasPrefix(d.Language, "fr") {
+			reason = "Pour s’accorder avec ce que son camp a admis\u00a0: " + held.Text
+		}
 	}
 	text = strings.Join(strings.Fields(text), " ")
 	old := snap.StatementByID()[answer]
@@ -789,11 +815,7 @@ func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text s
 	} else if same != "" && same != answer {
 		return errConflict("already_there", "another claim of the debate already says it")
 	}
-	was, err := q.GetStatement(ctx, uuid.MustParse(old.ID))
-	if err != nil {
-		return err
-	}
-	now, err := revise(ctx, q, was, actor, "", func(p *db.CreateStatementParams) { p.Text = text })
+	now, err := revise(ctx, q, was, actor, reason, func(p *db.CreateStatementParams) { p.Text = text })
 	if err != nil {
 		return err
 	}
@@ -928,7 +950,7 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 		return err
 	}
 	if !moderates && b.Answer != nil {
-		if err := wordAnswer(ctx, q, d, t, *b.Answer, key.UserID); err != nil {
+		if err := wordAnswer(ctx, q, d, t, *b.Answer, b.AnswerFor, key.UserID); err != nil {
 			return err
 		}
 	}

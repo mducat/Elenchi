@@ -130,3 +130,108 @@ func TestAdmittedContradiction(t *testing.T) {
 		})
 	}
 }
+
+// A side can word its answer again to agree with what it granted, without a contradiction: once for each thing granted since, and
+// the objections to the answer stay.
+func TestAnswerAgreesWithWhatWasGranted(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	const answer, reason, doubt = "Nurses would let doctors see far more patients", "Nurses save half of the time of doctors", "The study found five percent"
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Nurses", "question": "How can doctors see more patients?", "kind": "DELIBERATION",
+		"participants": "MODELS", "answers": []string{answer}}), 201, &d)
+	debate, model := "/api/v1/debates/"+d.ID, "/api/v1/llm/debates/"+d.ID
+	var made struct{ Secret string }
+	call(t, h, ana, "POST", debate+"/exchanges", `{"model":"Model X","max_turns":20}`, 201, &made)
+	key := made.Secret
+	type read struct {
+		Claims     []struct{ ID, Text string }
+		Objections []struct {
+			ID   string
+			From string `json:"from_claim"`
+		}
+	}
+	look := func() (v read) {
+		asModel(t, h, key, "GET", model, "", 200, &v)
+		return v
+	}
+	id := func(text string) string {
+		t.Helper()
+		for _, c := range look().Claims {
+			if c.Text == text {
+				return c.ID
+			}
+		}
+		t.Fatalf("nobody says %q", text)
+		return ""
+	}
+	say := func(m map[string]any) {
+		t.Helper()
+		asModel(t, h, key, "POST", model+"/proposals", js(m), 201, nil)
+	}
+	to := func(role string) int {
+		t.Helper()
+		for {
+			var x struct {
+				Next struct {
+					Number int
+					Role   string
+				}
+			}
+			asModel(t, h, key, "GET", "/api/v1/llm/exchange", "", 200, &x)
+			if x.Next.Role == role {
+				return x.Next.Number
+			}
+			asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", js(map[string]any{"number": x.Next.Number}), 200, nil)
+		}
+	}
+	end := func(role string, rest map[string]any, code int, want string) {
+		t.Helper()
+		rest["number"] = to(role)
+		if got := asModel(t, h, key, "POST", "/api/v1/llm/exchange/turns", js(rest), code, nil); got != want {
+			t.Fatalf("ending with %v: %q, want %q", rest, got, want)
+		}
+	}
+	const narrower, narrowest = "Nurses would let doctors see a few more patients", "Nurses would let some doctors see a few more patients"
+	to("FOR")
+	say(map[string]any{"kind": "REASON", "target": id(answer), "text": reason})
+	end("FOR", map[string]any{"answer": narrower, "answer_for": id(reason)}, 422, "nothing_admitted") // it granted nothing
+	to("AGAINST")
+	say(map[string]any{"kind": "OBJECTION", "target": id(reason), "text": doubt, "objection_type": "CONTRADICTION"})
+	say(map[string]any{"kind": "OBJECTION", "target": id(answer), "text": "Nurses are missing too", "objection_type": "DOUBT"})
+	end("AGAINST", map[string]any{}, 200, "")
+	to("FOR")
+	from := id(doubt)
+	objection := ""
+	for _, o := range look().Objections {
+		if o.From == from {
+			objection = o.ID
+		}
+	}
+	const now = "Nurses save a twentieth of the time of doctors"
+	say(map[string]any{"kind": "REPLY", "target": objection, "text": "It is still time", "step": map[string]any{"granted": "Only five percent", "thesis": now}})
+	end("FOR", map[string]any{"answer": narrower}, 422, "nothing_admitted")
+	end("FOR", map[string]any{"answer": narrower, "answer_for": id(doubt)}, 422, "nothing_admitted") // granted in part only, in the step
+	standing := func() string {
+		t.Helper()
+		var a struct {
+			Answers []struct{ Text, Standing string }
+		}
+		call(t, h, ana, "GET", debate+"/answers", "", 200, &a)
+		return a.Answers[0].Text + ": " + a.Answers[0].Standing
+	}
+	if got := standing(); got != answer+": REJECTED" {
+		t.Fatalf("before: %s", got)
+	}
+	end("FOR", map[string]any{"answer": narrower, "answer_for": id(now)}, 200, "")
+	if got := standing(); got != narrower+": REJECTED" { // the doubt that nobody answered stays
+		t.Errorf("after: %s", got)
+	}
+	to("AGAINST")
+	say(map[string]any{"kind": "OBJECTION", "target": id(now), "text": "They ask for time as well", "objection_type": "LIMIT"})
+	end("AGAINST", map[string]any{}, 200, "")
+	to("FOR")
+	say(map[string]any{"kind": "REASON", "target": id(narrower), "text": "Nurses follow chronic patients"})
+	end("FOR", map[string]any{"answer": narrowest, "answer_for": id(now)}, 422, "nothing_admitted") // the answer was worded since
+	end("FOR", map[string]any{"answer": narrowest, "answer_for": id("They ask for time as well"), "granted": []string{id("They ask for time as well")}}, 200, "")
+}

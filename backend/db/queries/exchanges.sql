@@ -172,3 +172,11 @@ JOIN conflict c ON c.debate_id = a.debate_id AND c.created_at <= a.created_at
 JOIN statement f ON f.id = c.source_statement_id AND f.canonical_id = a.claim
 JOIN statement o ON o.id = c.target_statement_id AND o.canonical_id = a.answer
 ORDER BY a.created_at, c.id;
+
+-- name: GrantedSince :one
+-- Whether a side granted a claim since then, or something in a step of a thesis of its own, known by its first version.
+SELECT (EXISTS (SELECT 1 FROM llm_turn t WHERE t.exchange_id = $1 AND t.role = sqlc.arg('role')::text AND t.camp IS NOT DISTINCT FROM sqlc.narg('camp')::text
+    AND sqlc.arg('claim')::uuid = ANY(t.granted) AND t.created_at > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM thesis_step s JOIN llm_exchange x ON x.id = $1 AND x.debate_id = s.debate_id
+    JOIN llm_proposal p ON p.key_id = x.key_id AND p.statement_id = s.statement_id AND p.role = sqlc.arg('role')::text AND p.camp IS NOT DISTINCT FROM sqlc.narg('camp')::text
+    WHERE s.statement_id = sqlc.arg('claim')::uuid AND s.granted IS NOT NULL AND s.created_at > sqlc.arg('since')::timestamptz))::bool;

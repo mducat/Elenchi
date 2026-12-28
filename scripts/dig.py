@@ -24,7 +24,8 @@ Before you argue, say in "crux" what would change your mind: the one thing that,
 large part of it. The debate then goes into what can move somebody, so this counts more than your messages.
 - "shown": what would have to be shown, as one full sentence of at most 150 characters that stands on its own. It can turn out to be true, and somebody
   could go and look: what happens where it was tried, how many, how much. It is not the contrary of your whole answer, nor something
-  that nobody could ever show. If only what you put first keeps you apart from the others, say which price would be too high.
+  that nobody could ever show. When it is about more or less, give the threshold: how much, where, by when. Everybody would read “almost nothing” or
+  “too expensive” their own way, and nobody would have to move. If only what you put first keeps you apart from the others, say which price would be too high.
 - "then": what you would say instead, as one full sentence of at most 150 characters.
 Short sentences, everyday words, one idea in each. When what another camp named would move you too, one way or the other, take the same
 question: it is worth the most to the debate.
@@ -52,8 +53,10 @@ Your note tells the camps which points you chose and why, in two or three short 
 """
 DIG_FIELD = '''"digs": [{"point": "<id, like p1, or its words>", "kind": "fact", "word", "future" or "value", "question": "<short question>", "word": "<word>" or null, "camps": ["<name>"]}],
   "left_out": [{"point": "<id>", "why": "<short sentence>"}], '''
-FORESEE = """When one of these points is a "future", the figure that would settle it belongs in "prediction", if there is such a figure: for that
-point, null is not the usual answer.
+FORESEE = """When a point to dig is a "future", "prediction" below is about that point and nothing else. Start from what the camps said would change their mind on it: the
+figure is the one that they named there, or the nearest one that an institution publishes, on which one of these camps expects a high figure and
+another a low one. When they are apart on what a thing will cost, how many are sold tells nothing. Look for that figure before you answer null, but
+a figure beside the point is worse than null. "void_if" and "margin" follow the threshold that they gave, if they gave one.
 """
 GO = """
 The moderator chose what the debate goes into: it is under "Points to dig". This goes before the rest of what you were told. Write {most} messages at
@@ -100,12 +103,24 @@ something that nobody here can find out. Other turns would only say it again.
 OPEN_ONE = """A sub-question can only be about one of the points to dig, a fact or a word, that is not settled by what was found and said.
 """
 CAME = """
-- "outcomes": for each of the "Points to dig", what it came to. "outcome" is "settled" when it was shown, or when all the camps now say the same; "narrowed" when
-  they are still apart, but on less than before; "open" when nobody could establish it; "choice" when they put different things first, which no fact settles: then
+- "outcomes": for each of the "Points to dig", what it came to. "outcome" is "settled" when it was shown, or when all the camps now say the same, and nothing is left to find
+  out: "missing" is then null; "narrowed" when they are still apart, but on less than before, or say the same of something that nobody showed;
+  "open" when nobody could establish it; "choice" when they put different things first, which no fact settles: then
   say plainly between what and what the reader has to choose, without a word for either. "text" says it in one or two short sentences, 220 characters
   at most, in everyday words, for somebody who only reads this. "missing" is what one would have to find out to go further, in one short sentence, or null.
+- "together": where the camps came close to each other, which readers look for first. Before you write anything else, put side by side what each camp proposes in the end on
+  the "Points to dig", with its thesis as it is worded now, and look for the measure, the condition or the limit that several of them now have, even in
+  other words, or as a part of a larger proposal. "text" says it in one or two sentences, 300 characters at most: what one could do that these camps would accept. "camps" are
+  those whose own words say so, two at least. "apart" says in one sentence what they still have to agree on: a figure, a date, a condition, which comes first.
+  Stretch nothing: what a camp only accepts with an "if" is told with its "if". Two at most. An empty list when they really propose different things.
+  The rest of what you write agrees with it: "conclusion" says it, and neither it nor "feasible" tells that camps want different measures when they have one in common.
+- "untouched": what the question clearly touches and that the debate left almost without a word, three at most, those that could change the answer first: for instance
+  who would lose or gain by it. Each in one short sentence that names the subject and whom it concerns, without saying which way it goes: nobody argued it here.
+  Look at the question, at "Where things stand" and at what the camps set out to defend. If you are asked for "questions", one of them can be about the first of these.
 """
-CAME_FIELD = '"outcomes": [{"point": "<id, like p1>", "outcome": "settled", "narrowed", "open" or "choice", "text": "<sentences>", "missing": "<sentence>" or null}], '
+CAME_FIELD = '''"outcomes": [{"point": "<id, like p1>", "outcome": "settled", "narrowed", "open" or "choice", "text": "<sentences>", "missing": "<sentence>" or null}],
+  "together": [{"text": "<sentences>", "camps": ["<name>", "<name>"], "apart": "<sentence>"}], "untouched": ["<sentence>", ...], '''
+STILL = {"fr": "Reste à trancher entre eux : ", "en": "What they still have to agree on: "}
 LOOK = """The camps of a debate are apart on the facts below. You take no side. Find out what pages show of each.
 Today: {today}. Question of the debate: {question}
 <points>
@@ -174,7 +189,10 @@ def asked(reading, text):
     if not reading.dug:
         return text
     if turn["role"] == "MODERATOR":
-        return put(text, CAME, CAME_FIELD) if turn["last"] else put(text, FOLLOW + (OPEN_ONE if reading.exchange.get("may_open") else ""))
+        if turn["last"]:
+            return put(text, CAME, CAME_FIELD)
+        foresee = reading.exchange.get("may_predict") and any(i["kind"] == "FUTURE" for i in reading.dug.values())
+        return put(text, FOLLOW + (OPEN_ONE if reading.exchange.get("may_open") else "") + (FORESEE if foresee else ""))
     mine, text = cruxes(reading).get(reading.me), text.replace(*STANCE)
     if reading.last_word:
         text = put(text, PROPOSE.format(ids=" and ".join(missing)) if (missing := proposes(reading)) else PROPOSE_LAST.format(ids=" and ".join(reading.dug)))
@@ -188,7 +206,7 @@ def asked(reading, text):
 
 def lines(reading):
     """What would change the mind of each camp, and the points to dig with what was found, for the agent whose turn it is."""
-    said, out = cruxes(reading), []
+    said, out, turn = cruxes(reading), [], reading.exchange["next"]
     tells = lambda c: f"{c['camp']} would change its mind if: “{c['shown']}” It would then say: “{c['then']}”"
     if not reading.dug:
         return ["", "What would change the mind of the camps:"] + [f"- {tells(c)}" for c in said.values()] if said else []
@@ -198,6 +216,8 @@ def lines(reading):
         if i.get("verdict"):
             page = f" ({', '.join(x for x in (i.get('source'), i.get('url')) if x)})" if i.get("url") else ""
             out.append(f"  Looked up online, the claim is {i['verdict'].lower().replace('_', ' ')}. {i['finding']}{page}")
+        if turn["last"] and turn["role"] == "MODERATOR":
+            out += [f"  In the end, {camp} proposes: “{s['proposes']}”" for camp, s in {s["camp"]: s for s in i["stances"]}.items() if s.get("proposes")]
     apart = [f"- On none of these, {tells(c)}" for c in said.values() if not c.get("issue")]
     return ["", "Points to dig:"] + out + apart
 
@@ -241,12 +261,29 @@ def said(reading, out, end):
         came = {}
         for o in items("outcomes"):
             short, how, text, missing = str(o.get("point")), str(o.get("outcome")).lower(), cut(o.get("text"), 500), cut(o.get("missing"), 300)
+            if how == "settled" and missing:  # what still has to be found out is not settled
+                how = "narrowed"
             if short in reading.dug and how in OUTCOMES and len(text) >= 3:
                 came.setdefault(short, {"issue": reading.dug[short]["id"], "outcome": how.upper(), "text": text} | ({"missing": missing} if missing else {}))
                 say(f"   {OUTCOMES[how]} : {text}")
         if came:
             found["outcomes"] = list(came.values())
     return found
+
+
+def met(reading, out):
+    """For the summary: where the camps came close to each other, and what the debate left aside."""
+    items = lambda key: out[key] if reading.dug and isinstance(out.get(key), list) else []
+    together = []
+    for m in items("together"):
+        m = m if isinstance(m, dict) else {}
+        text, apart = cut(m.get("text"), 450), cut(m.get("apart"), 450)
+        camps = [c for c in dict.fromkeys(map(str, m["camps"] if isinstance(m.get("camps"), list) else [])) if c in reading.camps]
+        if len(text) < 3 or len(camps) < 2:
+            say(f"   écarté (rapprochement que deux camps n’ont pas écrit) {text or m}")
+            continue
+        together.append(f"{text} ({', '.join(camps)})" + (f" {STILL[agents.tongue(reading)]}{apart}" if apart else ""))
+    return together[:2], [text for x in items("untouched") if len(text := cut(x, 450)) >= 3][:3]
 
 
 def look(elenchi, agent, exchange, debate, reading):

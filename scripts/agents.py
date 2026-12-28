@@ -648,6 +648,8 @@ UNPROVED = {"fr": "Admis, mais sur un fait qui n’est pas établi", "en": "Gran
 RESERVE = re.compile(r"à (ma|notre) connaissance|de mémoire|sauf erreur|si je me souviens|(as|so) far as (I|we) know|to (my|our) knowledge|from memory|if I remember", re.I)
 MORE_HEADINGS = {"fr": ("Ce que les sous-questions ont établi", "Ce que cela change pour le débat principal"),
                  "en": ("What the sub-questions came to", "What this changes for the main debate")}
+TOGETHER = {"fr": "Là où les propositions des camps se rejoignent", "en": "Where the proposals of the camps meet"}
+LEFT_ASIDE = {"fr": "Ce dont le débat n’a presque pas parlé", "en": "What the debate hardly spoke of"}
 
 # What the instructions for two sides become between several camps.
 AMONG = (("Your opponent and a neutral moderator", "The other camps and a neutral moderator"),
@@ -1662,6 +1664,11 @@ def told(reading, more):
                            missing=(WORN if reading.far else "") + (MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.'))))
 
 
+def tongue(reading):
+    """The language of what this program writes itself in a summary."""
+    return "fr" if reading.debate["language"].startswith("fr") else "en"
+
+
 def summary(out, reading):
     """The conclusion of the moderator as a text. What it says that both sides hold, or that nobody
     answered, is kept only if the debate shows it."""
@@ -1692,12 +1699,14 @@ def summary(out, reading):
     came = {(a["to"], a.get("claim", {}).get("id") or a["text"]): (met.get(s, s in reading.done), a) for s, (_, a) in reading.asks.items()}
     others, feasible = ([whole(x, 450) for x in items(key) if whole(x, 450)] for key in ("answers", "feasible"))
     fallen = reading.fallen({long(x.get("objection")) for x in items("types") if isinstance(x, dict) and x.get("type") == "limit"})
-    note, language = whole(out.get("conclusion"), 1500), "fr" if reading.debate["language"].startswith("fr") else "en"
+    note, language = whole(out.get("conclusion"), 1500), tongue(reading)
+    together, untouched = dig.met(reading, out)
     learned = [whole(x, 450) for x in items("learned") if whole(x, 450)] if reading.updating or reading.exchange.get("sub_questions") else []
     larger = [whole(out.get("larger"), 450)] if reading.parent and whole(out.get("larger"), 450) else []
     partly, asked = ([f"{a['to'] if reading.between else SIDE_NAMES[language][a['to']]}{' : ' if language == 'fr' else ': '}{a['text']}" for how, a in came.values() if how == kind] for kind in ("partly", False))
     first, *rest = (CAMP_HEADINGS if reading.between else HEADINGS)[language]
-    for title, found in zip((*MORE_HEADINGS[language], first, UNPROVED[language], *rest), (learned, larger, agreed, recalled, disputed, fallen, others, feasible[:3], unanswered, brief, partly, asked)):
+    for title, found in zip((TOGETHER[language], *MORE_HEADINGS[language], first, UNPROVED[language], *rest, LEFT_ASIDE[language]),
+                            (together, learned, larger, agreed, recalled, disputed, fallen, others, feasible[:3], unanswered, brief, partly, asked, untouched)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
             if len(note) + len(title) + len(x) > 14900:  # Elenchi takes 15000

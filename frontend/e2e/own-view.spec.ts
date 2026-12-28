@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
 import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
 const TOLL = 'Il faut instaurer un péage';
@@ -127,4 +128,36 @@ test('readers are asked in the plain words that agents wrote, with the text itse
 	await page.getByRole('button', { name: 'D’accord', exact: true }).click();
 	await expect(page.locator('.point')).toHaveText('La désaffection commerciale suivrait la piétonnisation');
 	await expect(page.getByText('Le texte d’origine')).toHaveCount(0);
+});
+
+// Texts that their author knows by hearsay, and what a look online made of them.
+const HEARSAY = `import sys, json; sys.path.insert(0, "scripts"); import plain
+texts = ["À ma connaissance, la Norvège limite les cabinets sans crise", "À ma connaissance, la Suède a construit des bornes", "À ma connaissance, la ville a gagné des bus",
+  "Un chèque aide les ménages, sans garantir que la hausse soit acceptée", "À ma connaissance, Gand a moins de voitures"]
+claims = [{"id": f"i{n}", "text": t, "supports": {"id": "a", "text": "Oui"}} for n, t in enumerate(texts)]
+check = lambda n, verdict: {"claim": {"id": f"i{n}", "text": texts[n]}, "fact": f"Fact {n}", "verdict": verdict, "finding": f"Finding {n}"}
+kept, prompts = [], []
+class Elenchi:
+    def call(self, method, path, body=None):
+        kept.extend(b["text"] for b in body or [])
+        return 200, claims
+class Agent:
+    def answer(self, prompt, system):
+        prompts.append(prompt)
+        if len(prompts) > 1: return {"wrong": {"n3": "La ville semble avoir gagné des bus"}}
+        return {"plain": {"n1": "La Norvège limite les cabinets sans crise", "n2": "La Suède a construit des bornes", "n3": "La ville a gagné des bus", "n4": "Un chèque aide les ménages", "n5": "Gand aurait moins de voitures"}}
+plain.write(Elenchi(), Agent(), {"language": "fr", "question": "Faut-il le faire ?"}, [check(0, "NOT_FOUND"), check(1, "CONFIRMED"), check(2, "PARTLY")])
+sys.stderr.write(json.dumps({"kept": kept, "prompts": prompts}))
+`;
+
+test('a sentence in plain words is never more certain than its text', () => {
+	const { stdout, stderr } = spawnSync('python3', ['-c', HEARSAY], { cwd: '..', encoding: 'utf8' });
+	const { kept, prompts } = JSON.parse(stderr);
+	expect(kept).toEqual(['La Suède a construit des bornes', 'La ville semble avoir gagné des bus', 'Un chèque aide les ménages', 'Gand aurait moins de voitures']);
+	expect(stdout).toContain('phrase écartée (plus sûre que le texte) : La Norvège limite les cabinets sans crise');
+	for (const p of prompts) {
+		expect(p).toContain('nobody could confirm as it is said:\n- Fact 0\n- Fact 2 (only a part was found: Finding 2)\n');
+		expect(p).not.toContain('Fact 1');
+	}
+	expect(prompts[1].match(/"lost": "[^"]*"/g)).toEqual(['"lost": "À ma connaissance"', '"lost": "À ma connaissance"', '"lost": "sans garantir"']);
 });

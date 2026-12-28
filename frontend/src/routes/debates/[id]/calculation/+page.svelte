@@ -4,8 +4,8 @@
 	// version of their own. What they try is worked out here and is not saved (lib/calc.ts).
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { apart, apply, footing, late, nodes, outdated, Run, useless, type Applied } from '$lib/calc';
-	import { amount, apartUnit, calcError, kindOf, listed } from '$lib/calcView';
+	import { apart, apply, footing, late, nodes, outdated, Run, span, useless, type Applied } from '$lib/calc';
+	import { amount, apartUnit, calcError, ends, kindOf, listed } from '$lib/calcView';
 	import { followDebate } from '$lib/live.svelte';
 	import { i18n, t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -108,6 +108,10 @@
 	})));
 	/** By version: what was corrected for everybody and that it still has in its own way. */
 	const old = $derived(new Map(before ? [] : (found?.versions.filter((v) => v.behind.length).map((v) => [v.id, v] as const) ?? [])));
+	const spans = $derived(new Map(shown.flatMap((x) => {
+		const between = x.run && span(x.run);
+		return between ? [[x.id, between] as const] : [];
+	})));
 	const gapOf = (x: Shown) => (x.run && shown[0]?.run ? apart(x.run, shown[0].run) : null);
 	const nameIn = (x: Shown, target: string) => (x.model && nodes(x.model).find((n) => n.id === target)?.name) ?? target;
 	const resultOf = (x: Shown, i: number) => (i === at ? working : x.run)?.result;
@@ -198,7 +202,10 @@
 					{#each shown.filter((x) => old.has(x.id) && outdated(old.get(x.id)!).length) as x (x.id)}<p><b>{t('calc.outdated', { o: x.name })}</b> {t('calc.outdatedWhy', { x: outdated(old.get(x.id)!).map((k) => nameIn(x, k)).join(' ; ') })}</p>{/each}
 					{#if waiting}<p><b>{t(waiting === 1 ? 'calc.unansweredOne' : 'calc.unanswered', { n: waiting })}</b> {t('calc.lostWhy')}</p>{/if}
 					<p>{t(rests.sourced === 1 ? 'calc.oneSourced' : 'calc.sourced', { n: rests.sourced, of: rests.of })}</p>
-					{#if rests.heavy}{@const h = rests.heavy}<p>{t('calc.heavy', { x: h.value.name, a: amount(h.low, outcome.unit), b: amount(h.high, outcome.unit) })}{#if all.has(h.value.id)}{' '}<button class="link" onclick={() => jump(h.value.id)}>{t('calc.seeValue')}</button>{/if}</p>{/if}
+					{#if rests.heavy.length}
+						<p><b>{t(rests.heavy.length === 1 ? 'calc.heavyOne' : 'calc.heavy', { n: rests.heavy.length })}</b> {t('calc.heavyWhy')}</p>
+						<ul class="dots">{#each rests.heavy as h (h.value.id)}<li>{#if all.has(h.value.id)}<button class="link" onclick={() => jump(h.value.id)}>{h.value.name}</button>{:else}{h.value.name}{/if}{t('support.colon')} {t('calc.weight', ends([h.low, h.high], outcome.unit))}. {t(h.value.sought ? 'calc.sought' : 'calc.notSought')}</li>{/each}</ul>
+					{/if}
 					{#if rests.turn}{@const r = rests.turn}<p><b>{t('calc.unsettled')}</b> {t(r.of ? 'calc.unsettledOwn' : 'calc.unsettledWhy', { o: r.of ?? '', x: r.value.name, a: amount(r.at, r.value.unit), b: amount(r.value.value, r.value.unit), c: r.name })}</p>
 					{:else if rests.compared && ![...old.values()].some((v) => outdated(v).length)}<p>{t('calc.settled')}</p>{/if}
 				</div>
@@ -210,6 +217,7 @@
 					{#each shown as x, i (x.id)}
 						<button aria-pressed={i === at} disabled={!x.run} onclick={() => pick(x.id)}>
 							<i style:background={x.colour}></i><b>{x.name}</b><span class="n">{x.run ? listed(resultOf(x, i)!, outcome.unit) : '?'}</span>
+							{#if spans.has(x.id) && !(i === at && Object.keys(tried).length)}<small>{t('calc.between', ends(spans.get(x.id)!, outcome.unit))}</small>{/if}
 							{#if x.wrong}<small class="error">{x.wrong}</small>{/if}
 							{#if old.has(x.id) && outdated(old.get(x.id)!).length}<small class="error">{t('calc.notComparable')}</small>
 							{:else if i && x.run && shown[0].run}
@@ -219,6 +227,7 @@
 							{#if added.has(x.id)}{@const l = added.get(x.id)!}<small>{t('calc.late', { x: l.ids.map((k) => x.model!.values.find((v) => v.id === k)!.name).join(', ') })}{#if l.without}{' '}{t('calc.lateWithout', { a: amount(l.without.result, outcome.unit) })}{/if}</small>{/if}
 						</button>
 					{/each}
+					{#if spans.size}<p class="soft">{t('calc.betweenWhy')}</p>{/if}
 				</div>
 			</div>
 			{#if broken}<p class="error" role="alert">{t('calc.triedBreaks')}</p>{/if}

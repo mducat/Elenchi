@@ -33,16 +33,17 @@ type Outcome struct {
 }
 
 type Value struct {
-	ID    string   `json:"id"`
-	Name  string   `json:"name"`
-	Unit  string   `json:"unit"`
-	Kind  string   `json:"kind"` // decision, sourced, estimated or assumed
-	Value float64  `json:"value"`
-	Low   *float64 `json:"low,omitempty"` // what is still plausible, but for a decision
-	High  *float64 `json:"high,omitempty"`
-	URL   string   `json:"url,omitempty"`
-	Quote string   `json:"quote,omitempty"`
-	Note  string   `json:"note,omitempty"`
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Unit   string   `json:"unit"`
+	Kind   string   `json:"kind"` // decision, sourced, estimated or assumed
+	Value  float64  `json:"value"`
+	Low    *float64 `json:"low,omitempty"` // what is still plausible, but for a decision
+	High   *float64 `json:"high,omitempty"`
+	URL    string   `json:"url,omitempty"`
+	Quote  string   `json:"quote,omitempty"`
+	Note   string   `json:"note,omitempty"`
+	Sought bool     `json:"sought,omitempty"` // looked up online, where no page gave it
 }
 
 type Line struct {
@@ -78,6 +79,7 @@ type Change struct {
 	URL     *string  `json:"url,omitempty"`
 	Quote   *string  `json:"quote,omitempty"`
 	Note    *string  `json:"note,omitempty"`
+	Sought  *bool    `json:"sought,omitempty"`
 	Formula *string  `json:"formula,omitempty"`
 	Start   *string  `json:"start,omitempty"`
 	Change  *string  `json:"change,omitempty"`
@@ -106,6 +108,7 @@ func (c Change) value(v *Value) {
 	put(&v.URL, c.URL)
 	put(&v.Quote, c.Quote)
 	put(&v.Note, c.Note)
+	put(&v.Sought, c.Sought)
 	if c.Low != nil {
 		v.Low = c.Low
 	}

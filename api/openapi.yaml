@@ -6085,9 +6085,9 @@ components:
         ended_at: {type: string, format: date-time}
     CalculationStepKind:
       type: string
-      enum: [SHARED, VERSION, CRITIQUE, REPLY, UPDATE, READING]
-      x-enum-varnames: [StepShared, StepVersion, StepCritique, StepReply, StepUpdate, StepReading]
-      description: 'With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over'
+      enum: [SHARED, SOURCE, VERSION, CRITIQUE, REPLY, UPDATE, READING]
+      x-enum-varnames: [StepShared, StepSource, StepVersion, StepCritique, StepReply, StepUpdate, StepReading]
+      description: 'With SOURCE, the values that weigh the most and have no source are looked up online, before the camps start from them: `update` changes one. With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over'
     CalculationStep:
       type: object
       required: [step]
@@ -7043,6 +7043,7 @@ components:
               url: {type: string, maxLength: 2000}
               quote: {type: string, maxLength: 1500}
               note: {type: string, maxLength: 1500}
+              sought: {type: boolean, description: 'It was looked up online and no page gave it'}
         lines:
           type: array
           maxItems: 80
@@ -7094,6 +7095,7 @@ components:
         url: {type: string, maxLength: 2000}
         quote: {type: string, maxLength: 1500}
         note: {type: string, maxLength: 1500}
+        sought: {type: boolean}
         formula: {type: string, maxLength: 1000}
         start: {type: string, maxLength: 1000}
         change: {type: string, maxLength: 1000}

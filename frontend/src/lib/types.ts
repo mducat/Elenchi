@@ -257,7 +257,7 @@ export interface Exchange {
 	/** Where things stood before the debate, looked up online: a sub-question has those of the larger debate. No `situation_missing`: it was not looked up. */
 	situation: StartingFact[]; situation_missing?: string[]; may_situate?: boolean;
 	/** What its agents do now about the calculation of the debate, before the next turn; without a camp, the one that takes no side. `not_calculated`: why it wrote none. */
-	calculation_step?: { step: 'SHARED' | 'VERSION' | 'CRITIQUE' | 'REPLY' | 'UPDATE' | 'READING'; camp?: string }; calculated?: boolean; not_calculated?: string;
+	calculation_step?: { step: 'SHARED' | 'SOURCE' | 'VERSION' | 'CRITIQUE' | 'REPLY' | 'UPDATE' | 'READING'; camp?: string }; calculated?: boolean; not_calculated?: string;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */
@@ -715,7 +715,7 @@ export interface IdeaPage extends IdeaRef {
 
 /** The calculation that a debate argues about (lib/calc.ts). */
 export type CalcKind = 'decision' | 'sourced' | 'estimated' | 'assumed';
-export interface CalcValue { id: string; name: string; unit: string; kind: CalcKind; value: number; low?: number; high?: number; url?: string; quote?: string; note?: string }
+export interface CalcValue { id: string; name: string; unit: string; kind: CalcKind; value: number; low?: number; high?: number; url?: string; quote?: string; note?: string; /** Looked up online, where no page gave it. */ sought?: boolean }
 export interface CalcLine { id: string; name: string; unit: string; formula: string; note?: string }
 /** `start` and `change` are formulas. */
 export interface CalcStock { id: string; name: string; unit: string; start: string; change: string; note?: string }

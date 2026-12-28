@@ -125,16 +125,17 @@ func (q *Queries) ChangeCalculation(ctx context.Context, arg ChangeCalculationPa
 }
 
 const changeCalculationVersion = `-- name: ChangeCalculationVersion :exec
-UPDATE calculation_version SET changes = $2 WHERE id = $1
+UPDATE calculation_version SET changes = $2, behind = $3 WHERE id = $1
 `
 
 type ChangeCalculationVersionParams struct {
 	ID      uuid.UUID       `json:"id"`
 	Changes json.RawMessage `json:"changes"`
+	Behind  json.RawMessage `json:"behind"`
 }
 
 func (q *Queries) ChangeCalculationVersion(ctx context.Context, arg ChangeCalculationVersionParams) error {
-	_, err := q.db.Exec(ctx, changeCalculationVersion, arg.ID, arg.Changes)
+	_, err := q.db.Exec(ctx, changeCalculationVersion, arg.ID, arg.Changes, arg.Behind)
 	return err
 }
 
@@ -332,7 +333,7 @@ func (q *Queries) ListCalculationSteps(ctx context.Context, exchangeID uuid.UUID
 }
 
 const listCalculationVersions = `-- name: ListCalculationVersions :many
-SELECT v.id, v.debate_id, v.name, v.answer, v.reading, v.left_out, v.changes, v.first_changes, v.author_id, v.model, v.created_at, v.first_answer, u.handle FROM calculation_version v JOIN app_user u ON u.id = v.author_id WHERE v.debate_id = $1 ORDER BY v.created_at, v.id
+SELECT v.id, v.debate_id, v.name, v.answer, v.reading, v.left_out, v.changes, v.first_changes, v.author_id, v.model, v.created_at, v.first_answer, v.behind, u.handle FROM calculation_version v JOIN app_user u ON u.id = v.author_id WHERE v.debate_id = $1 ORDER BY v.created_at, v.id
 `
 
 type ListCalculationVersionsRow struct {
@@ -362,6 +363,7 @@ func (q *Queries) ListCalculationVersions(ctx context.Context, debateID uuid.UUI
 			&i.CalculationVersion.Model,
 			&i.CalculationVersion.CreatedAt,
 			&i.CalculationVersion.FirstAnswer,
+			&i.CalculationVersion.Behind,
 			&i.Handle,
 		); err != nil {
 			return nil, err

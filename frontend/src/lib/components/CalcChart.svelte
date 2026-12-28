@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	// What each version of a calculation comes to, year after year, against the goal. The selected one is thicker, and on top.
-	import { isShare, number } from '$lib/calcView';
+	import { isShare, number, short } from '$lib/calcView';
 	import { t } from '$lib/i18n.svelte';
 	import type { CalcModel } from '$lib/types';
 
@@ -25,7 +25,7 @@
 		const from = Math.floor(low / step);
 		return Array.from({ length: Math.ceil(high / step) - from + 1 }, (_, i) => (from + i) * step);
 	});
-	const label = (v: number) => (isShare(model.outcome.unit) ? `${number(v * 100)}\u00a0%` : number(v));
+	const label = (v: number) => (isShare(model.outcome.unit) ? `${number(v * 100)}\u00a0%` : short(v));
 	const pad = $derived({ left: 16 + 8 * Math.max(4, ...ticks.map((v) => label(v).length)), right: 14, top: 14, bottom: 26 });
 	const [first, last] = $derived(model.years);
 	const x = (year: number) => pad.left + ((year - first) / (last - first)) * (width - pad.left - pad.right);

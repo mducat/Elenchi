@@ -53,10 +53,19 @@ func TestOwnLimitOfTheDebate(t *testing.T) {
 	}
 }
 
-func TestOwnClaims(t *testing.T) {
-	got := OwnClaims(twoAnswers(), anyClaim)
-	if want := []string{"close", "charge", "buses", "health", "fines", "shops"}; len(got) < len(want) || !slices.Equal(got[:2], want[:2]) || slices.Index(got, "shops") < slices.Index(got, "fines") {
-		t.Errorf("claims = %v", got)
+func TestOwnPoints(t *testing.T) {
+	got := OwnPoints(twoAnswers(), anyClaim)
+	at := func(claim string) int {
+		return slices.IndexFunc(got, func(p OwnPoint) bool { return p.Claim == claim })
+	}
+	if len(got) < 2 || got[0] != (OwnPoint{Claim: "close"}) || got[1] != (OwnPoint{Claim: "charge"}) {
+		t.Fatalf("the answers come first: %+v", got)
+	}
+	if p := got[at("health")]; p != (OwnPoint{Claim: "health", To: "close"}) {
+		t.Errorf("a reason: %+v", p)
+	}
+	if p := got[at("shops")]; p != (OwnPoint{Claim: "shops", To: "close", Against: true}) || at("shops") < at("fines") {
+		t.Errorf("an objection, after the reasons: %+v", got)
 	}
 }
 

@@ -101,32 +101,38 @@ type OwnView struct {
 	Hinges  []Hinge
 }
 
-// OwnClaims lists the claims that a person can be asked about or shown, those that decide the most first: the answers, their
-// reasons, the objections to them, then the replies.
-func OwnClaims(s *snapshot.Snapshot, readable func(claim string) bool) []string {
+// OwnPoint is a claim that a person can be asked about, or shown, with what it bears on: nothing for an answer.
+type OwnPoint struct {
+	Claim, To string
+	Against   bool
+}
+
+// OwnPoints lists these claims once each, those that decide the most first: the answers, their reasons, the objections to them, then
+// the replies.
+func OwnPoints(s *snapshot.Snapshot, readable func(claim string) bool) []OwnPoint {
 	v := ReadOwnView(s, OwnChoices{}, readable)
-	var out []string
-	add := func(claims ...string) {
-		for _, c := range claims {
-			if !slices.Contains(out, c) {
-				out = append(out, c)
+	var out, against []OwnPoint
+	for _, a := range v.Answers {
+		out = append(out, OwnPoint{Claim: a.ID})
+	}
+	add := func(to *[]OwnPoint, ms []OwnMove, objects bool) {
+		for _, m := range ms {
+			for _, c := range m.Claims {
+				*to = append(*to, OwnPoint{Claim: c, To: m.To, Against: objects})
 			}
 		}
 	}
 	for _, a := range v.Answers {
-		add(a.ID)
+		add(&out, a.Reasons, false)
+		add(&against, a.Objections, true)
 	}
-	for _, of := range []func(OwnAnswer) []OwnMove{func(a OwnAnswer) []OwnMove { return a.Reasons }, func(a OwnAnswer) []OwnMove { return a.Objections }} {
-		for _, a := range v.Answers {
-			for _, m := range of(a) {
-				add(m.Claims...)
-			}
-		}
-	}
-	for _, m := range v.Replies {
-		add(m.Claims...)
-	}
-	return out
+	add(&against, v.Replies, true)
+	seen := map[string]bool{}
+	return slices.DeleteFunc(append(out, against...), func(p OwnPoint) bool {
+		twice := seen[p.Claim]
+		seen[p.Claim] = true
+		return twice
+	})
 }
 
 type ownReader struct {

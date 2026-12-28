@@ -95,10 +95,10 @@ test('a guest is told to sign in, and a debate without arguments has nothing to 
 const CLAUDE = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
-at = lambda text: (re.search(r"- (n\\d+): " + text, asked) or [0, ""])[1]
-if "Say each again so that" in asked: out = {"plain": {at("Les particules"): "L’air de la ville est mauvais", at("La désaffection"): "30 magasins fermeraient"}}
-elif "ask yourself whether somebody could honestly agree" in asked:
-    assert "magasins" not in asked
+at = lambda text: (re.search(r"- (n\\d+)(?: \\(.*?\\))?: " + text, asked) or [0, ""])[1]
+if "say each again in the language" in asked: out = {"plain": {at("Les particules"): "L’air de la ville est mauvais", at("La désaffection"): "30 magasins fermeraient"}}
+elif "sentences that you did not write" in asked:
+    assert "magasins" not in asked and '"kind": "idea"' in asked
     out = {"wrong": {re.search(r'"id": "(n\\d+)"', asked)[1]: "Fermer le centre aux voitures rendrait l’air plus propre"}}
 elif "ends now" in asked: out = {"conclusion": "Tout tient à l’air."}
 elif "You are FOR" in asked: out = {"messages": [] if "Les particules" in asked else [{"action": "open", "text": "Les particules fines reculeraient sans trafic motorisé"}]}
@@ -120,6 +120,7 @@ test('readers are asked in the plain words that agents wrote, with the text itse
 	await page.goto(`/debates/${d.id}/own-view`);
 	await page.getByRole('button', { name: 'Commencer' }).click();
 	await expect(page.locator('.point')).toHaveText('Fermer le centre aux voitures rendrait l’air plus propre');
+	await expect(page.getByText(d.question)).toBeVisible(); // the sentences count on it
 	await page.getByText('Le texte d’origine').click();
 	await expect(page.getByText('Les particules fines reculeraient sans trafic motorisé')).toBeVisible();
 	await page.getByRole('button', { name: 'D’accord', exact: true }).click();

@@ -2,13 +2,14 @@
 	// The way out of a debate that agents had: what an agent that took no side recommends, with what is still held against
 	// it, then how it came to that. It comes before the summary of the positions. Whoever ran the agents starts the search.
 	import { untrack } from 'svelte';
-	import { commands, launchResolution, linked, MODELS, openConnector, watchConnectors } from '$lib/agents.svelte';
+	import { commands, launchResolution, linked, modelNote, openConnector, watchConnectors } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { day, i18n, t } from '$lib/i18n.svelte';
 	import { spaced } from '$lib/prose';
 	import { costOf, readResolution } from '$lib/resolution';
 	import { session } from '$lib/session.svelte';
 	import type { Exchange, Resolution, ResolutionView, SourcedFact } from '$lib/types';
+	import ModelPicker from './ModelPicker.svelte';
 	import AgentCommand from './AgentCommand.svelte';
 	import Cited from './Cited.svelte';
 	import Prose from './Prose.svelte';
@@ -22,7 +23,7 @@
 	let view = $state<ResolutionView | null>(untrack(() => known));
 	let error = $state('');
 	let busy = $state(false);
-	let model = $state('sonnet');
+	let model = $state('Claude Sonnet');
 	const found = $derived(view?.found);
 	const waiting = $derived(open ? view?.waiting : undefined);
 	const read = $derived(found ? readResolution(found) : null);
@@ -71,9 +72,8 @@
 	});
 
 	const start = () => act(async () => {
-		const as = MODELS.find(([, id]) => id === model)![0];
-		const made = await api.startResolution(debateId, { model: as, defend: defend || undefined });
-		await launchResolution(debateId, made.id, as, made.secret);
+		const made = await api.startResolution(debateId, { model, defend: defend || undefined });
+		await launchResolution(debateId, made.id, model, made.secret);
 	});
 	const run = (r: Resolution) => act(async () => {
 		await api.runResolution(debateId, r.id);
@@ -91,11 +91,9 @@
 		<label>{t('resolve.who')}
 			<select value={defend} onchange={(e) => (chosen = e.currentTarget.value)}><option value="">{t('resolve.agents')}</option>{#each sides as s (s)}<option value={s}>{t('resolve.me', { x: name(s) })}</option>{/each}</select>
 		</label>
-		<label>{t('agents.model')}
-			<select bind:value={model}>{#each MODELS as [as, id] (id)}<option value={id}>{as}</option>{/each}</select>
-		</label>
-		<p class="muted">{t('resolve.cost', { n: view!.turns, a: least.toLocaleString(i18n.locale), b: most.toLocaleString(i18n.locale) })}</p>
-		<button class="primary" type="submit" disabled={busy}>{t(connector ? 'resolve.launch' : 'resolve.prepare')}</button>
+		<ModelPicker bind:value={model} />
+		<p class="muted">{t('resolve.cost', { n: view!.turns, a: least.toLocaleString(i18n.locale), b: most.toLocaleString(i18n.locale) })} {modelNote(model, 'resolve.unsearched')}</p>
+		<button class="primary" type="submit" disabled={busy || !model}>{t(connector ? 'resolve.launch' : 'resolve.prepare')}</button>
 		<p class="muted">{#if connector}{t('resolve.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
 	</form>
 {/snippet}

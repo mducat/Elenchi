@@ -11,7 +11,7 @@ import sys
 import time
 from collections import Counter
 
-from agents import LOG, Agent, Elenchi, Stop, say, text_of, whole
+from agents import LOG, Elenchi, Stop, agent_of, say, text_of, whole
 
 SYSTEM = "You compare written debates, carefully. You answer with one JSON object and nothing else."
 MOST = 300  # matches that Elenchi takes
@@ -185,6 +185,7 @@ def compare(elenchi, agent):
     today = time.strftime("%Y-%m-%d")
     LOG.open({"id": asked["id"], "created_at": today}, elenchi.key,
              f"# Comparaison du {today}\n\nModèle : {agent.model or 'par défaut'}. Débats {' et '.join(d['id'] for d in asked['debates'])}.")
+    agent.runs(asked["id"])
     if LOG.path:
         print(f"Journal : {LOG.path}")
     agent.system = SYSTEM
@@ -219,6 +220,7 @@ def compare(elenchi, agent):
     code, res = elenchi.call("POST", "/comparison", {"matches": kept})
     if code >= 400:
         raise Stop(f"Elenchi refuse la comparaison : {res.get('message', code)}")
+    agent.ended()
     sure = sum(m.get("relation") in ("SAME", "OPPOSITE") for m in kept)
     say(f"\nComparaison terminée : {sure} rapprochements sûrs, {sum(m.get('relation') == 'CLOSE' for m in kept)} à vérifier. "
         f"Jetons : {agent.new} lus, {agent.again} relus en mémoire (qui comptent bien moins), {agent.written} écrits.")
@@ -226,7 +228,7 @@ def compare(elenchi, agent):
 
 def main(args):
     try:
-        compare(Elenchi(args.url, args.key), Agent(args.claude, args.model))
+        compare(Elenchi(args.url, args.key), agent_of(args))
     except Stop as e:
         LOG.write(str(e))
         sys.exit(f"\n{e}\nRien n’a été gardé. Pour recommencer, relancez la même commande.")

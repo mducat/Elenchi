@@ -1747,6 +1747,7 @@ type LlmConnector struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastSeenAt pgtype.Timestamptz `json:"last_seen_at"`
 	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+	Models     json.RawMessage    `json:"models"`
 }
 
 type LlmCrux struct {

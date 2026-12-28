@@ -1254,7 +1254,7 @@ export interface paths {
         get?: never;
         /**
          * @description Lets the agents that debate there, and in its sub-questions, read a document, or not any more, for who added it or a
-         *     moderator of the group. They run with Claude: what they read is sent there, and cannot be taken back.
+         *     moderator of the group. What they read is sent to the model that they run with, and cannot be taken back.
          */
         put: operations["letAgentsRead"];
         post?: never;
@@ -4244,6 +4244,18 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             last_seen_at?: string;
+            /** @description What its agents can speak with. Absent from a connector that does not say it, which has Claude Code */
+            models?: components["schemas"]["LLMOffer"][];
+        };
+        /** @description A model that a connector can speak with. Its key, if it has one, stays on the computer of the connector. */
+        LLMOffer: {
+            name: string;
+            /** @description Whoever provides it bills what it uses */
+            paid: boolean;
+            /** @description It can look things up online. Without it, a debate starts without its facts and nothing is checked */
+            searches: boolean;
+            /** @description Tokens after which an exchange stops and waits to be asked again */
+            limit?: number;
         };
         /**
          * @description What is missing: ANSWER, a possible answer to the question of the debate; REASON, something for
@@ -8361,6 +8373,8 @@ export interface operations {
                      * @description The exchange, the comparison or the resolution that it runs
                      */
                     running?: string;
+                    /** @description What its agents can speak with, when it opens and when that changes */
+                    models?: components["schemas"]["LLMOffer"][];
                     /** @description The exchange that it ran stopped before the end */
                     failed?: {
                         /** Format: uuid */

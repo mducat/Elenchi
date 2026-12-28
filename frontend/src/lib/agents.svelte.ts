@@ -1,13 +1,14 @@
 import { api, errorMessage } from './api';
+import { i18n, t } from './i18n.svelte';
 import { session } from './session.svelte';
-import type { Exchange, LlmConnector } from './types';
+import type { Exchange, LlmConnector, LlmOffer } from './types';
 
-/** The models that agents can run with: how a reader names them, and how Claude Code does. */
-export const MODELS = [['Claude Sonnet', 'sonnet'], ['Claude Opus', 'opus'], ['Claude Haiku', 'haiku']];
+/** The models of Claude Code: how a reader names them, and how it does. As in scripts/connector.py. */
+const MODELS = [['Claude Sonnet', 'sonnet'], ['Claude Opus', 'opus'], ['Claude Haiku', 'haiku']];
 
 export function agentCommand(name: string, key: string) {
 	const model = MODELS.find(([n]) => n === name)?.[1];
-	return `python scripts/agents.py --url ${location.origin}${model ? ` --model ${model}` : ''} --key ${key}`;
+	return `python scripts/agents.py --url ${location.origin}${model ? ` --model ${model}` : ` --as "${name}"`} --key ${key}`;
 }
 
 /** The commands given since the page was opened, by exchange, comparison or resolution: another tab of the debate does not lose them. */
@@ -17,6 +18,19 @@ export const commands = $state<Record<string, string>>({});
 export const linked = $state<{ list: LlmConnector[] | null }>({ list: null });
 /** The one that would run agents, if any is open. */
 export const openConnector = () => linked.list?.find((c) => c.open);
+
+const CLAUDE: LlmOffer[] = MODELS.map(([name]) => ({ name, paid: false, searches: true }));
+/** The models that agents can speak with now. */
+export const offers = () => openConnector()?.models ?? CLAUDE;
+
+/** What to know of a model before agents speak with it. `without`: what is missing if it does not look things up online. */
+export function modelNote(name: string, without?: 'agents.unsearched' | 'resolve.unsearched') {
+	const o = offers().find((x) => x.name === name);
+	if (!o) return t('agents.noModel');
+	const cost = !o.paid ? t(CLAUDE.some((c) => c.name === name) ? 'agents.subscription' : 'agents.unpaid')
+		: `${t('agents.paid')} ${o.limit ? t('agents.limit', { n: o.limit.toLocaleString(i18n.locale) }) : t('agents.noLimit')}`;
+	return o.searches || !without ? cost : `${cost} ${t(without)}`;
+}
 
 /** Keeps `linked` up to date, for an $effect. */
 export function watchConnectors() {

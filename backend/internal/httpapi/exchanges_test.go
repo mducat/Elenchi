@@ -48,7 +48,7 @@ func TestNextTurn(t *testing.T) {
 		{"MDEFA", "MODERATOR"},
 		{"de", "FOR"}, // nothing to define is not nothing to say
 	} {
-		next := nextTurn(turns(c.before), forAgainst, 12, false, false)
+		next := nextTurn(turns(c.before), forAgainst, 12, false, false, false)
 		got := string(next.Role)
 		if next.Last {
 			got += " last"
@@ -65,7 +65,7 @@ func TestLastWords(t *testing.T) {
 	play := func(limit int, closed bool, want ...string) {
 		t.Helper()
 		for _, w := range want {
-			next := nextTurn(turns, forAgainst, limit, false, closed)
+			next := nextTurn(turns, forAgainst, limit, false, closed, false)
 			got := string(next.Role)
 			if next.Closing {
 				got += " closing"
@@ -109,10 +109,10 @@ func TestDefiningTurns(t *testing.T) {
 			t.Errorf("after %v of %d turns: %v", c.turns, c.limit, got)
 		}
 	}
-	if n := nextTurn(of(1), forAgainst, 12, true, false); n.Role != "AGAINST" || n.Phase != "DEFINE" {
+	if n := nextTurn(of(1), forAgainst, 12, true, false, false); n.Role != "AGAINST" || n.Phase != "DEFINE" {
 		t.Errorf("while defining: %+v", n)
 	}
-	if n := nextTurn(nil, forAgainst, 12, true, false); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
+	if n := nextTurn(nil, forAgainst, 12, true, false, false); n.Role != "MODERATOR" || n.Phase != "ARGUE" {
 		t.Errorf("the opening: %+v", n)
 	}
 }

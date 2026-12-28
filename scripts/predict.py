@@ -77,7 +77,7 @@ def named(p, exchange):
 
 def said(exchange, out):
     """What an agent predicts at the end of its turn, for Elenchi: {} if nothing."""
-    if exchange.get("may_predict") and isinstance(out.get("prediction"), dict) and out.get("done") is not True:  # the sides have no turn left for it then
+    if exchange.get("may_predict") and isinstance(out.get("prediction"), dict) and (out.get("done") is not True or exchange.get("digging")):  # the sides have no turn left for it then
         if p := named(out["prediction"], exchange):
             say(f"   prédiction : {p['measure']}, le {p['due']}" + ("" if "url" in p else " (page à trouver)"))
             return {"prediction": p}

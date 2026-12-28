@@ -1749,6 +1749,16 @@ type LlmConnector struct {
 	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
 }
 
+type LlmCrux struct {
+	ExchangeID uuid.UUID     `json:"exchange_id"`
+	DebateID   uuid.UUID     `json:"debate_id"`
+	Camp       string        `json:"camp"`
+	Turn       int32         `json:"turn"`
+	Shown      string        `json:"shown"`
+	ThenSays   string        `json:"then_says"`
+	IssueID    uuid.NullUUID `json:"issue_id"`
+}
+
 type LlmExchange struct {
 	ID             uuid.UUID          `json:"id"`
 	DebateID       uuid.UUID          `json:"debate_id"`
@@ -1769,15 +1779,27 @@ type LlmExchange struct {
 	Halted         pgtype.Text        `json:"halted"`
 	OpensQuestions bool               `json:"opens_questions"`
 	CheckedBefore  int32              `json:"checked_before"`
+	Digs           bool               `json:"digs"`
 }
 
 type LlmIssue struct {
-	ID         uuid.UUID `json:"id"`
-	ExchangeID uuid.UUID `json:"exchange_id"`
-	DebateID   uuid.UUID `json:"debate_id"`
-	Number     int32     `json:"number"`
-	Text       string    `json:"text"`
-	Turn       int32     `json:"turn"`
+	ID          uuid.UUID   `json:"id"`
+	ExchangeID  uuid.UUID   `json:"exchange_id"`
+	DebateID    uuid.UUID   `json:"debate_id"`
+	Number      int32       `json:"number"`
+	Text        string      `json:"text"`
+	Turn        int32       `json:"turn"`
+	Kind        pgtype.Text `json:"kind"`
+	Question    pgtype.Text `json:"question"`
+	Word        pgtype.Text `json:"word"`
+	LeftOut     pgtype.Text `json:"left_out"`
+	Verdict     pgtype.Text `json:"verdict"`
+	Finding     pgtype.Text `json:"finding"`
+	SourceUrl   pgtype.Text `json:"source_url"`
+	SourceTitle pgtype.Text `json:"source_title"`
+	Outcome     pgtype.Text `json:"outcome"`
+	OutcomeText pgtype.Text `json:"outcome_text"`
+	Missing     pgtype.Text `json:"missing"`
 }
 
 type LlmIssueClaim struct {
@@ -1827,11 +1849,12 @@ type LlmSeat struct {
 }
 
 type LlmStance struct {
-	IssueID uuid.UUID   `json:"issue_id"`
-	Camp    string      `json:"camp"`
-	Turn    int32       `json:"turn"`
-	Holds   bool        `json:"holds"`
-	Reason  pgtype.Text `json:"reason"`
+	IssueID  uuid.UUID   `json:"issue_id"`
+	Camp     string      `json:"camp"`
+	Turn     int32       `json:"turn"`
+	Holds    bool        `json:"holds"`
+	Reason   pgtype.Text `json:"reason"`
+	Proposes pgtype.Text `json:"proposes"`
 }
 
 type LlmTurn struct {

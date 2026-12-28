@@ -160,6 +160,15 @@ somebody objects to it. If what you hold now is the answer of another side, leav
 Never grant only to word your answer again.
 """
 ANSWER_FIELD = """, "answer": "<your answer from now on>" or null"""
+NARROWER = """
+{since}
+{granted}
+Read your own answer beside that: “{answer}”
+If it still promises more than you now hold, word it again in "answer", in one full sentence that answers the question of the debate alone: the same answer, with no
+more in it than you can still defend. Vague words count: “far more” does not stand for 5 %. Put in "answer_for" the id, from this list, of what it did
+not agree with any more. The objections made to it stay. Most often your answer still says what you hold: then both are null. Never change it for the style, nor to get away from an objection.
+"""
+NARROWER_FIELD = """, "answer_for": "<id>" or null"""
 RECOGNISE = """If an objection to something of yours is right but only limits it, and is marked neither "a limit" nor "its type was decided", you can say so in
 "limits", {most} at most: its id, and in "limit" the limit that you recognise, in one full sentence of at most 200 characters that a reader understands
 alone. The moderator decides, and until then the objection counts as its author says. Never to dodge an objection that, if right, would leave
@@ -984,6 +993,18 @@ class Reading:
         return [c for c, said in self.typed.items() if c in self.ids and self.role[c] != self.me and any(
             t == self.answer and o.get("objection_type") == "CONTRADICTION" and any(o["id"] == i for i, _ in self.open.get(c, [])) for t, o in said)]
 
+    def gave_up(self):
+        """What who speaks granted in its last turn, or since the start when this is its last word: the claim that it now holds -> what it granted.
+        Its own answer may still promise more."""
+        if self.defends(self.answer) != self.me:
+            return {}
+        mine = [moment(t["created_at"]) for t in self.exchange["turns"] if (t.get("camp") or t["role"]) == self.me]
+        since = mine[-2] if len(mine) > 1 and not self.last_word else None
+        after = lambda when: since is None or when > since
+        found = {t["thesis"]: t["granted"] for t in self.debate["steps"] if t.get("granted") and self.role.get(t["thesis"]) == self.me
+                 and t["words"] in self.claims and after(moment(self.claims[t["words"]]["created_at"]))}
+        return found | {c: None for c, by in self.granted.items() if self.me in by and c in self.claims and after(by[self.me][1])}
+
     def ends(self, claim, target):
         """Whether an objection is the last word on a thesis that took enough steps, which nobody has to answer."""
         return target in self.final and moment(self.claims[claim]["created_at"]) > self.final[target]
@@ -1048,9 +1069,18 @@ class Reading:
         """The claims that a side had a turn to answer and did not, the points first. An objection is for the side that it is
         made to, any other claim for all the others."""
         argued = {c for a in self.answers for c in self._below(a)}  # and not what the words mean
-        left = [c for c in self.claims if self.role[c] and c in argued and (c not in self.assumed or c in self.points) and not self.answered(c) and self.chances(c) and not self._answered_since(c)
+        left = [c for c in self.claims if self.role[c] and c in argued and (c not in self.assumed or c in self.points) and not self.answered(c) and self.chances(c) and not self._answered_since(c) and not self.discussed(c)
                 and not (self.above.get(c, (None, ""))[1] == "objects to" and self.ends(c, self.above[c][0]))]
         return sorted(left, key=lambda c: (bool(self.dug) and not self.digs_into(c), c not in self.points))
+
+    def discussed(self, claim):
+        """Whether another side took up a reason since, without answering its very text: it told a figure of it under the claim that this one supports."""
+        on, how = self.above.get(claim, (None, ""))
+        if how != "supports" or on in self.answers:
+            return False
+        said, own = moment(self.claims[claim]["created_at"]), numbers(self.claims[claim]["text"])
+        return any(self.role[c] not in (None, self.role[claim]) and moment(self.claims[c]["created_at"]) > said and own & numbers(self.claims[c]["text"])
+                   for c in self._below(on))
 
     def chances(self, claim):
         """How many turns whoever a claim is for had after it, not counting those that only took up the sub-questions."""
@@ -1572,12 +1602,17 @@ def instructions(reading, more):
     if reading.asked and reading.exchange["next"]["phase"] == "ARGUE" and not reading.updating:
         start = text.rfind("\nAnswer with this JSON only")
         text = text[:start] + (ASKED_LAST if reading.last_word else "") + text[start:].replace('"text": "<', ASKED_FIELD)
-    if reading.exchange["next"]["phase"] == "ARGUE" and not reading.updating and (against := reading.contradicted()):
+    against, gave = (reading.contradicted(), reading.gave_up()) if reading.exchange["next"]["phase"] == "ARGUE" and not reading.updating else ([], {})
+    if against or gave:
         before, granted, after = text.rpartition('"granted": ["<id>"]')  # in the JSON, at the end
         if granted:
-            text = before + granted + ANSWER_FIELD + after
+            text = before + granted + ANSWER_FIELD + (NARROWER_FIELD if gave else "") + after
             start = text.rfind("\nAnswer with this JSON only")
-            text = text[:start] + ANSWER_AGAIN.format(objections=", ".join(reading.ids[c] for c in against), s="s" * (len(against) == 1)) + text[start:]
+            note = ANSWER_AGAIN.format(objections=", ".join(reading.ids[c] for c in against), s="s" * (len(against) == 1)) if against else ""
+            if gave:
+                listed = "\n".join(f"- {reading.ids[c]}: {reading.claims[c]['text']}" + (f" (you granted: {what})" if what else " (you granted it)") for c, what in gave.items())
+                note += NARROWER.format(since="What you granted since the start:" if reading.last_word else "What you granted in your last turn:", granted=listed, answer=reading.claims[reading.answer]["text"])
+            text = text[:start] + note + text[start:]
     if reading.library:
         moderates, opens = reading.exchange["next"]["role"] == "MODERATOR", not reading.exchange["turns"]
         use = QUOTING.format() if not moderates else MODERATING_CAMPS if opens and reading.between else MODERATING
@@ -2926,8 +2961,9 @@ def play(elenchi, agent, exchange):
         theirs = list(dict.fromkeys(theirs + [c for c in met if c in reading.answers_to_me]))[:6]
         if theirs:
             end["granted"] = theirs
-        if reading.contradicted() and 0 < len(again := text_of(out.get("answer"), 100000)) <= 500 and again != reading.claims[reading.answer]["text"]:
-            end["answer"] = again
+        agrees = next((c for c in [reading.names.get(str(out.get("answer_for")))] if c in reading.gave_up()), None)
+        if (agrees or reading.contradicted()) and 0 < len(again := text_of(out.get("answer"), 100000)) <= 500 and again != reading.claims[reading.answer]["text"]:
+            end |= {"answer": again} | ({"answer_for": agrees} if agrees else {})
         if limits := recognised(out.get("limits"), reading):
             end["objection_types"] = limits
             say("\n".join(f"   n’y voit qu’une nuance : {x['reason']}" for x in limits))
@@ -2957,6 +2993,7 @@ def play(elenchi, agent, exchange):
         code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k != "exclusions"})
     if after.get("code") in ("nothing_admitted", "already_there", "same_words"):  # it granted nothing that contradicts its answer, or says what another does
         say(f"   (nouvelle réponse refusée par Elenchi : {end.pop('answer', '')})")
+        end.pop("answer_for", None)
         code, after = elenchi.call("POST", "/exchange/turns", end)
     if after.get("code") in ("not_an_objection", "not_yours", "type_settled", "not_disputed"):  # it changed meanwhile
         end.pop("objection_types", None)
@@ -2965,7 +3002,7 @@ def play(elenchi, agent, exchange):
         say(f"   (points à creuser refusés par Elenchi : {after['code']})")
         code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k not in dug})
     if after.get("code") == "not_theirs":  # it dates from another exchange
-        code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k not in ("granted", "answer")})
+        code, after = elenchi.call("POST", "/exchange/turns", {k: v for k, v in end.items() if k not in ("granted", "answer", "answer_for")})
     elif code < 400:
         for c in end.get("granted", []):
             say(f"   accorde : {reading.claims[c]['text']}")

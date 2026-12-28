@@ -5239,10 +5239,10 @@ export interface components {
             ended_at?: string;
         };
         /**
-         * @description With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+         * @description With SOURCE, the values that weigh the most and have no source are looked up online, before the camps start from them: `update` changes one. With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
          * @enum {string}
          */
-        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "UPDATE" | "READING";
+        CalculationStepKind: "SHARED" | "SOURCE" | "VERSION" | "CRITIQUE" | "REPLY" | "UPDATE" | "READING";
         /** @description What its agents do now about the calculation, before the next turn */
         CalculationStep: {
             step: components["schemas"]["CalculationStepKind"];
@@ -6311,6 +6311,8 @@ export interface components {
                 url?: string;
                 quote?: string;
                 note?: string;
+                /** @description It was looked up online and no page gave it */
+                sought?: boolean;
             }[];
             lines: {
                 id: string;
@@ -6357,6 +6359,7 @@ export interface components {
             url?: string;
             quote?: string;
             note?: string;
+            sought?: boolean;
             formula?: string;
             start?: string;
             change?: string;
@@ -8907,6 +8910,11 @@ export interface operations {
                     granted?: string[];
                     /** @description FOR and CAMP only: what the answer of this side says from now on, once it granted, in this turn or before, an objection that contradicts it. The objection is then answered */
                     answer?: string;
+                    /**
+                     * Format: uuid
+                     * @description With `answer`, when no objection that contradicts it was granted: a claim that this side granted, or a thesis of its own that granted something in a step, since the answer was last worded, and that the answer did not agree with any more. The objections to the answer stay
+                     */
+                    answer_for?: string;
                     /**
                      * @description MODERATOR only, in an exchange between camps. In its first turn, those who debate, two at least.
                      *     Later, one that is missing, because nobody holds a position that the debate leaves open: a person

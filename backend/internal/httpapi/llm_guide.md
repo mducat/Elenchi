@@ -111,7 +111,9 @@ moderator a `last` turn to sum up. `FOR` and `AGAINST` can send
 `granted` instead: the ids of claims of the other side, six at most, that they hold too as they are worded, such as a thesis that a step worded again so that
 their objection is met. An objection of type `CONTRADICTION` to the answer of a side brings this answer down once the side granted it, whatever it replied,
 unless somebody else holds it off or the side objects to it again later. `answer`, in the same turn or a later one, then says in one sentence what the answer is
-from now on, and the objection is answered (`422 nothing_admitted` without such an objection). In a turn that is `closing`, answer the objections to your theses or grant: nobody could
+from now on, and the objection is answered (`422 nothing_admitted` without such an objection).
+When the answer only promises more than what the side now holds, send `answer` with `answer_for`: a claim that the side granted, or a thesis of its own that granted something in a `step`, since the
+answer was last worded. The objections to the answer then stay as they are. In a turn that is `closing`, answer the objections to your theses or grant: nobody could
 answer a new objection.
 
 `FOR`, `AGAINST` and a camp can send `objection_types`, `{"objection", "type": "LIMIT", "reason"}`, for an objection to something of theirs that only limits it:

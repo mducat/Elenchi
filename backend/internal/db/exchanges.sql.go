@@ -415,6 +415,36 @@ func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) 
 	return err
 }
 
+const grantedSince = `-- name: GrantedSince :one
+SELECT (EXISTS (SELECT 1 FROM llm_turn t WHERE t.exchange_id = $1 AND t.role = $2::text AND t.camp IS NOT DISTINCT FROM $3::text
+    AND $4::uuid = ANY(t.granted) AND t.created_at > $5::timestamptz)
+  OR EXISTS (SELECT 1 FROM thesis_step s JOIN llm_exchange x ON x.id = $1 AND x.debate_id = s.debate_id
+    JOIN llm_proposal p ON p.key_id = x.key_id AND p.statement_id = s.statement_id AND p.role = $2::text AND p.camp IS NOT DISTINCT FROM $3::text
+    WHERE s.statement_id = $4::uuid AND s.granted IS NOT NULL AND s.created_at > $5::timestamptz))::bool
+`
+
+type GrantedSinceParams struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	Role       string             `json:"role"`
+	Camp       pgtype.Text        `json:"camp"`
+	Claim      uuid.UUID          `json:"claim"`
+	Since      pgtype.Timestamptz `json:"since"`
+}
+
+// Whether a side granted a claim since then, or something in a step of a thesis of its own, known by its first version.
+func (q *Queries) GrantedSince(ctx context.Context, arg GrantedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, grantedSince,
+		arg.ExchangeID,
+		arg.Role,
+		arg.Camp,
+		arg.Claim,
+		arg.Since,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const leaveIssueOut = `-- name: LeaveIssueOut :exec
 UPDATE llm_issue SET left_out = $2 WHERE id = $1 AND kind IS NULL
 `

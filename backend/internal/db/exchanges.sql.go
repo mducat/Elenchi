@@ -468,6 +468,65 @@ func (q *Queries) LeaveSeatsByUser(ctx context.Context, userID uuid.UUID) ([]uui
 	return items, nil
 }
 
+const listAdmissions = `-- name: ListAdmissions :many
+SELECT c.id AS conflict_id, a.said::uuid AS said, a.created_at,
+  EXISTS (SELECT 1 FROM llm_turn w WHERE w.exchange_id = a.exchange_id AND w.number >= a.number AND w.role = a.role
+    AND w.camp IS NOT DISTINCT FROM a.camp AND w.answer_id IS NOT NULL)::bool AS met,
+  EXISTS (SELECT 1 FROM statement v WHERE v.canonical_id = a.answer AND v.created_at > a.created_at)::bool AS outdated,
+  ARRAY(SELECT r.id FROM conflict r JOIN statement s ON s.id = r.source_statement_id JOIN statement o ON o.id = r.target_statement_id
+    WHERE r.debate_id = a.debate_id AND o.canonical_id = a.claim AND EXISTS (SELECT 1 FROM llm_proposal p
+      WHERE p.key_id = a.key_id AND p.statement_id = s.canonical_id AND p.role = a.role AND p.camp IS NOT DISTINCT FROM a.camp))::uuid[] AS replies
+FROM (
+  SELECT t.exchange_id, t.debate_id, t.number, t.role, t.camp, t.created_at, x.key_id, g.claim, t.granted_as[g.n] AS said,
+    CASE WHEN t.role = 'FOR' THEN x.statement_id ELSE m.statement_id END AS answer
+  FROM llm_turn t JOIN llm_exchange x ON x.id = t.exchange_id
+    LEFT JOIN llm_camp m ON m.exchange_id = t.exchange_id AND m.name = t.camp
+    CROSS JOIN LATERAL unnest(t.granted) WITH ORDINALITY AS g(claim, n)
+  WHERE t.debate_id = $1) a
+JOIN conflict c ON c.debate_id = a.debate_id AND c.created_at <= a.created_at
+JOIN statement f ON f.id = c.source_statement_id AND f.canonical_id = a.claim
+JOIN statement o ON o.id = c.target_statement_id AND o.canonical_id = a.answer
+ORDER BY a.created_at, c.id
+`
+
+type ListAdmissionsRow struct {
+	ConflictID uuid.UUID          `json:"conflict_id"`
+	Said       uuid.UUID          `json:"said"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Met        bool               `json:"met"`
+	Outdated   bool               `json:"outdated"`
+	Replies    []uuid.UUID        `json:"replies"`
+}
+
+// The objections to the answer of a side that this side granted, the oldest first: which version of the objection it was, whether
+// the answer was worded again since, by the side itself or otherwise, and what the side had replied to the objection.
+func (q *Queries) ListAdmissions(ctx context.Context, debateID uuid.UUID) ([]ListAdmissionsRow, error) {
+	rows, err := q.db.Query(ctx, listAdmissions, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdmissionsRow{}
+	for rows.Next() {
+		var i ListAdmissionsRow
+		if err := rows.Scan(
+			&i.ConflictID,
+			&i.Said,
+			&i.CreatedAt,
+			&i.Met,
+			&i.Outdated,
+			&i.Replies,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAnswerRelations = `-- name: ListAnswerRelations :many
 SELECT r.first_id, r.second_id, r.exclusive, r.reason, k.model FROM answer_relation r
 JOIN llm_exchange x ON x.id = r.exchange_id JOIN llm_key k ON k.id = x.key_id
@@ -687,7 +746,7 @@ func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as, asks, not_opened, author_id FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as, asks, not_opened, author_id, answer_id FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -715,6 +774,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Asks,
 			&i.NotOpened,
 			&i.AuthorID,
+			&i.AnswerID,
 		); err != nil {
 			return nil, err
 		}
@@ -994,5 +1054,20 @@ type TieCruxParams struct {
 
 func (q *Queries) TieCrux(ctx context.Context, arg TieCruxParams) error {
 	_, err := q.db.Exec(ctx, tieCrux, arg.ExchangeID, arg.Camp, arg.IssueID)
+	return err
+}
+
+const wordAnswerInTurn = `-- name: WordAnswerInTurn :exec
+UPDATE llm_turn SET answer_id = $3 WHERE exchange_id = $1 AND number = $2
+`
+
+type WordAnswerInTurnParams struct {
+	ExchangeID uuid.UUID     `json:"exchange_id"`
+	Number     int32         `json:"number"`
+	AnswerID   uuid.NullUUID `json:"answer_id"`
+}
+
+func (q *Queries) WordAnswerInTurn(ctx context.Context, arg WordAnswerInTurnParams) error {
+	_, err := q.db.Exec(ctx, wordAnswerInTurn, arg.ExchangeID, arg.Number, arg.AnswerID)
 	return err
 }

@@ -6077,6 +6077,8 @@ export interface components {
             author?: string;
             state: components["schemas"]["MoveState"];
             objection_type?: components["schemas"]["ObjectionType"];
+            /** @description The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again */
+            admitted?: boolean;
         };
         NewPrediction: {
             /** @description Its date is over: every forecast gives the day and the page where it was published. Never changes */
@@ -6579,6 +6581,8 @@ export interface components {
             /** @description The objection leaves its target standing, with a limit: it says no more, or what replies to it only limits it */
             limits?: boolean;
             objection_type?: components["schemas"]["ObjectionType"];
+            /** @description The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again */
+            admitted?: boolean;
         };
         /**
          * @description UNARGUED has no reviewed argument and no objection that holds
@@ -8899,6 +8903,8 @@ export interface operations {
                     asks?: components["schemas"]["LLMAskCreate"][];
                     /** @description FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them, or that a step worded to its satisfaction */
                     granted?: string[];
+                    /** @description FOR and CAMP only: what the answer of this side says from now on, once it granted, in this turn or before, an objection that contradicts it. The objection is then answered */
+                    answer?: string;
                     /**
                      * @description MODERATOR only, in an exchange between camps. In its first turn, those who debate, two at least.
                      *     Later, one that is missing, because nobody holds a position that the debate leaves open: a person

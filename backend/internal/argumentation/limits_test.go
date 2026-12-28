@@ -60,3 +60,22 @@ func TestALimitSparesWhatSpeaksForSomething(t *testing.T) {
 		t.Errorf("a nuance undercut the reasoning: %v", got)
 	}
 }
+
+// What a side gave up by admitting an objection does not hold it off, and stays beside only if it is a limit.
+func TestGivenUpReply(t *testing.T) {
+	for _, reply := range []string{"CONTRADICTION", "LIMIT"} {
+		s := disputed("CONTRADICTION", reply)
+		s.Conflicts[0].Admitted, s.Conflicts[1].GivenUp = true, true
+		r := read(s)
+		if got := r.labels[premiseArg("health")]; got != Out {
+			t.Errorf("a reply given up (%s) defends the reason: %v", reply, got)
+		}
+		if mv := r.objection(s.Conflicts[0]); mv.State != Holds || !mv.Admitted {
+			t.Errorf("the objection admitted: %+v", mv)
+		}
+		want := map[string]MoveState{"CONTRADICTION": Defeated, "LIMIT": Limits}[reply]
+		if mv := r.objection(s.Conflicts[1]); mv.State != want {
+			t.Errorf("a reply given up (%s): %+v", reply, mv)
+		}
+	}
+}

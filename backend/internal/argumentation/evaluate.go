@@ -142,9 +142,10 @@ func counts(c snapshot.Conflict) bool { return c.Status == "VALIDATED" && !c.Ans
 
 // attacks tells which conflicts are attacks among those that count. One that only limits a claim leaves it standing, except
 // when it replies to an objection: the claim objected to is then defended, and the objection is read as a limit in its turn.
+// What a side gave up by admitting the objection that it replied to is none.
 func attacks(s *snapshot.Snapshot) func(snapshot.Conflict) bool {
 	if !slices.ContainsFunc(s.Conflicts, snapshot.Conflict.Limits) {
-		return counts
+		return func(c snapshot.Conflict) bool { return counts(c) && !c.GivenUp }
 	}
 	resolve, _ := resolver(s)
 	speaks := map[string]bool{} // for something: a possible answer, or a premise
@@ -168,7 +169,7 @@ func attacks(s *snapshot.Snapshot) func(snapshot.Conflict) bool {
 	}
 	return func(c snapshot.Conflict) bool {
 		to := resolve(c.TargetStatementID)
-		return counts(c) && (!c.Limits() || c.TargetInferenceID == "" && objects[to] && !speaks[to])
+		return counts(c) && !c.GivenUp && (!c.Limits() || c.TargetInferenceID == "" && objects[to] && !speaks[to])
 	}
 }
 

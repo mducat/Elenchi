@@ -109,7 +109,9 @@ End the turn with `POST /exchange/turns`: `{"number"}`, with the `note` of the m
 its `directions` (six at most), its `asks` (three at most: `to`, `text`, and the id of a `claim` if it is about one), and `"done": true` when it closes the exchange: each side then has a last word, and the
 moderator a `last` turn to sum up. `FOR` and `AGAINST` can send
 `granted` instead: the ids of claims of the other side, six at most, that they hold too as they are worded, such as a thesis that a step worded again so that
-their objection is met. In a turn that is `closing`, answer the objections to your theses or grant: nobody could
+their objection is met. An objection of type `CONTRADICTION` to the answer of a side brings this answer down once the side granted it, whatever it replied,
+unless somebody else holds it off or the side objects to it again later. `answer`, in the same turn or a later one, then says in one sentence what the answer is
+from now on, and the objection is answered (`422 nothing_admitted` without such an objection). In a turn that is `closing`, answer the objections to your theses or grant: nobody could
 answer a new objection.
 
 `FOR`, `AGAINST` and a camp can send `objection_types`, `{"objection", "type": "LIMIT", "reason"}`, for an objection to something of theirs that only limits it:

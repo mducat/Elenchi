@@ -178,6 +178,19 @@ func (s *Server) sayTypes(ctx context.Context, q *db.Queries, d db.Debate, t *tu
 	return nil
 }
 
+// answer gives the one that the side whose turn it is defends, as it stands, if any.
+func (t *turn) answer(snap *snapshot.Snapshot) string {
+	if t.next.Role == api.RoleFor {
+		return answerOf(t.exchange, snap)
+	}
+	for _, c := range t.camps {
+		if t.next.Camp != nil && c.Name == *t.next.Camp {
+			return claimNow(c.StatementID, snap)
+		}
+	}
+	return ""
+}
+
 // wrote tells whether the side whose turn it is wrote a claim, or defends it as its answer.
 func (t *turn) wrote(ctx context.Context, q *db.Queries, snap *snapshot.Snapshot, target string) (bool, error) {
 	st, ok := snap.StatementByID()[target]
@@ -186,13 +199,8 @@ func (t *turn) wrote(ctx context.Context, q *db.Queries, snap *snapshot.Snapshot
 	}
 	first := pg.UUID(uuid.MustParse(st.CanonicalID))
 	now := claimNow(first, snap)
-	if t.next.Role == api.RoleFor && now == answerOf(t.exchange, snap) {
+	if now != "" && now == t.answer(snap) {
 		return true, nil
-	}
-	for _, c := range t.camps {
-		if t.next.Camp != nil && c.Name == *t.next.Camp && now == claimNow(c.StatementID, snap) {
-			return true, nil
-		}
 	}
 	proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: t.exchange.DebateID})
 	return slices.ContainsFunc(proposals, func(p db.ListLLMProposalsRow) bool {

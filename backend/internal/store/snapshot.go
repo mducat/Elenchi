@@ -221,6 +221,9 @@ func LoadSnapshot(ctx context.Context, q *db.Queries, debateID uuid.UUID) (*snap
 		sc.Status = status(c.ReviewStatus, sc.SourceStatementID, sc.SourceInferenceID, sc.TargetStatementID, sc.TargetInferenceID)
 		s.Conflicts = append(s.Conflicts, sc)
 	}
+	if err := markAdmitted(ctx, q, debateID, s, confs); err != nil {
+		return nil, err
+	}
 	for _, c := range cqs {
 		sq := snapshot.CriticalQuestion{ID: c.ID.String(), Status: string(c.Status), Assessment: c.AnswerAssessment}
 		if c.InferenceID.Valid {

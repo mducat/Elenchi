@@ -78,6 +78,9 @@
 	const look = (claim: string) => (doubted(claim) ? 'DOUBTED' : tone(claim));
 	const word = (claim: string) => t(refuted.includes(claim) ? 'support.refuted' : doubted(claim) ? 'support.doubted' : STATE[tone(claim)]);
 
+	/** Its own side admitted what brings the answer down. */
+	const admitted = $derived(!!now?.links.some((l) => l.admitted && l.to === now.statement_id && claims.get(l.from)!.status === 'ACCEPTED'));
+
 	/** What the answer hangs on, or what the refutations did to it. */
 	const verdict = $derived.by(() => {
 		if (!before || !now) return '';
@@ -89,6 +92,7 @@
 			return left ? t('support.fallsWith', { n: left }) : t('support.fallsWithout');
 		}
 		if (!now.links.length) return t('support.nothing');
+		if (admitted) return t('support.whyAdmitted');
 		const up = !holds(now);
 		if (!now.pivots.length) return now.searched ? t(up ? 'support.moreToRise' : 'support.moreToFall', { n: now.searched }) : t('support.tooBig');
 		if (now.pivots[0].length > 1) return t(up ? 'support.pairToRise' : 'support.pairToFall');
@@ -104,6 +108,7 @@
 		if (doubted(selected)) return t('support.whyDoubted');
 		const to = now.links.filter((l) => l.to === selected);
 		const objections = to.filter((l) => l.kind === 'OBJECTION');
+		if (claim.status === 'REJECTED' && admitted && selected === now.statement_id) return t('support.whyAdmitted');
 		if (claim.status === 'REJECTED')
 			return objections.some((l) => claims.get(l.from)!.status === 'ACCEPTED') ? t('support.whyObjected') : to.some((l) => l.kind === 'REASON') ? t('support.whyNoReason') : '';
 		if (limits.length) return t('support.whyLimited');

@@ -3585,6 +3585,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The debate point by point: what it turns on, with the views that each point opposes, what was said for and against each, what the caller chose and what is new since their last visit. A point is an issue between camps, the question of the debate, or a claim that somebody objects to. */
+        get: operations["getPoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/in-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description What people and agents wrote in the debate, oldest first, as a conversation reads */
+        get: operations["getInOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description The caller comes to the debate: what is newer than their former visit is told as news. Only they know. Within half an hour it is the same visit. */
+        put: operations["visitDebate"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/points/{pointId}/choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description The view that the caller takes on a point, or none. It is theirs alone, and changes nothing in the debate, even concluded. */
+        put: operations["choosePointView"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/points/{pointId}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Adds a view on a point, when none of those there is the caller's: what they propose, and why if they say it. It is a message of theirs and a claim of the debate, that others can take and answer. On the question of the debate, it is a possible answer. */
+        post: operations["addPointView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/debates/{debateId}/points/{pointId}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Publishes a message on a point. It enters the arguments at once, where its author places it: nothing is read in it, and they can place it again. It is a claim of the debate, unless it is a remark. */
+        post: operations["postOnPoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/contributions/{contributionId}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Lets the author of a message posted on a point place it otherwise. What it did before leaves the debate. */
+        put: operations["placeContribution"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/own-view": {
         parameters: {
             query?: never;
@@ -5073,10 +5192,10 @@ export interface components {
             ended_at?: string;
         };
         /**
-         * @description With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+         * @description With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
          * @enum {string}
          */
-        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "READING";
+        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "UPDATE" | "READING";
         /** @description What its agents do now about the calculation, before the next turn */
         CalculationStep: {
             step: components["schemas"]["CalculationStepKind"];
@@ -6205,6 +6324,20 @@ export interface components {
             answer: string;
             reading: string;
         };
+        /** @description What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest */
+        CalculationUpdate: {
+            changes?: components["schemas"]["CalculationChange"][];
+            keeps?: {
+                id: string;
+                why: string;
+            }[];
+        };
+        CalculationBehind: {
+            /** @description A value, a line or a stock that was corrected for everybody, where the version keeps its own */
+            id: string;
+            /** @description Why it does, if its author said so. Without it, the result does not compare with the others */
+            why?: string;
+        };
         CalculationVersion: {
             /** Format: uuid */
             id: string;
@@ -6217,6 +6350,7 @@ export interface components {
             changes: components["schemas"]["CalculationChange"][];
             /** @description As it was written, before any critique */
             first_changes: components["schemas"]["CalculationChange"][];
+            behind: components["schemas"]["CalculationBehind"][];
             /** @description None once they left */
             author?: string;
             /** @description The language model that wrote it, if one did */
@@ -6320,6 +6454,11 @@ export interface components {
                 version_id?: string;
                 /** Format: double */
                 result: number;
+                /**
+                 * Format: double
+                 * @description What the outcome is in the first year
+                 */
+                at_start: number;
                 /** @description What the outcome comes to at the low and at the high of each value, those that change it most first */
                 weights: {
                     id: string;
@@ -6574,6 +6713,160 @@ export interface components {
             /** Format: uuid */
             answer: string;
             fate: components["schemas"]["OwnFate"];
+        };
+        /** @description What a message does on its point. With neither a view nor an answer, it is a remark, which argues for nothing. */
+        PointPlace: {
+            /** @description It is a reason for this view */
+            view?: string;
+            /**
+             * Format: uuid
+             * @description It objects to this claim
+             */
+            answers?: string;
+            /** @description It only limits the claim that it answers */
+            limits?: boolean;
+        };
+        PointPosted: {
+            /** Format: uuid */
+            contribution_id: string;
+            /** @description The key of the view added */
+            view?: string;
+        };
+        /** @description A claim said for a view, or against it */
+        PointSaying: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            /** @description The same as a short question, for the claims of agents that have one */
+            plain?: string;
+            author?: string;
+            /** @description The model that wrote it */
+            llm?: string;
+            camp?: string;
+            /** @description The caller accepts it */
+            accepted: boolean;
+        };
+        PointView: {
+            key: string;
+            /** @description Whether it agrees with the point, when it has no words of its own */
+            stand?: boolean;
+            /** @description What it proposes, in words that stand alone */
+            text?: string;
+            reason?: string;
+            /** @description The camps that hold it */
+            camps: string[];
+            /** @description Who added it */
+            author?: string;
+            /** @description What the camp defends in the whole debate, when it did not say what it proposes on this point */
+            answer?: string;
+            for: components["schemas"]["PointSaying"][];
+            against: components["schemas"]["PointSaying"][];
+        };
+        PointPost: {
+            /** Format: uuid */
+            id: string;
+            author: string;
+            mine: boolean;
+            text: string;
+            /** Format: date-time */
+            created_at: string;
+            place: components["schemas"]["PointPlace"];
+            /** @description It added a view */
+            adds: boolean;
+            claim?: components["schemas"]["PointSaying"];
+            answered?: components["schemas"]["ClaimRef"];
+        };
+        /** @enum {string} */
+        PointKind: "ISSUE" | "QUESTION" | "CLAIM";
+        Point: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["PointKind"];
+            /** @description The question that it asks, or the claim disputed */
+            text: string;
+            settled: boolean;
+            /** @description What it came to */
+            result?: string;
+            /** @description The view that the caller takes, or `UNSURE` */
+            choice?: string;
+            views: components["schemas"]["PointView"][];
+            posts: components["schemas"]["PointPost"][];
+        };
+        PointReply: {
+            to: components["schemas"]["ClaimRef"];
+            saying: components["schemas"]["PointSaying"];
+            objects: boolean;
+            /** Format: uuid */
+            point?: string;
+        };
+        PointMoved: {
+            camp: string;
+            /** Format: uuid */
+            point: string;
+            text: string;
+            before?: string;
+            after: string;
+        };
+        PointViewAdded: {
+            /** Format: uuid */
+            point: string;
+            text: string;
+            author?: string;
+        };
+        /** @description What others did since the former visit of the caller */
+        PointNews: {
+            /** Format: date-time */
+            since: string;
+            /** @description What answers a claim of the caller, latest first */
+            replies: components["schemas"]["PointReply"][];
+            /** @description The camps that changed their mind, or said more precisely what they hold */
+            moved: components["schemas"]["PointMoved"][];
+            /** @description The points settled since */
+            settled: components["schemas"]["ClaimRef"][];
+            /** @description The views added to points */
+            views: components["schemas"]["PointViewAdded"][];
+            /** @description How many messages and claims were written in all */
+            others: number;
+        };
+        DebatePoints: {
+            /** @description Three open ones at most, with those where the caller took a view or wrote, then those settled */
+            points: components["schemas"]["Point"][];
+            /** @description How many other open points are left out */
+            more: number;
+            news?: components["schemas"]["PointNews"];
+        };
+        InOrder: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description A message of somebody or a claim of an agent
+             * @enum {string}
+             */
+            kind: "POST" | "CLAIM";
+            author?: string;
+            llm?: string;
+            camp?: string;
+            text: string;
+            mine: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The start of what it answers */
+            answers?: string;
+        };
+        PointChoiceExport: {
+            /** Format: uuid */
+            debate_id: string;
+            /** Format: uuid */
+            point_id: string;
+            view: string;
+            /** Format: date-time */
+            chosen_at: string;
+        };
+        VisitExport: {
+            /** Format: uuid */
+            debate_id: string;
+            /** Format: date-time */
+            seen_at: string;
         };
         OwnViewExport: {
             /** Format: uuid */
@@ -7996,6 +8289,10 @@ export interface components {
             shown_sides: components["schemas"]["ShownSideExport"][];
             /** @description What they answered to find where they stand in debates, which nobody else can read */
             own_views: components["schemas"]["OwnViewExport"][];
+            /** @description The views they take on the points of debates, which nobody else can read */
+            point_choices: components["schemas"]["PointChoiceExport"][];
+            /** @description When they last came to debates, which nobody else can read */
+            visits: components["schemas"]["VisitExport"][];
             /** @description The claims and the arguments they accept, which nobody else can read */
             accepted: components["schemas"]["AcceptedInDebate"][];
             user: components["schemas"]["User"];
@@ -8205,6 +8502,7 @@ export interface components {
         GroupId: string;
         DebateId: string;
         ResolutionId: string;
+        PointId: string;
         ContributionId: string;
         RepeatId: string;
         StatementId: string;
@@ -8891,6 +9189,7 @@ export interface operations {
                      */
                     critique_id?: string;
                     reply?: components["schemas"]["CalculationReplyInput"];
+                    update?: components["schemas"]["CalculationUpdate"];
                     conclusion?: components["schemas"]["CalculationConclusion"];
                 };
             };
@@ -14150,6 +14449,198 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Position"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The points, those to look at first in front */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebatePoints"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getInOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 1000 last, at most */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InOrder"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    visitDebate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description They read what is new */
+                    read?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Noted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    choosePointView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+                pointId: components["parameters"]["PointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The key of the view, or `UNSURE`. Left out to take none any more */
+                    view?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Chosen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    addPointView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+                pointId: components["parameters"]["PointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description What they propose */
+                    text: string;
+                    /** @description Why */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added, and taken by the caller */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointPosted"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    postOnPoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+                pointId: components["parameters"]["PointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    place: components["schemas"]["PointPlace"];
+                };
+            };
+        };
+        responses: {
+            /** @description Published */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointPosted"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    placeContribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contributionId: components["parameters"]["ContributionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointPlace"];
+            };
+        };
+        responses: {
+            /** @description Placed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

@@ -38,7 +38,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', defining: true });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await expect(panel).toContainText('le modérateur en formulera une');
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -101,7 +101,7 @@ test('three agents debate in turn, then stop', async ({ browser, request }) => {
 	await expect(lanes.getByRole('link')).toHaveCount(5);
 	await expect(lanes).toContainText('Échange 1, thèse reformulée');
 
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	await panel.getByText('Relancer des agents').click();
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	await panel.getByRole('button', { name: 'Arrêter les agents' }).click();
@@ -112,7 +112,7 @@ test('a person speaks for a side, and the agents wait for them', async ({ browse
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByLabel('Qui parle').selectOption({ label: 'Moi pour, face à un agent' });
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -176,7 +176,7 @@ test('a person answers two objections to one thesis, and a check of what they sa
 	await agent('/exchange/turns', { number: 3 });
 
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const turn = page.getByRole('region', { name: 'C’est à vous de parler' });
 	const checks = turn.getByRole('list', { name: 'Contredit par une vérification en ligne' });
 	await expect(checks).toContainText('Ils le sont depuis 2013.');
@@ -240,7 +240,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -324,7 +324,7 @@ test('an API older than the site says so before agents are got ready, and the co
 		const { 'x-elenchi-build': _, ...headers } = response.headers();
 		await route.fulfill({ response, headers });
 	});
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const ready = page.getByRole('button', { name: 'Préparer les agents' });
 	await expect(page.getByRole('alert')).toContainText('L’API est plus ancienne que le site');
 	await expect(ready).toHaveCount(0);
@@ -335,7 +335,7 @@ test('an API older than the site says so before agents are got ready, and the co
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	const command = page.getByLabel('Commande à lancer');
 	const given = await command.inputValue();
-	await page.goto(`/debates/${d.id}`); // a reload loses it, and says what to do
+	await page.goto(`/debates/${d.id}?tab=overview`); // a reload loses it, and says what to do
 	await expect(page.getByText('Si elle est perdue, arrêtez les agents')).toBeVisible();
 	await page.getByRole('button', { name: 'Arrêter les agents' }).click();
 	await page.getByText('Relancer des agents').click();
@@ -377,7 +377,7 @@ test('a connector that stays open runs the agents that the site starts', async (
 		// Claude refuses: the exchange stops, says why, and waits.
 		answers('#!/bin/sh\necho \'{"result": "Limite atteinte", "is_error": true}\'\n');
 		const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', defining: true });
-		await page.goto(`/debates/${d.id}`);
+		await page.goto(`/debates/${d.id}?tab=overview`);
 		const panel = page.getByRole('region', { name: 'Débat entre agents' });
 		await panel.getByRole('button', { name: 'Lancer le débat' }).click();
 		await expect(panel).toContainText('Raison donnée : Claude s’est arrêté : Limite atteinte', { timeout: 20_000 });
@@ -390,7 +390,7 @@ test('a connector that stays open runs the agents that the site starts', async (
 
 		// A person speaks for a side: the connector is free meanwhile, and its agents come back by themselves.
 		const held = await newDebate(request, ana, { language: 'fr', participants: 'MODELS' });
-		await page.goto(`/debates/${held.id}`);
+		await page.goto(`/debates/${held.id}?tab=overview`);
 		await panel.getByLabel('Qui parle').selectOption({ label: 'Moi pour, face à un agent' });
 		await panel.getByRole('button', { name: 'Lancer le débat' }).click();
 		await expect(panel).toContainText('pendant qu’une personne écrit', { timeout: 20_000 });

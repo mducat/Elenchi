@@ -38,7 +38,7 @@ test('real cases are checked online while the sides can answer', async ({ browse
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: ['Les trams doivent être gratuits'] });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await expect(panel).toContainText('Jusqu’à 6 cas réels cités seront aussi vérifiés en ligne.');
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -64,7 +64,7 @@ test('real cases are checked online while the sides can answer', async ({ browse
 	await expect(first).toBeInViewport();
 
 	const reader = await pageAs(browser, handle('ben'), 'fr');
-	await reader.goto(`/debates/${d.id}`);
+	await reader.goto(`/debates/${d.id}?tab=overview`);
 	await expect(reader.getByRole('region', { name: 'Faits vérifiés en ligne' })).toContainText('Ils le sont depuis 2013');
 	await expect(reader.getByRole('button', { name: 'Contester' })).toHaveCount(0);
 });
@@ -78,7 +78,7 @@ test('whoever runs a debate has nothing looked up online', async ({ browser, req
 	await page.getByLabel('Chercher en ligne un état des faits').uncheck();
 	await page.getByRole('button', { name: 'Enregistrer' }).click();
 	await expect(page.getByText('Enregistré.')).toBeVisible();
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await expect(panel).toContainText('Les cas réels cités ne seront pas vérifiés en ligne.');
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -127,7 +127,7 @@ test('a PDF that Claude cannot read is read for it, and a fact shown in part say
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: ['Les trams doivent être gratuits'] });
 	const { settings } = await api(request, ana, 'GET', `/debates/${d.id}`);
 	await api(request, ana, 'PUT', `/debates/${d.id}/settings`, { ...settings, fact_checks: 3 });
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), WITH_PDF.replace('open(PDF,', `open(${JSON.stringify(pdf)},`));

@@ -36,7 +36,7 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', question: 'Comment limiter la concentration des richesses ?' });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -79,11 +79,13 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 
 	// Its page leads back, and it opens none.
 	await card.getByRole('link', { name: 'Un impôt sur les fortunes tient-il sans accord mondial ?' }).click();
+	await page.getByRole('tab', { name: 'Vue d’ensemble' }).click();
 	await expect(panel).toContainText(/Ce que cela change pour le débat principal\s*La fuite n’est plus une objection de principe\./);
 	await expect(subs).toHaveCount(0);
 	await page.getByRole('link', { name: `← Retour à « ${d.title} »` }).click();
 
 	// The main summary takes it up when asked: a word of each camp, then the moderator.
+	await page.getByRole('tab', { name: 'Vue d’ensemble' }).click();
 	await expect(page.getByText('Le bilan principal n’en tient pas encore compte.')).toBeVisible();
 	await expect(panel).toContainText('Tout tient à la fuite des capitaux.');
 	await expect(subs).toContainText(/4 tours\s: chaque camp dit .* Environ 65.000 jetons/);
@@ -131,7 +133,7 @@ test('the moderator opens a sub-question during the debate, which goes on with i
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', question: 'Comment limiter la concentration des richesses ?' });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByLabel('Forme du débat').selectOption({ label: 'Plusieurs camps, chacun avec sa réponse' });
 	await expect(panel.getByLabel('Laisser le modérateur ouvrir une sous-question')).toBeChecked();

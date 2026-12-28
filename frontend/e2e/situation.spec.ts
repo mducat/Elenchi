@@ -51,7 +51,7 @@ test('a debate starts from facts that were looked up online, the same for every 
 	const pdf = info.outputPath('rapport.pdf');
 	writeFileSync(pdf, await page.pdf());
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: ['Les trams doivent être gratuits'] });
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await expect(panel).toContainText('un agent cherchera en ligne un état des faits, donné à tous les camps');
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -84,7 +84,7 @@ test('a debate starts from facts that were looked up online, the same for every 
 	await facts.screenshot({ path: info.outputPath('facts.png') });
 
 	const reader = await pageAs(browser, handle('ben'), 'fr');
-	await reader.goto(`/debates/${d.id}`);
+	await reader.goto(`/debates/${d.id}?tab=overview`);
 	const read = reader.getByRole('region', { name: 'État des faits au départ' });
 	await read.getByText('Lire les 4 faits').click();
 	await expect(read.getByRole('button', { name: 'Contester' })).toHaveCount(0);

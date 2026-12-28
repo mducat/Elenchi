@@ -92,4 +92,15 @@ test('a debate between camps goes into the few points that can move one of them'
 	await expect(page.getByRole('region', { name: 'Laissés de côté' }).getByRole('listitem')).toHaveText(/Un bon réseau compte plus que le prix\s*Les deux camps le pensent\./);
 	await page.setViewportSize({ width: 390, height: 844 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+	// The debate then opens on these points: a view says what its camp proposes, not only no.
+	await page.goto(`/debates/${d.id}`);
+	const views = page.getByRole('group', { name: 'Les avis sur ce point' }).getByRole('button');
+	await page.getByRole('button', { name: 'Qui paie les trams, la ville ou les voyageurs' }).click();
+	await expect(views.first()).toHaveText(/Gratuité\s*La ville paie, avec l’impôt de tous\.\s*C’est un service pour tous/);
+	await expect(views.last()).toHaveText(/Tarif\s*Chaque voyageur paie un petit prix\.\s*Chacun paie ce qu’il prend/);
+	await views.last().click();
+	await expect(views.last()).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('link', { name: /ouvrez-le aux utilisateurs/ })).toBeVisible();
+	await expect(page.getByLabel('Votre message')).toHaveCount(0);
 });

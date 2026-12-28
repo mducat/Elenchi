@@ -24,7 +24,7 @@ test('a reader finds the answer that follows from their choices, and can change 
 	const page = await pageAs(browser, reader, 'fr');
 	const broken: Error[] = [];
 	page.on('pageerror', (e) => broken.push(e));
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	await page.getByRole('link', { name: 'Et moi, où j’en suis ?' }).click();
 	const title = page.getByRole('heading', { level: 1 });
 	const say = (name: string) => page.getByRole('button', { name, exact: true }).click();
@@ -111,7 +111,7 @@ test('readers are asked in the plain words that agents wrote, with the text itse
 	const ana = handle('ana');
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: [TOLL] });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);

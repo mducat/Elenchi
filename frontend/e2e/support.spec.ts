@@ -29,7 +29,7 @@ test('the point that an answer hangs on is shown, and refuting it makes the answ
 	const page = await pageAs(browser, null, 'fr');
 	const broken: Error[] = [];
 	page.on('pageerror', (e) => broken.push(e));
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	await page.locator('.theses > li').filter({ has: page.getByRole('heading', { name: TOLL }) }).getByRole('link', { name: 'Ce qui la fait tenir' }).click();
 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ce qui fait tenir chaque réponse');

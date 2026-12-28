@@ -583,6 +583,23 @@ export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; c
 export interface AnswerRelation { first: UUID; second: UUID; exclusive: boolean; reason: string; model: string }
 export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRelation[]; checks: FactCheck[]; open_questions: number; awaiting_review: number }
 
+/** A claim said for a view, or against it. `plain`: the same as a short question. */
+export interface PointSaying { id: UUID; text: string; plain?: string; author?: string; llm?: string; camp?: string; /** By the reader. */ accepted: boolean }
+/** One of the views that a point opposes. `text`: what it proposes; without it, `stand` says whether it holds the point, and `answer` what its camp defends in the whole debate. */
+export interface PointView { key: string; stand?: boolean; text?: string; reason?: string; camps: string[]; author?: string; answer?: string; for: PointSaying[]; against: PointSaying[] }
+/** What a message does: a reason for a view, an objection to a claim or a limit to it, or nothing of that. */
+export interface PointPlace { view?: string; answers?: UUID; limits?: boolean }
+export interface PointPost { id: UUID; author: string; mine: boolean; text: string; created_at: string; place: PointPlace; /** It added a view. */ adds: boolean; claim?: PointSaying; answered?: ClaimRef }
+export interface Point { id: UUID; kind: 'ISSUE' | 'QUESTION' | 'CLAIM'; text: string; settled: boolean; result?: string; /** The view that the reader takes: nobody else knows. */ choice?: string; views: PointView[]; posts: PointPost[] }
+/** What others did since the reader last came. */
+export interface PointNews {
+	since: string; replies: { to: ClaimRef; saying: PointSaying; objects: boolean; point?: UUID }[]; moved: { camp: string; point: UUID; text: string; before?: string; after: string }[];
+	settled: ClaimRef[]; views: { point: UUID; text: string; author?: string }[]; others: number;
+}
+/** `more`: how many other open points are left out. */
+export interface DebatePoints { points: Point[]; more: number; news?: PointNews }
+export interface InOrder { id: UUID; kind: 'POST' | 'CLAIM'; author?: string; llm?: string; camp?: string; text: string; mine: boolean; created_at: string; answers?: string }
+
 /** What becomes of an answer with what the reader said. DOUBTFUL: an objection is still open. UNSUPPORTED: they refuse its reasons. */
 export type OwnFate = 'FOLLOWS' | 'FOLLOWS_WITH_LIMITS' | 'DOUBTFUL' | 'SET_ASIDE' | 'UNSUPPORTED' | 'OPEN';
 /** What the reader answered in a debate, for them only. No `agrees`: they do not know. */

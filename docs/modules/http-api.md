@@ -79,6 +79,10 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
 - The side that somebody shows on their posts (`/debates/{id}/side`) is theirs to choose: never infer it from what they
   accept or answer for themselves, never use it in a computation, and never give it to agents. It is public in a
   public debate, so removing it must stay possible at any time.
+- `/debates/{id}/points` reads a debate as a few points, each with the views that it opposes: the issue of an exchange between camps, the question with
+  its answers, or a claim that somebody objects to (a mere limit is no dispute). What a person writes there enters the arguments when it is sent, waiting
+  for a review like the rest, because they said what it does; nothing is guessed. The view that they take and their visits are theirs alone:
+  no other person reads them, and nothing is computed from them.
 - Nothing changes in a concluded debate. `refuseClosed` stops, by its path, every request that is
   not a read; a handler that finds its debate in the body calls `openDebate`.
   `TestConcludedDebateStays` tries every operation of the contract, except those it lists because

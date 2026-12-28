@@ -159,16 +159,7 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 			}
 		}
 		var err error
-		if c, err = q.CreateContribution(ctx, p); err != nil {
-			return err
-		}
-		if err := notify.Send(ctx, q, notify.Notification{To: to, Type: notify.Reply, DebateID: c.DebateID,
-			SubjectType: "contribution", SubjectID: c.ID, Actor: pg.UUID(u.ID)}); err != nil {
-			return err
-		}
-		if err := events.Append(ctx, q, service, events.Event{Type: events.ContributionCreated, AggregateType: "contribution",
-			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": consent,
-				"reply_to": pg.UUIDOrNil(c.ReplyToID), "reply_to_statement": pg.UUIDOrNil(c.ReplyToStatementID)}}); err != nil {
+		if c, err = publishPost(ctx, q, p, to); err != nil {
 			return err
 		}
 		jobID, err = s.readPost(ctx, q, c, consent)
@@ -178,6 +169,21 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 		return nil, err
 	}
 	return api.CreateContribution202JSONResponse(accepted(c, jobID)), nil
+}
+
+// publishPost adds a post to its debate, and tells whom it answers. Must run in a tx.
+func publishPost(ctx context.Context, q *db.Queries, p db.CreateContributionParams, to uuid.NullUUID) (db.Contribution, error) {
+	c, err := q.CreateContribution(ctx, p)
+	if err != nil {
+		return c, err
+	}
+	if err := notify.Send(ctx, q, notify.Notification{To: to, Type: notify.Reply, DebateID: c.DebateID,
+		SubjectType: "contribution", SubjectID: c.ID, Actor: pg.UUID(c.AuthorID)}); err != nil {
+		return c, err
+	}
+	return c, events.Append(ctx, q, service, events.Event{Type: events.ContributionCreated, AggregateType: "contribution",
+		AggregateID: c.ID, Actor: pg.UUID(c.AuthorID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": c.ExtractionConsent,
+			"reply_to": pg.UUIDOrNil(c.ReplyToID), "reply_to_statement": pg.UUIDOrNil(c.ReplyToStatementID)}})
 }
 
 // replyTarget checks what a post answers and gives the post, the claim and whom to tell. A

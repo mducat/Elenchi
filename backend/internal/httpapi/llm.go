@@ -1078,7 +1078,7 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 		_, err = answerQuestion(ctx, q, u, p.TargetID.UUID, st.ID)
 		return st, link, err
 	}
-	link, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID)
+	link, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID, uuid.NullUUID{})
 	return st, link, err
 }
 

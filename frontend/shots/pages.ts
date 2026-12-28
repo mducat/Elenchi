@@ -9,9 +9,10 @@ type Who = 'visitor' | 'lea' | 'hugo' | 'newcomer' | 'guest' | 'moderator';
 const PAGES: [name: string, who: Who, path: (s: Scene) => string][] = [
 	['home-visitor', 'visitor', () => '/'],
 	['home', 'lea', () => '/'],
-	['debate', 'visitor', (s) => `/debates/${s.posts}`],
-	['debate-short', 'lea', (s) => `/debates/${s.tram}`],
-	['debate-two-answers', 'lea', (s) => `/debates/${s.heated}`],
+	['points', 'lea', (s) => `/debates/${s.heated}?tab=points`],
+	['debate', 'visitor', (s) => `/debates/${s.posts}?tab=overview`],
+	['debate-short', 'lea', (s) => `/debates/${s.tram}?tab=overview`],
+	['debate-two-answers', 'lea', (s) => `/debates/${s.heated}?tab=overview`],
 	['debate-defining', 'lea', (s) => `/debates/${s.freedom}`],
 	['concepts', 'lea', (s) => `/debates/${s.freedom}?tab=concepts`],
 	['concepts-empty', 'lea', (s) => `/debates/${s.tram}?tab=concepts`],

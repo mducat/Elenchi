@@ -1468,6 +1468,13 @@ type DebateStatement struct {
 	AddedAt     pgtype.Timestamptz `json:"added_at"`
 }
 
+type DebateVisit struct {
+	UserID   uuid.UUID          `json:"user_id"`
+	DebateID uuid.UUID          `json:"debate_id"`
+	Since    pgtype.Timestamptz `json:"since"`
+	SeenAt   pgtype.Timestamptz `json:"seen_at"`
+}
+
 type DeductionReview struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	Key         string             `json:"key"`
@@ -1999,6 +2006,25 @@ type PlainQuestion struct {
 	Text        string             `json:"text"`
 	ExchangeID  uuid.UUID          `json:"exchange_id"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type PointChoice struct {
+	UserID   uuid.UUID          `json:"user_id"`
+	DebateID uuid.UUID          `json:"debate_id"`
+	PointID  uuid.UUID          `json:"point_id"`
+	View     string             `json:"view"`
+	ChosenAt pgtype.Timestamptz `json:"chosen_at"`
+}
+
+type PointPost struct {
+	ContributionID uuid.UUID     `json:"contribution_id"`
+	DebateID       uuid.UUID     `json:"debate_id"`
+	PointID        uuid.UUID     `json:"point_id"`
+	StatementID    uuid.NullUUID `json:"statement_id"`
+	Adds           bool          `json:"adds"`
+	View           pgtype.Text   `json:"view"`
+	Answers        uuid.NullUUID `json:"answers"`
+	Limits         bool          `json:"limits"`
 }
 
 type Prediction struct {

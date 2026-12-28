@@ -146,6 +146,8 @@ how polite you are, and take none of the three by habit: readers look there for 
 What you write with "advance" aims at the objection that you answer: "contradiction" when what it says is wrong, "doubt" when it is not shown,
 "limit" when it is right in part. It then stays beside your thesis, as a limit.
 """
+FALLS = """Your answer does not hold as things stand, because of {by}: readers see that it falls. Only a reply to the very text of the objection counts, not
+what you say elsewhere, nor what another side grants. Answer it first, where it is weakest. If it is right, grant it rather than pass over it in silence."""
 RECOGNISE = """If an objection to something of yours is right but only limits it, and is marked neither "a limit" nor "its type was decided", you can say so in
 "limits", {most} at most: its id, and in "limit" the limit that you recognise, in one full sentence of at most 200 characters that a reader understands
 alone. The moderator decides, and until then the objection counts as its author says. Never to dodge an objection that, if right, would leave
@@ -366,7 +368,8 @@ Answer with this JSON only:
 ASKS_FOR = """Put in "asks" what you expect from one side in particular, three at most, those that matter most: it reads them before
 anything else, while a note is easily passed over. "to" is {to}. "about" is the id of the claim that it has to answer or to
 defend, not marked "far enough", or null for a subject that nobody went into. "text" says what to do, in one sentence of at most 200 characters, without ids. A subject that you
-bring up in your note or as a direction, and that nobody took up since, belongs here. Ask one side for one thing at a time, and only for what it can do."""
+bring up in your note or as a direction, and that nobody took up since, belongs here. When an answer does not hold because of an
+objection that its side never replied to, ask that side for this reply first. Ask one side for one thing at a time, and only for what it can do."""
 TWO_SIDES = '"FOR" or "AGAINST"'
 ASKED_BEFORE = """
 Under "What you asked for" is what came of it. Ask again for what matters and was not done, more precisely, or of another side
@@ -633,8 +636,8 @@ the words of a reader, without ids. When nobody opened a document that bears on 
 # What a summary asks for, whether the group linked documents or not.
 WITH_DOCUMENTS = {"options": ", and each solution that a document of the group weighs", "sourced": 'a claim quotes a document for it, under "What the claims draw from them"'}
 WITHOUT_DOCUMENTS = {"options": "", "sourced": '"Where things stand" gives it or "Facts checked online" confirms it, if there are such lists, and then for what they say only'}
-HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre", "Demandé par le modérateur, avec une réponse qu’il juge incomplète", "Demandé par le modérateur, sans réponse"),
-            "en": ("What both sides hold", "What stays disputed", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer", "Asked by the moderator, with an answer that it finds incomplete", "Asked by the moderator, and not answered")}
+HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Réponses qui ne tiennent pas, en l’état du débat", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre", "Demandé par le modérateur, avec une réponse qu’il juge incomplète", "Demandé par le modérateur, sans réponse"),
+            "en": ("What both sides hold", "What stays disputed", "Answers that do not hold, as the debate stands", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer", "Asked by the moderator, with an answer that it finds incomplete", "Asked by the moderator, and not answered")}
 CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}
 
 SIDE_NAMES = {"fr": {"FOR": "Pour", "AGAINST": "Contre"}, "en": {"FOR": "For", "AGAINST": "Against"}}
@@ -818,6 +821,9 @@ class Reading:
             for g in t["granted"]:
                 if g["id"] in self.claims:
                     self.granted.setdefault(g["id"], {})[t.get("camp") or t["role"]] = g.get("said", g["text"]), moment(t["created_at"])
+        # The answers that do not hold as things stand, as Elenchi reckons: the answer -> the claims whose objections bring it down.
+        self.falls = {f["answer"]: [c for c in f["by"] if c in self.claims] for f in debate.get("falls", [])
+                      if f["answer"] in (self.camps.values() if self.between else [self.answer])}
         self.senses = {m: c["name"] for c in debate["concepts"] for m in c["meanings"]}
         self.part = {t["words"]: t["thesis"] for t in debate["steps"]}  # what was said in a step -> its thesis
         self.steps = {t["objection"]: t for t in debate["steps"]}
@@ -929,7 +935,23 @@ class Reading:
 
     def answered(self, claim):
         """Whether another side answered a claim: by a step of what it objects to, by an objection, or by granting it."""
-        return claim in self.granted or claim in self.met or any(how == "objects to" and self.role[p] != self.role[claim] for p, how in self.under[claim])
+        return self.met_by_grant(claim) or claim in self.met or any(how == "objects to" and self.role[p] != self.role[claim] for p, how in self.under[claim])
+
+    def met_by_grant(self, claim):
+        """Whether a claim was granted by who has to answer it. Between camps, what a third one grants of an objection settles nothing for its target."""
+        target, how = self.above.get(claim, (None, ""))
+        whom = self.owner(target) if self.between and how == "objects to" else None
+        return claim in self.granted and (whom is None or whom in self.granted[claim])
+
+    def owner(self, claim):
+        """The side that answers for a claim, if any: whose answer it is, or who wrote it."""
+        return next((name for name, a in self.camps.items() if a == claim), None) or self.role.get(claim)
+
+    def falling(self, role):
+        """What brings the answer of a side down, that it can still answer: it neither granted it, nor holds it to be a mere limit."""
+        answer = next((a for a in self.falls if self.defends(a) == role), None)
+        doubted = {c for c, said in self.typed.items() for _, o in said if o.get("limit")}  # the moderator decides first
+        return [c for c in self.falls.get(answer, []) if self.role[c] != role and role not in self.granted.get(c, {}) and c not in doubted]
 
     def ends(self, claim, target):
         """Whether an objection is the last word on a thesis that took enough steps, which nobody has to answer."""
@@ -945,7 +967,7 @@ class Reading:
             done = lambda p: (p in self.met or self.role[point] in self.granted.get(p, {}) or by.get(self.role[p], ("", said(p)))[1] > said(p)
                               or any(how == "objects to" and self.role[q] != self.role[p] for q, how in self.under[p]))
             return [p for p in against if not done(p)] or None
-        return None if point in self.granted or any(self.answered(p) for p in against) else against
+        return None if self.met_by_grant(point) or any(self.answered(p) for p in against) else against
 
     def step(self, claim, role):
         """The objection of a claim to a thesis of a side, which the side can answer by a step of this thesis, and the thesis."""
@@ -964,7 +986,9 @@ class Reading:
         # What a camp that joined late says comes first, and what only limits a point of the side last.
         found.sort(key=lambda c: (self.role[c] not in self.late, any(self.role.get(t) == role and o.get("objection_type") == "LIMIT" for t, o in self.typed.get(c, []))))
         found = self.first_dug(list(dict.fromkeys(found)))
-        return list(dict.fromkeys((self.due() if role == self.me else []) + found))  # but for what the moderator asks
+        falling = [c for c in self.falling(role) if self.step(c, role) or self.part.get(c, c) not in self.far]
+        # But for what brings its answer down, then for what the moderator asks.
+        return list(dict.fromkeys(falling + (self.due() if role == self.me else []) + found))
 
     def unsaid(self, role):
         """One thing that another side takes for granted and that nobody contested: under the answer that has the fewest reasons, so that it
@@ -1000,7 +1024,7 @@ class Reading:
     def chances(self, claim):
         """How many turns whoever a claim is for had after it, not counting those that only took up the sub-questions."""
         target, how = self.above.get(claim, (None, ""))
-        whom, said, turns = self.role.get(target) if how == "objects to" else None, moment(self.claims[claim]["created_at"]), {}
+        whom, said, turns = (self.owner(target) if self.between else self.role.get(target)) if how == "objects to" else None, moment(self.claims[claim]["created_at"]), {}
         for t in self.exchange["turns"]:
             who = t.get("camp") or t["role"]
             if t["role"] != "MODERATOR" and (who == whom if whom else who != self.role[claim]) and not (self.updating and t["number"] > self.updating):
@@ -1016,6 +1040,13 @@ class Reading:
         return self.granted.get(thesis, {}).get(whom, ("", said))[1] > said or any(
             how == "objects to" and self.role[p] == whom and moment(self.claims[p]["created_at"]) > said for p, how in self.under[thesis])
 
+    def reply(self, answer, claim):
+        """What the side that defends an answer said of a claim that brings it down."""
+        side = self.defends(answer)
+        if side in self.granted.get(claim, {}):
+            return "granted by this side"
+        return "answered, but its reply does not hold" if claim in self.met or any(how == "objects to" and self.role[p] == side for p, how in self.under[claim]) else "this side never replied to it"
+
     def recognisable(self, short):
         """The objection of a claim to something of who speaks, that it can still hold to be a mere limit."""
         return next((o["id"] for t, o in self.typed.get(self.names.get(short), []) if (self.role.get(t) == self.me or t == self.answer and self.me != "AGAINST")
@@ -1026,13 +1057,23 @@ class Reading:
         return {self.ids[c]: (t, o) for c, said in self.typed.items() if c in self.ids for t, o in said if o.get("limit") and t in self.claims}
 
     def defends(self, claim):
-        """The side that answers for a claim: who wrote it, or whose answer it is."""
-        return next((name for name, a in self.camps.items() if a == claim), None) or self.role[claim] or "FOR"
+        """The side that answers for a claim. In doubt, the one that argues for the answer."""
+        return self.owner(claim) or "FOR"
 
     def conceded(self):
         """What who speaks granted since the start, in its own steps or by holding a claim of another side."""
         whole = [said for by in self.granted.values() for who, (said, _) in by.items() if who == self.me]
         return whole + [t["granted"] for t in self.debate["steps"] if t.get("granted") and self.role.get(t["thesis"]) == self.me]
+
+    def fallen(self, limits=()):
+        """For the readers of the summary: each answer that does not hold, what brings it down and what its side said of it. `limits`
+        are the objections that the moderator has just held to be mere limits."""
+        french = self.debate["language"].startswith("fr")
+        told = {"granted by this side": ("ce camp l’admet", "this side grants it"), "this side never replied to it": ("ce camp n’y a pas répliqué", "this side did not reply to it"),
+                "answered, but its reply does not hold": ("la réplique ne tient pas", "the reply does not hold")}
+        quoted = lambda c: f"«\u00a0{self.claims[c]['text'].rstrip('.')}\u00a0»" if french else f"“{self.claims[c]['text'].rstrip('.')}”"
+        return [f"{quoted(a)}{', à cause de' if french else ', because of'} {', '.join(f'{quoted(c)} ({told[self.reply(a, c)][not french]})' for c in by[:3])}"
+                for a, all_of in self.falls.items() for by in [[c for c in all_of if c not in limits]] if by]
 
     def line(self, claim, short=False, former=True):
         """A claim with who said it and where it stands. `former`: with what it said before, if it was reworded; None for only what it
@@ -1231,6 +1272,8 @@ class Reading:
             questions = [] if self.closing else self.questions()
             if self.answers_to_me:
                 out += ["", "Answered since your last turn:"] + [f"- {self.line(t)} (it answered your {self.ids[c]}: {self.claims[c]['text']})" for t, c in self.answers_to_me.items()]
+            if self.falls.get(self.answer) and self.defends(self.answer) == self.me:
+                out += ["", FALLS.format(by=", ".join(self.ids[c] + (" (you granted it)" if self.me in self.granted.get(c, {}) else "") for c in self.falls[self.answer]))]
             out += (["", "Asked of you, and not done yet:" if self.reminded else "Asked of you:"] + [self.request(s) for s in self.asked]) if self.asked else []
             out += listed("Waiting for you:", waiting) + listed("You can go further:", further)
             out += (["", "Open questions:"] + questions) if questions else []
@@ -1243,7 +1286,10 @@ class Reading:
             out += listed("Granted:", list(self.granted), True) + listed("Never answered, though there was time:", [c for c in self.never_answered() if self.chances(c) > 1][:20]) + listed(
                 "Never answered, but only the last word was left to do it:", [c for c in self.never_answered() if self.chances(c) == 1][:10])
             out += ["", "What was asked of the sides:"] + self.requests() if self.asks else []
-        elif not self.updating:
+        if not sides and (arguing or turn["last"]) and self.falls:
+            out += ["", "Answers that do not hold as things stand, with what brings them down:"] + [
+                f"- {self.ids[a]}, which {self.defends(a)} defends: " + ("; ".join(f"{self.line(c)} ({self.reply(a, c)})" for c in by) or "its reasons fell") for a, by in self.falls.items()]
+        if not debates and not turn["last"] and not self.updating:
             out += listed("Not worked out:", self.first_dug(self.loose))
             out += ["", "What you asked for:"] + self.requests() if self.asks else []
         if arguing and not self.last_word:
@@ -1620,8 +1666,10 @@ def summary(out, reading):
     for d in items("disputed"):
         if isinstance(d, dict) and whole(d.get("point"), 450):
             disputed.append(" ".join(x for x in (whole(d["point"], 450), whole(d.get("why"), 450)) if x))
-    left = reading.never_answered()
+    left, falls = reading.never_answered(), {c for by in reading.falls.values() for c in by}
     for c in map(long, items("unanswered")):
+        if c in falls:
+            continue  # told with the answer that it brings down
         if c in left:
             (unanswered if reading.chances(c) > 1 else brief).append(f"{reading.claims[c]['text']} ({side_of(reading.claims[c])})")
         elif c in reading.claims:
@@ -1630,12 +1678,13 @@ def summary(out, reading):
     met = {str(q.get("id")): q["met"] for q in items("requests") if isinstance(q, dict) and (q.get("met") == "partly" or isinstance(q.get("met"), bool))}
     came = {(a["to"], a.get("claim", {}).get("id") or a["text"]): (met.get(s, s in reading.done), a) for s, (_, a) in reading.asks.items()}
     others, feasible = ([whole(x, 450) for x in items(key) if whole(x, 450)] for key in ("answers", "feasible"))
+    fallen = reading.fallen({long(x.get("objection")) for x in items("types") if isinstance(x, dict) and x.get("type") == "limit"})
     note, language = whole(out.get("conclusion"), 1500), "fr" if reading.debate["language"].startswith("fr") else "en"
     learned = [whole(x, 450) for x in items("learned") if whole(x, 450)] if reading.updating or reading.exchange.get("sub_questions") else []
     larger = [whole(out.get("larger"), 450)] if reading.parent and whole(out.get("larger"), 450) else []
     partly, asked = ([f"{a['to'] if reading.between else SIDE_NAMES[language][a['to']]}{' : ' if language == 'fr' else ': '}{a['text']}" for how, a in came.values() if how == kind] for kind in ("partly", False))
     first, *rest = (CAMP_HEADINGS if reading.between else HEADINGS)[language]
-    for title, found in zip((*MORE_HEADINGS[language], first, UNPROVED[language], *rest), (learned, larger, agreed, recalled, disputed, others, feasible[:3], unanswered, brief, partly, asked)):
+    for title, found in zip((*MORE_HEADINGS[language], first, UNPROVED[language], *rest), (learned, larger, agreed, recalled, disputed, fallen, others, feasible[:3], unanswered, brief, partly, asked)):
         title, most = f"\n\n{title}", 8 if found is agreed else 5
         for x in found[:most]:
             if len(note) + len(title) + len(x) > 14900:  # Elenchi takes 15000

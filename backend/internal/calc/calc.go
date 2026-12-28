@@ -2,6 +2,7 @@ package calc
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"net/url"
 	"regexp"
@@ -537,4 +538,42 @@ func (r *Run) used() map[string]bool {
 func (m Model) Has(id string) bool {
 	return slices.ContainsFunc(m.Values, func(v Value) bool { return v.ID == id }) || slices.ContainsFunc(m.Lines, func(l Line) bool { return l.ID == id }) ||
 		slices.ContainsFunc(m.Stocks, func(s Stock) bool { return s.ID == id })
+}
+
+// Reads gives what a value is worth with its range, or the formulas of a line or a stock, to tell whether two of them
+// come to the same. It is empty when there is none.
+func (m Model) Reads(id string) string {
+	end := func(x *float64) any {
+		if x == nil {
+			return "-"
+		}
+		return *x
+	}
+	for _, v := range m.Values {
+		if v.ID == id {
+			return fmt.Sprint(v.Value, " ", end(v.Low), " ", end(v.High))
+		}
+	}
+	for _, l := range m.Lines {
+		if l.ID == id {
+			return l.Formula
+		}
+	}
+	for _, s := range m.Stocks {
+		if s.ID == id {
+			return s.Start + " ; " + s.Change
+		}
+	}
+	return ""
+}
+
+// Rewrites tells whether some changes put another figure or formula than what is there, and leave it in.
+func Rewrites(changes []Change, id string) bool {
+	yes := false
+	for _, c := range changes {
+		if c.ID == id {
+			yes = c.Op == "set" && (yes || c.Value != nil || c.Low != nil || c.High != nil || c.Formula != nil || c.Start != nil || c.Change != nil)
+		}
+	}
+	return yes
 }

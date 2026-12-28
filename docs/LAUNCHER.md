@@ -12,7 +12,7 @@ by GoLand (`~/gosdk`, `~/sdk`) are found too.
 | API | compiles if the code changed, applies migrations, runs `backend/bin/api.exe` | *Recompiler*: compiles, migrates, then swaps the running version |
 | Worker | compiles if the code changed, applies migrations, runs `backend/bin/worker.exe` | *Recompiler* |
 | Frontend | `npm install` if the lock file changed, then Vite on :5173 | *Réinstaller*: `npm install`; code changes need nothing, Vite reloads them |
-| Connector | runs `scripts/connector.py`, which starts the agents of the debates that you launch from the site, with your Claude subscription. The first time, a page opens to link it to your account | |
+| Connector | runs `scripts/connector.py`, which starts the agents of the debates that you launch from the site, with your Claude subscription or a model added with `python scripts/connector.py --models`. The first time, a page opens to link it to your account | |
 | Server | the same Elenchi on a Linux server, over SSH, shown only with `ELENCHI_SERVER` in `.env`: see [SERVER.md](SERVER.md) | *Mettre à jour*: `git pull`, build, migrate, then swap |
 | Keycloak | `docker compose up keycloak`; shown only with `ELENCHI_AUTH_MODE=oidc` and an issuer on port 8081 | |
 

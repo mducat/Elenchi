@@ -16,8 +16,8 @@ import (
 
 // The agents of an exchange between camps write the calculation of their debate, in scripts/calculate.py. Once each camp
 // has argued, one that takes no side writes what all share, if the question suits it, and each camp what it changes there.
-// Before the last words, each criticises the others, replies to what waits for it, that visitors wrote as well, then says what
-// is left of its answer. The server tells what comes next, and keeps what was done, so that the same command goes on from there. A camp that a person
+// Before the last words, each criticises the others, replies to what waits for it, that visitors wrote as well, takes up what
+// was corrected for everybody where it had put its own, then says what is left of its answer. The server tells what comes next, and keeps what was done, so that the same command goes on from there. A camp that a person
 // holds is left to them.
 
 // setCalculation tells what the agents of an exchange have to do now about its calculation, and why it has none.
@@ -94,6 +94,13 @@ func calculationStep(c *calculation, steps []db.CalculationStep, turns []db.LlmT
 			}
 		}
 	}
+	for _, s := range sides { // whoever was not criticised, or replied without a word on it
+		if v := c.named(s.camp); v != nil && v.Model.Valid && !concluding && slices.ContainsFunc(v.behind, func(b api.CalculationBehind) bool { return b.Why == nil }) {
+			if step := due(api.StepUpdate, s.camp); step != nil {
+				return step
+			}
+		}
+	}
 	for _, s := range sides { // once nothing moves any more: what is criticised from now on waits for its author
 		if v := c.named(s.camp); v != nil && v.Model.Valid {
 			if step := due(api.StepReading, s.camp); step != nil {
@@ -142,13 +149,22 @@ func (s *Server) ReadMyCalculation(ctx context.Context, _ api.ReadMyCalculationR
 		if err != nil {
 			return
 		}
+		run, err := calc.New(m)
+		if err != nil {
+			return
+		}
+		start, err := run.Get(m.Outcome.ID, m.Years[0])
+		if err != nil {
+			return
+		}
 		if weights, idle, err := calc.Weights(m); err == nil {
 			out.Worked = append(out.Worked, struct {
+				AtStart   float64       `json:"at_start"`
 				Idle      []string      `json:"idle"`
 				Result    float64       `json:"result"`
 				VersionId *uuid.UUID    `json:"version_id,omitempty"`
 				Weights   []calc.Weight `json:"weights"`
-			}{idle, result, version, weights})
+			}{start, idle, result, version, weights})
 		}
 	}
 	add(nil, nil)
@@ -260,6 +276,15 @@ func (w writer) writes(ctx context.Context, q *db.Queries, debate uuid.UUID, c *
 			return nil, err
 		}
 		return worked(c.shared, append(changes, *b.Reply.Changes...))
+	case b.Step == api.StepUpdate && b.Update != nil:
+		v := c.named(w.speaks)
+		if v == nil {
+			return nil, errNotFound("version")
+		}
+		if err := c.updates(ctx, q, v, *b.Update); err != nil || b.Update.Changes == nil {
+			return nil, err
+		}
+		return worked(c.shared, append(slices.Clone(v.changes), *b.Update.Changes...))
 	case b.Step == api.StepReading && b.Conclusion != nil:
 		v := c.named(w.speaks)
 		if v == nil {

@@ -3,8 +3,9 @@ moderator sums up.
 
 Readers are asked whether they agree with the reasons and the objections of the debate, whose words are often dense. An agent that takes
 no side says each in one short sentence: an answer with all its measures, since readers choose between the answers, and anything else as one idea, since they
-say whether they agree with it. Then a second one, which did not write them, compares each with its text, so that nobody is asked about something else than what was said. What does not pass goes without, and readers see the text itself. Two calls to the model, that
-read these texts only. Standard library only.
+say whether they agree with it. Then a second one, which did not write them, compares each with its text, so that nobody is asked about something
+else than what was said, and mends those that a rule found at fault. What does not pass goes without, which the log tells, and readers see the text itself.
+Two calls to the model, that read these texts only. Standard library only.
 """
 import json
 import re
@@ -49,15 +50,33 @@ The question of the debate: {question}
 
 {texts}
 
-Give only those with a fault, with a better sentence that has none of the three: everyday words, in the language "{language}", about 100 characters, {most} at most. Give null if there is none.
+Those with a "fault" already have one, to mend too. Leave the others alone unless their fault is plain.
+
+Give only those with a fault, with a better sentence that has none of the three: everyday words, in the language "{language}", about 100 characters, {most} at most. Mend the fault and keep the rest of the
+sentence as it is. Say nothing that the text does not say: where you are not sure of what it means, use its own words. Give null if there is no such sentence.
 Answer with this JSON only:
 {{"wrong": {{"n1": "<better sentence>" or null, ...}}}}"""
 
+FAULTS = {"no sentence": "aucune phrase courte fidèle", "too long": "trop longue", "a question": "une question", "a figure that the text does not have": "un chiffre absent du texte"}
 
-def fits(sentence, text):
-    """Whether a sentence can stand for a text, as far as a rule can tell: short enough, no question, and no figure that the text does not have."""
-    digits = lambda s: set(re.findall(r"\d+", re.sub(r"(?<=\d)[\s.,\u00a0\u202f](?=\d)", "", s)))
-    return 3 <= len(sentence) <= MOST and "?" not in sentence and digits(sentence) <= digits(text)
+
+def figures(text):
+    """The figures of a text. A name has none: neither CO2 nor Covid-19."""
+    text = re.sub(r"(?<=[^\W\d_])[-\u2011]?\d+(?:[.,]\d+)*", "", text)
+    return set(re.findall(r"\d+", re.sub(r"(?<=\d)(?:[.,](?=\d)|\s(?=\d{3}(?!\d)))", "", text)))
+
+
+def fault(sentence, text, question):
+    """Why a sentence cannot stand for a text, as far as a rule can tell, or None."""
+    if len(sentence) < 3:
+        return "no sentence"
+    if len(sentence) > MOST:
+        return "too long"
+    if "?" in sentence:
+        return "a question"
+    if added := figures(sentence) - figures(text) - figures(question):
+        return "a figure that the text does not have: " + ", ".join(sorted(added))
+    return None
 
 
 def given(out, key):
@@ -83,17 +102,23 @@ def said(elenchi, agent, debate):
     about = {"most": MOST, "language": debate["language"], "question": debate["question"]}
     out = given(agent.answer(WRITE.format(**about, answers="\n".join(answers) or "(none to say again)", ideas="\n".join(
         f"- {n} ({'for' if c.get('supports') else 'against'} {ids.get(on['id']) or json.dumps(on['text'], ensure_ascii=False)}): {c['text']}" for n, c, on in ideas)), system=SYSTEM), "plain")
-    out = {n: s for n, s in out.items() if n in named and fits(s, named[n]["text"])}
+    wrongs = lambda n, s: fault(s, named[n]["text"], debate["question"])
+    out = {n: s for n, s in out.items() if n in named}
     if not out:
         return say("   (aucune question en mots simples)")
     asked = {n for n, _, _ in ideas}
-    pairs = [{"id": n, "kind": "idea" if n in asked else "answer", "text": named[n]["text"], "sentence": s} for n, s in out.items()]
+    pairs = [{"id": n, "kind": "idea" if n in asked else "answer", "text": named[n]["text"], "sentence": s} | ({"fault": why} if (why := wrongs(n, s)) else {}) for n, s in out.items()]
     checked = agent.answer(CHECK.format(**about, texts=json.dumps(pairs, ensure_ascii=False, indent=1)), system=SYSTEM)
     if not isinstance(checked.get("wrong"), dict):  # nobody compared them
         return say("   (questions en mots simples écartées : pas relues)")
     wrong = {n: s for n, s in given(checked, "wrong").items() if n in out}
-    out = {n: s for n, s in (out | wrong).items() if fits(s, named[n]["text"])}
+    left = {n: why for n, s in (out | wrong).items() if (why := wrongs(n, s))}
+    for n, why in left.items():
+        say(f"   phrase écartée ({FAULTS[why.split(':')[0]]}) : {wrong.get(n) or out[n]}")
+    out = {n: s for n, s in (out | wrong).items() if n not in left}
     code, res = elenchi.call("POST", "/exchange/plain-questions", [{"claim": named[n]["id"], "text": s} for n, s in out.items()])
     if code >= 400:
         return say(f"   (questions en mots simples refusées : {res.get('code', code)})")
-    say(f"   {len(out)} idée{'s' if len(out) > 1 else ''} sur {len(named)} en mots simples, dont {len(wrong)} corrigée{'s' if len(wrong) > 1 else ''} ou écartée{'s' if len(wrong) > 1 else ''} à la relecture")
+    mended = len(wrong.keys() - left.keys())
+    say(f"   {len(out)} idée{'s' if len(out) > 1 else ''} sur {len(named)} en mots simples, dont {mended} corrigée{'s' if mended > 1 else ''} à la relecture"
+        + (f", {len(named) - len(out)} sans phrase courte" if len(out) < len(named) else ""))

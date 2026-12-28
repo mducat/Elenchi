@@ -22,8 +22,9 @@ type calculationSeen struct {
 		FirstAnswer                       string `json:"first_answer"`
 		Changes                           []calc.Change
 		FirstChanges                      []calc.Change `json:"first_changes"`
-		CanReply                          bool          `json:"can_reply"`
-		CanDelete                         bool          `json:"can_delete"`
+		Behind                            []struct{ ID, Why string }
+		CanReply                          bool `json:"can_reply"`
+		CanDelete                         bool `json:"can_delete"`
 	}
 	Critiques []struct {
 		ID, Kind, Target, Text, Author string

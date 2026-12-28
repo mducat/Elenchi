@@ -5085,10 +5085,10 @@ export interface components {
             ended_at?: string;
         };
         /**
-         * @description With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+         * @description With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
          * @enum {string}
          */
-        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "READING";
+        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "UPDATE" | "READING";
         /** @description What its agents do now about the calculation, before the next turn */
         CalculationStep: {
             step: components["schemas"]["CalculationStepKind"];
@@ -6217,6 +6217,20 @@ export interface components {
             answer: string;
             reading: string;
         };
+        /** @description What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest */
+        CalculationUpdate: {
+            changes?: components["schemas"]["CalculationChange"][];
+            keeps?: {
+                id: string;
+                why: string;
+            }[];
+        };
+        CalculationBehind: {
+            /** @description A value, a line or a stock that was corrected for everybody, where the version keeps its own */
+            id: string;
+            /** @description Why it does, if its author said so. Without it, the result does not compare with the others */
+            why?: string;
+        };
         CalculationVersion: {
             /** Format: uuid */
             id: string;
@@ -6229,6 +6243,7 @@ export interface components {
             changes: components["schemas"]["CalculationChange"][];
             /** @description As it was written, before any critique */
             first_changes: components["schemas"]["CalculationChange"][];
+            behind: components["schemas"]["CalculationBehind"][];
             /** @description None once they left */
             author?: string;
             /** @description The language model that wrote it, if one did */
@@ -6332,6 +6347,11 @@ export interface components {
                 version_id?: string;
                 /** Format: double */
                 result: number;
+                /**
+                 * Format: double
+                 * @description What the outcome is in the first year
+                 */
+                at_start: number;
                 /** @description What the outcome comes to at the low and at the high of each value, those that change it most first */
                 weights: {
                     id: string;
@@ -8905,6 +8925,7 @@ export interface operations {
                      */
                     critique_id?: string;
                     reply?: components["schemas"]["CalculationReplyInput"];
+                    update?: components["schemas"]["CalculationUpdate"];
                     conclusion?: components["schemas"]["CalculationConclusion"];
                 };
             };

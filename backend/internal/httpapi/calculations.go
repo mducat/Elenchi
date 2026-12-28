@@ -40,6 +40,7 @@ type calculationVersion struct {
 	db.CalculationVersion
 	handle         string
 	changes, first []calc.Change
+	behind         []api.CalculationBehind // what was corrected for everybody, where it keeps its own
 }
 
 // calculationOf reads the calculation of a debate, or nil when it has none.
@@ -61,7 +62,7 @@ func calculationOf(ctx context.Context, q *db.Queries, debate uuid.UUID) (*calcu
 	}
 	for _, r := range versions {
 		v := calculationVersion{CalculationVersion: r.CalculationVersion, handle: r.Handle}
-		if err := errors.Join(json.Unmarshal(v.Changes, &v.changes), json.Unmarshal(v.FirstChanges, &v.first)); err != nil {
+		if err := errors.Join(json.Unmarshal(v.Changes, &v.changes), json.Unmarshal(v.FirstChanges, &v.first), json.Unmarshal(v.Behind, &v.behind)); err != nil {
 			return nil, err
 		}
 		c.versions = append(c.versions, v)
@@ -158,7 +159,7 @@ func (s *Server) calculationView(ctx context.Context, d db.Debate) (api.DebateCa
 	at := ts(of.CreatedAt)
 	out.CreatedAt = &at
 	for _, v := range c.versions {
-		w := api.CalculationVersion{Id: v.ID, Name: v.Name, Answer: v.Answer, FirstAnswer: pg.StrPtr(v.FirstAnswer), Reading: pg.StrPtr(v.Reading), Changes: v.changes, FirstChanges: v.first,
+		w := api.CalculationVersion{Id: v.ID, Name: v.Name, Answer: v.Answer, FirstAnswer: pg.StrPtr(v.FirstAnswer), Reading: pg.StrPtr(v.Reading), Changes: v.changes, FirstChanges: v.first, Behind: v.behind,
 			Author: shownHandle(v.handle), Model: pg.StrPtr(v.Model), CreatedAt: ts(v.CreatedAt), CanDelete: may.on && (may.runs || v.AuthorID == may.user), CanReply: may.replies(v.AuthorID, v.Model)}
 		if err := json.Unmarshal(v.LeftOut, &w.LeftOut); err != nil {
 			return out, err
@@ -368,26 +369,29 @@ func (w writer) replies(ctx context.Context, q *db.Queries, c *calculation, k db
 // change makes some changes in a version, or for everybody in what all share: then every version has to hold.
 func (c *calculation) change(ctx context.Context, q *db.Queries, version uuid.NullUUID, changes []calc.Change) error {
 	if v := c.version(version); v != nil {
-		all := append(slices.Clone(v.changes), changes...)
-		if len(all) > calc.MaxChanges {
-			return errConflict("too_many_changes", "this version changes as many things as it can")
-		}
-		if _, _, err := workedOut(c.shared, all); err != nil {
-			return err
-		}
-		raw, err := json.Marshal(all)
-		if err != nil {
-			return err
-		}
-		return q.ChangeCalculationVersion(ctx, db.ChangeCalculationVersionParams{ID: v.ID, Changes: raw})
+		return c.updates(ctx, q, v, api.CalculationUpdate{Changes: &changes})
 	}
 	m, _, err := workedOut(c.shared, changes)
 	if err != nil {
 		return err
 	}
 	for _, v := range c.versions {
-		if _, _, err := workedOut(m, v.changes); err != nil {
+		with, _, err := workedOut(m, v.changes)
+		if err != nil {
 			return errConflict("breaks_version", "the version “"+v.Name+"” could no longer be worked out: "+err.Error())
+		}
+		behind := slices.Clone(v.behind)
+		for _, k := range changes {
+			if m.Reads(k.ID) == c.shared.Reads(k.ID) || !calc.Rewrites(v.changes, k.ID) {
+				continue
+			}
+			behind = slices.DeleteFunc(behind, func(b api.CalculationBehind) bool { return b.Id == k.ID }) // a reason was given for what stood there before
+			if with.Reads(k.ID) != m.Reads(k.ID) {
+				behind = append(behind, api.CalculationBehind{Id: k.ID})
+			}
+		}
+		if err := v.keeps(ctx, q, v.changes, behind); err != nil {
+			return err
 		}
 	}
 	raw, err := json.Marshal(m)
@@ -395,6 +399,47 @@ func (c *calculation) change(ctx context.Context, q *db.Queries, version uuid.Nu
 		return err
 	}
 	return q.ChangeCalculation(ctx, db.ChangeCalculationParams{DebateID: c.row.Calculation.DebateID, Content: raw})
+}
+
+// updates changes a version, and keeps what it is still behind on: a correction counts as taken up once its author wrote something else there.
+func (c *calculation) updates(ctx context.Context, q *db.Queries, v *calculationVersion, u api.CalculationUpdate) error {
+	all := slices.Clone(v.changes)
+	if u.Changes != nil {
+		all = append(all, *u.Changes...)
+	}
+	if len(all) > calc.MaxChanges {
+		return errConflict("too_many_changes", "this version changes as many things as it can")
+	}
+	was, _, err := workedOut(c.shared, v.changes)
+	if err != nil {
+		return err
+	}
+	now, _, err := workedOut(c.shared, all)
+	if err != nil {
+		return err
+	}
+	behind := slices.DeleteFunc(slices.Clone(v.behind), func(b api.CalculationBehind) bool { return now.Reads(b.Id) != was.Reads(b.Id) })
+	if u.Keeps != nil {
+		for _, k := range *u.Keeps {
+			why := strings.TrimSpace(k.Why)
+			at := slices.IndexFunc(behind, func(b api.CalculationBehind) bool { return b.Id == k.Id })
+			if at < 0 || why == "" {
+				return errBadRequest("invalid_keeps", "say why only for something that was corrected for everybody and that this version still has its own way")
+			}
+			behind[at].Why = &why
+		}
+	}
+	return v.keeps(ctx, q, all, behind)
+}
+
+// keeps saves the changes of a version and what it is behind on.
+func (v calculationVersion) keeps(ctx context.Context, q *db.Queries, changes []calc.Change, behind []api.CalculationBehind) error {
+	raw, err := json.Marshal(changes)
+	late, e := json.Marshal(behind)
+	if err = errors.Join(err, e); err != nil {
+		return err
+	}
+	return q.ChangeCalculationVersion(ctx, db.ChangeCalculationVersionParams{ID: v.ID, Changes: raw, Behind: late})
 }
 
 func (s *Server) SetCalculation(ctx context.Context, req api.SetCalculationRequestObject) (api.SetCalculationResponseObject, error) {

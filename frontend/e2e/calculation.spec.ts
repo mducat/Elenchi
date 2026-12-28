@@ -83,13 +83,14 @@ test('somebody writes a calculation, then another one a version of it', async ({
 });
 
 // Stands for Claude Code in a debate between two camps. It gets some things wrong at first: a formula, a target and a
-// source. It puts the fields of a change in others of its own, as the real one did, and never manages to write one correction.
+// source. One camp never takes up what was corrected for everybody. It puts the fields of a change in others of its own, as the real one did, and never manages to write one correction.
 const CLAUDE = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
 trial = json.load(open(${JSON.stringify(resolve('../backend/internal/calc/testdata/cases.json'))}, encoding="utf-8"))
 model, versions = trial["model"], {v["name"]: v for v in trial["versions"]}
 again = "could not be taken" in asked
+fewer = {"op": "set", "part": "line", "id": "arrivees", "formula": "0.9 * (" + next(l["formula"] for l in model["lines"] if l["id"] == "arrivees") + ")"}
 camp = re.search("You speak for the camp “(.*?)”", asked)
 if "First decide whether" in asked:
     lines = [dict(l) for l in model["lines"]]
@@ -98,14 +99,18 @@ if "First decide whether" in asked:
 elif "Say what your answer changes in it" in asked:
     v = versions["nombre v2" if camp[1] == "Nombre" else "repartition v2"]
     out = {"answer": v["answer"], "changes": v["changes"], "left_out": ["Le coût"]}
+elif "Take these corrections up" in asked:
+    mine = re.search(r'set line arrivees: ({.*?})', asked)
+    out = {"changes": [{"op": "set", "part": "line", "id": "arrivees", "formula": "0.9 * (" + json.loads(mine[1])["formula"] + ")"}] if camp[1] == "Nombre" else [], "keeps": []}
 elif "badly written" in asked: out = {"changes": None}
 elif "Readers see your answer beside its result" in asked: out = {"answer": f"Ce que {camp[1]} propose encore", "reading": f"Le camp {camp[1]} y voit un effet, qui dépend des départs."}
 elif "Criticise what the others wrote" in asked and camp[1] == "Nombre":
     out = {"critiques": [{"of": "Répartition", "kind": "value", "target": "part_reportee" if again else "part_inconnue", "text": "Personne n’a mesuré cette part.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.3}], "fact": None},
-      {"of": "all", "kind": "omission", "target": None, "text": "Les médecins salariés n’y sont pas.", "changes": []}][:1 if again else 2]}
+      {"of": "all", "kind": "omission", "target": None, "text": "Les médecins salariés n’y sont pas.", "changes": []},
+      {"of": "all", "kind": "calculation", "target": "arrivees", "text": "Un sur dix repart aussitôt.", "changes": [fewer]}][:1 if again else 3]}
 elif "Criticise what the others wrote" in asked: out = {"critiques": []}
 elif "wait for your reply" in asked and camp: out = {"replies": [{"critique": "k1", "verdict": "partly", "text": "Elle est incertaine, mais pas si basse.", "changes": [{"op": "set", "what": "value", "id": "part_reportee", "to": {"kind": "assumed", "value": 0.4, "low": 0.2, "high": 0.6}}] + ([] if again else [{"op": "add", "part": "value", "id": "renfort", "name": "Équipes en renfort", "unit": "", "kind": "decision", "value": 200}])}]}
-elif "wait for your reply" in asked: out = {"replies": [{"critique": "k1", "verdict": "accept", "text": "Il faut les ajouter.", "changes": [{"op": "set", "part": "value", "id": "salaries", "value": 1}]}]}
+elif "wait for your reply" in asked: out = {"replies": [{"critique": "k1", "verdict": "accept", "text": "Il faut les ajouter.", "changes": [{"op": "set", "part": "value", "id": "salaries", "value": 1}]}, {"critique": "k2", "verdict": "accept", "text": "Il faut les retirer.", "changes": [fewer]}][:1 if again else 2]}
 elif "starts between several camps" in asked: out = {"note": "Qui soignera ?", "directions": ["Les délais"], "issues": ["Il manque des médecins partout"],
   "camps": [{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Répartition", "text": "Il faut répartir les médecins"}]}
 elif "ends now" in asked: out = {"conclusion": "Tout tient aux départs."}
@@ -127,7 +132,7 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
 	expect(said).toContain('Échange terminé');
 	expect(said).toContain('à reprendre'); // the formula, then the target
-	expect(said).toMatch(/un agent sans camp cherche.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*ce qui reste de sa réponse.*Tour \d+/s);
+	expect(said).toMatch(/un agent sans camp cherche.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*Nombre, ce qu’il reprend des corrections communes.*Répartition, ce qu’il reprend.*ce qui reste de sa réponse.*Tour \d+/s);
 	expect(said).toContain('“renfort” is a decision'.replace(/[“”]/g, '"')); // a reply brings no new measure
 	expect(said).not.toContain('this is not what comes next');
 	const log = readFileSync(said.match(/Journal : (.*)/)![1], 'utf8');
@@ -140,13 +145,16 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	expect(c.versions[0]).toMatchObject({ answer: 'Ce que Nombre propose encore', reading: 'Le camp Nombre y voit un effet, qui dépend des départs.' });
 	expect(c.versions[0].first_answer).toBeTruthy();
 	expect(c.shared.values.some((v: any) => v.kind === 'sourced')).toBe(false); // no fact was found in this debate
-	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'ACCEPT'], ['Nombre', 'part_reportee', 'PARTLY']]);
-	expect(c.critiques.map((k: any) => !!k.reply.not_applied)).toEqual([true, false]);
+	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'ACCEPT'], ['Nombre', 'arrivees', 'ACCEPT'], ['Nombre', 'part_reportee', 'PARTLY']]);
+	expect(c.critiques.map((k: any) => !!k.reply.not_applied)).toEqual([true, false, false]);
+	expect(c.versions.map((v: any) => v.behind)).toEqual([[], [{ id: 'arrivees' }]]); // nobody criticised either on this
+	expect(log).toContain('but not in the version of Répartition: its result still rests on the former calculation');
+	await expect(page.getByText('« Répartition » n’a pas repris une correction faite pour tous')).toBeVisible();
 	expect(log).toContain('WARNING: 1 critiques were accepted, but the corrections could not be made'); // whoever sums up reads it
 	expect(c.versions[1].changes.at(-1)).toMatchObject({ id: 'part_reportee', value: 0.4, low: 0.2, high: 0.6 });
 	await expect(page.getByText('Des critiques ont été acceptées, et ces résultats n’en tiennent pas compte.')).toBeVisible();
 	await page.getByRole('link', { name: 'L’inspecter ou le critiquer' }).click();
-	await expect(page.getByRole('group', { name: 'Versions du calcul' }).getByRole('button', { name: /Répartition/ })).toContainText('millions');
+	await expect(page.getByRole('group', { name: 'Versions du calcul' }).getByRole('button', { name: /Répartition/ })).toContainText(/millions.*Ne se compare pas aux autres/s);
 	await expect(page.getByText('1 critique a été acceptée, mais sa correction n’a pas pu être faite.')).toBeVisible();
 	await page.getByRole('button', { name: 'Faire la correction' }).click(); // whoever runs the debate answers it again
 	await page.getByRole('radio', { name: 'Je refuse' }).check();

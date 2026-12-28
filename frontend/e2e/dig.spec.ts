@@ -18,7 +18,7 @@ if "WebSearch,WebFetch" in args:
     sys.exit()
 camp = re.search("You speak for the camp “(.*?)”", asked)
 FREE = camp and camp[1] == "Gratuité"
-stance = lambda issue, holds, reason: {"issue": issue, "holds": holds, "reason": reason}
+stance = lambda issue, holds, reason, proposes=None: {"proposes": proposes, "issue": issue, "holds": holds, "reason": reason}
 if "starts between several camps" in asked:
     out = {"note": "Que change le prix ?", "directions": [], "issues": ["Les trams gratuits remplacent des trajets en voiture", "La ville doit payer les trams", "Un bon réseau compte plus que le prix"],
       "camps": [{"name": "Gratuité", "text": "Il faut des trams gratuits"}, {"name": "Tarif", "text": "Il faut garder un tarif"}]}
@@ -32,7 +32,7 @@ elif '"digs"' in asked:
     assert "What would change the mind of the camps:\\n- Gratuité would change its mind if: “Presque personne" in asked, asked
     out = {"note": "Regardons d’abord la voiture.", "directions": [], "done": True, "issues": ["Le prix de l’électricité doublera d’ici 2035"],
       "digs": [{"point": "p1", "kind": "fact", "question": "Un tram gratuit remplace-t-il la voiture ?", "word": None, "camps": ["Gratuité", "Tarif", "Personne"]},
-        {"point": "p2", "kind": "value", "question": "Qui doit payer les trams ?", "word": None, "camps": ["Tarif"]},
+        {"point": "p2", "kind": "value", "question": "Qui paie les trams, la ville ou les voyageurs ?", "word": None, "camps": ["Tarif"]},
         {"point": "Le prix de l’électricité doublera d’ici 2035", "kind": "future", "question": "L’électricité coûtera-t-elle deux fois plus ?", "word": None, "camps": []},
         {"point": "p3", "kind": "word", "question": "Un de trop ?", "word": "réseau", "camps": []}],
       "left_out": [{"point": "p3", "why": "Les deux camps le pensent."}, {"point": "p1", "why": "Déjà choisi."}]}
@@ -43,7 +43,9 @@ elif "ends now" in asked:
 elif camp and "You said that you would change your mind if this was shown" in asked:
     assert "Write 3 messages at" in " ".join(asked.split()) and "On p1, a fact" in asked and "On p2, what each puts first" in asked, asked
     text = "Un trajet sur dix, c’est déjà une rue plus calme" if FREE else "Neuf trajets sur dix ne viennent pas de la voiture"
-    out = {"messages": [{"action": "open", "text": text, "points": ["p1"]}] if text not in asked else [], "stances": [stance("p1", True, "Un peu, là où les lignes sont bonnes")] if not FREE and text not in asked else []}
+    out = {"messages": [{"action": "open", "text": text, "points": ["p1"]}] if text not in asked else [], "stances": ([] if text in asked else [stance("p2", True, "", "La ville paie, avec l’impôt de tous.")] if FREE else
+      [stance("p1", True, "Un peu, là où les lignes sont bonnes"), stance("p2", False, "Chacun paie ce qu’il prend", "Chaque voyageur paie un petit prix.")])}
+    assert text in asked or "On p1 and p2 and p4" not in asked and "for p1 and p2 and p4, say in" in " ".join(asked.split()) and '"proposes": "<sentence>"' in asked, asked
 elif camp: out = {"messages": []}
 elif "The debate only goes into what is under" in asked: out = {"note": "Tout est dit.", "directions": [], "done": True}
 else: out = {}  # no calculation
@@ -80,11 +82,13 @@ test('a debate between camps goes into the few points that can move one of them'
 	await expect(fact).toContainText(/Ce qui manque\s*Il faudrait compter avant et après\./);
 	await expect(fact.getByRole('listitem').first()).toHaveText(/Gratuité\s*Défend\. N’a pas bougé\.\s*Le prix décide/);
 	await expect(fact.getByRole('listitem').last()).toHaveText(/Tarif\s*Défend\. A changé d’avis\.\s*Un peu, là où les lignes sont bonnes/);
-	const value = dug.getByRole('group').nth(1);
-	await expect(value.getByText('Qui doit payer les trams')).toBeVisible();
+	const value = dug.getByRole('group').nth(1); // what each would do, and not only yes or no
+	await expect(value.getByText('Qui paie les trams, la ville ou les voyageurs')).toBeVisible();
 	await expect(value.getByText('Aucun fait ne peut trancher.')).toBeHidden();
-	await value.getByText('Qui doit payer les trams').click();
+	await value.getByText('Qui paie les trams, la ville ou les voyageurs').click();
 	await expect(value.getByText('Aucun fait ne peut trancher.')).toBeVisible();
+	await expect(value.getByRole('listitem').first()).toHaveText(/Gratuité\s*Ce qu’il propose\s*La ville paie, avec l’impôt de tous\.\s*Défend\. Ce qu’il met en premier\s:\s*C’est un service pour tous/);
+	await expect(value.getByRole('listitem').last()).toContainText('Chaque voyageur paie un petit prix.');
 	await expect(page.getByRole('region', { name: 'Laissés de côté' }).getByRole('listitem')).toHaveText(/Un bon réseau compte plus que le prix\s*Les deux camps le pensent\./);
 	await page.setViewportSize({ width: 390, height: 844 });
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

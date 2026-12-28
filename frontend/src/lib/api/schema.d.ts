@@ -4527,6 +4527,8 @@ export interface components {
             issue: string;
             holds: boolean;
             reason?: string;
+            /** @description What the camp would do or say on this issue, as one sentence that stands on its own: that it contests it does not tell. Kept, with the reason, until it says otherwise or changes its mind */
+            proposes?: string;
         };
         /**
          * @description What kind of disagreement it is. FACT: a page can show who is right. WORD: they take a word in different senses.
@@ -4624,6 +4626,8 @@ export interface components {
             turn: number;
             holds: boolean;
             reason?: string;
+            /** @description What the camp would do or say on this issue */
+            proposes?: string;
         };
         ComparableDebate: {
             /** Format: uuid */

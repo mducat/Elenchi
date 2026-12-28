@@ -1849,11 +1849,12 @@ type LlmSeat struct {
 }
 
 type LlmStance struct {
-	IssueID uuid.UUID   `json:"issue_id"`
-	Camp    string      `json:"camp"`
-	Turn    int32       `json:"turn"`
-	Holds   bool        `json:"holds"`
-	Reason  pgtype.Text `json:"reason"`
+	IssueID  uuid.UUID   `json:"issue_id"`
+	Camp     string      `json:"camp"`
+	Turn     int32       `json:"turn"`
+	Holds    bool        `json:"holds"`
+	Reason   pgtype.Text `json:"reason"`
+	Proposes pgtype.Text `json:"proposes"`
 }
 
 type LlmTurn struct {

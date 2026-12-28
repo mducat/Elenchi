@@ -43,7 +43,8 @@ When no point at stake is about the question that would move them, word it as a 
 - "word": they take a word in different senses. "word" is that word, or these few words, as they write it; it is null for the other kinds.
 - "future": nobody can know yet, even with every page there is.
 - "value": they put different things first, and would still be apart if they agreed on all the facts.
-"question" says the point again as one short question for people who did not follow: 120 characters at most, everyday words, one idea. "camps" are the
+"question" says the point again as one short question for people who did not follow: 120 characters at most, everyday words, one idea. For a "value", and
+whenever the point is about what to do, name what each side would choose, “this or that?”, not a question whose answer is no: “no” does not tell what would be done instead. "camps" are the
 camps whose "would change its mind if" turns on this point, or [].
 In "left_out", say for each other point at stake, in one short sentence without ids, why the debate leaves it: all agree, nobody would move, or it hangs on
 a point that you chose.
@@ -58,7 +59,7 @@ GO = """
 The moderator chose what the debate goes into: it is under "Points to dig". This goes before the rest of what you were told. Write {most} messages at
 most, {beside} of them at most about something else, and none is better. Take one point as far as it goes rather than touch each. Leave the rest of the debate as it is, even
 what nobody answered.
-{kinds}{mine}"""
+{kinds}{proposes}{mine}"""
 HOW = {
     "FACT": """On {ids}, a fact: what was found online is given with it, the same for all. Start from it: say what it shows and what it leaves open,
 rather than what you believed before. Do not cite from memory what a page could contradict.
@@ -73,12 +74,18 @@ wrong. Do not quarrel about it any further.
 and what it costs. Then look for what both sides could live with: a measure, a limit or a case in which each keeps what it holds to most.
 """,
 }
+PROPOSE = """Readers look first at what each camp proposes on these points, side by side. In "stances", for {ids}, say in "proposes" what your camp would do or
+say there, as one full sentence of at most 150 characters that stands on its own, without the others or the question. It is never only that you are
+against: say what you would have instead. "reason" then says why, in one short sentence.
+"""
 MEAN = """say first in which sense you take it, with {{"action": "define", "concept": "{word}", "text": "<the sense, as one full sentence of at most 200 characters>"}}, once. """
 MINE = """You said that you would change your mind if this was shown: “{shown}” Be true to it. If it is shown, say so in "stances" and word your
 thesis again: it is what readers come for, and no defeat. If it is not, do not claim that it was refuted: say what is still missing.
 """
 MINE_LAST = """
 You said at first that you would change your mind if this was shown: “{shown}” In "stances", be true to it, one way or the other.
+"""
+PROPOSE_LAST = """On {ids}, say again what you propose in "proposes" when it is not quite the same any more.
 """
 FOLLOW = """
 The debate only goes into what is under "Points to dig". Your note and your asks are about these, and about nothing else, even if something else was
@@ -121,6 +128,9 @@ Answer with this JSON only, with "fact" and "finding" in the language "{language
   "finding": "<sentences>", "url": "<the page that you opened>" or null, "source": "<who publishes it and its title>" or null}}]}}"""
 
 
+STANCE = ('"holds": true or false, "reason"', '"holds": true or false, "proposes": "<sentence>" or null, "reason"')
+
+
 def put(text, note, field=""):
     """What is asked of an agent, with one more thing to do and where it goes in the answer."""
     start = text.rfind("\nAnswer with this JSON only")
@@ -138,6 +148,12 @@ def owes(reading):
     """Whether who speaks has yet to say what would change its mind."""
     x = reading.exchange
     return bool(x.get("digs")) and x["next"]["role"] == "CAMP" and x["next"]["phase"] == "ARGUE" and not reading.dug and not reading.last_word and not reading.updating and reading.me not in cruxes(reading)
+
+
+def proposes(reading):
+    """The points to dig on which who speaks did not say what it proposes, or changed its mind since."""
+    last = lambda i: next((s for s in reversed(i["stances"]) if s["camp"] == reading.me), {})
+    return [short for short, i in reading.dug.items() if not last(i).get("proposes")]
 
 
 def undefined(reading):
@@ -159,14 +175,15 @@ def asked(reading, text):
         return text
     if turn["role"] == "MODERATOR":
         return put(text, CAME, CAME_FIELD) if turn["last"] else put(text, FOLLOW + (OPEN_ONE if reading.exchange.get("may_open") else ""))
-    mine = cruxes(reading).get(reading.me)
+    mine, text = cruxes(reading).get(reading.me), text.replace(*STANCE)
     if reading.last_word:
+        text = put(text, PROPOSE.format(ids=" and ".join(missing)) if (missing := proposes(reading)) else PROPOSE_LAST.format(ids=" and ".join(reading.dug)))
         return put(text, MINE_LAST.format(shown=mine["shown"])) if mine else text
     kinds, words = "", undefined(reading)
     for kind, how in HOW.items():
         if ids := [short for short, i in reading.dug.items() if i["kind"] == kind]:
             kinds += how.format(ids=" and ".join(ids), plural="s"[:len(ids) - 1], ask=" ".join(MEAN.format(word=w.replace('"', "'")) for w in words))
-    return put(text, GO.format(most=MOST, beside="one", kinds=kinds, mine=MINE.format(shown=mine["shown"]) if mine else ""))
+    return put(text, GO.format(most=MOST, beside="one", kinds=kinds, proposes=PROPOSE.format(ids=" and ".join(missing)) if (missing := proposes(reading)) else "", mine=MINE.format(shown=mine["shown"]) if mine else ""))
 
 
 def lines(reading):

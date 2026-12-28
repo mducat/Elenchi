@@ -11,8 +11,10 @@ const turned = (said: Issue['stances']) => said.filter((s, i) => i && s.holds !=
 /** Where a camp stood after a turn, with the turn at which it changed its mind, or only made it more precise, if it did. None when it had not said. */
 export function stand(issue: Issue, camp: string, turn: number) {
 	const said = issue.stances.filter((s) => s.camp === camp && s.turn <= turn);
-	const now = said.at(-1);
-	return now && { holds: now.holds, reason: now.reason, changed: turned(said).at(-1)?.turn, precised: said.length > 1 && said.at(-2)!.holds === now.holds ? now.turn : undefined };
+	const now = said.at(-1), was = said.at(-2);
+	// What it proposes, said for the first time, changes nothing in where it stood.
+	const more = !!now && was?.holds === now.holds && (was.reason !== now.reason || (!!was.proposes && was.proposes !== now.proposes));
+	return now && { holds: now.holds, reason: now.reason, proposes: now.proposes, changed: turned(said).at(-1)?.turn, precised: more ? now.turn : undefined };
 }
 
 /** What is told of a camp that did not say where it stands: nobody could any more on what the summary itself brought up. */

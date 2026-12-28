@@ -2116,6 +2116,7 @@ export const fr: Record<keyof typeof en, Msg> = {
 	'dig.hint': 'Le modérateur garde ceux qui peuvent faire bouger un camp. Les camps ne discutent presque que de ceux-là.',
 	'dig.moves': 'peut faire bouger',
 	'dig.claim': 'Le point exact :',
+	'dig.proposes': 'Ce qu’il propose',
 	'dig.how': 'Comment avancer',
 	'dig.found': 'Trouvé en ligne',
 	'dig.result': 'Résultat',

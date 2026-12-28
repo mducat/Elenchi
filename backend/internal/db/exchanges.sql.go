@@ -110,15 +110,16 @@ func (q *Queries) AddIssueClaim(ctx context.Context, arg AddIssueClaimParams) er
 }
 
 const addStance = `-- name: AddStance :exec
-INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO llm_stance (issue_id, camp, turn, holds, reason, proposes) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type AddStanceParams struct {
-	IssueID uuid.UUID   `json:"issue_id"`
-	Camp    string      `json:"camp"`
-	Turn    int32       `json:"turn"`
-	Holds   bool        `json:"holds"`
-	Reason  pgtype.Text `json:"reason"`
+	IssueID  uuid.UUID   `json:"issue_id"`
+	Camp     string      `json:"camp"`
+	Turn     int32       `json:"turn"`
+	Holds    bool        `json:"holds"`
+	Reason   pgtype.Text `json:"reason"`
+	Proposes pgtype.Text `json:"proposes"`
 }
 
 func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
@@ -128,6 +129,7 @@ func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
 		arg.Turn,
 		arg.Holds,
 		arg.Reason,
+		arg.Proposes,
 	)
 	return err
 }
@@ -338,7 +340,7 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 }
 
 const eraseStanceReasonsByAuthor = `-- name: EraseStanceReasonsByAuthor :exec
-UPDATE llm_stance s SET reason = NULL FROM llm_issue i, llm_turn t
+UPDATE llm_stance s SET reason = NULL, proposes = NULL FROM llm_issue i, llm_turn t
 WHERE i.id = s.issue_id AND t.exchange_id = i.exchange_id AND t.camp = s.camp AND t.number = s.turn AND t.author_id = $1::uuid
 `
 
@@ -654,7 +656,7 @@ func (q *Queries) ListDebateSeats(ctx context.Context, debateID uuid.UUID) ([]Li
 }
 
 const listDebateStances = `-- name: ListDebateStances :many
-SELECT s.issue_id, s.camp, s.turn, s.holds, s.reason FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp
+SELECT s.issue_id, s.camp, s.turn, s.holds, s.reason, s.proposes FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp
 `
 
 func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]LlmStance, error) {
@@ -672,6 +674,7 @@ func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]
 			&i.Turn,
 			&i.Holds,
 			&i.Reason,
+			&i.Proposes,
 		); err != nil {
 			return nil, err
 		}

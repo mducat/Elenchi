@@ -1188,7 +1188,7 @@ class Reading:
             whole = short in self.dug or not self.dug
             tells = lambda s: s.get("reason") and (whole and (s["camp"] == self.me or s["turn"] > spoke) or self.exchange["next"]["last"])
             now = {s["camp"]: s for s in i["stances"]}
-            where = [f"{camp}: {'hold' if s['holds'] else 'contest'}" + (f" ({s['reason']})" if tells(s) else "") for camp, s in now.items()]
+            where = [f"{camp}: {'hold' if s['holds'] else 'contest'}" + (f", and proposes: “{s['proposes']}”" if s.get("proposes") else "") + (f" ({s['reason']})" if tells(s) else "") for camp, s in now.items()]
             lines.append(f"- {short}: {i['text']} [{'; '.join(where + [f'{camp}: did not say' for camp in self.camps if camp not in now])}]")
         return lines
 
@@ -1748,9 +1748,11 @@ def stances(found, reading):
         if issue and isinstance(s.get("holds"), bool) and issue["id"] not in out:
             was, reason = next((x for x in reversed(issue["stances"]) if x["camp"] == reading.me), None), text_of(s.get("reason"), 500)
             same = was is not None and was["holds"] == s["holds"]
-            if not same or reading.last_word and reason and reason != was.get("reason"):  # in its last word, a camp says how it holds what it still does
-                out[issue["id"]] = {"issue": issue["id"], "holds": s["holds"]} | ({"reason": reason} if reason else {})
-                say(f"   {'défend' if s['holds'] else 'conteste'}{' toujours' if same else ' désormais' if was else ''} : {issue['text']}" + (f" ({reason})" if same else ""))
+            offers = whole(s.get("proposes"), 300) if issue.get("kind") else ""
+            offers = offers if len(offers) >= 3 and not (same and (offers == was.get("proposes") or was.get("proposes") and not reading.last_word)) else ""
+            if not same or offers or reading.last_word and reason and reason != was.get("reason"):  # in its last word, a camp says how it holds what it still does
+                out[issue["id"]] = {"issue": issue["id"], "holds": s["holds"]} | ({"reason": reason} if reason else {}) | ({"proposes": offers} if offers else {})
+                say(f"   {'défend' if s['holds'] else 'conteste'}{' toujours' if same else ' désormais' if was else ''} : {issue['text']}" + (f" ({reason})" if same and reason else "") + (f"\n   → propose : {offers}" if offers else ""))
     return list(out.values())
 
 

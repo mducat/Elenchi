@@ -282,7 +282,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	// A point, opened: what each camp says about it.
 	await table.getByRole('button', { name: 'Ce qu’on ressent échappe à toute description physique' }).click();
 	const dualists = table.getByRole('region', { name: 'Dualistes' });
-	await expect(dualists).toContainText(/Dualistes Défend\s*Du moins pour les couleurs/);
+	await expect(dualists).toContainText(/Dualistes Défend\s*Seulement pour ce qu’on ressent, pas pour ce qu’on fait/);
 	await expect(dualists.getByRole('list', { name: 'Ce que ce camp disait avant' })).toContainText('Au tour 2, défendait');
 	await expect(dualists).toContainText('Aucun langage ne dit ce que cela fait');
 	await dualists.getByText('1 objection reçue, 1 point accordé').click();

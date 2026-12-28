@@ -22,6 +22,9 @@ ALTER TABLE llm_issue
   ADD CHECK (verdict IS NULL OR verdict = 'NOT_FOUND' OR source_url IS NOT NULL),
   ADD CHECK ((outcome IS NULL) = (outcome_text IS NULL));
 
+-- What a camp would do or say on an issue, as one sentence: that it contests it does not tell.
+ALTER TABLE llm_stance ADD COLUMN proposes text;
+
 -- What would change the mind of a camp, said once, before the others answered it.
 CREATE TABLE llm_crux (
   exchange_id uuid NOT NULL REFERENCES llm_exchange(id),

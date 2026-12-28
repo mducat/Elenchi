@@ -5352,6 +5352,7 @@ components:
         issue: {type: string, format: uuid}
         holds: {type: boolean}
         reason: {type: string, maxLength: 500}
+        proposes: {type: string, maxLength: 300, description: 'What the camp would do or say on this issue, as one sentence that stands on its own: that it contests it does not tell. Kept, with the reason, until it says otherwise or changes its mind'}
     LLMIssueKind:
       type: string
       enum: [FACT, WORD, FUTURE, VALUE]
@@ -5442,6 +5443,7 @@ components:
         turn: {type: integer}
         holds: {type: boolean}
         reason: {type: string}
+        proposes: {type: string, description: 'What the camp would do or say on this issue'}
     ComparableDebate:
       type: object
       required: [id, title, question, created_at, close, compared]

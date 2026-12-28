@@ -16,7 +16,7 @@
 	function moved(i: Exchange['issues'][number], camp: string) {
 		const now = stand(i, camp, x.turns.length);
 		if (!now) return { says: 'camps.silent' as const };
-		return { says: now.changed ? 'dig.changed' as const : i.kind === 'VALUE' ? 'dig.first' as const : now.precised ? 'dig.precised' as const : 'dig.same' as const, holds: now.holds, reason: now.reason };
+		return { says: now.changed ? 'dig.changed' as const : i.kind === 'VALUE' ? 'dig.first' as const : now.precised ? 'dig.precised' as const : 'dig.same' as const, holds: now.holds, reason: now.reason, proposes: now.proposes };
 	}
 </script>
 
@@ -65,6 +65,7 @@
 						{#each camps as c (c.number)}
 							{@const m = moved(i, c.name)}
 							<li><span><span class="tag" style={colour(c.name)}>{c.name}</span></span>
+								{#if m.proposes}<p><small class="dim">{t('dig.proposes')}</small><strong>{spaced(m.proposes)}</strong></p>{/if}
 								<span class="dim">{#if m.reason === undefined && m.holds === undefined}{t('camps.silent')}{:else}{t(m.holds ? 'camps.holds' : 'camps.contests')}. {t(m.says)}{/if}</span>
 								{#if m.reason}<p>{spaced(m.reason)}</p>{/if}</li>
 						{/each}

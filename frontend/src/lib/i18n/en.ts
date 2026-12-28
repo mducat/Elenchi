@@ -2118,6 +2118,7 @@ export const en = {
 	'dig.hint': 'The moderator keeps those that can move a camp. The camps discuss little else.',
 	'dig.moves': 'can move',
 	'dig.claim': 'The exact point:',
+	'dig.proposes': 'What it proposes',
 	'dig.how': 'How to go on',
 	'dig.found': 'Found online',
 	'dig.result': 'Result',

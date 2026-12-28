@@ -233,7 +233,7 @@ export interface Exchange {
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
 	/** What sets the camps apart. `stances`: every one that they took, in order. `claims`: what was said on it, as whoever wrote it said; none in the first debates. */
-	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[]; claims: UUID[];
+	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string; /** What it would do or say on it, as one sentence. */ proposes?: string }[]; claims: UUID[];
 		/** Of one that the exchange goes into: what kind of disagreement it is, the same point as a short question, and of a WORD the one with several senses. */
 		kind?: 'FACT' | 'WORD' | 'FUTURE' | 'VALUE'; question?: string; word?: string;
 		/** Why it does not go into it. */

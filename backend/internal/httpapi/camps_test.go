@@ -481,6 +481,7 @@ func TestDigs(t *testing.T) {
 			ID, Text, Kind, Question, Word, Verdict, Finding, URL, Source, Outcome, Missing string
 			LeftOut                                                                         string `json:"left_out"`
 			OutcomeText                                                                     string `json:"outcome_text"`
+			Stances                                                                         []struct{ Reason, Proposes string }
 		}
 	}
 	var d idOnly
@@ -570,7 +571,21 @@ func TestDigs(t *testing.T) {
 	}
 	find(5, 409, "already_checked", seen(i[0].ID, "CONFIRMED", "https://example.org/b"))
 
-	for !x.Next.Last {
+	stance := func(holds bool, more string) map[string]any {
+		return map[string]any{"stances": []any{map[string]any{"issue": i[0].ID, "holds": holds, more: map[string]string{"reason": "Cela marche", "proposes": "La ville oblige"}[more]}}}
+	}
+	first := x.Next.Camp
+	end(stance(true, "reason"), 200, "")
+	end(map[string]any{}, 200, "")
+	for n := 0; !x.Next.Last; n++ {
+		if x.Next.Camp == first && n < 4 {
+			if n == 0 {
+				end(stance(true, "proposes"), 200, "")
+			} else {
+				end(stance(false, "reason"), 200, "")
+			}
+			continue
+		}
 		if x.Digging {
 			t.Errorf("turn %d chooses again", x.Next.Number)
 		}
@@ -578,6 +593,9 @@ func TestDigs(t *testing.T) {
 	}
 	if x.Cruxes[0].Shown != "Obliger a fait fuir les médecins ailleurs" {
 		t.Errorf("said once: %+v", x.Cruxes)
+	}
+	if s := x.Issues[0].Stances; len(s) != 3 || s[1].Proposes != "La ville oblige" || s[1].Reason != "Cela marche" || s[2].Proposes != "" {
+		t.Errorf("a camp keeps its reason when it says what it proposes, not when it changes its mind: %+v", s)
 	}
 	came := func(issue, outcome string) map[string]any {
 		return map[string]any{"issue": issue, "outcome": outcome, "text": "Cela marche en partie", "missing": "Une mesure ici"}

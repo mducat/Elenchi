@@ -47,7 +47,7 @@ DELETE FROM llm_seat WHERE user_id = $1 RETURNING debate_id;
 UPDATE llm_turn SET note = NULL WHERE author_id = sqlc.arg('author')::uuid;
 
 -- name: EraseStanceReasonsByAuthor :exec
-UPDATE llm_stance s SET reason = NULL FROM llm_issue i, llm_turn t
+UPDATE llm_stance s SET reason = NULL, proposes = NULL FROM llm_issue i, llm_turn t
 WHERE i.id = s.issue_id AND t.exchange_id = i.exchange_id AND t.camp = s.camp AND t.number = s.turn AND t.author_id = sqlc.arg('author')::uuid;
 
 -- name: ListSidesOfClaims :many
@@ -106,7 +106,7 @@ INSERT INTO llm_issue (id, exchange_id, debate_id, number, text, turn) VALUES ($
 SELECT s.* FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp;
 
 -- name: AddStance :exec
-INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5);
+INSERT INTO llm_stance (issue_id, camp, turn, holds, reason, proposes) VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: ListIssueClaims :many
 SELECT c.issue_id, c.statement_id FROM llm_issue_claim c JOIN llm_issue i ON i.id = c.issue_id JOIN statement s ON s.id = c.statement_id

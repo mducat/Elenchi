@@ -38,6 +38,28 @@ func twoAnswers() *snapshot.Snapshot {
 	return s
 }
 
+// An objection that the debate takes as a limit is one for the reader too, and nobody asks them, until they say otherwise.
+func TestOwnLimitOfTheDebate(t *testing.T) {
+	s := twoAnswers()
+	at := slices.IndexFunc(s.Conflicts, func(c snapshot.Conflict) bool { return c.ID == "c-shops" })
+	s.Conflicts[at].Type = "LIMIT"
+	in := OwnChoices{Agrees: said("health", "buses", "shops")}
+	if v := ReadOwnView(s, in, anyClaim); v.Answers[0].Fate != FollowsLimits || v.Weigh != nil || in.Effects != nil {
+		t.Errorf("a limit of the debate: %+v", v)
+	}
+	in.Effects = map[string]Effect{"c-shops": OwnFells}
+	if v := ReadOwnView(s, in, anyClaim); v.Answers[0].Fate != SetAside {
+		t.Errorf("they say otherwise: %+v", v.Answers[0])
+	}
+}
+
+func TestOwnClaims(t *testing.T) {
+	got := OwnClaims(twoAnswers(), anyClaim)
+	if want := []string{"close", "charge", "buses", "health", "fines", "shops"}; len(got) < len(want) || !slices.Equal(got[:2], want[:2]) || slices.Index(got, "shops") < slices.Index(got, "fines") {
+		t.Errorf("claims = %v", got)
+	}
+}
+
 func TestOwnFates(t *testing.T) {
 	unsure := said("health", "buses")
 	unsure["shops"] = nil

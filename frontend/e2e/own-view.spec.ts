@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { api, handle, newDebate, pageAs } from './helpers';
+import { api, handle, newDebate, pageAs, runAgents } from './helpers';
 
 const TOLL = 'Il faut instaurer un péage';
 const FREE = 'Les bus doivent être gratuits';
@@ -88,4 +88,41 @@ test('a guest is told to sign in, and a debate without arguments has nothing to 
 	const page = await pageAs(browser, handle('lea'));
 	await page.goto(`/debates/${debate.id}/own-view`);
 	await expect(page.getByText('there is no question to ask')).toBeVisible();
+});
+
+// Agents that write one reason and one objection, said in plain words before the summary: a sentence with a figure of its own is
+// left out, and the one that says another thing is worded again by whoever compares them.
+const CLAUDE = `#!/usr/bin/env python3
+import json, re, sys
+asked = sys.stdin.read()
+at = lambda text: (re.search(r"- (n\\d+): " + text, asked) or [0, ""])[1]
+if "Say each again so that" in asked: out = {"plain": {at("Les particules"): "L’air de la ville est mauvais", at("La désaffection"): "30 magasins fermeraient"}}
+elif "ask yourself whether somebody could honestly agree" in asked:
+    assert "magasins" not in asked
+    out = {"wrong": {re.search(r'"id": "(n\\d+)"', asked)[1]: "Fermer le centre aux voitures rendrait l’air plus propre"}}
+elif "ends now" in asked: out = {"conclusion": "Tout tient à l’air."}
+elif "You are FOR" in asked: out = {"messages": [] if "Les particules" in asked else [{"action": "open", "text": "Les particules fines reculeraient sans trafic motorisé"}]}
+elif "You are AGAINST" in asked: out = {"messages": [] if "La désaffection" in asked else [{"action": "open", "text": "La désaffection commerciale suivrait la piétonnisation"}]}
+else: out = {"note": "Allez plus loin.", "directions": [], "done": "La désaffection" in asked}
+print(json.dumps({"result": json.dumps(out), "is_error": False}))
+`;
+
+test('readers are asked in the plain words that agents wrote, with the text itself at hand', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: [TOLL] });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const panel = page.getByRole('region', { name: 'Débat entre agents' });
+	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
+	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
+	expect(said).toContain('1 idée sur 2 en mots simples, dont 1 corrigée ou écartée à la relecture');
+
+	await page.goto(`/debates/${d.id}/own-view`);
+	await page.getByRole('button', { name: 'Commencer' }).click();
+	await expect(page.locator('.point')).toHaveText('Fermer le centre aux voitures rendrait l’air plus propre');
+	await page.getByText('Le texte d’origine').click();
+	await expect(page.getByText('Les particules fines reculeraient sans trafic motorisé')).toBeVisible();
+	await page.getByRole('button', { name: 'D’accord', exact: true }).click();
+	await expect(page.locator('.point')).toHaveText('La désaffection commerciale suivrait la piétonnisation');
+	await expect(page.getByText('Le texte d’origine')).toHaveCount(0);
 });

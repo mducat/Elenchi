@@ -1969,6 +1969,13 @@ type PageWatch struct {
 	DueTold   pgtype.Timestamptz `json:"due_told"`
 }
 
+type PlainQuestion struct {
+	StatementID uuid.UUID          `json:"statement_id"`
+	Text        string             `json:"text"`
+	ExchangeID  uuid.UUID          `json:"exchange_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type Prediction struct {
 	ID          uuid.UUID          `json:"id"`
 	DebateID    uuid.UUID          `json:"debate_id"`

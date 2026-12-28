@@ -1338,6 +1338,8 @@ export const en = {
 	'own.how1': 'No AI takes part in it. An answer follows from your choices if you accept at least one of its reasons, with what it takes for granted, and if you did not set it aside.',
 	'own.how2': 'Agreeing with an objection makes nothing fall: you say whether it changes your mind or is a limit.',
 	'own.how3': 'Elenchi first asks about the reasons that decide most often what becomes of an answer, then, once a reason is accepted, about the objections. It starts with the answer that you leaned towards.',
+	'own.how4': 'An agent that defends no answer wrote the questions in plain words, and a second one checked them. A short question says less than the original text: you agree with the question.',
+	'own.original': { one: 'The original text', other: 'The original texts' },
 
 	'pred.title': 'What each side predicts',
 	'pred.short': 'The figure that each side expects, and who was right',

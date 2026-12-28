@@ -20,6 +20,8 @@
 	let limit = $state(ROUND);
 	let before = $state<{ choices: OwnChoices; stage: typeof stage }[]>([]); // to go back
 	let error = $state('');
+	let redo = $state<OwnMove | null>(null); // an objection whose effect they say again
+	const weighed = $derived(redo ?? view?.weigh);
 	let saving = $state(false);
 	let turn = 0;
 
@@ -28,7 +30,7 @@
 		const who = session.handle;
 		const mine = ++turn;
 		error = '';
-		[debate, view, stage, lean, limit, before, saving] = [null, null, 'start', '', ROUND, [], false];
+		[debate, view, stage, lean, limit, before, saving, redo] = [null, null, 'start', '', ROUND, [], false, null];
 		Promise.all([api.getDebate(id), who ? api.ownView(id) : null]).then(
 			([d, v]) => {
 				if (mine !== turn) return;
@@ -40,7 +42,9 @@
 	});
 
 	const claims = $derived(new Map(view?.claims.map((c) => [c.id, c])));
-	const text = (claim: string) => claims.get(claim)?.text ?? '';
+	/** In plain words when an agent wrote some: this is what the reader answers to. */
+	const text = (claim: string) => claims.get(claim)?.plain ?? claims.get(claim)?.text ?? '';
+	const originals = (ids: string[]) => ids.flatMap((x) => (claims.get(x)?.plain ? [claims.get(x)!.text] : []));
 	const answers = $derived(new Map(view?.answers.map((a) => [a.statement_id, a])));
 	const said = $derived(new Map(view?.choices.claims.map((c) => [c.id, c.agrees])));
 	const count = $derived(view?.choices.claims.length ?? 0);
@@ -79,16 +83,22 @@
 	}
 	/** Saves an answer to a question, then asks the next one. */
 	async function reply(change: (c: OwnChoices) => void) {
-		if (await save(change)) await show(asking(view!) ? 'ask' : 'result');
+		if (!(await save(change))) return;
+		redo = null;
+		await show(asking(view!) ? 'ask' : 'result');
 	}
 	const agree = (claim: string, agrees?: boolean) => (c: OwnChoices) => {
 		c.claims.push({ id: claim, ...(agrees !== undefined && { agrees }) });
 	};
 	const weigh = (m: OwnMove, effect: 'FELLS' | 'LIMITS' | 'UNSURE') => (c: OwnChoices) => {
-		c.objections.push({ id: m.id, effect });
+		c.objections = [...c.objections.filter((o) => o.id !== m.id), { id: m.id, effect }];
 	};
 	const begin = () => reply((c) => { if (lean) c.lean = lean; else delete c.lean; });
 	async function goBack() {
+		if (redo) {
+			redo = null;
+			return show('result');
+		}
 		const last = before.pop();
 		if (!last) return show(count ? 'result' : 'start');
 		if (last.stage === 'start') return show('start');
@@ -112,7 +122,9 @@
 		c.objections = c.objections.filter((o) => !moves.some((m) => m.id === o.id && m.claims.includes(claim)));
 	}, false);
 	async function weighAgain(m: OwnMove) {
-		if (await save((c) => { c.objections = c.objections.filter((o) => o.id !== m.id); }, false)) await goOn();
+		redo = m;
+		before = [];
+		await show('ask');
 	}
 	const decide = (first: string, second: string, together: boolean) => save((c) => {
 		c.pairs = [...c.pairs.filter((p) => !(samePair(p, first, second))), { first, second, together }];
@@ -166,6 +178,12 @@
 		</details>
 	{/each}
 {/snippet}
+{#snippet original(ids: string[])}
+	{@const texts = originals(ids)}
+	{#if texts.length}
+		<details><summary>{t('own.original', { n: texts.length })}</summary>{#each texts as x (x)}<p>{x}</p>{/each}</details>
+	{/if}
+{/snippet}
 {#snippet why(a: OwnAnswer)}
 	<ul class="lines">
 		{#each a.reasons as m (m.id)}<li><strong>{reason(m)}</strong> {m.claims.map(text).join(' ')}</li>{/each}
@@ -182,8 +200,8 @@
 {/snippet}
 {#snippet foot()}
 	<div class="foot">
-		<button class="link" disabled={saving} onclick={goBack}>{t(before.at(-1)?.stage === 'ask' ? 'own.previous' : 'own.back')}</button>
-		{#if count > 1}<button class="link" disabled={saving} onclick={() => show('result')}>{t('own.seeResult')}</button>{/if}
+		<button class="link" disabled={saving} onclick={goBack}>{t(!redo && before.at(-1)?.stage === 'ask' ? 'own.previous' : 'own.back')}</button>
+		{#if count > 1}<button class="link" disabled={saving} onclick={() => { redo = null; show('result'); }}>{t('own.seeResult')}</button>{/if}
 	</div>
 {/snippet}
 
@@ -215,8 +233,8 @@
 				<p class="note">{t('own.private')}</p>
 			{/if}
 
-		{:else if stage === 'ask' && view.weigh}
-			{@const m = view.weigh}
+		{:else if stage === 'ask' && weighed}
+			{@const m = weighed}
 			{@const answer = answers.has(m.to)}
 			{@render progress(count)}
 			<h1 class="ask" data-top tabindex="-1">{t('own.weigh')}</h1>
@@ -230,6 +248,7 @@
 					<button disabled={saving} onclick={() => reply(weigh(m, effect))}>{t(effect === 'FELLS' && !answer ? 'own.fellsClaim' : label)}</button>
 				{/each}
 			</div>
+			{@render original([...m.claims, m.to])}
 			{@render foot()}
 
 		{:else if stage === 'ask' && view.next}
@@ -243,6 +262,7 @@
 			<div class="three" role="group" aria-labelledby="ask">
 				{#each CHOICES as [agrees, label] (label)}<button disabled={saving} onclick={() => reply(agree(q.claim, agrees))}>{t(label)}</button>{/each}
 			</div>
+			{@render original([q.claim])}
 			{@render found([q.claim])}
 			{@render foot()}
 			<p class="note">{t('own.campLater')}</p>
@@ -261,7 +281,7 @@
 				<section class="card answer">
 					<span class="tag {a.fate}">{t(`own.fate.${a.fate}`)}</span>
 					<h3>{text(a.statement_id)}</h3>
-					<details><summary>{t('own.why')}</summary>{@render why(a)}</details>
+					<details><summary>{t('own.why')}</summary>{@render why(a)}{@render original([a.statement_id])}</details>
 				</section>
 			{/each}
 
@@ -309,8 +329,9 @@
 					{@const claim = claims.get(c.id)!}
 					<li class="mine">
 						<div>
-							<a href={point(c.id)}>{claim.text}</a>
+							<a href={point(c.id)}>{text(c.id)}</a>
 							{#if claim.llm || claim.author}<small>{t('own.by')} {claim.llm || claim.author}</small>{/if}
+							{@render original([c.id])}
 							{@render found([c.id])}
 						</div>
 						<div class="segments" role="group" aria-label={t('own.yourAnswer')}>
@@ -323,7 +344,7 @@
 			<p class="note">{t('own.private')}</p>
 			<details>
 				<summary>{t('own.how')}</summary>
-				<p>{t('own.how1')}</p><p>{t('own.how2')}</p><p>{t('own.how3')}</p>
+				<p>{t('own.how1')}</p><p>{t('own.how2')}</p><p>{t('own.how3')}</p>{#if view.claims.some((c) => c.plain)}<p>{t('own.how4')}</p>{/if}
 			</details>
 		{/if}
 	</div>

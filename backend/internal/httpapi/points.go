@@ -136,8 +136,13 @@ func (s *Server) readPoints(ctx context.Context, q *db.Queries, d db.Debate) (*p
 		}
 	}
 	answers := argumentation.AnswerIDs(snap)
-	if !slices.ContainsFunc(points, func(v api.Point) bool { return !v.Settled }) {
-		points = append(points, p.question(answers))
+	// What the moderator chose to go into comes first. Once the camps agree on all of it, what is left is the question itself.
+	chosen := func(v api.Point) bool {
+		return slices.ContainsFunc(p.issues, func(i api.LLMIssue) bool { return i.Id == v.Id && i.Kind != nil })
+	}
+	dug := slices.ContainsFunc(points, chosen)
+	if !slices.ContainsFunc(points, func(v api.Point) bool { return !v.Settled && (!dug || chosen(v)) }) {
+		points = slices.Insert(points, 0, p.question(answers))
 	}
 	points = append(points, p.disputed(answers)...)
 	for _, v := range points {
@@ -306,9 +311,11 @@ func (p *pointsOf) agreed(i api.LLMIssue, at *time.Time) bool {
 	return n > 1
 }
 
+// isSettled tells whether there is nothing left to choose on an issue: the camps say the same of it, though they may lack a proof, or
+// the moderator says that they came together. Where they put different things first, what each proposes stays to be chosen.
 func isSettled(i api.LLMIssue, agreed bool) bool {
-	if i.Outcome != nil {
-		return *i.Outcome == api.LLMIssueOutcome("SETTLED")
+	if i.Outcome != nil && *i.Outcome != api.IssueNarrowed && *i.Outcome != api.IssueOpen {
+		return *i.Outcome == api.IssueSettled
 	}
 	return agreed
 }
@@ -325,8 +332,8 @@ func (p *pointsOf) worded(text string) string {
 
 func (p *pointsOf) issue(i api.LLMIssue, claims []uuid.UUID) (api.Point, bool) {
 	v := api.Point{Id: i.Id, Kind: api.PointISSUE, Text: i.Text, Settled: isSettled(i, p.agreed(i, nil)), Result: i.OutcomeText, Views: []api.PointView{}}
-	if i.Question != nil {
-		v.Text = *i.Question
+	if i.Question != nil && !words.Same(*i.Question, i.Text) {
+		v.Text, v.Claim = *i.Question, &i.Text
 	}
 	itself := p.worded(i.Text) // once somebody argued about it
 	about := argumentation.ReadClaims(p.snap, slices.DeleteFunc([]string{itself}, func(c string) bool { return c == "" }))[itself]
@@ -335,7 +342,7 @@ func (p *pointsOf) issue(i api.LLMIssue, claims []uuid.UUID) (api.Point, bool) {
 		if !c.JoinedAt.Valid || s == nil {
 			continue
 		}
-		w := api.PointView{Key: campKey(c), Reason: s.Reason, Camps: []string{c.Name}}
+		w := api.PointView{Key: campKey(c), Stand: &s.Holds, Reason: s.Reason, Camps: []string{c.Name}}
 		for _, id := range claims {
 			if p.camps[p.root(id.String())] == c.Name {
 				w.For = append(w.For, p.saying(id.String()))
@@ -348,7 +355,6 @@ func (p *pointsOf) issue(i api.LLMIssue, claims []uuid.UUID) (api.Point, bool) {
 				w.For, w.Against = append(p.sayings(said(read.Reasons)), w.For...), p.sayings(said(read.Objections))
 			}
 		} else {
-			w.Stand = &s.Holds
 			if now := claimNow(c.StatementID, p.snap); p.readable(now) {
 				text := p.statements[now].Text
 				w.Answer = &text

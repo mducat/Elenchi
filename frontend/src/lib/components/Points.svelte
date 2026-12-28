@@ -3,8 +3,8 @@
 	// message does is known, so it is among the arguments at once, and its author can place it otherwise afterwards.
 	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { t } from '$lib/i18n.svelte';
-	import { headline, placed, UNSURE } from '$lib/points';
+	import { i18n, t } from '$lib/i18n.svelte';
+	import { headline, placed, sameStand, UNSURE } from '$lib/points';
 	import { spaced } from '$lib/prose';
 	import { loginHref, session } from '$lib/session.svelte';
 	import { colours } from '$lib/theses';
@@ -59,6 +59,7 @@
 		const said = chosen ? [...chosen.against, ...point.views.filter((v) => v !== chosen).flatMap((v) => v.for)] : point.views.flatMap((v) => v.for);
 		return said.find((c) => !written.has(c.id) && !(c.author && c.author === session.handle));
 	});
+	const together = $derived(point && sameStand(point));
 	const next = $derived(open.filter((p) => p !== point));
 
 	async function attempt(what: () => Promise<unknown>): Promise<boolean> {
@@ -163,8 +164,10 @@
 			<PointNews {news} left={open.length} {by} {gestures} {colour} onopen={(p) => { done(); show(p); }} onread={() => { done(); show(at); }} />
 		{:else}
 			<h2 bind:this={top} tabindex="-1">{spaced(point.text)}</h2>
-			{#if point.result}<p class="result"><strong>{t(point.settled ? 'points.settledAs' : 'points.soFar')}</strong> {spaced(point.result)}</p>
+			{#if point.claim}<p><span class="dim">{t('points.about')}</span> {spaced(i18n.locale === 'fr' ? `« ${point.claim} »` : `“${point.claim}”`)}</p>{/if}
+			{#if together !== undefined}<p class="result"><strong>{t(together ? 'points.allAgree' : 'points.noneAgrees')}</strong>{#if point.views.some((v) => v.camps.length && v.text)}{' '}{t('points.proposalsDiffer')}{/if}</p>
 			{:else if point.settled}<p class="result"><strong><span class="tick" aria-hidden="true">✓</span> {t('points.isSettled')}</strong></p>{/if}
+			{#if point.result}<p class="result"><strong>{t('points.soFar')}</strong> {spaced(point.result)}</p>{/if}
 			{#if point.kind === 'CLAIM'}<p class="dim">{t('points.claimAsk')}</p>{/if}
 
 			<div class="views" role="group" aria-label={t('points.views')}>
@@ -172,6 +175,7 @@
 					<button class="view" class:off={choice && choice !== v.key} style={tint(v, n)} aria-pressed={choice === v.key} disabled={busy} onclick={() => choose(v.key)}>
 						{#if v.camps.length || v.author}<small>{v.camps.join(', ') || v.author}</small>{/if}
 						<strong>{spaced(headline(v))}</strong>
+						{#if v.text && v.stand !== undefined && together === undefined}<span class="stand">{t(v.stand ? 'points.agreesWith' : 'points.disagreesWith')}</span>{/if}
 						{#if v.reason && v.reason !== v.text}<span>{spaced(v.reason)}</span>{/if}
 						{#if v.answer}<span class="instead"><small>{t('points.proposes')}</small>{spaced(v.answer)}</span>{/if}
 					</button>
@@ -280,6 +284,7 @@
 	.view[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--claim-ink), 0 0 0 2px var(--ink); }
 	.view.off { opacity: .65; }
 	.view:disabled { cursor: progress; }
+	.stand { font-weight: 600; }
 	.instead { margin-top: 4px; }
 	.instead small { display: block; }
 	.none { display: flex; flex-wrap: wrap; gap: 4px 24px; }

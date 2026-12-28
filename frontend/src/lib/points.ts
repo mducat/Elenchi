@@ -4,8 +4,14 @@ import type { Point, PointPlace, PointView } from './types';
 
 export const UNSURE = 'UNSURE';
 
-/** What a view says in a few words: what it proposes, or whether it holds the point. */
-export const headline = (v: PointView) => v.text ?? t(v.stand ? 'points.yes' : 'points.no');
+/** What a view says in a few words: what it proposes, or whether it holds the point. A camp agrees with a claim, not with the question asked about it. */
+export const headline = (v: PointView) => v.text ?? t(v.camps.length ? (v.stand ? 'points.agrees' : 'points.disagrees') : v.stand ? 'points.yes' : 'points.no');
+
+/** On an issue where the camps say the same: what they all say. */
+export function sameStand(p: Point): boolean | undefined {
+	const all = p.views.filter((v) => v.camps.length).map((v) => v.stand);
+	return p.kind === 'ISSUE' && all.length > 1 && all.every((x) => x === all[0]) ? all[0] : undefined;
+}
 
 const cut = (text: string, most: number) => {
 	if (text.length <= most) return text;

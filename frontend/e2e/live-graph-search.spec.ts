@@ -6,7 +6,7 @@ test('changes by others appear live', async ({ browser, request }) => {
 	const other = handle('oth');
 	const debate = await newDebate(request, other);
 	const page = await pageAs(browser, me);
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	await expect(page.getByText('live', { exact: true })).toBeVisible();
 	await expect(page.locator('p.summary')).toContainText('0 arguments');
 	const a = await api<{ id: string }>(request, other, 'POST', `/debates/${debate.id}/statements`, { text: 'Cycling injuries fell where lanes were built', kind: 'FACT', language: 'en' });
@@ -53,7 +53,7 @@ test('a long list of reasons is cut, then shown whole or one side at a time', as
 	await api(request, me, 'POST', '/conflicts', { debate_id: debate.id, kind: 'REBUT', source_statement_id: await claim('Lanes cost too much'), target_statement_id: thesis, rationale: 'The money is needed elsewhere' });
 
 	const page = await pageAs(browser, me);
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	await page.getByRole('link', { name: '+ 10 more' }).click(); // from the overview
 	const reasons = page.locator('.group').getByText(/Reason number/);
 	const objection = page.locator('.group').getByText('Lanes cost too much');

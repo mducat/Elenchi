@@ -514,7 +514,7 @@ func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswe
 		if err != nil {
 			return err
 		}
-		if out, err = linkClaim(ctx, q, d, snap, claim, id, req.Body.Side, u.ID); err != nil {
+		if out, err = linkClaim(ctx, q, d, snap, claim, id, req.Body.Side, u.ID, uuid.NullUUID{}); err != nil {
 			return err
 		}
 		if out.InferenceId != nil {
@@ -531,8 +531,8 @@ func (s *Server) LinkClaimToAnswer(ctx context.Context, req api.LinkClaimToAnswe
 	return out, nil
 }
 
-// linkClaim makes a claim an argument for another, or an objection to it.
-func linkClaim(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, claim db.Statement, id string, side api.Side, actor uuid.UUID) (api.LinkClaimToAnswer201JSONResponse, error) {
+// linkClaim makes a claim an argument for another, or an objection to it, in a post if one says so.
+func linkClaim(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.Snapshot, claim db.Statement, id string, side api.Side, actor uuid.UUID, post uuid.NullUUID) (api.LinkClaimToAnswer201JSONResponse, error) {
 	out := api.LinkClaimToAnswer201JSONResponse{StatementId: claim.ID}
 	if argumentation.Finder(snap)(claim.ID.String()) == id {
 		return out, errUnprocessable("same_claim", "a claim cannot be linked to itself")
@@ -543,12 +543,12 @@ func linkClaim(ctx context.Context, q *db.Queries, d db.Debate, snap *snapshot.S
 	target, to := snap.StatementByID()[id], uuid.MustParse(id)
 	if side == api.AGAINST {
 		c, err := createConflict(ctx, q, db.CreateConflictParams{ID: uuid.New(), DebateID: d.ID, Kind: db.ConflictKindREBUT,
-			SourceStatementID: pg.UUID(claim.ID), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(actor)})
+			SourceStatementID: pg.UUID(claim.ID), TargetStatementID: pg.UUID(to), CreatedBy: pg.UUID(actor), ContributionID: post})
 		out.ConflictId = &c.ID
 		return out, err
 	}
 	inf, _, err := createInference(ctx, q, newInference{DebateID: d.ID, Scheme: extraction.SchemeFor(target.Kind, target.Text),
-		Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: actor})
+		Premises: []uuid.UUID{claim.ID}, Conclusion: to, Actor: actor, Post: post})
 	out.InferenceId = &inf.ID
 	return out, err
 }

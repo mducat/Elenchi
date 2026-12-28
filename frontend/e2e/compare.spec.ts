@@ -47,7 +47,7 @@ test('two debates on one question side by side: what both have, what is unsure, 
 	const second = await held(request, ana, question, 'Depuis des années, un péage tient à Londres', 'Le péage attire les clients', ['Il faut un péage, livraisons comprises', 'Il faut un tramway']);
 
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${second.id}`);
+	await page.goto(`/debates/${second.id}?tab=overview`);
 	await page.getByRole('region', { name: 'Comparer avec un autre débat' }).getByRole('link', { name: question }).click();
 	await expect(page).toHaveURL(`/debates/${second.id}/compare/${first.id}`);
 	const start = page.getByRole('region', { name: 'Trouver ce qui revient' });

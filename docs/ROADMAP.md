@@ -16,6 +16,7 @@ What a run through a whole debate showed to be missing first.
 | ✅ | **Making the question clearer** | The question and the possible answers can be reworded as the debate goes. The former words stay, and each argument tells which ones it was about. Others, and the moderator of agents, propose. |
 | ✅ | **Replying** | "Reply" on a post or a claim, so that the analysis knows what a text answers instead of guessing it; a breakdown validated in one click. |
 | ✅ | **Correcting oneself** | Edit or withdraw one's post, claim, argument or objection, with its history; a refusal gives its reason and can be reviewed by somebody else. |
+| ✅ | **One point at a time** | A debate opens on a few points, each with the views that it opposes. One takes a view or adds one, then writes as in a chat; the message is among the arguments at once. What is new since the last visit comes first. |
 | ⬜ | A trial with three to five people | On a real subject, to see where they get stuck. Put off: they need to reach the application first. |
 | ✅ | **Concluding** | A debate is closed on a dated synthesis that reads like an article: what is agreed, disputed, missing. It is then only read, until somebody reopens it to add something new. The synthesis of a public debate can be saved as a page to send or to put online. |
 

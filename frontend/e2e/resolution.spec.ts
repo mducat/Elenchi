@@ -76,7 +76,7 @@ test('agents look for a way out of their debate, with a person for one camp', as
 	const ana = handle('ana');
 	const d = await held(request, ana, handle('Bourg'));
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const start = page.getByRole('region', { name: 'Chercher une issue' });
 	await expect(start).toContainText(/8 tours au plus, environ 140\s000 à 220\s000 jetons/); // told before anything is spent
 	await start.getByLabel('Qui parle').selectOption('Moi pour ce côté : Tramway');
@@ -110,7 +110,7 @@ test('agents look for a way out of their debate, with a person for one camp', as
 
 	// The conclusion comes first, with what is still held against it, for anybody.
 	const reader = await pageAs(browser, handle('ben'), 'fr');
-	await reader.goto(`/debates/${d.id}`);
+	await reader.goto(`/debates/${d.id}?tab=overview`);
 	const found = reader.getByRole('region', { name: 'Ce que des agents recommandent' });
 	await expect(reader.getByRole('tabpanel').getByRole('heading', { level: 2 }).first()).toHaveText('Ce que des agents recommandent');
 	await expect(found).toContainText('pas une vérité');
@@ -145,7 +145,7 @@ test('when a value decides, each one leads to its own proposal, and a side can b
 	const ana = handle('ana');
 	const d = await held(request, ana, `${handle('Ville')} CHOIX`);
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const start = page.getByRole('region', { name: 'Chercher une issue' });
 	await start.getByRole('button', { name: 'Préparer la recherche' }).click();
 	const going = page.getByRole('region', { name: 'Les agents cherchent une issue' });

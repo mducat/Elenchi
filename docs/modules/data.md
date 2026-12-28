@@ -72,6 +72,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0076` | Whether a correction that a model agreed to could not be made in the calculation, so that its results do not count it |
 | `0077` | What a debate between camps goes into: what would change the mind of each camp, which issues the moderator chose and what kind of disagreement each is, what was found online about a fact, what each came to, and why the others were left out. Exchanges from before go on without it |
 | `0078` | The side that somebody shows on their posts in a debate, one row for each change. Taking it back deletes them all, and no event records it |
+| `0079` | The messages written on a point of a debate and what each does there, the view that a person takes on a point, and when they last came. The last two are for them alone |
 | `0081` | What each version of a calculation has in its own way and that was corrected since for everybody, with the reason of its author if they gave one |
 | `0082` | The models that a connector says its computer has, never their keys. None for a connector from before |
 

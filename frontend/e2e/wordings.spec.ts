@@ -13,7 +13,7 @@ test('the question of a debate gets clearer, and its former words stay', async (
 
 	// Ben cannot change it: he proposes.
 	const reader = await pageAs(browser, ben, 'fr');
-	await reader.goto(`/debates/${d.id}`);
+	await reader.goto(`/debates/${d.id}?tab=overview`);
 	await reader.getByRole('button', { name: 'Proposer une question plus claire' }).click();
 	const form = reader.getByRole('form', { name: 'La question, plus claire' });
 	await expect(form.getByRole('button', { name: 'Proposer' })).toBeDisabled(); // the same words
@@ -24,7 +24,7 @@ test('the question of a debate gets clearer, and its former words stay', async (
 
 	// Ana takes it up, after a change of her own.
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const proposed = page.getByRole('region', { name: 'Formulations plus claires proposées' });
 	await expect(proposed).toContainText('Sacrifier veut dire deux choses');
 	await proposed.getByRole('button', { name: 'Modifier' }).click();

@@ -135,7 +135,7 @@ test('the arguments are read one point at a time', async ({ browser, request }) 
 	const page = await pageAs(browser, a);
 	const now = page.locator('.now');
 	const tree = page.getByRole('tree');
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: THESIS }) });
 	await expect(card.getByRole('link', { name: REASON })).toBeVisible();
 	await expect(card.getByRole('link', { name: OBJECTION })).toBeVisible();

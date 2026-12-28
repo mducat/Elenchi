@@ -26,6 +26,7 @@ tags:
   - name: ideas
   - name: tasks
   - name: acceptances
+  - name: points
   - name: evaluations
   - name: catalog
   - name: users
@@ -4358,6 +4359,142 @@ paths:
               schema: {$ref: '#/components/schemas/Position'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/points:
+    get:
+      operationId: getPoints
+      tags: [points]
+      description: >-
+        The debate point by point: what it turns on, with the views that each point opposes, what was said for and against each,
+        what the caller chose and what is new since their last visit. A point is an issue between camps, the question of the
+        debate, or a claim that somebody objects to.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The points, those to look at first in front
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebatePoints'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/in-order:
+    get:
+      operationId: getInOrder
+      tags: [points]
+      description: What people and agents wrote in the debate, oldest first, as a conversation reads
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The 1000 last, at most
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/InOrder'}}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/visit:
+    put:
+      operationId: visitDebate
+      tags: [points]
+      description: >-
+        The caller comes to the debate: what is newer than their former visit is told as news. Only they know. Within half an hour
+        it is the same visit.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                read: {type: boolean, description: They read what is new}
+      responses:
+        '204': {description: Noted}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/points/{pointId}/choice:
+    put:
+      operationId: choosePointView
+      tags: [points]
+      description: The view that the caller takes on a point, or none. It is theirs alone, and changes nothing in the debate, even concluded.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/PointId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                view: {type: string, maxLength: 60, description: 'The key of the view, or `UNSURE`. Left out to take none any more'}
+      responses:
+        '204': {description: Chosen}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/points/{pointId}/views:
+    post:
+      operationId: addPointView
+      tags: [points]
+      description: >-
+        Adds a view on a point, when none of those there is the caller's: what they propose, and why if they say it. It is a message
+        of theirs and a claim of the debate, that others can take and answer. On the question of the debate, it is a possible answer.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/PointId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 3, maxLength: 500, description: What they propose, in one sentence}
+                reason: {type: string, maxLength: 1000, description: Why}
+      responses:
+        '201':
+          description: Added, and taken by the caller
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PointPosted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/points/{pointId}/posts:
+    post:
+      operationId: postOnPoint
+      tags: [points]
+      description: >-
+        Publishes a message on a point. It enters the arguments at once, where its author places it: nothing is read in it, and
+        they can place it again. It is a claim of the debate, unless it is a remark.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/PointId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, place]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 1000}
+                place: {$ref: '#/components/schemas/PointPlace'}
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PointPosted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /contributions/{contributionId}/place:
+    put:
+      operationId: placeContribution
+      tags: [points]
+      description: Lets the author of a message posted on a point place it otherwise. What it did before leaves the debate.
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PointPlace'}
+      responses:
+        '204': {description: Placed}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/own-view:
     get:
       operationId: getOwnView
@@ -4585,6 +4722,11 @@ components:
       schema: {type: string, format: uuid}
     ResolutionId:
       name: resolutionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PointId:
+      name: pointId
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -7355,6 +7497,142 @@ components:
         claim: {type: string, format: uuid}
         answer: {type: string, format: uuid}
         fate: {$ref: '#/components/schemas/OwnFate'}
+    PointPlace:
+      type: object
+      description: What a message does on its point. With neither a view nor an answer, it is a remark, which argues for nothing.
+      properties:
+        view: {type: string, maxLength: 60, description: It is a reason for this view}
+        answers: {type: string, format: uuid, description: It objects to this claim}
+        limits: {type: boolean, description: It only limits the claim that it answers}
+    PointPosted:
+      type: object
+      required: [contribution_id]
+      properties:
+        contribution_id: {type: string, format: uuid}
+        view: {type: string, description: The key of the view added}
+    PointSaying:
+      type: object
+      required: [id, text, accepted]
+      description: A claim said for a view, or against it
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        plain: {type: string, description: 'The same as a short question, for the claims of agents that have one'}
+        author: {type: string}
+        llm: {type: string, description: The model that wrote it}
+        camp: {type: string}
+        accepted: {type: boolean, description: The caller accepts it}
+    PointView:
+      type: object
+      required: [key, camps, for, against]
+      properties:
+        key: {type: string}
+        stand: {type: boolean, description: 'Whether it agrees with the point, when it has no words of its own'}
+        text: {type: string, description: 'What it proposes, in words that stand alone'}
+        reason: {type: string}
+        camps: {type: array, items: {type: string}, description: The camps that hold it}
+        author: {type: string, description: Who added it}
+        answer: {type: string, description: 'What the camp defends in the whole debate, when it did not say what it proposes on this point'}
+        for: {type: array, items: {$ref: '#/components/schemas/PointSaying'}}
+        against: {type: array, items: {$ref: '#/components/schemas/PointSaying'}}
+    PointPost:
+      type: object
+      required: [id, author, mine, text, created_at, place, adds]
+      properties:
+        id: {type: string, format: uuid}
+        author: {type: string}
+        mine: {type: boolean}
+        text: {type: string}
+        created_at: {type: string, format: date-time}
+        place: {$ref: '#/components/schemas/PointPlace'}
+        adds: {type: boolean, description: It added a view}
+        claim: {$ref: '#/components/schemas/PointSaying'}
+        answered: {$ref: '#/components/schemas/ClaimRef'}
+    PointKind:
+      type: string
+      enum: [ISSUE, QUESTION, CLAIM]
+      x-enum-varnames: [PointISSUE, PointQUESTION, PointCLAIM]
+    Point:
+      type: object
+      required: [id, kind, text, settled, views, posts]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/PointKind'}
+        text: {type: string, description: 'The question that it asks, or the claim disputed'}
+        settled: {type: boolean}
+        result: {type: string, description: What it came to}
+        choice: {type: string, description: 'The view that the caller takes, or `UNSURE`'}
+        views: {type: array, items: {$ref: '#/components/schemas/PointView'}}
+        posts: {type: array, items: {$ref: '#/components/schemas/PointPost'}}
+    PointReply:
+      type: object
+      required: [to, saying, objects]
+      properties:
+        to: {$ref: '#/components/schemas/ClaimRef'}
+        saying: {$ref: '#/components/schemas/PointSaying'}
+        objects: {type: boolean}
+        point: {type: string, format: uuid}
+    PointMoved:
+      type: object
+      required: [camp, point, text, after]
+      properties:
+        camp: {type: string}
+        point: {type: string, format: uuid}
+        text: {type: string}
+        before: {type: string}
+        after: {type: string}
+    PointViewAdded:
+      type: object
+      required: [point, text]
+      properties:
+        point: {type: string, format: uuid}
+        text: {type: string}
+        author: {type: string}
+    PointNews:
+      type: object
+      description: What others did since the former visit of the caller
+      required: [since, replies, moved, settled, views, others]
+      properties:
+        since: {type: string, format: date-time}
+        replies: {type: array, description: 'What answers a claim of the caller, latest first', items: {$ref: '#/components/schemas/PointReply'}}
+        moved: {type: array, description: 'The camps that changed their mind, or said more precisely what they hold', items: {$ref: '#/components/schemas/PointMoved'}}
+        settled: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: The points settled since}
+        views: {type: array, description: 'The views added to points', items: {$ref: '#/components/schemas/PointViewAdded'}}
+        others: {type: integer, description: How many messages and claims were written in all}
+    DebatePoints:
+      type: object
+      required: [points, more]
+      properties:
+        points: {type: array, items: {$ref: '#/components/schemas/Point'}, description: 'Three open ones at most, with those where the caller took a view or wrote, then those settled'}
+        more: {type: integer, description: How many other open points are left out}
+        news: {$ref: '#/components/schemas/PointNews'}
+    InOrder:
+      type: object
+      required: [id, kind, text, mine, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [POST, CLAIM], x-enum-varnames: [InOrderPOST, InOrderCLAIM], description: A message of somebody or a claim of an agent}
+        author: {type: string}
+        llm: {type: string}
+        camp: {type: string}
+        text: {type: string}
+        mine: {type: boolean}
+        created_at: {type: string, format: date-time}
+        answers: {type: string, description: The start of what it answers}
+    PointChoiceExport:
+      type: object
+      required: [debate_id, point_id, view, chosen_at]
+      properties:
+        debate_id: {type: string, format: uuid}
+        point_id: {type: string, format: uuid}
+        view: {type: string}
+        chosen_at: {type: string, format: date-time}
+    VisitExport:
+      type: object
+      required: [debate_id, seen_at]
+      properties:
+        debate_id: {type: string, format: uuid}
+        seen_at: {type: string, format: date-time}
     OwnViewExport:
       type: object
       required: [debate_id, choices]
@@ -8698,7 +8976,7 @@ components:
         admin: {type: boolean}
     UserExport:
       type: object
-      required: [user, contributions, texts, accepted, claim_sets, own_views, events, exported_at, shown_sides]
+      required: [user, contributions, texts, accepted, claim_sets, own_views, point_choices, visits, events, exported_at, shown_sides]
       properties:
         claim_sets:
           type: array
@@ -8712,6 +8990,14 @@ components:
           type: array
           description: What they answered to find where they stand in debates, which nobody else can read
           items: {$ref: '#/components/schemas/OwnViewExport'}
+        point_choices:
+          type: array
+          description: The views they take on the points of debates, which nobody else can read
+          items: {$ref: '#/components/schemas/PointChoiceExport'}
+        visits:
+          type: array
+          description: When they last came to debates, which nobody else can read
+          items: {$ref: '#/components/schemas/VisitExport'}
         accepted:
           type: array
           description: The claims and the arguments they accept, which nobody else can read

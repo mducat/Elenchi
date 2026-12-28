@@ -6,7 +6,7 @@ import type {
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
-	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebateSupport, DebateCalculation, CalcModel, CalcChange, CalcVerdict, NewCalcCritique, NotificationList, ModerationReportView, ModerationAction,
+	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebatePoints, DebateSupport, InOrder, PointPlace, DebateCalculation, CalcModel, CalcChange, CalcVerdict, NewCalcCritique, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition, ObjectionType
 } from './types';
@@ -335,6 +335,17 @@ export const api = {
 	mySide: (debateId: string) => request<MySide>('GET', `/debates/${debateId}/side`),
 	setMySide: (debateId: string, c: SideChoice) => request<MySide>('PUT', `/debates/${debateId}/side`, c),
 	hideMySide: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/side`),
+	/** The debate point by point, with the views that each opposes and what is new for the caller. */
+	points: (debateId: string) => request<DebatePoints>('GET', `/debates/${debateId}/points`),
+	inOrder: (debateId: string) => request<InOrder[]>('GET', `/debates/${debateId}/in-order`),
+	/** The caller comes to a debate, or has read what was new. Nobody else knows. */
+	visit: (debateId: string, read = false) => request<void>('PUT', `/debates/${debateId}/visit`, { read }),
+	chooseView: (debateId: string, point: string, view?: string) => request<void>('PUT', `/debates/${debateId}/points/${point}/choice`, { view }),
+	addView: (debateId: string, point: string, text: string, reason?: string) =>
+		request<{ contribution_id: string; view: string }>('POST', `/debates/${debateId}/points/${point}/views`, { text, reason: reason || undefined }),
+	postOnPoint: (debateId: string, point: string, text: string, place: PointPlace) =>
+		request<{ contribution_id: string }>('POST', `/debates/${debateId}/points/${point}/posts`, { text, place }),
+	placePost: (contribution: string, place: PointPlace) => request<void>('PUT', `/contributions/${contribution}/place`, place),
 	/** The groups that people show in a debate, against what the caller accepts. */
 	shownSets: (debateId: string) => request<ShownSet[]>('GET', `/debates/${debateId}/shown-sets`),
 	/** Holding together both sides of an objection. */

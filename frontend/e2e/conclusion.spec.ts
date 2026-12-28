@@ -33,7 +33,7 @@ test('a debate is concluded on its synthesis, then only read, and reopened when 
 
 	// The draft says where the debate is, and what is better done before concluding.
 	const ana = await pageAs(browser, s.ana, 'fr');
-	await ana.goto(s.base);
+	await ana.goto(`${s.base}?tab=overview`);
 	await link(ana, 'Lire la synthèse provisoire').click();
 	await expect(part(ana, 'La réponse proposée')).toContainText(`${CLOSE}. Tient, mais 1 objection n’a pas été relue.`);
 	await expect(part(ana, 'Ce qui est admis')).toContainText(AIR);
@@ -85,7 +85,7 @@ test('a debate is concluded on its synthesis, then only read, and reopened when 
 	await expect(why).toBeVisible();
 	await why.fill('La ville a compté les bus');
 	await button(ben, 'Rouvrir le débat').click();
-	await expect(button(ben, 'Contribuer')).toBeEnabled();
+	await expect(ben.getByLabel('Votre message')).toBeEnabled();
 
 	// The debate goes on; the synthesis of that day keeps its words and its date.
 	await api(request, s.ana, 'POST', `/statements/${s.air}/revisions`, { text: 'La pollution dépasse les seuils européens', reason: 'plus précis' });

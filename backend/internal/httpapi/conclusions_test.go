@@ -229,7 +229,7 @@ func TestConcludedDebateStays(t *testing.T) {
 	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess. What a conclusion stops of a
 	// prediction, whose date can come later, is in TestPredictions.
 	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
-		acceptInference unacceptInference setOwnView deleteOwnView createEvaluation createValueProfile createReport markNotificationsRead actOnReport
+		acceptInference unacceptInference setOwnView deleteOwnView deleteMySide createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe deleteDocument letAgentsRead reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
 		createLLMKey revokeLLMKey linkConnector unlinkConnector useConnector proposeToDebate endTurn addFactChecks addSituation sayPlainly writeMyCalculation readForAgent calculateForAgent takeAside startComparison runComparison judgeMatch endComparison endResolutionTurn setDebateThemes setMySettings

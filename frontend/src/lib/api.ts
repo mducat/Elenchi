@@ -11,6 +11,7 @@ import type {
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition, ObjectionType
 } from './types';
 import type { OwnChoices, OwnView, DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
+import type { MySide, SideChoice } from './types';
 import type { PageReading, PageWatches } from './types';
 import type { DebatePredictions, NewForecast, NewPrediction, PredictionOutcome, PredictionReading } from './types';
 import type { Theme } from './themes';
@@ -328,6 +329,10 @@ export const api = {
 	ownView: (debateId: string) => request<OwnView>('GET', `/debates/${debateId}/own-view`),
 	setOwnView: (debateId: string, c: OwnChoices) => request<OwnView>('PUT', `/debates/${debateId}/own-view`, c),
 	eraseOwnView: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/own-view`),
+	/** The side that the caller shows on their posts in a debate. */
+	mySide: (debateId: string) => request<MySide>('GET', `/debates/${debateId}/side`),
+	setMySide: (debateId: string, c: SideChoice) => request<MySide>('PUT', `/debates/${debateId}/side`, c),
+	hideMySide: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/side`),
 	/** The groups that people show in a debate, against what the caller accepts. */
 	shownSets: (debateId: string) => request<ShownSet[]>('GET', `/debates/${debateId}/shown-sets`),
 	/** Holding together both sides of an objection. */

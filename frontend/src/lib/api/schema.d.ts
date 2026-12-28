@@ -288,6 +288,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/llm/exchange/plain-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The claims that readers are asked about to find where they stand, that models wrote and that nobody said in plain words
+         *     yet, those that decide the most first. None but before the last turn of the moderator. What bears on nothing is an answer
+         *     of the debate: readers choose between the answers, and say whether they agree with the others.
+         */
+        get: operations["listToSayPlainly"];
+        put?: never;
+        /** @description Says some of these claims in short and plain words. The claims do not change, and what is no longer listed is left out. */
+        post: operations["sayPlainly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/llm/exchange/calculation": {
         parameters: {
             query?: never;
@@ -3561,6 +3583,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/side": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The side that the caller shows on their posts in a debate, if any */
+        get: operations["getMySide"];
+        /** @description Shows a side next to the name of the caller on all their posts in the debate, to whoever can read it. Only this sets it, never what they accept or answer for themselves. It changes nothing in what the debate computes. A post written under another side goes on saying which. */
+        put: operations["setMySide"];
+        post?: never;
+        /** @description Takes it off every post and erases the former ones, even in a concluded debate */
+        delete: operations["deleteMySide"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/shown-sets": {
         parameters: {
             query?: never;
@@ -3943,6 +3984,42 @@ export interface components {
             /** @description Erased with the account of its author */
             redacted: boolean;
             reply_to?: components["schemas"]["RepliedTo"];
+            /** @description The side that its author chose to show in the debate */
+            author_side?: components["schemas"]["ShownSide"];
+            /** @description The side that they showed when they wrote it, if it was another */
+            author_side_then?: components["schemas"]["ShownSide"];
+        };
+        /** @enum {string} */
+        Stance: "FOR" | "AGAINST" | "UNDECIDED";
+        ShownSide: {
+            stance: components["schemas"]["Stance"];
+            /** @description For or against which answer of the debate, in the words that they chose */
+            answer?: components["schemas"]["ClaimRef"];
+            /** Format: date-time */
+            since: string;
+        };
+        SideChoice: {
+            stance: components["schemas"]["Stance"];
+            /**
+             * Format: uuid
+             * @description An answer of the debate, unless undecided
+             */
+            statement_id?: string;
+        };
+        MySide: {
+            side?: components["schemas"]["ShownSide"];
+            /** @description What the answer says now, if it was worded again since */
+            reworded?: string;
+            /** @description They chose one, whose answer is no longer in the debate: nobody sees it */
+            gone?: boolean;
+        };
+        ShownSideExport: {
+            /** Format: uuid */
+            debate_id: string;
+            stance: components["schemas"]["Stance"];
+            answer?: string;
+            /** Format: date-time */
+            since: string;
         };
         /** @description What a post answers */
         RepliedTo: {
@@ -4885,8 +4962,11 @@ export interface components {
             /** Format: date-time */
             ended_at?: string;
         };
-        /** @enum {string} */
-        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY";
+        /**
+         * @description With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+         * @enum {string}
+         */
+        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "READING";
         /** @description What its agents do now about the calculation, before the next turn */
         CalculationStep: {
             step: components["schemas"]["CalculationStepKind"];
@@ -6011,11 +6091,17 @@ export interface components {
             left_out?: string[];
             changes: components["schemas"]["CalculationChange"][];
         };
+        CalculationConclusion: {
+            answer: string;
+            reading: string;
+        };
         CalculationVersion: {
             /** Format: uuid */
             id: string;
             name: string;
             answer: string;
+            /** @description Before the critiques, if its author worded it again since */
+            first_answer?: string;
             reading?: string;
             left_out: string[];
             changes: components["schemas"]["CalculationChange"][];
@@ -6056,12 +6142,16 @@ export interface components {
             text: string;
             /** @description What is changed after it, none when it is refused */
             changes?: components["schemas"]["CalculationChange"][];
+            /** @description From agents only: the correction that they agreed to could not be written, so nothing is changed */
+            not_applied?: boolean;
         };
         CalculationReply: {
             verdict: components["schemas"]["CalculationVerdict"];
             /** @description None once its author erased it */
             text?: string;
             changes: components["schemas"]["CalculationChange"][];
+            /** @description What it agrees to could not be written as a change: the results do not count it, and it can be answered again */
+            not_applied?: boolean;
             author?: string;
             model?: string;
             /** Format: date-time */
@@ -6243,6 +6333,13 @@ export interface components {
             id: string;
             text: string;
         };
+        ToSayPlainly: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            supports?: components["schemas"]["ClaimRef"];
+            objects_to?: components["schemas"]["ClaimRef"];
+        };
         LikelyRepeat: {
             claim: components["schemas"]["ClaimRef"];
             of: components["schemas"]["ClaimRef"];
@@ -6409,6 +6506,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             text: string;
+            /** @description The same in short and plain words, that an agent wrote to ask about it */
+            plain?: string;
             /** @description Who wrote it, once the caller answered about it */
             author?: string;
             /** @description The model that wrote it, and for which side, once the caller answered about it */
@@ -7783,6 +7882,8 @@ export interface components {
         UserExport: {
             /** @description The groups of claims they named */
             claim_sets: components["schemas"]["ClaimSet"][];
+            /** @description The sides that they show in debates, and those they showed before */
+            shown_sides: components["schemas"]["ShownSideExport"][];
             /** @description What they answered to find where they stand in debates, which nobody else can read */
             own_views: components["schemas"]["OwnViewExport"][];
             /** @description The claims and the arguments they accept, which nobody else can read */
@@ -8549,6 +8650,54 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listToSayPlainly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Claims */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToSayPlainly"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sayPlainly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    claim: string;
+                    text: string;
+                }[];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     readMyCalculation: {
         parameters: {
             query?: never;
@@ -8595,6 +8744,7 @@ export interface operations {
                      */
                     critique_id?: string;
                     reply?: components["schemas"]["CalculationReplyInput"];
+                    conclusion?: components["schemas"]["CalculationConclusion"];
                 };
             };
         };
@@ -13919,6 +14069,77 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description What the caller answered is erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMySide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their side */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySide"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setMySide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SideChoice"];
+            };
+        };
+        responses: {
+            /** @description Their side */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySide"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteMySide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller shows no side */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -322,9 +322,13 @@ func (s *Server) ExportMe(ctx context.Context, _ api.ExportMeRequestObject) (api
 	if err != nil {
 		return nil, err
 	}
+	sides, err := s.sidesShownBy(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
 	me, settings := toUser(u), userSettings(u)
 	me.Settings = &settings
-	out := api.UserExport{User: me, Accepted: accepted, ClaimSets: sets, OwnViews: own, Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
+	out := api.UserExport{User: me, Accepted: accepted, ClaimSets: sets, OwnViews: own, ShownSides: sides, Contributions: []api.Contribution{}, Texts: []api.WrittenText{}, Events: []map[string]any{}, ExportedAt: time.Now().UTC()}
 	for _, c := range cs {
 		post := toContribution(c, u.Handle)
 		post.ReplyTo = replies[c.ID]
@@ -362,7 +366,7 @@ func (s *Server) DeleteMe(ctx context.Context, _ api.DeleteMeRequestObject) (api
 		for _, erase := range []func(context.Context, uuid.UUID) error{
 			q.RedactContributionsByAuthor, q.DeleteFormerTextsByAuthor, q.RedactQuotesByAuthor, // what they wrote
 			q.RedactAnsweredClaimsByAuthor, q.DeleteSuggestionsByAuthor, // and what was read in it
-			q.DeleteAcceptancesByUser, q.DeleteReconciliationsByUser, q.DeleteClaimSetsByUser, q.DeleteOwnViewsByUser,
+			q.DeleteAcceptancesByUser, q.DeleteReconciliationsByUser, q.DeleteClaimSetsByUser, q.DeleteOwnViewsByUser, q.DeleteShownSidesByUser,
 			q.DeleteLLMProposalsByUser, q.DeleteLLMRefusalsByUser, q.DeleteWordingProposalsByUser, q.StopExchangesByUser, q.StopComparisonsByUser, q.StopResolutionsByUser, q.EraseResolutionStepsByAuthor, q.EraseTurnNotesByAuthor, q.EraseStanceReasonsByAuthor, q.EraseLLMKeysByUser, q.EraseHaltsByUser, q.EraseConnectorsByUser, q.DeleteFactCheckAnswersByUser, q.DeleteStartingFactDisputesByUser, q.ErasePageFindingsByUser, q.EraseFactRulingNotesByUser, q.UnplanPagesByUser, q.ClosePredictionPagesByUser, q.EraseIdeaDefinitionsByUser,
 			q.DeleteCalculationCritiquesByUser, q.DeleteCalculationVersionsByUser, q.EraseCalculationRepliesByUser, q.DeleteCalculationsByUser,
 			q.DeletePredictionObjectionsByUser, q.ErasePredictionRepliesByUser, q.DeleteForecastsByUser, q.EraseForecastsByUser, q.ErasePredictionResultsByUser, q.DeletePredictionsByUser,

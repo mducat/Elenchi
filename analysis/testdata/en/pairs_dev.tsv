@@ -1,0 +1,95 @@
+# English versions of pairs_dev.tsv and pairs_topics_dev.tsv, same pairs in the same order, written
+# before the English rules. The rules and the labels may be tuned on these.
+# domain	verdict	a	b
+city	refines	Closing the centre to cars removes most of this traffic	Banning cars in town makes the majority of traffic disappear
+city	same	A drop in NO2 improves the health of residents	When nitrogen dioxide pollution falls, local people are in better health
+city	refines	Road traffic is the main source of NO2 in the centre	In the city centre, nitrogen dioxide comes mostly from cars
+city	none	Closing the centre would make small shops lose customers	Shops would see their sales collapse if cars are banned
+city	opposite	Closing the centre to cars reduces traffic	Closing the centre to cars does not reduce traffic
+city	quantity	A third of our customers come by car	A fifth of our customers come by car
+city	opposite	Closing the centre would be good for local business	Closing the centre would be bad for local business
+city	none	Closing the centre to cars removes most of this traffic	Closing the centre would be bad for local business
+city	none	A drop in NO2 improves the health of residents	A third of our customers come by car
+transport	same	The tramway relieves congestion in the centre	The tram reduces traffic jams in the centre
+transport	same	We must limit speed to 30 km/h in town	Speed must be limited to 30 km/h in town
+transport	same	Buses are too rare in the evening	There are not enough buses in the evening
+transport	refines	Trains pollute less than planes	High-speed trains pollute less than planes
+transport	refines	Public transport should be free	Public transport should be free for students
+transport	opposite	Paid parking attracts customers	Paid parking drives customers away
+transport	none	Buses reduce noise	Buses reduce pollution
+transport	none	Taxis are protesting against the reform	Lorry drivers sleep little
+transport	none	The train is faster than the coach	The coach is faster than the train
+energy	same	Home insulation reduces the heating bill	Insulating houses lowers heating costs
+energy	same	Solar panels produce little in winter	In winter, the output of solar panels is low
+energy	refines	Gas consumption has fallen	Gas consumption has fallen in industry
+energy	opposite	Energy saving harms the economy	Energy saving benefits the economy
+energy	quantity	Nuclear power produces 70% of the electricity	Nuclear power produces 63% of the electricity
+energy	quantity	Emissions fell by 5% in 2023	Emissions fell by 2% in 2023
+energy	none	Dams produce electricity	Dams disturb fish
+energy	none	Nuclear waste is dangerous	Household waste is recycled
+work	same	Raising the minimum wage destroys jobs	The increase in the minimum wage kills jobs
+work	same	We should tax the richest	The richest should be taxed
+work	refines	Wages have risen	Nurses' wages have risen
+work	refines	Remote work reduces travel	Remote work reduces travel by car
+work	opposite	Immigration lowers wages	Immigration does not lower wages
+work	opposite	Taxes are too high	Taxes are too low
+work	quantity	One employee in ten earns the minimum wage	One employee in five earns the minimum wage
+work	quantity	The debt reaches 110% of GDP	The debt reaches 90% of GDP
+work	none	Employers want to lower social contributions	Unions want to raise wages
+work	none	Night work is tiring	Night work is better paid
+work	none	Strikes block trains	Strikes have raised wages
+school	same	Classes are overcrowded	There are too many pupils per class
+school	same	Repeating a year is useless	Making a pupil repeat a year serves no purpose
+school	same	Teachers must be paid better	We must pay teachers better
+school	refines	School canteens should be free	School canteens should be free for the poorest
+school	refines	Phones should be banned	Phones should be banned in class
+school	opposite	Grades motivate pupils	Grades discourage pupils
+school	quantity	Classes have 30 pupils	Classes have 24 pupils
+school	quantity	20% of pupils cannot read	10% of pupils cannot read
+school	none	Pupils learn English	Parents speak English
+school	none	Sport improves school results	Sleep improves school results
+health	same	The vaccine reduces mortality	Vaccination lowers the number of deaths
+health	same	Alcohol is dangerous for the liver	Drinking alcohol damages the liver
+health	opposite	Homeopathy cures the flu	Homeopathy does not cure the flu
+health	quantity	One adult in three is overweight	One adult in two is overweight
+health	quantity	Waiting in emergency rooms lasts 3 hours	Waiting in emergency rooms lasts 8 hours
+health	none	Nurses are badly paid	Nurses treat patients
+health	none	Tobacco costs smokers a lot	Tobacco brings money to the state
+health	none	Antibiotics kill bacteria	Bacteria resist antibiotics
+housing	same	Many homes are empty	A lot of flats are vacant
+housing	refines	Housing prices are falling	House prices are falling
+housing	opposite	Towers make the city denser without damaging it	Towers damage the city
+housing	quantity	The average rent is 700 euros	The average rent is 900 euros
+housing	quantity	The town has 25% social housing	The town has 12% social housing
+housing	none	Estate agents take a commission	Notaries take fees
+digital	same	AI will destroy jobs	Artificial intelligence is going to eliminate jobs
+digital	same	We must protect personal data	Personal data must be protected
+digital	same	False information travels fast	Fake news spreads quickly
+digital	same	Video games do not make people violent	Playing video games does not increase violence
+digital	refines	Screens disrupt sleep	Screens disrupt children's sleep
+digital	quantity	Young people spend 4 hours a day on their phones	Young people spend 2 hours a day on their phones
+digital	none	Coding is learned at school	The school uses tablets
+farming	same	Irrigation depletes groundwater	Watering crops empties the water table
+farming	refines	Organic food is better for health	Organic food is better for children's health
+farming	refines	We must protect animals	We must protect wolves
+farming	opposite	Organic farming feeds the planet	Organic farming cannot feed the planet
+farming	opposite	Hedges increase yields	Hedges reduce yields
+farming	quantity	Wheat sells for 200 euros a tonne	Wheat sells for 300 euros a tonne
+democracy	same	Citizens no longer trust elected officials	Trust in elected officials has disappeared
+democracy	same	Voting should be compulsory	We should make voting compulsory
+democracy	same	Referendums strengthen democracy	Consulting the people strengthens democracy
+democracy	refines	Foreigners should be given the right to vote	Foreigners should be given the right to vote in local elections
+democracy	refines	Corruption is increasing	Corruption is increasing in town halls
+democracy	opposite	The voting age should be lowered to 16	The voting age should not be lowered to 16
+democracy	quantity	Abstention reaches 53%	Abstention reaches 28%
+safety	same	Delinquency is declining	Crime is falling
+safety	same	Prisons are overcrowded	There are too many inmates in prison
+safety	refines	Thefts have increased	Bike thefts have increased
+safety	refines	We should disarm the police	We should disarm the municipal police
+safety	refines	Prison encourages reoffending	Prison encourages reoffending among minors
+safety	opposite	The death penalty deters criminals	The death penalty does not deter criminals
+safety	opposite	The city is safe	The city is dangerous
+safety	quantity	The clear-up rate is 10%	The clear-up rate is 40%
+safety	none	Police officers lack resources	Police officers patrol at night
+safety	none	Judges apply the law	MPs vote on the law
+safety	none	Alarms cost less than guards	Guards cost less than alarms

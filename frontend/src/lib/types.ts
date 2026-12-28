@@ -698,7 +698,7 @@ export interface CalcCritique {
 	id: UUID; /** What all share, without it. */ version_id?: UUID; kind: 'VALUE' | 'OMISSION' | 'CALCULATION'; target?: string; text: string; changes: CalcChange[];
 	/** The outcome when it was written, without its changes and with them. */ was?: number; would?: number; url?: string; quote?: string;
 	/** The camp that speaks. */ speaker?: string; author?: string; model?: string; created_at: string; can_delete: boolean; can_reply: boolean;
-	reply?: { verdict: CalcVerdict; text?: string; changes: CalcChange[]; author?: string; model?: string; created_at: string };
+	reply?: { verdict: CalcVerdict; text?: string; changes: CalcChange[]; /** What it agrees to could not be made: the results do not count it. */ not_applied?: boolean; author?: string; model?: string; created_at: string };
 }
 export interface DebateCalculation {
 	shared?: CalcModel; first?: CalcModel; author?: string; model?: string; created_at?: string;

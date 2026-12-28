@@ -34,6 +34,7 @@ type calculationSeen struct {
 		Reply                          *struct {
 			Verdict, Text, Author string
 			Changes               []calc.Change
+			NotApplied            bool `json:"not_applied"`
 		}
 	}
 }

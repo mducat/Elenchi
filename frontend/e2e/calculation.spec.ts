@@ -80,7 +80,8 @@ test('somebody writes a calculation, then another one a version of it', async ({
 	await expect(versions.getByRole('button', { name: /Build more/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-// Stands for Claude Code in a debate between two camps. It gets some things wrong at first: a formula, a target and a source.
+// Stands for Claude Code in a debate between two camps. It gets some things wrong at first: a formula, a target and a
+// source. It puts the fields of a change in others of its own, as the real one did, and never manages to write one correction.
 const CLAUDE = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
@@ -101,8 +102,8 @@ elif "Criticise what the others wrote" in asked and camp[1] == "Nombre":
     out = {"critiques": [{"of": "Répartition", "kind": "value", "target": "part_reportee" if again else "part_inconnue", "text": "Personne n’a mesuré cette part.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.3}], "fact": None},
       {"of": "all", "kind": "omission", "target": None, "text": "Les médecins salariés n’y sont pas.", "changes": []}][:1 if again else 2]}
 elif "Criticise what the others wrote" in asked: out = {"critiques": []}
-elif "wait for your reply" in asked and camp: out = {"replies": [{"critique": "k1", "verdict": "partly", "text": "Elle est incertaine, mais pas si basse.", "changes": [{"op": "set", "part": "value", "id": "part_reportee", "value": 0.4}] + ([] if again else [{"op": "add", "part": "value", "id": "renfort", "name": "Équipes en renfort", "unit": "", "kind": "decision", "value": 200}])}]}
-elif "wait for your reply" in asked: out = {"replies": [{"critique": "k1", "verdict": "refuse", "text": "Ils sont comptés dans les installations."}]}
+elif "wait for your reply" in asked and camp: out = {"replies": [{"critique": "k1", "verdict": "partly", "text": "Elle est incertaine, mais pas si basse.", "changes": [{"op": "set", "what": "value", "id": "part_reportee", "to": {"kind": "assumed", "value": 0.4, "low": 0.2, "high": 0.6}}] + ([] if again else [{"op": "add", "part": "value", "id": "renfort", "name": "Équipes en renfort", "unit": "", "kind": "decision", "value": 200}])}]}
+elif "wait for your reply" in asked: out = {"replies": [{"critique": "k1", "verdict": "accept", "text": "Il faut les ajouter.", "changes": [{"op": "set", "part": "value", "id": "salaries", "value": 1}]}]}
 elif "starts between several camps" in asked: out = {"note": "Qui soignera ?", "directions": ["Les délais"], "issues": ["Il manque des médecins partout"],
   "camps": [{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Répartition", "text": "Il faut répartir les médecins"}]}
 elif "ends now" in asked: out = {"conclusion": "Tout tient aux départs."}
@@ -137,8 +138,17 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	expect(c.versions[0]).toMatchObject({ answer: 'Ce que Nombre propose encore', reading: 'Le camp Nombre y voit un effet, qui dépend des départs.' });
 	expect(c.versions[0].first_answer).toBeTruthy();
 	expect(c.shared.values.some((v: any) => v.kind === 'sourced')).toBe(false); // no fact was found in this debate
-	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'REFUSE'], ['Nombre', 'part_reportee', 'PARTLY']]);
-	expect(c.versions[1].changes.at(-1)).toMatchObject({ id: 'part_reportee', value: 0.4 });
+	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'ACCEPT'], ['Nombre', 'part_reportee', 'PARTLY']]);
+	expect(c.critiques.map((k: any) => !!k.reply.not_applied)).toEqual([true, false]);
+	expect(log).toContain('WARNING: 1 critiques were accepted, but the corrections could not be made'); // whoever sums up reads it
+	expect(c.versions[1].changes.at(-1)).toMatchObject({ id: 'part_reportee', value: 0.4, low: 0.2, high: 0.6 });
+	await expect(page.getByText('Des critiques ont été acceptées, et ces résultats n’en tiennent pas compte.')).toBeVisible();
 	await page.getByRole('link', { name: 'L’inspecter ou le critiquer' }).click();
 	await expect(page.getByRole('group', { name: 'Versions du calcul' }).getByRole('button', { name: /Répartition/ })).toContainText('millions');
+	await expect(page.getByText('1 critique a été acceptée, mais sa correction n’a pas pu être faite.')).toBeVisible();
+	await page.getByRole('button', { name: 'Faire la correction' }).click(); // whoever runs the debate answers it again
+	await page.getByRole('radio', { name: 'Je refuse' }).check();
+	await page.getByRole('textbox', { name: 'Pourquoi' }).fill('Ils sont comptés dans les installations');
+	await page.getByRole('button', { name: 'Envoyer la réponse' }).click();
+	await expect(page.getByText('1 critique a été acceptée, mais sa correction n’a pas pu être faite.')).toBeHidden();
 });

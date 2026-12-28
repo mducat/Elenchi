@@ -81,7 +81,7 @@ func TestAgentsCalculate(t *testing.T) {
 	camps := obj{"camps": []obj{{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Partage", "text": "Il faut partager les tâches"}}}
 	write := func(e *exchange, body obj, want string) *float64 {
 		t.Helper()
-		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400}[want]
+		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400, "invalid_not_applied": 400}[want]
 		var out struct {
 			Exchange calculating
 			Result   *float64
@@ -167,7 +167,18 @@ func TestAgentsCalculate(t *testing.T) {
 	write(e, obj{"step": "REPLY", "critique_id": seen.Critiques[1].ID, "reply": reply()}, "not_yours")
 	write(e, obj{"step": "REPLY", "critique_id": seen.Critiques[0].ID, "reply": reply(), "done": true}, "")
 	at(e, "REPLY Nombre")
-	write(e, obj{"step": "REPLY", "camp": "Nombre", "critique_id": seen.Critiques[1].ID, "reply": reply(), "done": true}, "")
+	lost := obj{"verdict": "ACCEPT", "text": "Oui, dix ans", "not_applied": true, "changes": []obj{{"op": "set", "part": "value", "id": value.ID, "value": 1}}}
+	write(e, obj{"step": "REPLY", "camp": "Nombre", "critique_id": seen.Critiques[1].ID, "reply": lost}, "invalid_not_applied")
+	delete(lost, "changes") // what it agrees to is kept, and whoever runs the debate can still answer
+	write(e, obj{"step": "REPLY", "camp": "Nombre", "critique_id": seen.Critiques[1].ID, "reply": lost, "done": true}, "")
+	call(t, h, ana, "GET", e.debate+"/calculation", "", 200, &seen)
+	if k := seen.Critiques[1]; k.Reply == nil || !k.Reply.NotApplied || !k.CanReply || seen.Critiques[0].CanReply {
+		t.Errorf("a correction that could not be written: %+v", seen.Critiques)
+	}
+	answer := e.debate + "/calculation/critiques/" + seen.Critiques[1].ID + "/reply"
+	call(t, h, ana, "POST", answer, js(obj{"verdict": "ACCEPT", "text": "", "not_applied": true}), 400, nil)
+	call(t, h, ana, "POST", answer, js(reply()), 200, nil)
+	seen = calculationSeen{}
 	at(e, "READING Nombre") // the other camp has no version
 	call(t, h, ben, "POST", e.debate+"/calculation/critiques", js(obj{"kind": "OMISSION", "text": "Et les remplaçants ?"}), 200, nil)
 	at(e, "READING Nombre")
@@ -178,7 +189,7 @@ func TestAgentsCalculate(t *testing.T) {
 	if v := seen.Versions[0]; v.Answer != "Former plus, sans tout combler" || v.FirstAnswer != trial.Versions[with].Answer || v.Reading != "Cela arrive tard" {
 		t.Errorf("what is left of its answer: %+v", v)
 	}
-	if k := seen.Critiques; len(k) != 3 || k[2].Reply != nil || k[0].Reply == nil || k[1].Reply == nil || k[1].Reply.Verdict != "REFUSE" {
+	if k := seen.Critiques; len(k) != 3 || k[2].Reply != nil || k[0].Reply == nil || k[1].Reply == nil || k[1].Reply.Verdict != "REFUSE" || k[1].Reply.NotApplied || k[1].CanReply {
 		t.Errorf("replies: %+v", k)
 	}
 	var worked struct {

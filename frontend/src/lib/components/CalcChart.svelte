@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	// What each version of a calculation comes to, year after year, against the goal. The selected one is thicker, and on top.
-	import { number } from '$lib/calcView';
+	import { isShare, number } from '$lib/calcView';
 	import { t } from '$lib/i18n.svelte';
 	import type { CalcModel } from '$lib/types';
 
@@ -17,6 +17,7 @@
 	/** About five round numbers that hold every curve. */
 	const ticks = $derived.by(() => {
 		let [low, high] = [Math.min(0, ...all), Math.max(0, ...all)];
+		if (Math.min(...all) > high / 2) low = Math.min(...all); // far from nothing: the curves would all lie on one another
 		if (low === high) high = low + 1;
 		const rough = (high - low) / 5;
 		const ten = 10 ** Math.floor(Math.log10(rough));
@@ -24,20 +25,21 @@
 		const from = Math.floor(low / step);
 		return Array.from({ length: Math.ceil(high / step) - from + 1 }, (_, i) => (from + i) * step);
 	});
-	const pad = $derived({ left: 16 + 8 * Math.max(4, ...ticks.map((v) => number(v).length)), right: 14, top: 14, bottom: 26 });
+	const label = (v: number) => (isShare(model.outcome.unit) ? `${number(v * 100)}\u00a0%` : number(v));
+	const pad = $derived({ left: 16 + 8 * Math.max(4, ...ticks.map((v) => label(v).length)), right: 14, top: 14, bottom: 26 });
 	const [first, last] = $derived(model.years);
 	const x = (year: number) => pad.left + ((year - first) / (last - first)) * (width - pad.left - pad.right);
 	const y = (v: number) => pad.top + (1 - (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0])) * (height - pad.top - pad.bottom);
 	const years = $derived([...new Set([first, model.outcome.year, last])]);
 	const order = $derived(curves.map((c, i) => ({ ...c, i })).sort((a, b) => +(a.i === selected) - +(b.i === selected)));
-	const goal = $derived(t(model.outcome.goal_direction === 'at_most' ? 'calc.goalMost' : 'calc.goalLeast', { x: number(model.outcome.goal) }));
+	const goal = $derived(t(model.outcome.goal_direction === 'at_most' ? 'calc.goalMost' : 'calc.goalLeast', { x: label(model.outcome.goal) }));
 </script>
 
 <div bind:clientWidth={width}>
 	<svg {width} {height} role="img" aria-label={t('calc.chart', { x: model.outcome.name, a: first, b: last })}>
 		{#each ticks as v (v)}
 			<line class="rule" x1={pad.left} x2={width - pad.right} y1={y(v)} y2={y(v)} />
-			<text x={pad.left - 8} y={y(v) + 4} text-anchor="end">{number(v)}</text>
+			<text x={pad.left - 8} y={y(v) + 4} text-anchor="end">{label(v)}</text>
 		{/each}
 		{#each years as at (at)}
 			<text x={x(at)} y={height - 6} text-anchor={at === first ? 'start' : at === last ? 'end' : 'middle'}>{at}</text>

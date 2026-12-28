@@ -244,7 +244,7 @@ func (q *Queries) GetCalculation(ctx context.Context, debateID uuid.UUID) (GetCa
 }
 
 const listCalculationCritiques = `-- name: ListCalculationCritiques :many
-SELECT k.id, k.debate_id, k.version_id, k.kind, k.target, k.text, k.changes, k.was, k.would, k.url, k.quote, k.speaker, k.author_id, k.model, k.created_at, k.verdict, k.reply, k.reply_changes, k.replied_by, k.reply_model, k.replied_at, u.handle, r.handle AS replier FROM calculation_critique k JOIN app_user u ON u.id = k.author_id
+SELECT k.id, k.debate_id, k.version_id, k.kind, k.target, k.text, k.changes, k.was, k.would, k.url, k.quote, k.speaker, k.author_id, k.model, k.created_at, k.verdict, k.reply, k.reply_changes, k.replied_by, k.reply_model, k.replied_at, k.not_applied, u.handle, r.handle AS replier FROM calculation_critique k JOIN app_user u ON u.id = k.author_id
   LEFT JOIN app_user r ON r.id = k.replied_by
 WHERE k.debate_id = $1 ORDER BY k.created_at, k.id
 `
@@ -286,6 +286,7 @@ func (q *Queries) ListCalculationCritiques(ctx context.Context, debateID uuid.UU
 			&i.CalculationCritique.RepliedBy,
 			&i.CalculationCritique.ReplyModel,
 			&i.CalculationCritique.RepliedAt,
+			&i.CalculationCritique.NotApplied,
 			&i.Handle,
 			&i.Replier,
 		); err != nil {
@@ -374,7 +375,7 @@ func (q *Queries) ListCalculationVersions(ctx context.Context, debateID uuid.UUI
 }
 
 const replyToCalculationCritique = `-- name: ReplyToCalculationCritique :exec
-UPDATE calculation_critique SET verdict = $2, reply = $3, reply_changes = $4, replied_by = $5, reply_model = $6, replied_at = clock_timestamp() WHERE id = $1
+UPDATE calculation_critique SET verdict = $2, reply = $3, reply_changes = $4, replied_by = $5, reply_model = $6, not_applied = $7, replied_at = clock_timestamp() WHERE id = $1
 `
 
 type ReplyToCalculationCritiqueParams struct {
@@ -384,6 +385,7 @@ type ReplyToCalculationCritiqueParams struct {
 	ReplyChanges json.RawMessage `json:"reply_changes"`
 	RepliedBy    uuid.NullUUID   `json:"replied_by"`
 	ReplyModel   pgtype.Text     `json:"reply_model"`
+	NotApplied   bool            `json:"not_applied"`
 }
 
 func (q *Queries) ReplyToCalculationCritique(ctx context.Context, arg ReplyToCalculationCritiqueParams) error {
@@ -394,6 +396,7 @@ func (q *Queries) ReplyToCalculationCritique(ctx context.Context, arg ReplyToCal
 		arg.ReplyChanges,
 		arg.RepliedBy,
 		arg.ReplyModel,
+		arg.NotApplied,
 	)
 	return err
 }

@@ -91,15 +91,15 @@ test('a guest is told to sign in, and a debate without arguments has nothing to 
 });
 
 // Agents that write one reason and one objection, said in plain words before the summary: a sentence with a figure of its own is
-// left out, and the one that says another thing is worded again by whoever compares them.
+// left out when nobody mends it, and the one that says another thing is worded again by whoever compares them. The 2 of CO2 is no figure.
 const CLAUDE = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
 at = lambda text: (re.search(r"- (n\\d+)(?: \\(.*?\\))?: " + text, asked) or [0, ""])[1]
 if "say each again in the language" in asked: out = {"plain": {at("Les particules"): "L’air de la ville est mauvais", at("La désaffection"): "30 magasins fermeraient"}}
 elif "sentences that you did not write" in asked:
-    assert "magasins" not in asked and '"kind": "idea"' in asked
-    out = {"wrong": {re.search(r'"id": "(n\\d+)"', asked)[1]: "Fermer le centre aux voitures rendrait l’air plus propre"}}
+    assert '"kind": "idea"' in asked and '"fault": "a figure that the text does not have: 30"' in asked
+    out = {"wrong": {re.search(r'"id": "(n\\d+)"', asked)[1]: "Fermer le centre aux voitures baisserait le CO2 et la suie"}}
 elif "ends now" in asked: out = {"conclusion": "Tout tient à l’air."}
 elif "You are FOR" in asked: out = {"messages": [] if "Les particules" in asked else [{"action": "open", "text": "Les particules fines reculeraient sans trafic motorisé"}]}
 elif "You are AGAINST" in asked: out = {"messages": [] if "La désaffection" in asked else [{"action": "open", "text": "La désaffection commerciale suivrait la piétonnisation"}]}
@@ -115,11 +115,12 @@ test('readers are asked in the plain words that agents wrote, with the text itse
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
-	expect(said).toContain('1 idée sur 2 en mots simples, dont 1 corrigée ou écartée à la relecture');
+	expect(said).toContain('phrase écartée (un chiffre absent du texte) : 30 magasins fermeraient');
+	expect(said).toContain('1 idée sur 2 en mots simples, dont 1 corrigée à la relecture, 1 sans phrase courte');
 
 	await page.goto(`/debates/${d.id}/own-view`);
 	await page.getByRole('button', { name: 'Commencer' }).click();
-	await expect(page.locator('.point')).toHaveText('Fermer le centre aux voitures rendrait l’air plus propre');
+	await expect(page.locator('.point')).toHaveText('Fermer le centre aux voitures baisserait le CO2 et la suie');
 	await expect(page.getByText(d.question)).toBeVisible(); // the sentences count on it
 	await page.getByText('Le texte d’origine').click();
 	await expect(page.getByText('Les particules fines reculeraient sans trafic motorisé')).toBeVisible();

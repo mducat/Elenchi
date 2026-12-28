@@ -599,6 +599,7 @@ paths:
                 critique: {$ref: '#/components/schemas/NewCalculationCritique'}
                 critique_id: {type: string, format: uuid, description: The one that is answered}
                 reply: {$ref: '#/components/schemas/CalculationReplyInput'}
+                update: {$ref: '#/components/schemas/CalculationUpdate'}
                 conclusion: {$ref: '#/components/schemas/CalculationConclusion'}
       responses:
         '200':
@@ -5881,9 +5882,9 @@ components:
         ended_at: {type: string, format: date-time}
     CalculationStepKind:
       type: string
-      enum: [SHARED, VERSION, CRITIQUE, REPLY, READING]
-      x-enum-varnames: [StepShared, StepVersion, StepCritique, StepReply, StepReading]
-      description: 'With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over'
+      enum: [SHARED, VERSION, CRITIQUE, REPLY, UPDATE, READING]
+      x-enum-varnames: [StepShared, StepVersion, StepCritique, StepReply, StepUpdate, StepReading]
+      description: 'With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over'
     CalculationStep:
       type: object
       required: [step]
@@ -6907,9 +6908,29 @@ components:
       properties:
         answer: {type: string, minLength: 3, maxLength: 2000}
         reading: {type: string, minLength: 3, maxLength: 3000}
+    CalculationUpdate:
+      type: object
+      description: 'What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest'
+      properties:
+        changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}}
+        keeps:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [id, why]
+            properties:
+              id: {type: string, maxLength: 60}
+              why: {type: string, minLength: 3, maxLength: 1000}
+    CalculationBehind:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, description: 'A value, a line or a stock that was corrected for everybody, where the version keeps its own'}
+        why: {type: string, description: 'Why it does, if its author said so. Without it, the result does not compare with the others'}
     CalculationVersion:
       type: object
-      required: [id, name, answer, left_out, changes, first_changes, created_at, can_delete, can_reply]
+      required: [id, name, answer, left_out, changes, first_changes, behind, created_at, can_delete, can_reply]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -6919,6 +6940,7 @@ components:
         left_out: {type: array, items: {type: string}}
         changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
         first_changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'As it was written, before any critique'}
+        behind: {type: array, items: {$ref: '#/components/schemas/CalculationBehind'}}
         author: {type: string, description: None once they left}
         model: {type: string, description: 'The language model that wrote it, if one did'}
         created_at: {type: string, format: date-time}
@@ -7008,10 +7030,11 @@ components:
           description: 'What each comes to: first what all share, then the versions. One that can no longer be worked out is left out'
           items:
             type: object
-            required: [result, weights, idle]
+            required: [result, at_start, weights, idle]
             properties:
               version_id: {type: string, format: uuid}
               result: {type: number, format: double}
+              at_start: {type: number, format: double, description: 'What the outcome is in the first year'}
               weights:
                 type: array
                 description: 'What the outcome comes to at the low and at the high of each value, those that change it most first'

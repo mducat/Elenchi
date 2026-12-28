@@ -286,6 +286,15 @@ export function footing(shared: Run, answers: Answer[]) {
 /** Whether an answer brings nothing, or does worse than nothing. */
 export const useless = (answer: Run, shared: Run) => (shared.model.outcome.goal_direction === 'at_most' ? answer.result >= shared.result : answer.result <= shared.result);
 
+/** What was corrected for everybody and that a version has in its own former way, without a word: its result does not compare with the others. */
+export const outdated = (v: { behind: { id: string; why?: string }[] }) => v.behind.filter((b) => !b.why).map((b) => b.id);
+
+/** What a version and the shared calculation come to in the first year, when they are apart already: a part of the gap can come from how it counts. */
+export function apart(answer: Run, shared: Run): { mine: number; shared: number; year: number } | null {
+	const [mine, base] = [answer.series[0], shared.series[0]];
+	return Math.abs(mine.value - base.value) > 0.005 * Math.abs(base.value) ? { mine: mine.value, shared: base.value, year: base.year } : null;
+}
+
 /** The decisions that a version made only after the critiques, and it without them. */
 export function late(shared: CalcModel, first: CalcChange[], changes: CalcChange[]): { ids: string[]; without: Run | null } {
 	const now = new Map(apply(shared, changes).values.map((v) => [v.id, v]));

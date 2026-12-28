@@ -351,7 +351,9 @@ export interface Resolution {
 /** `turns`: what one would take, at most. */
 export interface ResolutionView { found?: Resolution; waiting?: Resolution; can_start: boolean; turns: number }
 /** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
-export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string }
+/** A model that a connector can speak with. `limit`: the tokens after which an exchange stops. */
+export interface LlmOffer { name: string; paid: boolean; searches: boolean; limit?: number }
+export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string; models?: LlmOffer[] }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
 export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }
 export interface VocabularyTerm {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -76,6 +77,15 @@ func (s *Server) UseConnector(ctx context.Context, req api.UseConnectorRequestOb
 		return nil, errUnauthenticated()
 	}
 	b := req.Body
+	if b.Models != nil {
+		models, err := json.Marshal(*b.Models)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.Store.Q.OfferModels(ctx, db.OfferModelsParams{ID: c.ID, Models: models}); err != nil {
+			return nil, err
+		}
+	}
 	if b.Failed != nil {
 		if err := s.Store.Q.HaltRun(ctx, db.HaltRunParams{ID: b.Failed.Exchange, Connector: c.ID, Reason: pg.TextPtr(b.Failed.Reason)}); err != nil {
 			return nil, err
@@ -296,5 +306,9 @@ func runOf(stored, halted, connector pgtype.Text, open bool) (run *api.LLMRun, c
 }
 
 func toConnector(c db.LlmConnector, open bool) api.LLMConnector {
-	return api.LLMConnector{Id: c.ID, Name: c.Name, Open: open, CreatedAt: ts(c.CreatedAt), LastSeenAt: pg.TimePtr(c.LastSeenAt)}
+	var models *[]api.LLMOffer
+	if c.Models != nil {
+		_ = json.Unmarshal(c.Models, &models) // written by UseConnector
+	}
+	return api.LLMConnector{Models: models, Id: c.ID, Name: c.Name, Open: open, CreatedAt: ts(c.CreatedAt), LastSeenAt: pg.TimePtr(c.LastSeenAt)}
 }

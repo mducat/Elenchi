@@ -135,6 +135,11 @@ paths:
               properties:
                 opened: {type: boolean, description: 'It just opened: what waited for it, or was running, does not go on by itself'}
                 running: {type: string, format: uuid, description: 'The exchange, the comparison or the resolution that it runs'}
+                models:
+                  type: array
+                  description: What its agents can speak with, when it opens and when that changes
+                  maxItems: 50
+                  items: {$ref: '#/components/schemas/LLMOffer'}
                 failed:
                   type: object
                   description: The exchange that it ran stopped before the end
@@ -1767,7 +1772,7 @@ paths:
       tags: [documents]
       description: |
         Lets the agents that debate there, and in its sub-questions, read a document, or not any more, for who added it or a
-        moderator of the group. They run with Claude: what they read is sent there, and cannot be taken back.
+        moderator of the group. What they read is sent to the model that they run with, and cannot be taken back.
       parameters:
         - {$ref: '#/components/parameters/DebateId'}
         - {$ref: '#/components/parameters/DocumentId'}
@@ -5303,6 +5308,19 @@ components:
         open: {type: boolean}
         created_at: {type: string, format: date-time}
         last_seen_at: {type: string, format: date-time}
+        models:
+          type: array
+          description: What its agents can speak with. Absent from a connector that does not say it, which has Claude Code
+          items: {$ref: '#/components/schemas/LLMOffer'}
+    LLMOffer:
+      type: object
+      description: A model that a connector can speak with. Its key, if it has one, stays on the computer of the connector.
+      required: [name, paid, searches]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 60}
+        paid: {type: boolean, description: Whoever provides it bills what it uses}
+        searches: {type: boolean, description: 'It can look things up online. Without it, a debate starts without its facts and nothing is checked'}
+        limit: {type: integer, minimum: 1, description: Tokens after which an exchange stops and waits to be asked again}
     LLMGapKind:
       type: string
       enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY, MEANING, IMPLICATION]

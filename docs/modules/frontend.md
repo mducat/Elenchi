@@ -58,7 +58,9 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `routes/debates/[id]/predictions`, `predictions.ts`, `verdicts.ts`, `components/Prediction*.svelte`, `ForecastForm.svelte` | What each side expects of a figure, on one line, with a figure to try, what is missing before it is sealed, the result and what is said afterwards. `verdicts.ts` gives the verdicts of `predictions.go` for the figures that a reader tries: a change to one changes both, and their tests |
 | `theses.ts`, `components/ThesisThreads.svelte`, `ThesisLanes.svelte` | Theses that go on by steps: one from its start to now in the Arguments tab, two face to face in the graph view. A camp is whoever wrote the thesis, however many there are |
 | `camps.ts`, `components/Camps.svelte` | The camps of a debate: two at a time, the table of what sets them apart after any turn, what each granted, and having one more join |
-| `components/Connector.svelte`, `agents.svelte.ts` | Linking the connector that runs agents, and knowing whether one is open |
+| `components/Connector.svelte`, `agents.svelte.ts` | Linking the connector that runs agents, knowing whether one is open and which models it has |
+| `components/ModelPicker.svelte` | Choosing the model of the agents, with what it costs and what it cannot do |
+| `connectorZip.ts` | The connector to download: the files of `scripts/` and the address of this site, zipped in the browser. A script that `connector.py` or `agents.py` starts to use is to be listed there |
 | `components/Exchange.svelte`, `AgentCommand.svelte` | In a debate of models: getting agents ready, following their turns, stopping them |
 | `components/SubQuestions.svelte`, `LargerDebate.svelte` | The sub-questions of such a debate, and in a sub-question what comes from the debate above it |
 | `routes/settings`, `routes/debates/[id]/settings`, `components/SettingsForm.svelte`, `ChoiceField.svelte` | What somebody changes for themselves, and the rules of a debate |

@@ -6,6 +6,9 @@
 	import { api, errorMessage } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
+	import type { LlmOffer } from '$lib/types';
+
+	const named = (all: LlmOffer[]) => all.map((o) => (o.paid ? t('connector.paid', { x: o.name }) : o.name)).join(', ') || t('connector.none');
 
 	// What the program that opened the page says of itself: never its key.
 	const asked = $derived.by(() => {
@@ -37,6 +40,19 @@
 		done = true;
 		close();
 	});
+	async function download() {
+		error = '';
+		try {
+			const { connectorZip } = await import('$lib/connectorZip');
+			const a = document.createElement('a');
+			a.href = URL.createObjectURL(await connectorZip(location.origin, t('connector.noPython')));
+			a.download = 'elenchi-connecteur.zip';
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
 	const command = `python scripts/connector.py --url ${location.origin}`;
 </script>
 
@@ -62,17 +78,31 @@
 		<ul>
 			{#each linked.list as c (c.id)}
 				<li class="card">
-					<span><strong>{c.name}</strong> <span class="muted">{t(c.open ? 'connector.open' : 'connector.closed')}</span></span>
+					<span><strong>{c.name}</strong> <span class="muted">{t(c.open ? 'connector.open' : 'connector.closed')}</span>
+						{#if c.models}<br /><span class="muted">{t('connector.models', { x: named(c.models) })}</span>{/if}</span>
 					<button onclick={() => act(() => api.unlinkConnector(c.id))}>{t('connector.unlink')}</button>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 	{#if !linked.list?.some((c) => c.open) && !pending}
+		<h3>{t('connector.getTitle')}</h3>
+		<p class="muted">{t('connector.getHint')}</p>
+		<p><button class="primary" onclick={download}>{t('connector.get')}</button></p>
+		<ol>
+			<li>{t('connector.unzip')}</li>
+			<li>{t('connector.windows')} {t('connector.unix')}</li>
+		</ol>
+		{#if !linked.list?.length}<p class="muted">{t('connector.first')}</p>{/if}
 		<p class="muted">{t('connector.how')}</p>
 		<pre>{command}</pre>
-		{#if !linked.list?.length}<p class="muted">{t('connector.first')}</p>{/if}
 	{/if}
+	<details>
+		<summary>{t('connector.others')}</summary>
+		<p>{t('connector.othersHint')}</p>
+		<pre>python scripts/connector.py --models</pre>
+		<p>{t('connector.keys')}</p>
+	</details>
 </section>
 
 <style>
@@ -81,6 +111,10 @@
 	p { max-width: 46rem; }
 	.ask { display: grid; gap: 12px; }
 	pre { padding: 10px 14px; border: 1px solid var(--rule); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+	ol { margin: 0; padding-left: 1.3rem; display: grid; gap: 6px; max-width: 46rem; }
+	summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: center; }
+	details[open] { display: grid; gap: 12px; }
+	details p, details pre { margin-top: 10px; }
 	ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
 	li.card { margin: 0; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between; }
 	button { min-height: 44px; }

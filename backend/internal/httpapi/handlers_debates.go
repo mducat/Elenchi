@@ -278,9 +278,14 @@ func (s *Server) GetContribution(ctx context.Context, req api.GetContributionReq
 	if err != nil {
 		return nil, err
 	}
+	sides, err := s.shownSides(ctx, c.DebateID, []uuid.UUID{c.AuthorID})
+	if err != nil {
+		return nil, err
+	}
 	c.Text = s.maskContribution(ctx, c)
 	out := toContribution(c, author.Handle)
 	out.ReplyTo = replies[c.ID]
+	sides.on(&out, c.CreatedAt)
 	return api.GetContribution200JSONResponse(out), nil
 }
 
@@ -371,9 +376,13 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 		mode = *req.Params.Mode
 	}
 	feed := api.Feed{Mode: string(mode), Items: make([]api.FeedItem, 0, len(rows))}
-	cids := make([]uuid.UUID, len(rows))
+	cids, authors := make([]uuid.UUID, len(rows)), make([]uuid.UUID, len(rows))
 	for i, r := range rows {
-		cids[i] = r.ID
+		cids[i], authors[i] = r.ID, r.AuthorID
+	}
+	sides, err := s.shownSides(ctx, req.DebateId, authors)
+	if err != nil {
+		return nil, err
 	}
 	hiddenPosts := s.hiddenSet(ctx, s.Store.Q, "contribution", cids)
 	for _, r := range rows {
@@ -383,6 +392,7 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 			CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, WithdrawnAt: r.WithdrawnAt, RedactedAt: r.RedactedAt}
 		item := api.FeedItem{Contribution: toContribution(c, r.AuthorHandle), Signals: []string{}}
 		item.Contribution.ReplyTo = replies[r.ID]
+		sides.on(&item.Contribution, r.CreatedAt)
 		if r.WithdrawnAt.Valid { // with what it brought
 			feed.Items = append(feed.Items, item)
 			continue

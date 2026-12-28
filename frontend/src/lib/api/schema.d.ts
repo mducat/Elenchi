@@ -3603,6 +3603,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/side": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The side that the caller shows on their posts in a debate, if any */
+        get: operations["getMySide"];
+        /** @description Shows a side next to the name of the caller on all their posts in the debate, to whoever can read it. Only this sets it, never what they accept or answer for themselves. It changes nothing in what the debate computes. A post written under another side goes on saying which. */
+        put: operations["setMySide"];
+        post?: never;
+        /** @description Takes it off every post and erases the former ones, even in a concluded debate */
+        delete: operations["deleteMySide"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/shown-sets": {
         parameters: {
             query?: never;
@@ -3985,6 +4004,42 @@ export interface components {
             /** @description Erased with the account of its author */
             redacted: boolean;
             reply_to?: components["schemas"]["RepliedTo"];
+            /** @description The side that its author chose to show in the debate */
+            author_side?: components["schemas"]["ShownSide"];
+            /** @description The side that they showed when they wrote it, if it was another */
+            author_side_then?: components["schemas"]["ShownSide"];
+        };
+        /** @enum {string} */
+        Stance: "FOR" | "AGAINST" | "UNDECIDED";
+        ShownSide: {
+            stance: components["schemas"]["Stance"];
+            /** @description For or against which answer of the debate, in the words that they chose */
+            answer?: components["schemas"]["ClaimRef"];
+            /** Format: date-time */
+            since: string;
+        };
+        SideChoice: {
+            stance: components["schemas"]["Stance"];
+            /**
+             * Format: uuid
+             * @description An answer of the debate, unless undecided
+             */
+            statement_id?: string;
+        };
+        MySide: {
+            side?: components["schemas"]["ShownSide"];
+            /** @description What the answer says now, if it was worded again since */
+            reworded?: string;
+            /** @description They chose one, whose answer is no longer in the debate: nobody sees it */
+            gone?: boolean;
+        };
+        ShownSideExport: {
+            /** Format: uuid */
+            debate_id: string;
+            stance: components["schemas"]["Stance"];
+            answer?: string;
+            /** Format: date-time */
+            since: string;
         };
         /** @description What a post answers */
         RepliedTo: {
@@ -7937,6 +7992,8 @@ export interface components {
         UserExport: {
             /** @description The groups of claims they named */
             claim_sets: components["schemas"]["ClaimSet"][];
+            /** @description The sides that they show in debates, and those they showed before */
+            shown_sides: components["schemas"]["ShownSideExport"][];
             /** @description What they answered to find where they stand in debates, which nobody else can read */
             own_views: components["schemas"]["OwnViewExport"][];
             /** @description The claims and the arguments they accept, which nobody else can read */
@@ -14159,6 +14216,77 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description What the caller answered is erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMySide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their side */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySide"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setMySide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SideChoice"];
+            };
+        };
+        responses: {
+            /** @description Their side */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MySide"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteMySide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller shows no side */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -98,7 +98,15 @@ export interface Contribution {
 	extraction_consent: boolean; extraction_job_id?: UUID; created_at: string; redacted: boolean; reply_to?: RepliedTo;
 	/** By its author; what it said before is in its versions. */
 	edited_at?: string; withdrawn_at?: string;
+	/** What its author chose to show, and what they showed when they wrote it if it was another. */
+	author_side?: ShownSide; author_side_then?: ShownSide;
 }
+export type Stance = 'FOR' | 'AGAINST' | 'UNDECIDED';
+/** `answer`: in the words that they chose. */
+export interface ShownSide { stance: Stance; answer?: ClaimRef; since: string }
+export interface SideChoice { stance: Stance; statement_id?: UUID }
+/** `reworded`: what the answer says now. `gone`: it is no longer in the debate, and nobody sees the side. */
+export interface MySide { side?: ShownSide; reworded?: string; gone?: boolean }
 /** What a post said, and since when. */
 export interface ContributionVersion { text: string; language: string; since: string }
 export interface ClaimRef { id: UUID; text: string }

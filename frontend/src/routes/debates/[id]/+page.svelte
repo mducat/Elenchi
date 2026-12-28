@@ -380,7 +380,7 @@
 			{#if feed}
 				{#key id}
 					<Discussion debateId={id} {feed} answers={answers?.answers.map((a) => ({ id: a.statement_id, text: a.text })) ?? []}
-						bind:writing={composing} onchange={refresh} onolder={older} />
+						group={debate.visibility === 'PRIVATE' ? (debate.group_name ?? t('groups.group')) : undefined} bind:writing={composing} onchange={refresh} onolder={older} />
 				{/key}
 			{/if}
 

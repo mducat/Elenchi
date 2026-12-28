@@ -5265,6 +5265,19 @@ components:
           description: The steps of the theses, oldest first
           items: {$ref: '#/components/schemas/LLMStep'}
         gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
+        falls:
+          type: array
+          description: The possible answers that do not hold as things stand, none when it is left out
+          items: {$ref: '#/components/schemas/LLMFall'}
+    LLMFall:
+      type: object
+      required: [answer, by]
+      properties:
+        answer: {type: string, format: uuid}
+        by:
+          type: array
+          items: {type: string, format: uuid}
+          description: 'The claims whose objections bring it down and that nothing holds off: those made to it or, without any, to the reasons that it no longer has'
     ThesisThread:
       type: object
       required: [id, text, first, person, about, steps, objections, created_at]

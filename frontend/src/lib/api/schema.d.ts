@@ -4367,6 +4367,14 @@ export interface components {
             /** @description The steps of the theses, oldest first */
             steps: components["schemas"]["LLMStep"][];
             gaps: components["schemas"]["LLMGap"][];
+            /** @description The possible answers that do not hold as things stand, none when it is left out */
+            falls?: components["schemas"]["LLMFall"][];
+        };
+        LLMFall: {
+            /** Format: uuid */
+            answer: string;
+            /** @description The claims whose objections bring it down and that nothing holds off: those made to it or, without any, to the reasons that it no longer has */
+            by: string[];
         };
         /** @description A claim of a debate that goes on by steps, followed from what it first said to what it says now */
         ThesisThread: {

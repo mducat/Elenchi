@@ -341,3 +341,66 @@ func TestPointsBetweenCamps(t *testing.T) {
 		t.Errorf("in order: %+v", said)
 	}
 }
+
+func TestPointsWaitForTheReader(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	h := devServer(t)
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Médecins", "question": "Comment avoir assez de médecins ?", "kind": "DELIBERATION", "language": "fr", "participants": "MODELS"}), 201, &d)
+	var made struct {
+		Exchange campsView
+		Secret   string
+	}
+	debate := "/api/v1/debates/" + d.ID
+	call(t, h, ana, "POST", debate+"/exchanges", `{"model":"Model X","max_turns":16,"camps":true}`, 201, &made)
+	x := made.Exchange
+	end := func(rest map[string]any) {
+		t.Helper()
+		rest["number"] = len(x.Turns) + 1
+		into := &campsView{}
+		if got := asModel(t, h, made.Secret, "POST", "/api/v1/llm/exchange/turns", js(rest), 200, into); got != "" {
+			t.Fatalf("ending with %v: %s", rest, got)
+		}
+		x = *into
+	}
+	end(map[string]any{"issues": []string{"Obliger fait venir des médecins", "La liberté passe avant l’égalité", "Former suffit", "Payer plus suffit", "Un infirmier peut suivre des malades"},
+		"camps": []any{map[string]any{"name": "Régulateurs", "text": "Limiter les cabinets en ville"}, map[string]any{"name": "Attractivité", "text": "Payer mieux à la campagne"}}})
+	for n, camp := range x.Camps {
+		if got := asModel(t, h, made.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "REASON", "target": camp.Answer.ID, "text": "Une raison de " + camp.Name}), 201, nil); got != "" {
+			t.Fatal(got)
+		}
+		var stances []any
+		for _, i := range x.Issues {
+			stances = append(stances, map[string]any{"issue": i.ID, "holds": n == 0, "reason": "Selon " + camp.Name})
+		}
+		end(map[string]any{"stances": stances})
+	}
+
+	// Three wait at once. Each view taken brings another point, until none is left.
+	seen := map[string]bool{}
+	for taken := 0; ; taken++ {
+		v := pointsAs(t, h, ben, debate)
+		waiting := []string{}
+		for _, p := range v.Points {
+			if p.Choice == "" {
+				waiting = append(waiting, p.ID)
+			}
+		}
+		if len(waiting)+v.More != 5-taken || len(waiting) > 3 {
+			t.Fatalf("after %d views: %d wait, %d more", taken, len(waiting), v.More)
+		}
+		if len(waiting) == 0 {
+			break
+		}
+		if seen[waiting[0]] {
+			t.Fatalf("the same point again: %s", waiting[0])
+		}
+		seen[waiting[0]] = true
+		view := []string{"CAMP-1", "UNSURE"}[taken%2]
+		call(t, h, ben, "PUT", debate+"/points/"+waiting[0]+"/choice", js(map[string]string{"view": view}), 204, nil)
+	}
+	if v := pointsAs(t, h, ana, debate); v.More != 2 {
+		t.Errorf("what somebody chose changed what another sees: %+v", v)
+	}
+}

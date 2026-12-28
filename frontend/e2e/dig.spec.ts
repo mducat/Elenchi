@@ -102,7 +102,7 @@ test('a debate between camps goes into the few points that can move one of them'
 	await page.goto(`/debates/${d.id}`);
 	const views = page.getByRole('group', { name: 'Les avis sur ce point' }).getByRole('button');
 	await expect(page.getByRole('heading', { name: 'Qui paie les trams, la ville ou les voyageurs' })).toBeVisible();
-	await page.getByText('2 points qui ne sont plus disputés').click(); // both camps say yes to the fact, though nobody has proved it
+	await page.getByText('2 phrases sur lesquelles les camps se rejoignent').click(); // both camps say yes to the fact, though nobody has proved it
 	await page.getByRole('button', { name: 'Un tram gratuit remplace-t-il la voiture ?' }).click();
 	await expect(page.getByText('Tous les camps sont d’accord avec cette phrase. Cela ne prouve pas qu’elle est vraie.')).toBeVisible();
 	await page.getByRole('button', { name: 'Qui paie les trams, la ville ou les voyageurs' }).click();
@@ -111,6 +111,12 @@ test('a debate between camps goes into the few points that can move one of them'
 	await expect(page.getByText('La phrase sur laquelle les camps se prononcent :')).toBeVisible(); // a yes to the question can be a no to it
 	await views.last().click();
 	await expect(views.last()).toHaveAttribute('aria-pressed', 'true');
+
+	await page.getByRole('button', { name: 'Terminer' }).click();
+	await expect(page.getByRole('heading', { name: 'Vous avez donné votre avis sur tous les points' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Et moi, où j’en suis ?' })).toBeVisible();
+	await page.reload();
+	await expect(page.getByRole('heading', { name: 'Vous avez donné votre avis sur tous les points' })).toBeVisible();
 	await expect(page.getByRole('link', { name: /ouvrez-le aux utilisateurs/ })).toBeVisible();
 	await expect(page.getByLabel('Votre message')).toHaveCount(0);
 });

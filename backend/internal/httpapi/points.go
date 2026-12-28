@@ -24,7 +24,7 @@ import (
 // any other. Nothing here is computed from what readers choose.
 
 const (
-	openPoints  = 3 // shown at once
+	openPoints  = 3 // without a view of the reader, shown at once
 	saidPerView = 3
 	mostInOrder = 1000
 
@@ -484,8 +484,12 @@ func (s *Server) GetPoints(ctx context.Context, req api.GetPointsRequestObject) 
 		return nil, err
 	}
 	out := api.DebatePoints{Points: []api.Point{}}
-	for n, v := range p.open {
-		if n < openPoints || v.Choice != nil || slices.ContainsFunc(v.Posts, func(x api.PointPost) bool { return x.Mine }) {
+	waiting := 0 // for a view of the reader: each one taken makes room for another point
+	for _, v := range p.open {
+		if v.Choice == nil {
+			waiting++
+		}
+		if v.Choice != nil || waiting <= openPoints || slices.ContainsFunc(v.Posts, func(x api.PointPost) bool { return x.Mine }) {
 			out.Points = append(out.Points, v)
 		} else {
 			out.More++

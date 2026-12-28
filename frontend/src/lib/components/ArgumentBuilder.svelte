@@ -2,6 +2,7 @@
 	import { api, errorMessage } from '$lib/api';
 	import type { ConflictKind, CriticalQuestion, Graph, Scheme, StatementKind, Value } from '$lib/types';
 	import { i18n, t, kindLabel, statusLabel } from '$lib/i18n.svelte';
+	import { writingIn } from '$lib/writing.svelte';
 
 	let { debateId, graph, questions, onchange }: { debateId: string; graph: Graph; questions: CriticalQuestion[]; onchange: () => void } = $props();
 
@@ -50,7 +51,7 @@
 	const addStatement = (e: SubmitEvent) => {
 		e.preventDefault();
 		run(async () => {
-			await api.createStatement(debateId, { text: sText, kind: sKind, language: i18n.locale });
+			await api.createStatement(debateId, { text: sText, kind: sKind, language: writingIn() });
 			sText = '';
 		}, t('build.added'));
 	};
@@ -64,7 +65,7 @@
 	const addAttack = (e: SubmitEvent) => {
 		e.preventDefault();
 		run(async () => {
-			const src = await api.createStatement(debateId, { text: aSourceText, kind: aSourceKind, language: i18n.locale });
+			const src = await api.createStatement(debateId, { text: aSourceText, kind: aSourceKind, language: writingIn() });
 			await api.createConflict({
 				debate_id: debateId, kind: aKind, source_statement_id: src.id,
 				target_inference_id: aKind === 'UNDERCUT' ? aTarget : undefined,

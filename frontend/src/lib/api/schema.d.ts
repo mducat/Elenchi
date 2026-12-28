@@ -1152,6 +1152,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/documents": {
         parameters: {
             query?: never;
@@ -1340,8 +1356,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * @description Says what a debate is about, in place of what was said before. For those that its settings
-         *     name; a concluded debate can still be filed.
+         * @description Says what a debate is about, in place of what was said before, and in which language it is. For
+         *     those that its settings name; a concluded debate can still be filed. What is already written
+         *     keeps the language it was given.
          */
         put: operations["setDebateThemes"];
         post?: never;
@@ -3714,6 +3731,16 @@ export interface components {
         /** @enum {string} */
         Theme: "CITIES" | "CULTURE" | "ECONOMY" | "EDUCATION" | "ENVIRONMENT" | "ETHICS" | "HEALTH" | "JUSTICE" | "POLITICS" | "SCIENCE" | "SOCIETY" | "TECHNOLOGY" | "WORLD";
         Themes: components["schemas"]["Theme"][];
+        /**
+         * @description What a debate can be opened in: the languages of the site
+         * @enum {string}
+         */
+        DebateLanguage: "en" | "fr";
+        LanguageCount: {
+            /** @description Like `fr`, without a region */
+            language: string;
+            debates: number;
+        };
         ThemeCount: {
             theme: components["schemas"]["Theme"];
             debates: number;
@@ -3929,7 +3956,7 @@ export interface components {
             question: string;
             kind: components["schemas"]["QuestionKind"];
             /** @default en */
-            language: string;
+            language: components["schemas"]["DebateLanguage"];
             /** @description The possible answers to the question, in order */
             answers?: string[];
             themes?: components["schemas"]["Themes"];
@@ -8089,6 +8116,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Only the debates in this language, like `fr` */
+        InLanguage: string;
         DocumentId: string;
         IdeaId: string;
         SetId: string;
@@ -9915,6 +9944,8 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Only the debates that have this theme */
                 theme?: components["schemas"]["Theme"];
+                /** @description Only the debates in this language, like `fr` */
+                language?: components["parameters"]["InLanguage"];
             };
             header?: never;
             path?: never;
@@ -10190,7 +10221,10 @@ export interface operations {
     };
     listThemes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the debates in this language, like `fr` */
+                language?: components["parameters"]["InLanguage"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10204,6 +10238,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThemeCount"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The languages of the debates the caller may read, and how many are in each, most first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageCount"][];
                 };
             };
             default: components["responses"]["Error"];
@@ -10515,6 +10570,8 @@ export interface operations {
             content: {
                 "application/json": {
                     themes: components["schemas"]["Themes"];
+                    /** @description Unchanged if left out */
+                    language?: components["schemas"]["DebateLanguage"];
                 };
             };
         };
@@ -13783,6 +13840,8 @@ export interface operations {
                 order?: "value" | "recent";
                 kind?: components["schemas"]["DiscoveryKind"];
                 limit?: number;
+                /** @description Only the debates in this language, like `fr` */
+                language?: components["parameters"]["InLanguage"];
             };
             header?: never;
             path?: never;

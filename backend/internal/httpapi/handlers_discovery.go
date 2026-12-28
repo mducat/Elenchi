@@ -17,6 +17,7 @@ import (
 	"elenchi/internal/db"
 	"elenchi/internal/domain"
 	"elenchi/internal/i18n"
+	"elenchi/internal/pg"
 	"elenchi/internal/store"
 )
 
@@ -157,7 +158,7 @@ func (s *Server) GetDiscoveryFeed(ctx context.Context, req apigen.GetDiscoveryFe
 	want := func(k apigen.DiscoveryKind) bool { return req.Params.Kind == nil || *req.Params.Kind == k }
 	viewer := viewerID(ctx)
 	since := pgtype.Timestamptz{Time: time.Now().Add(-feedWindow), Valid: true}
-	n := int32(limit)
+	n, in := int32(limit), pg.TextPtr(req.Params.Language)
 	lang := i18n.FromContext(ctx)
 	str := func(x string) *string {
 		if x == "" {
@@ -168,7 +169,7 @@ func (s *Server) GetDiscoveryFeed(ctx context.Context, req apigen.GetDiscoveryFe
 	items := []apigen.DiscoveryItem{}
 
 	if want(apigen.DiscoveryKindINDEPENDENTSOURCE) {
-		rows, err := s.Store.Q.FeedSources(ctx, db.FeedSourcesParams{Viewer: viewer, Since: since, MaxResults: n})
+		rows, err := s.Store.Q.FeedSources(ctx, db.FeedSourcesParams{Viewer: viewer, Since: since, MaxResults: n, Language: in})
 		if err != nil {
 			return nil, err
 		}
@@ -189,7 +190,7 @@ func (s *Server) GetDiscoveryFeed(ctx context.Context, req apigen.GetDiscoveryFe
 		}
 	}
 	if want(apigen.DiscoveryKindQUESTIONANSWERED) {
-		rows, err := s.Store.Q.FeedAnswers(ctx, db.FeedAnswersParams{Viewer: viewer, Since: since, MaxResults: n})
+		rows, err := s.Store.Q.FeedAnswers(ctx, db.FeedAnswersParams{Viewer: viewer, Since: since, MaxResults: n, Language: in})
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +209,7 @@ func (s *Server) GetDiscoveryFeed(ctx context.Context, req apigen.GetDiscoveryFe
 		}
 	}
 	if want(apigen.DiscoveryKindCENTRALOBJECTION) {
-		rows, err := s.Store.Q.FeedObjections(ctx, db.FeedObjectionsParams{Viewer: viewer, Since: since, MaxResults: n})
+		rows, err := s.Store.Q.FeedObjections(ctx, db.FeedObjectionsParams{Viewer: viewer, Since: since, MaxResults: n, Language: in})
 		if err != nil {
 			return nil, err
 		}
@@ -226,7 +227,7 @@ func (s *Server) GetDiscoveryFeed(ctx context.Context, req apigen.GetDiscoveryFe
 		}
 	}
 	if want(apigen.DiscoveryKindCLARIFICATION) {
-		rows, err := s.Store.Q.FeedClarifications(ctx, db.FeedClarificationsParams{Viewer: viewer, Since: since, MaxResults: n})
+		rows, err := s.Store.Q.FeedClarifications(ctx, db.FeedClarificationsParams{Viewer: viewer, Since: since, MaxResults: n, Language: in})
 		if err != nil {
 			return nil, err
 		}

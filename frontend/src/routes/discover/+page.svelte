@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { t, tOr, ago } from '$lib/i18n.svelte';
+	import LanguageFilter from '$lib/components/LanguageFilter.svelte';
+	import { listedLanguage } from '$lib/languages';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import type { DiscoveryItem, DiscoveryKind } from '$lib/types';
 
@@ -13,14 +15,15 @@
 	let kind = $state<DiscoveryKind | ''>(qKind && KINDS.includes(qKind) ? qKind : '');
 	let order = $state<'value' | 'recent'>(page.url.searchParams.get('order') === 'recent' ? 'recent' : 'value');
 	let items = $state<DiscoveryItem[] | null>(null);
+	let elsewhere = $state(false);
 	let error = $state('');
 
 	$effect(() => {
-		const k = kind, o = order;
+		const k = kind, o = order, l = listedLanguage(page.url);
 		let live = true;
 		items = null;
 		error = '';
-		api.discover(o, k || undefined, 60).then((r) => live && (items = r)).catch((e) => live && (error = errorMessage(e)));
+		api.discover(o, k || undefined, 60, l).then((r) => live && (items = r)).catch((e) => live && (error = errorMessage(e)));
 		const url = new URL(location.href);
 		k ? url.searchParams.set('kind', k) : url.searchParams.delete('kind');
 		o === 'recent' ? url.searchParams.set('order', o) : url.searchParams.delete('order');
@@ -41,6 +44,7 @@
 			</button>
 		{/each}
 	</div>
+	<LanguageFilter bind:elsewhere />
 	<label class="small order">
 		{t('discover.order')}
 		<select bind:value={order} style="width:auto">
@@ -55,7 +59,7 @@
 {#if items === null && !error}
 	<Skeleton variant="cards" count={4} />
 {:else if items && !items.length}
-	<p class="muted empty">{t('discover.empty')}</p>
+	<p class="muted empty">{t('discover.empty')}{#if elsewhere}{' '}<a href="/discover?lang=all">{t('lang.seeAll')}</a>{/if}</p>
 {:else if items}
 	<ul class="feed">
 		{#each items as it (it.id)}

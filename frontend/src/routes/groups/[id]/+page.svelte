@@ -5,6 +5,8 @@
 	import { session } from '$lib/session.svelte';
 	import { ago, day, i18n, t, tOr } from '$lib/i18n.svelte';
 	import type { GroupDetail, GroupRole, Participants } from '$lib/types';
+	import { base, languageName } from '$lib/languages';
+	import LanguageField from '$lib/components/LanguageField.svelte';
 	import AnswerFields from '$lib/components/AnswerFields.svelte';
 	import ParticipantsField from '$lib/components/ParticipantsField.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -18,6 +20,7 @@
 	let title = $state('');
 	let question = $state('');
 	let answers = $state<string[]>([]);
+	let written = $state<string>(i18n.locale);
 	let kind = $state<'INQUIRY' | 'DELIBERATION'>('DELIBERATION');
 	let visibility = $state<'PUBLIC' | 'PRIVATE'>('PRIVATE');
 	let participants = $state<Participants>('BOTH');
@@ -84,7 +87,7 @@
 		e.preventDefault();
 		error = '';
 		try {
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), group_id: id, visibility, participants });
+			const d = await api.createDebate({ title, question, kind, language: written, answers: answers.filter((a) => a.trim()), group_id: id, visibility, participants });
 			goto(`/debates/${d.id}`);
 		} catch (err) {
 			error = errorMessage(err);
@@ -112,11 +115,11 @@
 				<h2 id="deb-h" class="label">{t('groups.debatesTitle')}</h2>
 				{#each detail.debates as d (d.id)}
 					<article class="card deb">
-						<h3><a href={`/debates/${d.id}`}>{d.title}</a></h3>
-						<p class="small">{d.question}</p>
+						<h3 lang={d.language}><a href={`/debates/${d.id}`}>{d.title}</a></h3>
+						<p class="small" lang={d.language}>{d.question}</p>
 						<p class="small muted">
 							<span class="vis" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? t('groups.private') : t('groups.public')}</span>
-							· {ago(d.created_at)}
+							· {ago(d.created_at)}{#if base(d.language) !== i18n.locale}{' · '}<span lang={d.language}>{languageName(d.language)}</span>{/if}
 							{#if d.concluded_at}· <a href={`/debates/${d.id}/synthesis`}>{t('conclude.since', { date: day(d.concluded_at) })}</a>{/if}
 						</p>
 					</article>
@@ -128,6 +131,7 @@
 				<h2>{t('groups.newDebate')}</h2>
 				<div><label for="dt">{t('common.title')}</label><input id="dt" bind:value={title} required minlength="3" maxlength="200" /></div>
 				<div><label for="dq">{t('home.question')}</label><textarea id="dq" bind:value={question} required minlength="3" maxlength="1000" rows="2"></textarea></div>
+				<LanguageField bind:value={written} {question} />
 				<fieldset>
 					<legend>{t('answers.title')}</legend>
 					<p class="small muted">{t('answers.hint')}</p>

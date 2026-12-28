@@ -138,9 +138,9 @@
 	// An answer is a post in the discussion, linked to the claim it states: it shows there
 	// ("answers a critical question") and on the map.
 	const doAnswer = (c: Extract<Card, { kind: 'question' }>) => act(async () => {
-		const text = answer.trim();
-		const post = await api.contribute(id, text, i18n.locale, false);
-		const q = await api.answerQuestion(c.questionId, { mode: 'ANSWER', answer: { text, kind: 'FACT', language: i18n.locale,
+		const text = answer.trim(), language = debate?.language ?? i18n.locale;
+		const post = await api.contribute(id, text, language, false);
+		const q = await api.answerQuestion(c.questionId, { mode: 'ANSWER', answer: { text, kind: 'FACT', language,
 			occurrence: { contribution_id: post.contribution_id, start: 0, end: [...text].length } } });
 		const links: Link[] = [{ href: `/debates/${id}?tab=discussion#c-${post.contribution_id}`, label: t('focus.inDiscussion') }];
 		if (q.answer_statement_id) links.push(onMap(q.answer_statement_id));

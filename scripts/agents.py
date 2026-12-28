@@ -146,8 +146,10 @@ how polite you are, and take none of the three by habit: readers look there for 
 What you write with "advance" aims at the objection that you answer: "contradiction" when what it says is wrong, "doubt" when it is not shown,
 "limit" when it is right in part. It then stays beside your thesis, as a limit.
 """
-FALLS = """Your answer does not hold as things stand, because of {by}: readers see that it falls. Only a reply to the very text of the objection counts, not
-what you say elsewhere, nor what another side grants. Answer it first, where it is weakest. If it is right, grant it rather than pass over it in silence."""
+FALLS = """Your answer does not hold as things stand, because of {by}: readers see that it falls."""
+FALLS_NOW = """ Only a reply to the very text of the objection counts, not what you say elsewhere, nor what another side
+grants. Answer it first, where it is weakest. If it is right, grant it rather than pass over it in silence."""
+FALLS_LAST = """ Say nothing that supposes that it holds. If the objection is right, grant it."""
 RECOGNISE = """If an objection to something of yours is right but only limits it, and is marked neither "a limit" nor "its type was decided", you can say so in
 "limits", {most} at most: its id, and in "limit" the limit that you recognise, in one full sentence of at most 200 characters that a reader understands
 alone. The moderator decides, and until then the objection counts as its author says. Never to dodge an objection that, if right, would leave
@@ -1273,7 +1275,7 @@ class Reading:
             if self.answers_to_me:
                 out += ["", "Answered since your last turn:"] + [f"- {self.line(t)} (it answered your {self.ids[c]}: {self.claims[c]['text']})" for t, c in self.answers_to_me.items()]
             if self.falls.get(self.answer) and self.defends(self.answer) == self.me:
-                out += ["", FALLS.format(by=", ".join(self.ids[c] + (" (you granted it)" if self.me in self.granted.get(c, {}) else "") for c in self.falls[self.answer]))]
+                out += ["", (FALLS + (FALLS_LAST if self.last_word else FALLS_NOW)).format(by=", ".join(self.ids[c] + (" (you granted it)" if self.me in self.granted.get(c, {}) else "") for c in self.falls[self.answer]))]
             out += (["", "Asked of you, and not done yet:" if self.reminded else "Asked of you:"] + [self.request(s) for s in self.asked]) if self.asked else []
             out += listed("Waiting for you:", waiting) + listed("You can go further:", further)
             out += (["", "Open questions:"] + questions) if questions else []

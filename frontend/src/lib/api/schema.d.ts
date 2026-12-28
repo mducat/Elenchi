@@ -1172,6 +1172,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/documents": {
         parameters: {
             query?: never;
@@ -1360,8 +1376,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * @description Says what a debate is about, in place of what was said before. For those that its settings
-         *     name; a concluded debate can still be filed.
+         * @description Says what a debate is about, in place of what was said before, and in which language it is. For
+         *     those that its settings name; a concluded debate can still be filed. What is already written
+         *     keeps the language it was given.
          */
         put: operations["setDebateThemes"];
         post?: never;
@@ -3734,6 +3751,16 @@ export interface components {
         /** @enum {string} */
         Theme: "CITIES" | "CULTURE" | "ECONOMY" | "EDUCATION" | "ENVIRONMENT" | "ETHICS" | "HEALTH" | "JUSTICE" | "POLITICS" | "SCIENCE" | "SOCIETY" | "TECHNOLOGY" | "WORLD";
         Themes: components["schemas"]["Theme"][];
+        /**
+         * @description What a debate can be opened in: the languages of the site
+         * @enum {string}
+         */
+        DebateLanguage: "en" | "fr";
+        LanguageCount: {
+            /** @description Like `fr`, without a region */
+            language: string;
+            debates: number;
+        };
         ThemeCount: {
             theme: components["schemas"]["Theme"];
             debates: number;
@@ -3949,7 +3976,7 @@ export interface components {
             question: string;
             kind: components["schemas"]["QuestionKind"];
             /** @default en */
-            language: string;
+            language: components["schemas"]["DebateLanguage"];
             /** @description The possible answers to the question, in order */
             answers?: string[];
             themes?: components["schemas"]["Themes"];
@@ -4340,6 +4367,14 @@ export interface components {
             /** @description The steps of the theses, oldest first */
             steps: components["schemas"]["LLMStep"][];
             gaps: components["schemas"]["LLMGap"][];
+            /** @description The possible answers that do not hold as things stand, none when it is left out */
+            falls?: components["schemas"]["LLMFall"][];
+        };
+        LLMFall: {
+            /** Format: uuid */
+            answer: string;
+            /** @description The claims whose objections bring it down and that nothing holds off: those made to it or, without any, to the reasons that it no longer has */
+            by: string[];
         };
         /** @description A claim of a debate that goes on by steps, followed from what it first said to what it says now */
         ThesisThread: {
@@ -5073,10 +5108,10 @@ export interface components {
             ended_at?: string;
         };
         /**
-         * @description With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+         * @description With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
          * @enum {string}
          */
-        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "READING";
+        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "UPDATE" | "READING";
         /** @description What its agents do now about the calculation, before the next turn */
         CalculationStep: {
             step: components["schemas"]["CalculationStepKind"];
@@ -6205,6 +6240,20 @@ export interface components {
             answer: string;
             reading: string;
         };
+        /** @description What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest */
+        CalculationUpdate: {
+            changes?: components["schemas"]["CalculationChange"][];
+            keeps?: {
+                id: string;
+                why: string;
+            }[];
+        };
+        CalculationBehind: {
+            /** @description A value, a line or a stock that was corrected for everybody, where the version keeps its own */
+            id: string;
+            /** @description Why it does, if its author said so. Without it, the result does not compare with the others */
+            why?: string;
+        };
         CalculationVersion: {
             /** Format: uuid */
             id: string;
@@ -6217,6 +6266,7 @@ export interface components {
             changes: components["schemas"]["CalculationChange"][];
             /** @description As it was written, before any critique */
             first_changes: components["schemas"]["CalculationChange"][];
+            behind: components["schemas"]["CalculationBehind"][];
             /** @description None once they left */
             author?: string;
             /** @description The language model that wrote it, if one did */
@@ -6320,6 +6370,11 @@ export interface components {
                 version_id?: string;
                 /** Format: double */
                 result: number;
+                /**
+                 * Format: double
+                 * @description What the outcome is in the first year
+                 */
+                at_start: number;
                 /** @description What the outcome comes to at the low and at the high of each value, those that change it most first */
                 weights: {
                     id: string;
@@ -8199,6 +8254,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Only the debates in this language, like `fr` */
+        InLanguage: string;
         DocumentId: string;
         IdeaId: string;
         SetId: string;
@@ -8891,6 +8948,7 @@ export interface operations {
                      */
                     critique_id?: string;
                     reply?: components["schemas"]["CalculationReplyInput"];
+                    update?: components["schemas"]["CalculationUpdate"];
                     conclusion?: components["schemas"]["CalculationConclusion"];
                 };
             };
@@ -10062,6 +10120,8 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Only the debates that have this theme */
                 theme?: components["schemas"]["Theme"];
+                /** @description Only the debates in this language, like `fr` */
+                language?: components["parameters"]["InLanguage"];
             };
             header?: never;
             path?: never;
@@ -10337,7 +10397,10 @@ export interface operations {
     };
     listThemes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Only the debates in this language, like `fr` */
+                language?: components["parameters"]["InLanguage"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10351,6 +10414,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThemeCount"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The languages of the debates the caller may read, and how many are in each, most first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageCount"][];
                 };
             };
             default: components["responses"]["Error"];
@@ -10662,6 +10746,8 @@ export interface operations {
             content: {
                 "application/json": {
                     themes: components["schemas"]["Themes"];
+                    /** @description Unchanged if left out */
+                    language?: components["schemas"]["DebateLanguage"];
                 };
             };
         };
@@ -13930,6 +14016,8 @@ export interface operations {
                 order?: "value" | "recent";
                 kind?: components["schemas"]["DiscoveryKind"];
                 limit?: number;
+                /** @description Only the debates in this language, like `fr` */
+                language?: components["parameters"]["InLanguage"];
             };
             header?: never;
             path?: never;

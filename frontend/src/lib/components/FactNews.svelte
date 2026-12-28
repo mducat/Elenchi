@@ -2,7 +2,7 @@
 	// Beside a debate or its conclusion: the facts found online that changed since, and what somebody decided about them.
 	// The conclusion itself stays as it was written.
 	import { api } from '$lib/api';
-	import { day, i18n, t } from '$lib/i18n.svelte';
+	import { day, i18n, t, quoted } from '$lib/i18n.svelte';
 	import type { PageWatches } from '$lib/types';
 
 	let { debateId, version = 0 }: { debateId: string; version?: number } = $props();
@@ -21,7 +21,7 @@
 	<aside class="notice" aria-label={t('watch.title')}>
 		{#if changed}<p><strong>{t('watch.news', { n: changed })}</strong> <a href={`/debates/${debateId}/facts`}>{t('watch.see')}</a></p>{/if}
 		{#each fallen as f (f.id)}
-			<p>« {f.text} » {t('watch.ruled.false', { x: f.rulings[0].by ?? t('watch.somebody'), date: day(f.rulings[0].at) })} {f.rulings[0].note ?? ''} <a href={`/debates/${debateId}/facts`}>{t('watch.see')}</a></p>
+			<p>{quoted(f.text)} {t('watch.ruled.false', { x: f.rulings[0].by ?? t('watch.somebody'), date: day(f.rulings[0].at) })} {f.rulings[0].note ?? ''} <a href={`/debates/${debateId}/facts`}>{t('watch.see')}</a></p>
 		{/each}
 	</aside>
 {/if}

@@ -39,13 +39,54 @@ func (q *Queries) CountGroupOwners(ctx context.Context, groupID uuid.UUID) (int6
 	return count, err
 }
 
+const countVisibleLanguages = `-- name: CountVisibleLanguages :many
+SELECT split_part(lower(d.language), '-', 1)::text AS language, count(*) AS debates
+FROM debate d
+WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
+GROUP BY 1
+ORDER BY 2 DESC, 1
+`
+
+type CountVisibleLanguagesRow struct {
+	Language string `json:"language"`
+	Debates  int64  `json:"debates"`
+}
+
+// How many of these debates are in each language, "fr-BE" being French.
+func (q *Queries) CountVisibleLanguages(ctx context.Context, viewer uuid.NullUUID) ([]CountVisibleLanguagesRow, error) {
+	rows, err := q.db.Query(ctx, countVisibleLanguages, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CountVisibleLanguagesRow{}
+	for rows.Next() {
+		var i CountVisibleLanguagesRow
+		if err := rows.Scan(&i.Language, &i.Debates); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countVisibleThemes = `-- name: CountVisibleThemes :many
 SELECT t.theme::text AS theme, count(*) AS debates
 FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
 WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
    OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
+  AND ($2::text IS NULL OR split_part(lower(d.language), '-', 1) = $2)
 GROUP BY t.theme
 `
+
+type CountVisibleThemesParams struct {
+	Viewer   uuid.NullUUID `json:"viewer"`
+	Language pgtype.Text   `json:"language"`
+}
 
 type CountVisibleThemesRow struct {
 	Theme   string `json:"theme"`
@@ -53,8 +94,8 @@ type CountVisibleThemesRow struct {
 }
 
 // How many of these debates have each theme.
-func (q *Queries) CountVisibleThemes(ctx context.Context, viewer uuid.NullUUID) ([]CountVisibleThemesRow, error) {
-	rows, err := q.db.Query(ctx, countVisibleThemes, viewer)
+func (q *Queries) CountVisibleThemes(ctx context.Context, arg CountVisibleThemesParams) ([]CountVisibleThemesRow, error) {
+	rows, err := q.db.Query(ctx, countVisibleThemes, arg.Viewer, arg.Language)
 	if err != nil {
 		return nil, err
 	}
@@ -418,15 +459,17 @@ WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND ($3::timestamptz IS NULL OR d.created_at < $3)
   AND ($4::text IS NULL OR $4 = ANY (d.themes))
+  AND ($5::text IS NULL OR split_part(lower(d.language), '-', 1) = $5)
 ORDER BY d.created_at DESC
 LIMIT $1
 `
 
 type ListVisibleDebatesParams struct {
-	Limit  int32              `json:"limit"`
-	Viewer uuid.NullUUID      `json:"viewer"`
-	Before pgtype.Timestamptz `json:"before"`
-	Theme  pgtype.Text        `json:"theme"`
+	Limit    int32              `json:"limit"`
+	Viewer   uuid.NullUUID      `json:"viewer"`
+	Before   pgtype.Timestamptz `json:"before"`
+	Theme    pgtype.Text        `json:"theme"`
+	Language pgtype.Text        `json:"language"`
 }
 
 // Public debates, plus the private debates of groups the viewer belongs to. Sub-questions are read from their debate.
@@ -436,6 +479,7 @@ func (q *Queries) ListVisibleDebates(ctx context.Context, arg ListVisibleDebates
 		arg.Viewer,
 		arg.Before,
 		arg.Theme,
+		arg.Language,
 	)
 	if err != nil {
 		return nil, err

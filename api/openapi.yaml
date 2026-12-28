@@ -1461,6 +1461,7 @@ paths:
           in: query
           description: Only the debates that have this theme
           schema: {$ref: '#/components/schemas/Theme'}
+        - $ref: '#/components/parameters/InLanguage'
       responses:
         '200':
           description: Public debates, newest first
@@ -1641,6 +1642,7 @@ paths:
     get:
       operationId: listThemes
       tags: [debates]
+      parameters: [{$ref: '#/components/parameters/InLanguage'}]
       responses:
         '200':
           description: The themes of the debates the caller may read, and how many have each, most first
@@ -1649,6 +1651,20 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/ThemeCount'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /languages:
+    get:
+      operationId: listLanguages
+      tags: [debates]
+      responses:
+        '200':
+          description: The languages of the debates the caller may read, and how many are in each, most first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LanguageCount'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/documents:
@@ -1855,8 +1871,9 @@ paths:
       operationId: setDebateThemes
       tags: [debates]
       description: |
-        Says what a debate is about, in place of what was said before. For those that its settings
-        name; a concluded debate can still be filed.
+        Says what a debate is about, in place of what was said before, and in which language it is. For
+        those that its settings name; a concluded debate can still be filed. What is already written
+        keeps the language it was given.
       parameters: [{$ref: '#/components/parameters/DebateId'}]
       requestBody:
         required: true
@@ -1867,6 +1884,7 @@ paths:
               required: [themes]
               properties:
                 themes: {$ref: '#/components/schemas/Themes'}
+                language: {allOf: [{$ref: '#/components/schemas/DebateLanguage'}], description: Unchanged if left out}
       responses:
         '200':
           description: The debate
@@ -4180,6 +4198,7 @@ paths:
         - {name: order, in: query, schema: {type: string, enum: [value, recent], default: value}}
         - {name: kind, in: query, schema: {$ref: '#/components/schemas/DiscoveryKind'}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 40}}
+        - $ref: '#/components/parameters/InLanguage'
       responses:
         '200':
           description: Feed items
@@ -4529,6 +4548,11 @@ paths:
 
 components:
   parameters:
+    InLanguage:
+      name: language
+      in: query
+      description: Only the debates in this language, like `fr`
+      schema: {type: string, pattern: '^[a-z]{2,3}$'}
     DocumentId:
       name: documentId
       in: path
@@ -4642,6 +4666,16 @@ components:
       maxItems: 3
       uniqueItems: true
       items: {$ref: '#/components/schemas/Theme'}
+    DebateLanguage:
+      type: string
+      description: 'What a debate can be opened in: the languages of the site'
+      enum: [en, fr]
+    LanguageCount:
+      type: object
+      required: [language, debates]
+      properties:
+        language: {type: string, description: 'Like `fr`, without a region'}
+        debates: {type: integer}
     ThemeCount:
       type: object
       required: [theme, debates]
@@ -4842,7 +4876,7 @@ components:
         title: {type: string, minLength: 3, maxLength: 200}
         question: {type: string, minLength: 3, maxLength: 1000}
         kind: {$ref: '#/components/schemas/QuestionKind'}
-        language: {type: string, default: en}
+        language: {allOf: [{$ref: '#/components/schemas/DebateLanguage'}], default: en}
         answers:
           type: array
           maxItems: 12

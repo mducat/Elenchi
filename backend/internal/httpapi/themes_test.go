@@ -117,3 +117,81 @@ func TestThemesOfAPrivateDebate(t *testing.T) {
 	}
 	refused(t, h, refusedCase{ben, "PUT", "/api/v1/debates/" + d.ID + "/themes", `{"themes":["HEALTH"]}`, 404, "not_found"})
 }
+
+func languagesOf(t *testing.T, h http.Handler, user string) map[string]int {
+	t.Helper()
+	var v []struct {
+		Language string
+		Debates  int
+	}
+	call(t, h, user, "GET", "/api/v1/languages", "", 200, &v)
+	out := map[string]int{}
+	for _, c := range v {
+		out[c.Language] = c.Debates
+	}
+	return out
+}
+
+func TestDebatesByLanguage(t *testing.T) {
+	hs := handles("ana", "ben")
+	ana, ben := hs[0], hs[1]
+	h := devServer(t)
+	before := languagesOf(t, h, "")
+
+	var french, english struct{ ID, Language string }
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Port","question":"Faut-il nettoyer le port ?","kind":"DELIBERATION","language":"fr","themes":["CITIES"]}`, 201, &french)
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Harbour","question":"Should the harbour be cleaned?","kind":"DELIBERATION","themes":["CITIES"]}`, 201, &english)
+	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Hafen","question":"Soll der Hafen gereinigt werden?","kind":"DELIBERATION","language":"zz"}`, 400, nil)
+	if french.Language != "fr" || english.Language != "en" {
+		t.Fatalf("in %s and %s", french.Language, english.Language)
+	}
+	if now := languagesOf(t, h, ""); now["fr"] != before["fr"]+1 || now["en"] != before["en"]+1 {
+		t.Errorf("%v, was %v", now, before)
+	}
+	in := func(language string) (ids []string) {
+		var v struct{ Items []struct{ ID string } }
+		call(t, h, "", "GET", "/api/v1/debates?limit=200&theme=CITIES&language="+language, "", 200, &v)
+		for _, d := range v.Items {
+			ids = append(ids, d.ID)
+		}
+		return ids
+	}
+	if fr, en := in("fr"), in("en"); !slices.Contains(fr, french.ID) || slices.Contains(fr, english.ID) || !slices.Contains(en, english.ID) || slices.Contains(en, french.ID) {
+		t.Errorf("in French %v, in English %v", fr, en)
+	}
+	call(t, h, "", "GET", "/api/v1/debates?language=French", "", 400, nil)
+
+	// Opened in the wrong language, it is put right by who files it.
+	path := "/api/v1/debates/" + english.ID + "/themes"
+	refused(t, h, refusedCase{ben, "PUT", path, `{"themes":["CITIES"],"language":"fr"}`, 403, "cannot_choose_themes"})
+	call(t, h, ana, "PUT", path, `{"themes":["CITIES"],"language":"zz"}`, 400, nil)
+	call(t, h, ana, "PUT", path, `{"themes":["CITIES"],"language":"fr"}`, 200, &english)
+	if english.Language != "fr" || !slices.Contains(in("fr"), english.ID) || slices.Contains(in("en"), english.ID) {
+		t.Errorf("then in %s", english.Language)
+	}
+	call(t, h, ana, "PUT", path, `{"themes":["CITIES"]}`, 200, &english)
+	if english.Language != "fr" {
+		t.Errorf("left out, it changed to %s", english.Language)
+	}
+
+	// The themes, and what is new, by language too.
+	var themes []struct {
+		Theme   string
+		Debates int
+	}
+	call(t, h, "", "GET", "/api/v1/themes?language=fr", "", 200, &themes)
+	for _, c := range themes {
+		if c.Theme == "CITIES" && c.Debates != len(in("fr")) {
+			t.Errorf("%d under CITIES, listed %d", c.Debates, len(in("fr")))
+		}
+	}
+	call(t, h, ana, "POST", "/api/v1/debates/"+french.ID+"/statements", `{"text":"Un port est un abri pour les bateaux","kind":"DEF","language":"fr"}`, 201, nil)
+	news := func(language string) bool {
+		var items []struct{ Debate struct{ ID string } }
+		call(t, h, "", "GET", "/api/v1/discover?order=recent&limit=100&kind=CLARIFICATION&language="+language, "", 200, &items)
+		return slices.ContainsFunc(items, func(i struct{ Debate struct{ ID string } }) bool { return i.Debate.ID == french.ID })
+	}
+	if !news("fr") || news("en") {
+		t.Error("the news of a debate in French is for who reads French")
+	}
+}

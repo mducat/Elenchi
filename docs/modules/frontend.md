@@ -34,6 +34,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
 | `components/DebateSummary.svelte` | Overview tab: one card per possible answer, or per thesis when the debate lists none |
 | `components/SynthesisArticle.svelte` | The synthesis: each point first with what leaves it unsettled, then with the whole exchange |
 | `themes.ts`, `components/ThemePicker.svelte`, `DebateThemes.svelte` | What a debate is about, from a fixed list: choosing up to three themes, and what leads from one to the debates that have it |
+| `languages.ts`, `components/LanguageFilter.svelte`, `LanguageField.svelte` | The language of a debate: which ones are listed (`?lang=en`, `?lang=all`; without it, those in the language of the site), and choosing it, read from the question by its little words until somebody does. What people write in a debate is in its language (`writingIn` in `writing.svelte.ts`), whatever the one they read the site in |
 | `components/SynthesisFile.svelte`, `standalone.ts` | The synthesis as one HTML file, for people who do not have the application: the article drawn `still`, with the styles it uses, without scripts or handles |
 | `components/DoiLookup.svelte` | Under the address of a source: which publication its DOI is, its title filled in, whether it was retracted |
 | `components/Elsewhere.svelte`, `LinkedDebates.svelte`, `LinkElsewhere.svelte`, `SimilarDebates.svelte` | How debates lead to each other: from a claim, for a whole debate, linking by hand, and close questions when opening one |
@@ -86,6 +87,9 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   stays: key what shows it on that (`first` in `argumentTree.ts`), or an open form is lost.
 - A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both
   language files so that it reads as words.
+- To add a language: its catalog in `i18n/`, `LOCALES`, its little words in `languages.ts`, `DebateLanguage` in
+  `openapi.yaml`, then what the server writes (`internal/i18n`, `summary/phrases.go`, `domain/schemes_fr.go`) and the
+  headings of `scripts/agents.py`. The rules that read a text (`analysis/`) know French only.
 - When the API contract changes, update `types.ts` as well.
 
 ## Checks

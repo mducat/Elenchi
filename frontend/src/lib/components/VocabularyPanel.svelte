@@ -2,7 +2,7 @@
 	// The dictionary of meanings used to recognise the same claim in other words. The common
 	// one is shared by all debates; participants add words for this debate only.
 	import { api, errorMessage } from '$lib/api';
-	import { t } from '$lib/i18n.svelte';
+	import { t, quoted } from '$lib/i18n.svelte';
 	import type { VocabularyRelation, VocabularyTerm } from '$lib/types';
 	import { writer } from '$lib/writing.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -49,9 +49,9 @@
 	const common = $derived(terms.filter((x) => x.labels.some((l) => l.shared)).sort(byName));
 
 	function meaning(term: VocabularyTerm, text: string): string {
-		if (name(term) !== text) return `${t('voc.SAME_AS')} « ${name(term)} »`;
-		if (term.broader.length) return `${t('voc.BROADER')} « ${term.broader.map(nameOf).join(', ')} »`;
-		if (term.part_of.length) return `${t('voc.PART_OF')} « ${term.part_of.map(nameOf).join(', ')} »`;
+		if (name(term) !== text) return `${t('voc.SAME_AS')} ${quoted(name(term))}`;
+		if (term.broader.length) return `${t('voc.BROADER')} ${quoted(term.broader.map(nameOf).join(', '))}`;
+		if (term.part_of.length) return `${t('voc.PART_OF')} ${quoted(term.part_of.map(nameOf).join(', '))}`;
 		return t('voc.NEW');
 	}
 

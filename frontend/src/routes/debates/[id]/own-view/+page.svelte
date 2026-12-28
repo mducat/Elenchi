@@ -5,7 +5,7 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { i18n, t } from '$lib/i18n.svelte';
+	import { i18n, t, quoted } from '$lib/i18n.svelte';
 	import { loginHref, session } from '$lib/session.svelte';
 	import type { Debate, OwnAnswer, OwnChoices, OwnFate, OwnMove, OwnView } from '$lib/types';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -318,7 +318,7 @@
 					<p>{t('own.hingesIntro')}</p>
 					<ul class="lines">
 						{#each hinges as [claim, effects] (claim)}
-							<li>{text(claim)}{#each effects as h (h.answer)}<small>« {text(h.answer)} » {becomes(h.fate)}</small>{/each}</li>
+							<li>{text(claim)}{#each effects as h (h.answer)}<small>{quoted(text(h.answer))} {becomes(h.fate)}</small>{/each}</li>
 						{/each}
 					</ul>
 				</div>

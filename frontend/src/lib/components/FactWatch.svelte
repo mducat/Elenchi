@@ -2,7 +2,7 @@
 	// One fact found online: what became of its page, who uses it, what would change if it were wrong, and what somebody
 	// makes of it. Nothing here changes the debate.
 	import { api, errorMessage } from '$lib/api';
-	import { day, i18n, t } from '$lib/i18n.svelte';
+	import { day, i18n, t, quoted } from '$lib/i18n.svelte';
 	import type { AnswerSupport, DebateSupport, PageReading, PageWatch, PageWatches, Statement } from '$lib/types';
 	import { figure, isWrong } from '$lib/watches';
 
@@ -104,8 +104,8 @@
 	{#if last?.by_person}
 		<p><strong>{t('watch.person', { x: who(last.by), date: day(last.read_at) })}</strong> {last.finding ?? ''} {#if last.url !== fact.url}<a href={last.url} target="_blank" rel="noopener noreferrer nofollow">{t('watch.newPage')} ({host(last.url)})</a>{/if}</p>
 	{/if}
-	{#if last?.passage}<p class="soft">{t('watch.passage')} « {last.passage} »</p>{/if}
-	{#if fact.due}<p>{t(fact.due.past ? 'watch.duePast' : 'watch.due', { date: day(fact.due.on) })}{#if fact.due.why !== fact.text}{' '}<span class="soft">« {fact.due.why} »</span>{/if}</p>{/if}
+	{#if last?.passage}<p class="soft">{t('watch.passage')} {quoted(last.passage)}</p>{/if}
+	{#if fact.due}<p>{t(fact.due.past ? 'watch.duePast' : 'watch.due', { date: day(fact.due.on) })}{#if fact.due.why !== fact.text}{' '}<span class="soft">{quoted(fact.due.why)}</span>{/if}</p>{/if}
 	<p><a href={fact.url} target="_blank" rel="noopener noreferrer nofollow">{t('watch.open')}</a> <span class="soft">{fact.source ?? host(fact.url)}</span></p>
 
 	<div class="path">
@@ -142,7 +142,7 @@
 			<section>
 				<h4>{t('watch.sentences')}</h4>
 				<p class="soft">{t('watch.sentencesHint')}</p>
-				<ul>{#each fact.sentences as s, i (i)}<li>« {s} »</li>{/each}</ul>
+				<ul>{#each fact.sentences as s, i (i)}<li>{quoted(s)}</li>{/each}</ul>
 			</section>
 		{/if}
 	</div>

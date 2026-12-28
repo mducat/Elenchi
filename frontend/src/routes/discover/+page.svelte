@@ -4,7 +4,7 @@
 	// or by a combined score; each card says why it is here.
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { t, tOr, ago } from '$lib/i18n.svelte';
+	import { t, tOr, ago, quoted } from '$lib/i18n.svelte';
 	import LanguageFilter from '$lib/components/LanguageFilter.svelte';
 	import { listedLanguage } from '$lib/languages';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -68,7 +68,7 @@
 					{#each it.reasons as r}<span class="reason">{tOr(`discover.reason.${r}`, r)}</span>{/each}
 				</p>
 				<a class="claim" href={`/statements/${it.statement_id}`}>{it.question ?? it.text}</a>
-				{#if it.question}<p class="detail"><span class="muted">{t('discover.about')}</span> « {it.text} »</p>{/if}
+				{#if it.question}<p class="detail"><span class="muted">{t('discover.about')}</span> {quoted(it.text)}</p>{/if}
 				{#if it.detail}
 					<p class="detail">
 						{#if it.kind === 'INDEPENDENT_SOURCE'}
@@ -77,7 +77,7 @@
 						{:else if it.kind === 'QUESTION_ANSWERED'}
 							<span class="muted">{t('discover.answer')}</span> {it.detail}
 						{:else if it.kind === 'CENTRAL_OBJECTION'}
-							<span class="muted">{t('discover.objection')}</span> « {it.detail} »
+							<span class="muted">{t('discover.objection')}</span> {quoted(it.detail)}
 						{:else}
 							<span class="muted">{t('discover.because')}</span> {it.detail}
 						{/if}

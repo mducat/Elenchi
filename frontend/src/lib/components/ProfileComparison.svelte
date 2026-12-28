@@ -3,7 +3,7 @@
 	// conclusions depend on what one prioritises, and which hold either way.
 	import { api, errorMessage, waitForJob } from '$lib/api';
 	import { track } from '$lib/pending';
-	import { t, statusLabel, kindLabel } from '$lib/i18n.svelte';
+	import { t, statusLabel, kindLabel, nameOfValue } from '$lib/i18n.svelte';
 	import type { Evaluation, Graph, Semantics, Value, ValueProfile } from '$lib/types';
 	import Skeleton from './Skeleton.svelte';
 
@@ -27,7 +27,7 @@
 	});
 
 	const labels = $derived(Object.fromEntries(graph.nodes.map((n) => [n.id, n.label])));
-	const valueName = $derived(Object.fromEntries(values.map((v) => [v.id, v.name])));
+	const valueName = $derived(Object.fromEntries(values.map((v) => [v.id, nameOfValue(v)])));
 	const profileName = (id: string) => profiles.find((p) => p.id === id)?.name ?? t('compare.noProfile');
 	const order = (id: string) => profiles.find((p) => p.id === id)?.priorities.map((v) => valueName[v] ?? '?').join(' > ') ?? '';
 

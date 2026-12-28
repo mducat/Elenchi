@@ -61,3 +61,20 @@ test('the language of a debate is read from its question, and can be put right',
 	await page.goto(`/debates/${id}?tab=discussion&write=1`);
 	await expect(page.locator('#lang')).toHaveValue('fr');
 });
+
+test('what the server refuses is said in the language of the site', async ({ browser, request }) => {
+	const ana = handle('ana');
+	const d = await newDebate(request, ana, { language: 'fr' });
+	const page = await pageAs(browser, ana, 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const refuse = async (code: string, says: string | RegExp) => {
+		await page.route('**/themes', (r) => r.fulfill({ status: 422, json: { code, message: 'something in English' } }));
+		await page.getByRole('button', { name: 'Choisir des thèmes' }).click();
+		await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+		await expect(page.getByRole('alert')).toHaveText(says);
+		await page.getByRole('button', { name: 'Annuler' }).click();
+		await page.unroute('**/themes');
+	};
+	await refuse('internal', 'Une erreur s’est produite sur le serveur. Réessayez dans un moment.');
+	await refuse('a_code_of_tomorrow', /Cela n’a pas pu être fait\. .*something in English/);
+});

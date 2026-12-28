@@ -6,7 +6,7 @@
 	import ProfileComparison from './ProfileComparison.svelte';
 	import WhatIfPanel from './WhatIfPanel.svelte';
 	import type { Evaluation, Graph, Semantics, Value, ValueProfile } from '$lib/types';
-	import { t, tOr, kindLabel, statusLabel } from '$lib/i18n.svelte';
+	import { t, tOr, kindLabel, statusLabel, nameOfValue, definitionOfValue } from '$lib/i18n.svelte';
 
 	let { debateId, graph, whatif = '' }: { debateId: string; graph: Graph; whatif?: string } = $props();
 	let semantics = $state<Semantics>('GROUNDED');
@@ -22,7 +22,7 @@
 	let mode = $state<'single' | 'compare' | 'whatif'>(untrack(() => whatif) ? 'whatif' : 'single');
 
 	const labels = $derived(Object.fromEntries(graph.nodes.map((n) => [n.id, n.label])));
-	const valueName = $derived(Object.fromEntries(values.map((v) => [v.id, v.name])));
+	const valueName = $derived(Object.fromEntries(values.map((v) => [v.id, nameOfValue(v)])));
 
 	$effect(() => {
 		api.valueProfiles().then((p) => (profiles = p));
@@ -86,7 +86,7 @@
 			<summary class="small">{t('eval.define')}</summary>
 			<form class="stack" onsubmit={saveProfile}>
 				<label for="prio">{t('eval.priorities')}</label>
-				<select id="prio" multiple size="6" bind:value={newProfile}>{#each values as v}<option value={v.id}>{v.name} — {v.definition}</option>{/each}</select>
+				<select id="prio" multiple size="6" bind:value={newProfile}>{#each values as v}<option value={v.id}>{nameOfValue(v)} — {definitionOfValue(v)}</option>{/each}</select>
 				<input aria-label={t('eval.profileName')} placeholder={t('eval.profileName')} bind:value={profileName} required />
 				<button type="submit" disabled={!newProfile.length}>{t('eval.save')}</button>
 			</form>

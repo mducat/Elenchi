@@ -1,5 +1,5 @@
 import { noteBuild, session } from './session.svelte';
-import { i18n, tOr } from './i18n.svelte';
+import { i18n, t, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
 	ArgumentHint,
@@ -393,7 +393,7 @@ export async function waitForJob(id: string, onUpdate?: (j: Job) => void, timeou
 export function errorMessage(e: unknown): string {
 	if (e instanceof HttpError) {
 		const code = e.body?.code ?? String(e.status);
-		return tOr(`err.${code}`, `${code}: ${e.body?.message ?? ''}`, { message: e.body?.message ?? '' });
+		return tOr(`err.${code}`, t('err.other', { message: e.body?.message || code }), { message: e.body?.message ?? '' });
 	}
 	return e instanceof Error ? e.message : String(e);
 }

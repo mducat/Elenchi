@@ -48,6 +48,9 @@ export function setLocale(l: Locale) {
 /** French puts a space by some marks: a line must not break on it. */
 export const unbroken = (s: string) => s.replace(/« /g, '«\u00a0').replace(/ (?=[»:;?!])/g, '\u00a0');
 
+/** With the quotation marks of the language of the site. */
+export const quoted = (s: string) => (i18n.locale === 'fr' ? `«\u00a0${s}\u00a0»` : `“${s}”`);
+
 type Params = Record<string, string | number>;
 
 function format(msg: Msg, params?: Params): string {
@@ -75,6 +78,9 @@ export function tOr(key: string, fallback: string, params?: Params): string {
 
 /** Statement kind badge, e.g. FACT → "FAIT". */
 export const kindLabel = (k: string | undefined) => (k ? tOr(`kind.${k}`, k) : '');
+/** A value that arguments appeal to, from the list of the server; one added there since keeps its own words. */
+export const nameOfValue = (v: { name: string }) => tOr(`value.${v.name}`, v.name.replaceAll('_', ' '));
+export const definitionOfValue = (v: { name: string; definition: string }) => tOr(`value.${v.name}.definition`, v.definition);
 /** Any status code, lower-case by default. */
 export const statusLabel = (s: string | undefined) => (s ? tOr(`status.${s}`, s.replaceAll('_', ' ').toLowerCase()) : '');
 

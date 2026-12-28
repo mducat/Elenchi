@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { api, errorMessage } from '$lib/api';
 	import type { ConflictKind, CriticalQuestion, Graph, Scheme, StatementKind, Value } from '$lib/types';
-	import { i18n, t, kindLabel, statusLabel } from '$lib/i18n.svelte';
+	import { i18n, t, kindLabel, statusLabel, nameOfValue } from '$lib/i18n.svelte';
 	import { writingIn } from '$lib/writing.svelte';
 
 	let { debateId, graph, questions, onchange }: { debateId: string; graph: Graph; questions: CriticalQuestion[]; onchange: () => void } = $props();
@@ -118,7 +118,7 @@
 				</div>
 				<div>
 					<label for="vals">{t('build.values')}</label>
-					<select id="vals" multiple size="3" bind:value={infValues}>{#each values as v}<option value={v.id}>{v.name}</option>{/each}</select>
+					<select id="vals" multiple size="3" bind:value={infValues}>{#each values as v}<option value={v.id}>{nameOfValue(v)}</option>{/each}</select>
 				</div>
 			</div>
 		</div>

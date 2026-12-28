@@ -3,7 +3,7 @@
 	// what they share, what opposes them, and the rest. Their own come last, as others see them.
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { i18n, t } from '$lib/i18n.svelte';
+	import { i18n, t, quoted } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import type { Debate, ShownClaim, ShownSet } from '$lib/types';
 	import ReportButton from '$lib/components/ReportButton.svelte';
@@ -42,7 +42,7 @@
 			{#each claims as c (c.id)}
 				<li>
 					<a href={point(c)}>{c.text}</a>
-					{#if c.against.length}<p>{t('shown.against', { x: c.against.map((a) => `« ${a.text} »`).join(', ') })}</p>{/if}
+					{#if c.against.length}<p>{t('shown.against', { x: c.against.map((a) => quoted(a.text)).join(', ') })}</p>{/if}
 				</li>
 			{/each}
 		</ul>

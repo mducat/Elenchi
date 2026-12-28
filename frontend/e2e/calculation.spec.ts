@@ -38,6 +38,8 @@ test('a visitor follows a figure to its source, criticises it, and its author an
 	await expect(versions.getByRole('button', { name: /Nombre/ })).toContainText('2,56 millions'); // nothing changed yet
 
 	const author = await pageAs(browser, ben, 'fr');
+	await author.goto(`/debates/${debate.id}`); // where the results are read first
+	await expect(author.getByText('1 critique attend une réponse. Ces résultats n’en tiennent pas compte.')).toBeVisible();
 	await author.goto(`/debates/${debate.id}/calculation?version=${(await api(request, ben, 'GET', `/debates/${debate.id}/calculation`)).versions[0].id}`);
 	await author.getByRole('button', { name: 'Répondre' }).click();
 	await author.getByRole('button', { name: 'Envoyer la réponse' }).click();

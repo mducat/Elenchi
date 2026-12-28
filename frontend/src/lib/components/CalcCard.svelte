@@ -14,6 +14,7 @@
 			return '?';
 		}
 	};
+	const waiting = $derived(calculation.critiques.filter((c) => !c.reply).length);
 	const unsettled = $derived.by(() => {
 		try {
 			return footing(Run.of(calculation.shared), calculation.versions.map((v) => ({ name: v.name, run: Run.of(apply(calculation.shared, v.changes)), changed: new Set(v.changes.map((c) => c.id)) }))).turn;
@@ -28,6 +29,7 @@
 	<h2>{t('calc.title')}</h2>
 	<p>{outcome.name}. {t('calc.resultIn', { y: outcome.year })}{t('support.colon')}</p>
 	{#if calculation.critiques.some((c) => c.reply?.not_applied)}<p><b>{t('calc.lostHere')}</b></p>{/if}
+	{#if waiting}<p><b>{t(waiting === 1 ? 'calc.unansweredOne' : 'calc.unanswered', { n: waiting })}</b> {t('calc.lostWhy')}</p>{/if}
 	{#if unsettled}<p><b>{t('calc.unsettled')}</b></p>{/if}
 	<ul>{#each rows as r (r.id)}<li><a href={`/debates/${debateId}/calculation${r.id && `?version=${r.id}`}`}>{r.name}</a> <b>{result(r.changes)}</b></li>{/each}</ul>
 	<a class="btn" href={`/debates/${debateId}/calculation`}>{t('calc.open')}</a>
@@ -38,5 +40,5 @@
 	ul { list-style: none; max-width: 30rem; margin: 0 0 14px; padding: 0; }
 	li { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--rule); }
 	li a { min-width: 0; overflow-wrap: anywhere; }
-	b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+	li b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 </style>

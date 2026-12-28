@@ -64,7 +64,7 @@ const SCREENS = { desktop: { width: 1280, height: 900 }, phone: { width: 390, he
 /** A long page is cut into parts that stay readable; past the last one, its end is not shown. */
 const PART = { desktop: 1400, phone: 1700 };
 const PARTS = 4;
-const locale = process.env.SHOTS_LANG === 'en' ? 'en' : 'fr';
+const locale = (process.env.SHOTS_LANG ?? 'fr') as NonNullable<Parameters<typeof pageAs>[2]>;
 const only = process.env.SHOTS_ONLY?.split(',');
 
 for (const screen of ['desktop', 'phone'] as const)

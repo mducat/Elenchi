@@ -30,10 +30,7 @@ func errHeld() error {
 }
 
 func aPerson(ctx context.Context) string {
-	if i18n.FromContext(ctx) == i18n.FR {
-		return "une personne"
-	}
-	return "a person"
+	return i18n.Words{i18n.EN: "a person", i18n.FR: "une personne", i18n.ES: "una persona", i18n.DE: "ein Mensch", i18n.IT: "una persona", i18n.PT: "uma pessoa"}.For(ctx)
 }
 
 func seatsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.ListDebateSeatsRow, error) {

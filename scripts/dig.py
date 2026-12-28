@@ -120,7 +120,8 @@ CAME = """
 """
 CAME_FIELD = '''"outcomes": [{"point": "<id, like p1>", "outcome": "settled", "narrowed", "open" or "choice", "text": "<sentences>", "missing": "<sentence>" or null}],
   "together": [{"text": "<sentences>", "camps": ["<name>", "<name>"], "apart": "<sentence>"}], "untouched": ["<sentence>", ...], '''
-STILL = {"fr": "Reste à trancher entre eux : ", "en": "What they still have to agree on: "}
+STILL = {"fr": "Reste à trancher entre eux : ", "en": "What they still have to agree on: ", "es": "Lo que les queda por acordar: ",
+         "de": "Worauf sie sich noch einigen müssen: ", "it": "Su che cosa devono ancora accordarsi: ", "pt": "O que ainda precisam acordar: "}
 LOOK = """The camps of a debate are apart on the facts below. You take no side. Find out what pages show of each.
 Today: {today}. Question of the debate: {question}
 <points>
@@ -282,7 +283,7 @@ def met(reading, out):
         if len(text) < 3 or len(camps) < 2:
             say(f"   écarté (rapprochement que deux camps n’ont pas écrit) {text or m}")
             continue
-        together.append(f"{text} ({', '.join(camps)})" + (f" {STILL[agents.tongue(reading)]}{apart}" if apart else ""))
+        together.append(f"{text} ({', '.join(camps)})" + (f" {STILL[agents.tongue(reading.debate["language"])]}{apart}" if apart else ""))
     return together[:2], [text for x in items("untouched") if len(text := cut(x, 450)) >= 3][:3]
 
 

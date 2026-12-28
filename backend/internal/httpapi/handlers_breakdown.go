@@ -413,19 +413,31 @@ func (p *publication) merge(ctx context.Context, sg db.Suggestion, from, to uuid
 
 // decided is why its author changes a claim, for its history: in the language of the claim. The
 // first two are for a claim that was answered before its author came to it.
-func decided(language, what string) string {
-	fr := map[string]string{"reworded": "Corrigée par son auteur en relisant son message", "left out": "Écartée par son auteur en relisant son message",
-		"edited": "Corrigée par son auteur en modifiant son message", "not said": "Retirée par son auteur en modifiant son message",
-		"withdrawn": "Retirée par son auteur", "put back": "Remise par son auteur",
-		"post withdrawn": "Retirée avec le message de son auteur", "post put back": "Remise avec le message de son auteur"}
-	en := map[string]string{"reworded": "Corrected by its author when reviewing the post", "left out": "Left out by its author when reviewing the post",
-		"edited": "Corrected by its author when editing the post", "not said": "Withdrawn by its author when editing the post",
-		"withdrawn": "Withdrawn by its author", "put back": "Put back by its author",
-		"post withdrawn": "Withdrawn with its author's post", "post put back": "Put back with its author's post"}
-	if i18n.Parse(language) == i18n.FR {
-		return fr[what]
-	}
-	return en[what]
+func decided(language, what string) string { return decisions[what].In(i18n.Parse(language)) }
+
+var decisions = map[string]i18n.Words{
+	"reworded": {i18n.EN: "Corrected by its author when reviewing the post", i18n.FR: "Corrigée par son auteur en relisant son message",
+		i18n.ES: "Corregida por su autor al revisar su mensaje", i18n.DE: "Vom Autor bei der Durchsicht des Beitrags korrigiert",
+		i18n.IT: "Corretta dal suo autore rileggendo il messaggio", i18n.PT: "Corrigida pelo autor ao rever a mensagem"},
+	"left out": {i18n.EN: "Left out by its author when reviewing the post", i18n.FR: "Écartée par son auteur en relisant son message",
+		i18n.ES: "Descartada por su autor al revisar su mensaje", i18n.DE: "Vom Autor bei der Durchsicht des Beitrags ausgelassen",
+		i18n.IT: "Scartata dal suo autore rileggendo il messaggio", i18n.PT: "Descartada pelo autor ao rever a mensagem"},
+	"edited": {i18n.EN: "Corrected by its author when editing the post", i18n.FR: "Corrigée par son auteur en modifiant son message",
+		i18n.ES: "Corregida por su autor al editar su mensaje", i18n.DE: "Vom Autor beim Bearbeiten des Beitrags korrigiert",
+		i18n.IT: "Corretta dal suo autore modificando il messaggio", i18n.PT: "Corrigida pelo autor ao editar a mensagem"},
+	"not said": {i18n.EN: "Withdrawn by its author when editing the post", i18n.FR: "Retirée par son auteur en modifiant son message",
+		i18n.ES: "Retirada por su autor al editar su mensaje", i18n.DE: "Vom Autor beim Bearbeiten des Beitrags zurückgezogen",
+		i18n.IT: "Ritirata dal suo autore modificando il messaggio", i18n.PT: "Retirada pelo autor ao editar a mensagem"},
+	"withdrawn": {i18n.EN: "Withdrawn by its author", i18n.FR: "Retirée par son auteur",
+		i18n.ES: "Retirada por su autor", i18n.DE: "Vom Autor zurückgezogen", i18n.IT: "Ritirata dal suo autore", i18n.PT: "Retirada pelo autor"},
+	"put back": {i18n.EN: "Put back by its author", i18n.FR: "Remise par son auteur",
+		i18n.ES: "Repuesta por su autor", i18n.DE: "Vom Autor wieder eingestellt", i18n.IT: "Rimessa dal suo autore", i18n.PT: "Recolocada pelo autor"},
+	"post withdrawn": {i18n.EN: "Withdrawn with its author's post", i18n.FR: "Retirée avec le message de son auteur",
+		i18n.ES: "Retirada con el mensaje de su autor", i18n.DE: "Mit dem Beitrag des Autors zurückgezogen",
+		i18n.IT: "Ritirata con il messaggio del suo autore", i18n.PT: "Retirada com a mensagem do autor"},
+	"post put back": {i18n.EN: "Put back with its author's post", i18n.FR: "Remise avec le message de son auteur",
+		i18n.ES: "Repuesta con el mensaje de su autor", i18n.DE: "Mit dem Beitrag des Autors wieder eingestellt",
+		i18n.IT: "Rimessa con il messaggio del suo autore", i18n.PT: "Recolocada com a mensagem do autor"},
 }
 
 // known finds the statement that already says a claim: the one the author names, which may be

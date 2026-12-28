@@ -1,6 +1,8 @@
 // English UI catalog — the source of truth for message keys. Every key here must exist
-// in fr.ts (the compiler checks it). A { one, other } entry is chosen by the count `n`.
+// in fr.ts (the compiler checks it); in the other languages, the English text shows for a
+// key that is missing. A { one, other } entry is chosen by the count `n`.
 export type Msg = string | { one: string; other: string };
+export type Catalog = Partial<Record<keyof typeof en, Msg>>;
 
 export const en = {
 	// ---- common -------------------------------------------------------------------

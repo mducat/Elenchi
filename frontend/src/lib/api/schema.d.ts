@@ -3874,7 +3874,7 @@ export interface components {
          * @description What a debate can be opened in: the languages of the site
          * @enum {string}
          */
-        DebateLanguage: "en" | "fr";
+        DebateLanguage: "en" | "fr" | "es" | "de" | "it" | "pt";
         LanguageCount: {
             /** @description Like `fr`, without a region */
             language: string;

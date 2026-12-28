@@ -12,6 +12,7 @@
 	import type { CalcChange, CalcCritique, CalcModel, Debate, DebateCalculation, NewCalcCritique } from '$lib/types';
 	import CalcChart from '$lib/components/CalcChart.svelte';
 	import CalcCritiqueCard from '$lib/components/CalcCritiqueCard.svelte';
+	import CalcEffect from '$lib/components/CalcEffect.svelte';
 	import CalcInspector from '$lib/components/CalcInspector.svelte';
 	import CalcStart from '$lib/components/CalcStart.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
@@ -95,6 +96,9 @@
 		const run = shown.find((x) => x.id === v.id)?.run;
 		return run ? [{ name: v.name, run, changed: new Set((before ? v.first_changes : v.changes).map((c) => c.id)) }] : [];
 	})) : null);
+	/** What the results do not count: corrections that were agreed to and not made, then critiques that nobody answered. */
+	const lost = $derived(before ? [] : (found?.critiques.filter((c) => c.reply?.not_applied) ?? []));
+	const waiting = $derived(before ? 0 : (found?.critiques.filter((c) => !c.reply).length ?? 0));
 	/** By version: the measures that it took on only after the critiques. */
 	const added = $derived(new Map(before || !base ? [] : found!.versions.flatMap((v) => {
 		if (!shown.find((x) => x.id === v.id)?.run) return [];
@@ -156,7 +160,7 @@
 	const removeVersion = () => act(async () => { await api.removeCalcVersion(id, version!.id); return api.calculation(id); }, () => pick(''));
 	const removeAll = () => act(async () => { await api.removeCalculation(id); return api.calculation(id); }, () => pick(''));
 	const by = (x: { author?: string; model?: string }) => x.model ?? x.author ?? t('calc.somebody');
-	const nameOf = (c: CalcCritique) => (c.target ? (all.get(c.target)?.name ?? (found?.shared && nodes(found.shared).find((n) => n.id === c.target)?.name) ?? c.target) : undefined);
+	const nameOf = (c: CalcCritique) => (c.target ? (all.get(c.target)?.name ?? (found?.shared && nodes(found.shared).find((n) => n.id === c.target)?.name) ?? found?.versions.find((v) => v.id === c.version_id)?.changes.findLast((x) => x.id === c.target && x.name)?.name ?? c.target) : undefined);
 	const formulaOf = (n: ReturnType<typeof nodes>[number]) => ('formula' in n ? n.formula : 'start' in n ? `${n.start} ; + ${n.change}` : '');
 </script>
 
@@ -182,6 +186,11 @@
 			</div>
 			{#if rests}
 				<div class="rests">
+					{#if lost.length}
+						<p><b>{t(lost.length === 1 ? 'calc.lostOne' : 'calc.lost', { n: lost.length })}</b> {t('calc.lostWhy')}</p>
+						<ul class="dots">{#each lost as c (c.id)}<li>{found.versions.find((v) => v.id === c.version_id)?.name ?? t('calc.sharedName')}{nameOf(c) ? `, ${nameOf(c)}` : ''}{#if c.was !== undefined && c.would !== undefined}{t('support.colon')} <CalcEffect was={c.was} would={c.would} {outcome} />{/if}</li>{/each}</ul>
+					{/if}
+					{#if waiting}<p><b>{t(waiting === 1 ? 'calc.unansweredOne' : 'calc.unanswered', { n: waiting })}</b> {t('calc.lostWhy')}</p>{/if}
 					<p>{t(rests.sourced === 1 ? 'calc.oneSourced' : 'calc.sourced', { n: rests.sourced, of: rests.of })}</p>
 					{#if rests.heavy}{@const h = rests.heavy}<p>{t('calc.heavy', { x: h.value.name, a: amount(h.low, outcome.unit), b: amount(h.high, outcome.unit) })}{#if all.has(h.value.id)}{' '}<button class="link" onclick={() => jump(h.value.id)}>{t('calc.seeValue')}</button>{/if}</p>{/if}
 					{#if rests.turn}{@const r = rests.turn}<p><b>{t('calc.unsettled')}</b> {t(r.of ? 'calc.unsettledOwn' : 'calc.unsettledWhy', { o: r.of ?? '', x: r.value.name, a: amount(r.at, r.value.unit), b: amount(r.value.value, r.value.unit), c: r.name })}</p>
@@ -301,6 +310,7 @@
 	.head button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 	.rests { max-width: 62rem; margin-bottom: 14px; padding: 12px 16px; border-radius: 10px; background: var(--paper); }
 	.rests p { margin: 0; }
+	.rests ul { margin: 4px 0 10px; }
 	.rests p + p { margin-top: 6px; }
 	.compare { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; }
 	.versions { display: grid; gap: 4px; align-content: start; }

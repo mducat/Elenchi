@@ -39,7 +39,7 @@ INSERT INTO calculation_critique (id, debate_id, version_id, kind, target, text,
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: ReplyToCalculationCritique :exec
-UPDATE calculation_critique SET verdict = $2, reply = $3, reply_changes = $4, replied_by = $5, reply_model = $6, replied_at = clock_timestamp() WHERE id = $1;
+UPDATE calculation_critique SET verdict = $2, reply = $3, reply_changes = $4, replied_by = $5, reply_model = $6, not_applied = $7, replied_at = clock_timestamp() WHERE id = $1;
 
 -- name: DeleteCalculationCritique :exec
 DELETE FROM calculation_critique WHERE id = $1;

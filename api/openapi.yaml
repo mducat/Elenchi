@@ -6737,6 +6737,7 @@ components:
         verdict: {$ref: '#/components/schemas/CalculationVerdict'}
         text: {type: string, maxLength: 3000, description: Needed unless it is accepted}
         changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'What is changed after it, none when it is refused'}
+        not_applied: {type: boolean, description: 'From agents only: the correction that they agreed to could not be written, so nothing is changed'}
     CalculationReply:
       type: object
       required: [verdict, changes, created_at]
@@ -6744,6 +6745,7 @@ components:
         verdict: {$ref: '#/components/schemas/CalculationVerdict'}
         text: {type: string, description: None once its author erased it}
         changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        not_applied: {type: boolean, description: 'What it agrees to could not be written as a change: the results do not count it, and it can be answered again'}
         author: {type: string}
         model: {type: string}
         created_at: {type: string, format: date-time}

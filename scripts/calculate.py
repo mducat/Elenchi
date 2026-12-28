@@ -38,6 +38,15 @@ FORMAT = """How a calculation is written:
 - An amount for one year has "per year" in its unit. What takes time, such as training somebody or building, takes it here too.
 """
 
+# How a change is written, wherever one is asked for: an agent that is not shown its fields makes them up.
+CHANGE = """{{"op": "set", "add" or "remove", "part": "value", "line" or "stock", "id": "<id>", "<field that changes>": "<what it becomes>", "why": "<sentence>"}}"""
+WRITTEN = """How a change is written, with these very names, each field beside "id" and none inside another:
+- {"op": "set", "part": "value", "id": "<id>", "value": 0.2, "low": 0.1, "high": 0.4, "kind": "assumed", "note": "<sentence>", "why": "<sentence>"}: only what changes of something that is there
+- {"op": "set", "part": "line", "id": "<id>", "formula": "a * b", "why": "<sentence>"}, or "part": "stock" with "start" or "change"
+- {"op": "add", "part": "value", "line" or "stock", "id": "<new id>", "name": "<name>", "unit": "<unit>", and what it is worth as above}, then a "set" of the formula that uses it
+- {"op": "remove", "part": "value", "line" or "stock", "id": "<id>"}
+"""
+
 SHARED = """You take no side in this debate, and a calculation could make it clearer.
 Question: {question}
 What the camps defend:
@@ -86,7 +95,7 @@ Say what your answer changes in it. The other camps do the same, then criticise 
 {format}
 Answer with this JSON only:
 {{"answer": "<your answer as this calculation takes it, in one or two sentences>",
- "changes": [{{"op": "set", "add" or "remove", "part": "value", "line" or "stock", "id": "<id>", "<field that changes>": "<what it becomes>", "why": "<sentence>"}}],
+ "changes": [""" + CHANGE + """],
  "left_out": ["<what your answer does and that this does not count>"]}}"""
 
 LOOK = """You speak for the camp “{camp}”, whose answer changes a calculation that all the camps share:
@@ -100,7 +109,7 @@ too late to count, a wrong sign, a wrong unit, a value that no formula uses. If 
 null: a poor result is no mistake, and nobody is asked to look better than they are.
 {format}
 Answer with this JSON only, in the language "{language}":
-{{"changes": null or [<your changes, all of them, as above>]}}"""
+{{"changes": null or [""" + CHANGE + """]}}"""
 
 CRITIQUE = """You speak for the camp “{camp}” in a debate about: {question}
 The camps share a calculation, and each says what its answer changes there.
@@ -118,11 +127,11 @@ answer, nor a decision for being bold: say what the calculation gets wrong.
 - "kind": "value" for a figure, "calculation" for a formula, "omission" for what is left out.
 - "target": the id of the value, the line or the stock, that has to be in what you criticise. null only for an omission.
 - "text": what is wrong and why, in two or three sentences that a reader understands without the ids.
-- "changes": what should be there instead, written as the changes of a camp are, so that its effect is worked out; [] if you cannot tell.
+- "changes": what should be there instead, so that its effect is worked out; [] if you cannot tell.
 - "fact": the id of the fact that shows it, or null. Never give a source from memory.
 {format}
 Answer with this JSON only, in the language "{language}":
-{{"critiques": [{{"of": "<camp>" or "all", "kind": "value", "calculation" or "omission", "target": "<id>" or null, "text": "<sentences>", "changes": [{{"op": "set", "part": "value", "id": "<id>", "value": 0, "low": 0, "high": 0, "why": "<sentence>"}}], "fact": "<id>" or null}}]}}"""
+{{"critiques": [{{"of": "<camp>" or "all", "kind": "value", "calculation" or "omission", "target": "<id>" or null, "text": "<sentences>", "changes": [""" + CHANGE + """], "fact": "<id>" or null}}]}}"""
 
 REPLY = """{who} Question of the debate: {question}
 Facts found on pages:
@@ -140,7 +149,7 @@ Do not accept to be polite: a critique without a fact nor a reason better than y
 is what the readers will keep of you. {firm}Reply once to two critiques that say the same, and refer to that reply in the other, without "changes".
 {format}
 Answer with this JSON only, in the language "{language}":
-{{"replies": [{{"critique": "<id, like k1>", "verdict": "accept", "partly" or "refuse", "text": "<one to three sentences>", "changes": [<changes, written as those of a camp are, or none>]}}]}}"""
+{{"replies": [{{"critique": "<id, like k1>", "verdict": "accept", "partly" or "refuse", "text": "<one to three sentences>", "changes": [""" + CHANGE + """]}}]}}"""
 OWN = """Correct what the critique is about and nothing else. Your answer stays the one that you defended: no new measure comes in here, above all not one that
 another camp defends. If what is left of it does little by {year}, or less than doing nothing, say so: a camp that says it is believed on the rest. {behind}"""
 BEHIND = """Since you wrote your version, what all share was corrected in {ids}, where you put something else instead: take the correction up there too if it holds for you. """
@@ -155,12 +164,15 @@ What you changed since:
 {changes}
 What was said when critiques were accepted:
 {accepted}
-Readers see your answer beside its result. Say it again as it stands now, in the language "{language}":
+{lost}Readers see your answer beside its result. Say it again as it stands now, in the language "{language}":
 - "answer": what you propose, as the calculation takes it now, in one or two sentences. The same measures. Nothing that the calculation does not show any more. Keep your words if they still hold.
 - "reading": two or three sentences on what the calculation shows for your answer: how far it goes towards the goal and what is missing, then the assumption that it hangs on most.
   {worse}Say what goes against you too. Give no result in figures: they are shown beside it.
 Answer with this JSON only:
 {{"answer": "<sentences>", "reading": "<sentences>"}}"""
+LOST = """These were accepted too, but the correction could not be written, so your result does not count them: say so in "reading", and which way they would move it.
+{lost}
+"""
 WORSE = "It does worse than doing nothing, or no better: begin with that. "
 
 
@@ -243,14 +255,38 @@ def texts(value, most):
     return [t for t in (cut(v, 500) for v in value) if len(t) >= 3][:most] if isinstance(value, list) else []
 
 
-def changed(given, facts, most, kinds):
-    """The changes that an agent wrote, as Elenchi takes them. `kinds`: that of each value so far."""
+VALUE_KINDS = ("decision", "sourced", "estimated", "assumed")
+
+
+def plain(c, parts):
+    """A change under the names that Elenchi knows. Agents sometimes put its fields inside another, or call "op" and "part" something else."""
+    inner = [v for k, v in c.items() if isinstance(v, dict)]
+    flat = {k: v for d in [c] + inner for k, v in d.items() if not isinstance(v, dict)}
+    words = {k: str(v).strip().lower() for k, v in flat.items() if isinstance(v, str)}
+    names = ("part", "on", "what", "target", "type", "kind")
+    op = next((words[k] for k in ("op", "action", "do", "operation") if words.get(k) in ("set", "add", "remove")), words.get("op", ""))
+    by_field = next((p for p, fields in (("line", ("formula",)), ("stock", ("start", "change")), ("value", ("value", "low", "high"))) if any(f in flat for f in fields)), "")
+    part_of = next((words[k] for k in names if words.get(k) in PARTS), "") or by_field
+    if op != "add":
+        part_of = parts.get(str(flat.get("id")).strip(), part_of)
+    if words.get("kind") not in VALUE_KINDS:
+        flat.pop("kind", None)
+    return flat | {"op": op, "part": part_of}
+
+
+def changed(given, facts, most, kinds, parts):
+    """The changes that an agent wrote, as Elenchi takes them. `kinds`: that of each value so far. `parts`: what each id is so far."""
     out = []
     for c in dicts(given)[:most]:
-        op, kind = str(c.get("op")).lower(), str(c.get("part")).lower()
+        c = plain(c, parts)
+        op, kind = c["op"], c["part"]
+        if op == "add":
+            parts = parts | {str(c.get("id")).strip(): kind}
         change = {"op": op, "id": str(c.get("id")).strip()}
+        if kind in PARTS:
+            change["part"] = kind
         if op != "remove" and kind in PARTS:
-            change = part(c, kind) | change | {"part": kind}
+            change = part(c, kind) | change
             if kind == "value" and op == "set" and "value" in change:  # its page gave the former figure
                 was = "assumed" if kinds.get(change["id"]) == "sourced" else kinds.get(change["id"], "assumed")
                 change |= {"kind": change.get("kind", was), "url": "", "quote": ""}
@@ -306,6 +342,15 @@ class Calculation:
         self.kinds = {v["id"]: v["kind"] for v in self.shared["values"]}
         for v in self.view["versions"]:
             self.kinds |= {c["id"]: c["kind"] for c in v["changes"] if c.get("kind")}
+        self.parts = {p["id"]: kind for kind, field in (("value", "values"), ("line", "lines"), ("stock", "stocks")) for p in self.shared[field]}
+
+    def parts_of(self, version=None):
+        """What each id is, in what all share or in a version."""
+        return self.parts | {c["id"]: c["part"] for c in (version or {}).get("changes", []) if c.get("part")}
+
+    def lost(self, *of):
+        """The critiques that were accepted without a correction that could be made. `of`: the version, or None for what all share."""
+        return [k for k in self.view["critiques"] if k.get("version_id") in of and (k.get("reply") or {}).get("not_applied")]
 
     def base(self):
         return model_lines(self.shared, self.worked.get(None), self.facts)
@@ -388,6 +433,11 @@ def told(elenchi, exchange):
         named = [p.get("name") for i in heavy for p in c.shared["values"] + v["changes"] if p["id"] == i and p.get("name")]
         out.append(f"- With the answer of {name}: {shown(w['result']) if w else 'it can no longer be worked out'}." + (" That is no better than doing nothing." if c.worse(name) else "") + (f" It hangs most on: {'; '.join(dict.fromkeys(named))}." if named else "") + (
             f" {len(about)} critiques, {sum((k.get('reply') or {}).get('verdict') in ('ACCEPT', 'PARTLY') for k in about)} of them accepted at least in part." if about else "") + (f" What it concludes: {v['reading']}" if ends and v.get("reading") else ""))
+    if lost := c.lost(None, *(v["id"] for v in c.versions.values())):
+        out += [f"- WARNING: {len(lost)} critiques were accepted, but the corrections could not be made, so the results above do not count them. Say it wherever you give one of these results:"]
+        out += [f"  - of {c.of(k) or 'what all share'}: {cut(k['text'], 400)}" + (f" Alone, it would bring {shown(k['was'])} to {shown(k['would'])}." if k.get("was") is not None and k.get("would") is not None else "") for k in lost]
+    if ends and (left := sum(not k.get("reply") for k in c.view["critiques"])):
+        out += [f"- {left} critiques have no reply yet: the results do not count them either."]
     return out + [f"- {c.footing()}"] + ["Use it where it helps to say how far an answer goes or what it hangs on. It proves nothing: it is worth what is assumed in it, so say “if” with what a result rests on."] + ([
         "The debate ends. A camp whose last word tells what its answer brings says it as this shows it, also when that goes against it. Whoever sums up tells the readers what this comes to for each "
         "answer, which ones do no better than doing nothing, and what is assumed there that could turn it around; no answer is called the best when that is not shown."] if ends else [])
@@ -452,7 +502,7 @@ def write_version(elenchi, agent, step, asked, reading, facts):
     answer = reading.claims.get(reading.camps.get(camp), {}).get("text", camp)
 
     def take(out):
-        version = {"name": camp, "answer": cut(out.get("answer"), 1000) or answer, "changes": changed(out.get("changes"), facts, CHANGES, c.kinds), "left_out": texts(out.get("left_out"), 5)}
+        version = {"name": camp, "answer": cut(out.get("answer"), 1000) or answer, "changes": changed(out.get("changes"), facts, CHANGES, c.kinds, c.parts), "left_out": texts(out.get("left_out"), 5)}
         if not version["changes"]:
             return "\"changes\" is empty: say what your answer changes"
         done, problem = send(elenchi, step, version=version, trial=True)
@@ -470,7 +520,7 @@ def write_version(elenchi, agent, step, asked, reading, facts):
     if (kept["result"] - was) * (1 if o["goal_direction"] == "at_most" else -1) >= -1e-6 * abs(was):  # no better than nothing: a mistake, maybe
         again = agent.answer(LOOK.format(**asked, answer=version["answer"], changes=change_lines(version["changes"]), outcome=o["name"], result=shown(kept["result"]),
                                          was=shown(was), goal=f"{o['goal_direction'].replace('_', ' ')} {shown(o['goal'])} {o['unit']}"), system=SYSTEM)
-    if corrected := changed(again.get("changes"), facts, CHANGES, c.kinds):
+    if corrected := changed(again.get("changes"), facts, CHANGES, c.kinds, c.parts):
         done, problem = send(elenchi, step, version=version | {"changes": corrected})
         say(f"   (changements corrigés{' : refusés, les premiers restent' if problem else ''})")
     if not done:
@@ -510,7 +560,7 @@ def write_critiques(elenchi, agent, step, asked, reading, facts):
         target = str(k.get("target") or "").strip()
         if target not in there and kind != "OMISSION":
             return f"\"{target}\" is not in what it criticises: give an id that is there"
-        body = {"kind": kind, "text": cut(k["text"], 1500), "changes": changed(k.get("changes"), facts, 10, c.kinds)} | ({"version_id": version["id"]} if version else {}) | ({"target": target} if target in there else {})
+        body = {"kind": kind, "text": cut(k["text"], 1500), "changes": changed(k.get("changes"), facts, 10, c.kinds, c.parts_of(version))} | ({"version_id": version["id"]} if version else {}) | ({"target": target} if target in there else {})
         done, problem = send(elenchi, step, critique=body | ({"url": fact["url"], "quote": cut(fact["text"], 1500)} if fact else {}))
         if done:
             say(f"   + à {names.get(of) or 'tous'} : {body['text']}" + (f"\n   → donnerait {shown(done['result'])}" if body["changes"] and done.get("result") is not None else ""))
@@ -527,7 +577,7 @@ def write_replies(elenchi, agent, step, asked, reading, facts):
     camp, c = step.get("camp"), Calculation(elenchi, facts)
     mine = next((v for n, v in c.versions.items() if camp and n.lower() == camp.lower()), None)
     waiting = {f"k{n}": k for n, k in enumerate([k for k in c.view["critiques"] if not k.get("reply") and k.get("version_id") == (mine or {}).get("id")][:ANSWERED], 1)}
-    answered = set()
+    answered, failed = set(), {}
 
     def write(r):
         short, verdict = str(r.get("critique")).lower(), REPLIES.get(str(r.get("verdict")).lower())
@@ -535,7 +585,8 @@ def write_replies(elenchi, agent, step, asked, reading, facts):
             return None
         if not verdict:
             return "\"verdict\" is \"accept\", \"partly\" or \"refuse\""
-        changes, text = changed(r.get("changes"), facts, 10, c.kinds) if verdict != "REFUSE" else [], cut(r.get("text"), 1500)
+        changes, text = changed(r.get("changes"), facts, 10, c.kinds, c.parts_of(mine)) if verdict != "REFUSE" else [], cut(r.get("text"), 1500)
+        failed[short] = {"verdict": verdict, "text": text}
         if mine and (new := c.borrowed(mine, waiting[short], changes)):
             return f"\"{new}\" is a decision that neither your answer nor this critique is about: correct what is criticised without it, and say in \"text\" what is left of your answer"
         done, problem = send(elenchi, step, critique_id=waiting[short]["id"], reply={"verdict": verdict, "text": text, "changes": changes})
@@ -548,6 +599,11 @@ def write_replies(elenchi, agent, step, asked, reading, facts):
     prompt = REPLY.format(**asked, who=who, shared=c.base(), mine=c.version(mine["name"]) if mine else "", firm=OWN.format(year=c.shared["outcome"]["year"], behind=BEHIND.format(ids=", ".join(ids)) if (ids := c.behind(mine)) else "") if mine else "",
                           critiques="\n".join(f"- {n}: {c.critique(k)}" for n, k in waiting.items()))
     one_by_one(agent, prompt, lambda out: dicts(out.get("replies"))[:len(waiting)], write)
+    for short, r in failed.items():
+        if short not in answered and r["verdict"] != "REFUSE" and r["text"]:  # what it agreed to is said, even if nothing could be made of it
+            done, _ = send(elenchi, step, critique_id=waiting[short]["id"], reply=r | {"not_applied": True})
+            if done:
+                say(f"   ! {SAID[r['verdict']]}, mais la correction n’a pas pu être faite : {cut(waiting[short]['text'], 200)}")
     return {}
 
 
@@ -557,10 +613,11 @@ def write_reading(elenchi, agent, step, asked, reading, facts):
     v, o, w = c.versions[name], c.shared["outcome"], c.worked.get(c.versions[name]["id"])
     tell = lambda r: shown(r) if r is not None else "it can no longer be worked out"
     results = [f"- if nothing more is done: {tell(c.result())}", f"- with your answer: {tell(c.result(name))}"] + [f"- with the answer of {n}: {tell(c.result(n))}" for n in c.versions if n != name]
-    accepted = [f"- {k['reply']['text']}" for k in c.view["critiques"] if k.get("version_id") in (None, v["id"]) and (k.get("reply") or {}).get("text") and k["reply"]["verdict"] != "REFUSE"]
+    accepted = [f"- {k['reply']['text']}" for k in c.view["critiques"] if k.get("version_id") in (None, v["id"]) and (k.get("reply") or {}).get("text") and k["reply"]["verdict"] != "REFUSE" and not k["reply"].get("not_applied")]
+    lost = [f"- {k['text']}\n  You replied: {k['reply'].get('text', '')}" if k.get("version_id") else f"- of what all share: {k['text']}" for k in c.lost(None, v["id"])]
     out = agent.answer(READING.format(**asked, camp=name, outcome=f"“{o['name']}” ({o['unit']})", goal=f"{o['goal_direction'].replace('_', ' ')} {shown(o['goal'])}", year=o["year"],
                                       results="\n".join(results), hangs=hangs(w, c.names(v)) if w else "", answer=v["answer"], changes=change_lines(v["changes"][len(v["first_changes"]):]),
-                                      accepted="\n".join(accepted) or "(none)", worse=WORSE if c.worse(name) else ""), system=SYSTEM)
+                                      accepted="\n".join(accepted) or "(none)", lost=LOST.format(lost="\n".join(lost)) if lost else "", worse=WORSE if c.worse(name) else ""), system=SYSTEM)
     answer, said = cut(out.get("answer"), 1000) or v["answer"], cut(out.get("reading"), 1500)
     if len(said) < 3:
         return {}
@@ -586,7 +643,7 @@ def reckon(elenchi, agent, exchange, debate, read):
         write, what = STEPS[step["step"]]
         say(f"Calcul du débat : {step['camp'] + ', ' if step.get('camp') else ''}{what}", title=True)
         facts = known(exchange)
-        asked = {"question": debate["question"], "language": debate["language"], "facts": listed(facts), "format": FORMAT.format(language=debate["language"])}
+        asked = {"question": debate["question"], "language": debate["language"], "facts": listed(facts), "format": FORMAT.format(language=debate["language"]) + ("" if step["step"] == "SHARED" else WRITTEN)}
         try:
             end = write(elenchi, agent, step, asked, read(exchange), facts)
             if end is not None and elenchi.must("GET", "/exchange").get("calculation_step") == step:  # a last reply ends the step by itself

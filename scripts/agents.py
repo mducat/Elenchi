@@ -137,10 +137,14 @@ Answer with this JSON only:
 KEEPS = """  When "now" is not null, "assumes" says what your thesis takes for granted from now on: what is marked "is taken for granted by" it, in the
   same words if it still needs it, or what it needs instead, in one sentence of at most 150 characters, or null if it needs nothing more.
 """
-TYPED = """"type" tells what your text does to what it aims at. Ask yourself whether it could still be held if you are right. "contradiction": no, it has
-to be given up. "doubt": it is not shown, though you do not show that it is wrong. "limit": yes, within a limit, under a condition or for a
-part of the cases. A limit is written beside the point and brings nothing down. Be honest: an objection that starts by "yes, but" is most often a limit.
-What you write with "advance" aims at the objection that you answer.
+TYPED = """"type" tells what your text does to what it aims at. Ask yourself first whether both can be true together. "contradiction": they cannot,
+because yours says the opposite, or something that rules it out. You claim it, you need not have proved it: "few would move there" contradicts
+"many would move there", and "it works without the rule" contradicts "it cannot work without the rule". "doubt": you do not say that it is
+false, only that what is given for it does not show it. "limit": both can be true, and yours tells within what limit, under what condition or
+for which part of the cases. A limit is written beside the point and brings nothing down. Go by what your text says, not by how sure of it or
+how polite you are, and take none of the three by habit: readers look there for what the sides really disagree about.
+What you write with "advance" aims at the objection that you answer: "contradiction" when what it says is wrong, "doubt" when it is not shown,
+"limit" when it is right in part. It then stays beside your thesis, as a limit.
 """
 RECOGNISE = """If an objection to something of yours is right but only limits it, and is marked neither "a limit" nor "its type was decided", you can say so in
 "limits", {most} at most: its id, and in "limit" the limit that you recognise, in one full sentence of at most 200 characters that a reader understands
@@ -149,8 +153,9 @@ nothing of your point: answer that one.
 """
 DECIDE = """
 Under "To decide" are objections that the side they aim at holds to be mere limits. Decide each in "types". Ask yourself whether the point could still
-be held, as it is worded now, if the objection is right: "limit" if it could, "contradiction" if it has to be given up, "doubt" if the objection only says that
-the point is not shown. "why" says it in one full sentence of at most 200 characters, for readers, without ids. Look at what the texts say, not at what suits a side."""
+be held, as it is worded now, if the objection is right: "limit" if it could, "contradiction" if both cannot be true, even when the objection does
+not prove what it says, "doubt" if it only says that the point is not shown. "why" says it in one full sentence of at most 200 characters, for
+readers, without ids. Look at what the texts say, not at what suits a side."""
 DECIDED = '"types": [{"objection": "<id>", "type": "contradiction", "doubt" or "limit", "why": "<sentence>"}], '
 ASSUMES = """  With {when}, say in "assumes" what your reason takes for granted: the one thing that it leaves unsaid, that somebody could dispute, and
   without which it would not back what it is about. One sentence of at most 150 characters that stands on its own, not the reason in other
@@ -204,8 +209,8 @@ words that everybody takes alike), or that the answer argued about adds to it, a
   and it does not already contain the answer to the question.
 - Say what a definition implies: something that whoever takes the word in that sense must grant,
   if possible something that they would not expect.
-- Object to a definition of the other side that leaves something out or mixes two things up. "type" is then "contradiction" if it
-  has to be given up, "doubt" if you only question it, "limit" if it holds but for some cases, and null for what is no objection.
+- Object to a definition of the other side that leaves something out or mixes two things up. "type" is then "contradiction" if both
+  cannot be right, "doubt" if you only question it, "limit" if it holds but for some cases, and null for what is no objection.
 If a word is defined already, give another sense only if yours really differs. No list, no mention of the
 debate or of the ids. If you have nothing to add, send no message.
 

@@ -38,7 +38,7 @@ test('the language of a debate is read from its question, and can be put right',
 	const page = await pageAs(browser, ana, 'en');
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Start a debate' }).click();
-	const field = page.getByLabel('Language of the debate');
+	const field = page.getByLabel('Language of the debate', { exact: true });
 	await expect(field).toHaveValue('en');
 	const question = `Faut-il éclairer les rues la nuit ${handle('q')} ?`;
 	await page.locator('#q').fill(question);
@@ -51,7 +51,7 @@ test('the language of a debate is read from its question, and can be put right',
 	await page.getByRole('button', { name: 'Create', exact: true }).click();
 
 	await page.getByRole('button', { name: 'Choose themes or the language' }).click();
-	await page.getByLabel('Language of the debate').selectOption('fr');
+	await page.getByLabel('Language of the debate', { exact: true }).selectOption('fr');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('link', { name: 'Français' })).toHaveAttribute('href', '/?lang=fr#list-h');
 	const id = page.url().match(/debates\/([\w-]+)/)![1];

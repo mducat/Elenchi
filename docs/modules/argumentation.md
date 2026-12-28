@@ -12,6 +12,7 @@ Computes what stands in a debate. The code is deterministic and works on a
 | `evaluate.go` | `Build` maps the debate to a framework; `Evaluate` runs the full computation |
 | `vaf.go` | Value profiles: which attacks succeed under a value ordering |
 | `answers.go` | Reads a debate from the possible answers to its question: what is said of each, and the claims linked to none |
+| `falls.go` | The possible answers that do not hold as things stand, and the objections that bring each down, for the agents of a debate |
 | `support.go` | What each answer rests on: the reviewed links that lead to it, and the smallest groups of claims (two at most) that change its fate once refuted. What a reason takes for granted (`Inference.Assumed`) is a premise like the others, and is only named apart |
 | `ownview.go` | Where a person stands from what they answered: the fate of each answer for them, what to ask next, and what would change the result. What they did not answer stays open, and an objection they agree with only fells what they say it fells |
 | `snapshot.Conflict.Answered` | An objection that a step of its target answered: it is no attack any more, and is read as defeated |

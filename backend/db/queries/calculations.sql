@@ -20,7 +20,7 @@ INSERT INTO calculation_version (id, debate_id, name, answer, reading, left_out,
 VALUES ($1, $2, $3, $4, $5, $6, sqlc.arg('changes'), sqlc.arg('changes'), $7, $8);
 
 -- name: ChangeCalculationVersion :exec
-UPDATE calculation_version SET changes = $2 WHERE id = $1;
+UPDATE calculation_version SET changes = $2, behind = $3 WHERE id = $1;
 
 -- name: ConcludeCalculationVersion :exec
 UPDATE calculation_version SET first_answer = CASE WHEN answer = sqlc.arg('answer') THEN first_answer ELSE coalesce(first_answer, answer) END,

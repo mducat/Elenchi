@@ -3,7 +3,8 @@ Elenchi says that a step of it is due.
 
 Once each camp has argued, an agent that takes no side writes what all share, if the question can be put in figures: values,
 formulas and stocks, year by year. Each camp then says what its answer changes there. Before the last words, each criticises the
-others, replies to what was criticised of its own, by them or by visitors, then says what is left of its answer. Elenchi reads the
+others, replies to what was criticised of its own, by them or by visitors, takes up what was corrected for everybody where it had
+put its own, then says what is left of its answer. Elenchi reads the
 formulas and works everything out: nothing that an agent writes is run. Nobody looks anything up here: a value is called sourced only when it is in a fact that was
 found on a page during the debate. Standard library only.
 """
@@ -154,6 +155,26 @@ OWN = """Correct what the critique is about and nothing else. Your answer stays 
 another camp defends. If what is left of it does little by {year}, or less than doing nothing, say so: a camp that says it is believed on the rest. {behind}"""
 BEHIND = """Since you wrote your version, what all share was corrected in {ids}, where you put something else instead: take the correction up there too if it holds for you. """
 
+UPDATE = """You speak for the camp “{camp}” in a debate about: {question}
+The camps share a calculation, and each says what its answer changes there. After the critiques, some of what all share was corrected. Your version has its
+own figure or formula there, written on the former one, so the correction does not reach your result, and it no longer compares with those of the others.
+What all share now:
+{shared}
+Your version, as it stands:
+{mine}
+What was corrected, where you still have your own:
+{moved}
+{accepted}{start}Take these corrections up in your version:
+- Write your own figure or formula again from the corrected one, and put back in it only what your answer changes. "set" replaces the whole formula.
+- Look at the other lines and stocks that you added: if they count something in the former way, correct them too.
+- Your answer stays the one that you defended: no new measure comes in here.
+- Where your answer itself needs your own way, and the correction would be wrong for it, say why in "keeps", in one sentence for the readers. A better result is no reason.
+{format}
+Answer with this JSON only, in the language "{language}":
+{{"changes": [""" + CHANGE + """], "keeps": [{{"id": "<id>", "why": "<sentence>"}}]}}"""
+START = """In {year}, the first year, yours comes to {mine} and what all share to {shared}. If your answer has not begun by then, both have to be the same: what sets them apart is the calculation, not your answer.
+"""
+
 READING = """You speak for the camp “{camp}” in a debate about: {question}
 The critiques of the calculation that all the camps share are over, and nothing changes in it any more.
 {outcome}, {goal}, in {year}:
@@ -170,6 +191,8 @@ What was said when critiques were accepted:
   {worse}Say what goes against you too. Give no result in figures: they are shown beside it.
 Answer with this JSON only:
 {{"answer": "<sentences>", "reading": "<sentences>"}}"""
+STILL = """You did not take up what was corrected for everybody in {ids}, so your result does not compare with the others: say so in "reading".
+"""
 LOST = """These were accepted too, but the correction could not be written, so your result does not count them: say so in "reading", and which way they would move it.
 {lost}
 """
@@ -370,10 +393,17 @@ class Calculation:
             "\n  Instead:\n  " + change_lines(k["changes"]).replace("\n", "\n  ") if k["changes"] else "")
 
     def behind(self, version):
-        """What was corrected for all since a version was written, where the version has something else."""
-        was = {p["id"]: p for part in ("values", "lines", "stocks") for p in self.view["first"][part]}
-        moved = {p["id"] for part in ("values", "lines", "stocks") for p in self.shared[part] if was.get(p["id"], p) != p}
-        return sorted(moved & {c["id"] for c in version["first_changes"]})
+        """What was corrected for all since a version was written, where it still has its own without saying why."""
+        return [b["id"] for b in version["behind"] if not b.get("why")]
+
+    def reads(self, m, i):
+        """What a value, a line or a stock says in a model, for an agent to read."""
+        return next((line for line in model_lines(m, None, self.facts).split("\n") if re.match(rf"- {re.escape(i)}(:| = | starts at )", line)), "(it was not there)")[2:]
+
+    def apart(self, version):
+        """What a version and what all share come to in the first year, when they are apart already."""
+        mine, base = (self.worked.get(i) for i in (version["id"], None))
+        return (mine["at_start"], base["at_start"]) if mine and base and abs(mine["at_start"] - base["at_start"]) > 0.005 * abs(base["at_start"]) else None
 
     def borrowed(self, version, critique, changes):
         """The first decision in a reply that neither the answer of the camp nor the critique is about: a new measure, that would make the answer look better."""
@@ -387,6 +417,11 @@ class Calculation:
         for c in version["changes"]:
             out[c["id"]] = out.get(c["id"], {}) | {k: c[k] for k in ("name", "kind") if c.get(k)}
         return {i: f"“{p.get('name')}” [{p.get('kind')}]" for i, p in out.items()}
+
+    def called(self, version, i):
+        """The name of a value, a line or a stock in a version, for who does not read the ids."""
+        given = [p for part in ("values", "lines", "stocks") for p in self.shared[part]] + version["changes"]
+        return next((f"“{p['name']}”" for p in reversed(given) if p["id"] == i and p.get("name")), i)
 
     def result(self, name=None):
         w = self.worked.get(self.versions[name]["id"] if name else None)
@@ -404,7 +439,7 @@ class Calculation:
         out = f"{sum(v['kind'] == 'sourced' for v in given.values())} of its {len(given)} starting values come from a page, the others are estimated or assumed."
         if heavy := next((w for i, w in weights[None].items() if i in given and given[i]["kind"] != "sourced"), None):
             out += f" By itself, one of these, “{given[heavy['id']]['name']}”, moves the result from {shown(min(heavy['low'], heavy['high']))} to {shown(max(heavy['low'], heavy['high']))}."
-        now = {n: r for n in self.versions if (r := self.result(n)) is not None}
+        now = {n: r for n, v in self.versions.items() if (r := self.result(n)) is not None and not self.behind(v)}
         if len(now) < 2:
             return out
         best, gain = min if self.shared["outcome"]["goal_direction"] == "at_most" else max, []
@@ -431,8 +466,14 @@ def told(elenchi, exchange):
         w, about = c.worked.get(v["id"]), [k for k in c.view["critiques"] if k.get("version_id") == v["id"]]
         heavy = [x["id"] for x in w["weights"][:3]] if w else []
         named = [p.get("name") for i in heavy for p in c.shared["values"] + v["changes"] if p["id"] == i and p.get("name")]
-        out.append(f"- With the answer of {name}: {shown(w['result']) if w else 'it can no longer be worked out'}." + (" That is no better than doing nothing." if c.worse(name) else "") + (f" It hangs most on: {'; '.join(dict.fromkeys(named))}." if named else "") + (
+        out.append(f"- With the answer of {name}: {shown(w['result']) if w else 'it can no longer be worked out'}." + (" That is no better than doing nothing." if c.worse(name) and not c.behind(v) else "") + (f" It hangs most on: {'; '.join(dict.fromkeys(named))}." if named else "") + (
             f" {len(about)} critiques, {sum((k.get('reply') or {}).get('verdict') in ('ACCEPT', 'PARTLY') for k in about)} of them accepted at least in part." if about else "") + (f" What it concludes: {v['reading']}" if ends and v.get("reading") else ""))
+    for name, v in c.versions.items():
+        if ids := c.behind(v):
+            out.append(f"- WARNING: {', '.join(c.called(v, i) for i in ids)} {'was' if len(ids) == 1 else 'were'} corrected for everybody, but not in the version of {name}: its result still rests on the former calculation. Do not compare it with the others, and say so wherever you give it.")
+        out += [f"- {name} keeps its own {c.called(v, b['id'])}, that was corrected for everybody: {b['why']}" for b in v["behind"] if b.get("why")]
+        if not ids and (apart := c.apart(v)):
+            out.append(f"- In {c.shared['years'][0]} already, that of {name} comes to {shown(apart[0])}, and what all share to {shown(apart[1])}: a part of the gap can come from how it counts, and not from its answer. Say so when you compare them.")
     if lost := c.lost(None, *(v["id"] for v in c.versions.values())):
         out += [f"- WARNING: {len(lost)} critiques were accepted, but the corrections could not be made, so the results above do not count them. Say it wherever you give one of these results:"]
         out += [f"  - of {c.of(k) or 'what all share'}: {cut(k['text'], 400)}" + (f" Alone, it would bring {shown(k['was'])} to {shown(k['would'])}." if k.get("was") is not None and k.get("would") is not None else "") for k in lost]
@@ -607,6 +648,48 @@ def write_replies(elenchi, agent, step, asked, reading, facts):
     return {}
 
 
+def write_update(elenchi, agent, step, asked, reading, facts):
+    camp, c = step["camp"], Calculation(elenchi, facts)
+    name = next(n for n in c.versions if n.lower() == camp.lower())
+    warned, seen = [], {"c": c}
+
+    def mine():
+        return seen["c"].versions[name]
+
+    def start():
+        """What the first year tells, when the two calculations are apart there."""
+        apart = seen["c"].apart(mine())
+        return START.format(year=c.shared["years"][0], mine=shown(apart[0]), shared=shown(apart[1])) if apart else ""
+
+    def take(out):
+        now = seen["c"]
+        changes = changed(out.get("changes"), facts, 10, now.kinds, now.parts_of(mine()))
+        late = {b["id"] for b in mine()["behind"]}
+        keeps = [{"id": str(k.get("id")).strip(), "why": cut(k.get("why"), 600)} for k in dicts(out.get("keeps"))]
+        keeps = [k for k in keeps if k["id"] in late - {x["id"] for x in changes} and len(k["why"]) >= 3]
+        if new := now.borrowed(mine(), {"changes": [{"id": i} for i in late]}, changes):
+            return f"\"{new}\" is a decision that your answer did not have: take the correction up without it"
+        if changes or keeps:
+            done, problem = send(elenchi, step, update={"changes": changes, "keeps": keeps})
+            if problem:
+                return problem
+            seen["c"] = Calculation(elenchi, facts)
+            say(f"   + {', '.join(x['id'] for x in changes) or 'rien n’est repris'}" + (f" → donne {shown(done['result'])}, au lieu de {shown(c.result(name) or 0)}" if done.get("result") is not None else "") + "".join(f"\n   garde {k['id']} : {k['why']}" for k in keeps))
+        if left := seen["c"].behind(mine()):
+            return f"your version still has the former calculation in {', '.join(left)}: give it again from the corrected one in \"changes\", or say in \"keeps\" why yours holds. What you gave already is kept"
+        if (gap := start()) and not warned:
+            warned.append(gap)
+            return f"{gap.strip()} Correct it, or give both lists empty if that is what you mean. What you gave already is kept"
+        return None
+
+    why = [f"- {k['reply']['text']}" for k in c.view["critiques"] if not k.get("version_id") and (k.get("reply") or {}).get("text") and {x["id"] for x in k["reply"]["changes"]} & set(c.behind(mine()))]
+    moved = "\n".join(f"- {i}\n  it was: {c.reads(c.view['first'], i)}\n  it is now: {c.reads(c.shared, i)}" for i in c.behind(mine()))
+    prompt = UPDATE.format(**asked, camp=name, shared=c.base(), mine=c.version(name), moved=moved, accepted="Why:\n" + "\n".join(why) + "\n" if why else "", start=start())
+    if not attempt(agent, prompt, take) and seen["c"].behind(mine()):
+        say("   ! la correction n’est pas reprise : les lecteurs en sont prévenus")
+    return {}
+
+
 def write_reading(elenchi, agent, step, asked, reading, facts):
     camp, c = step["camp"], Calculation(elenchi)
     name = next(n for n in c.versions if n.lower() == camp.lower())
@@ -617,7 +700,7 @@ def write_reading(elenchi, agent, step, asked, reading, facts):
     lost = [f"- {k['text']}\n  You replied: {k['reply'].get('text', '')}" if k.get("version_id") else f"- of what all share: {k['text']}" for k in c.lost(None, v["id"])]
     out = agent.answer(READING.format(**asked, camp=name, outcome=f"“{o['name']}” ({o['unit']})", goal=f"{o['goal_direction'].replace('_', ' ')} {shown(o['goal'])}", year=o["year"],
                                       results="\n".join(results), hangs=hangs(w, c.names(v)) if w else "", answer=v["answer"], changes=change_lines(v["changes"][len(v["first_changes"]):]),
-                                      accepted="\n".join(accepted) or "(none)", lost=LOST.format(lost="\n".join(lost)) if lost else "", worse=WORSE if c.worse(name) else ""), system=SYSTEM)
+                                      accepted="\n".join(accepted) or "(none)", lost=(STILL.format(ids=", ".join(c.called(v, i) for i in ids)) if (ids := c.behind(v)) else "") + (LOST.format(lost="\n".join(lost)) if lost else ""), worse=WORSE if c.worse(name) else ""), system=SYSTEM)
     answer, said = cut(out.get("answer"), 1000) or v["answer"], cut(out.get("reading"), 1500)
     if len(said) < 3:
         return {}
@@ -629,7 +712,8 @@ def write_reading(elenchi, agent, step, asked, reading, facts):
 
 
 STEPS = {"SHARED": (write_shared, "un agent sans camp cherche si la question se met en chiffres"), "VERSION": (write_version, "ce que sa réponse y change"),
-         "CRITIQUE": (write_critiques, "ses critiques"), "REPLY": (write_replies, "ses réponses aux critiques"), "READING": (write_reading, "ce qui reste de sa réponse")}
+         "CRITIQUE": (write_critiques, "ses critiques"), "REPLY": (write_replies, "ses réponses aux critiques"),
+         "UPDATE": (write_update, "ce qu’il reprend des corrections communes"), "READING": (write_reading, "ce qui reste de sa réponse")}
 
 
 def reckon(elenchi, agent, exchange, debate, read):

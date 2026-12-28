@@ -4,8 +4,8 @@
 	// version of their own. What they try is worked out here and is not saved (lib/calc.ts).
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
-	import { apply, footing, late, nodes, Run, useless, type Applied } from '$lib/calc';
-	import { amount, calcError, kindOf } from '$lib/calcView';
+	import { apart, apply, footing, late, nodes, outdated, Run, useless, type Applied } from '$lib/calc';
+	import { amount, apartUnit, calcError, kindOf, listed } from '$lib/calcView';
 	import { followDebate } from '$lib/live.svelte';
 	import { i18n, t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
@@ -93,6 +93,7 @@
 	const curves = $derived(shown.map((x, i) => ({ name: x.name, colour: x.colour, dashed: !i, points: (i === at ? working : x.run)?.series ?? null })));
 	/** What to know before comparing the results. Nothing that the reader tries counts here. */
 	const rests = $derived(shown[0]?.run ? footing(shown[0].run, found!.versions.flatMap((v) => {
+		if (!before && outdated(v).length) return []; // it cannot be compared
 		const run = shown.find((x) => x.id === v.id)?.run;
 		return run ? [{ name: v.name, run, changed: new Set((before ? v.first_changes : v.changes).map((c) => c.id)) }] : [];
 	})) : null);
@@ -105,6 +106,10 @@
 		const l = late(base, v.first_changes, v.changes);
 		return l.ids.length ? [[v.id, l] as const] : [];
 	})));
+	/** By version: what was corrected for everybody and that it still has in its own way. */
+	const old = $derived(new Map(before ? [] : (found?.versions.filter((v) => v.behind.length).map((v) => [v.id, v] as const) ?? [])));
+	const gapOf = (x: Shown) => (x.run && shown[0]?.run ? apart(x.run, shown[0].run) : null);
+	const nameIn = (x: Shown, target: string) => (x.model && nodes(x.model).find((n) => n.id === target)?.name) ?? target;
 	const resultOf = (x: Shown, i: number) => (i === at ? working : x.run)?.result;
 
 	function pick(key: string) {
@@ -190,22 +195,27 @@
 						<p><b>{t(lost.length === 1 ? 'calc.lostOne' : 'calc.lost', { n: lost.length })}</b> {t('calc.lostWhy')}</p>
 						<ul class="dots">{#each lost as c (c.id)}<li>{found.versions.find((v) => v.id === c.version_id)?.name ?? t('calc.sharedName')}{nameOf(c) ? `, ${nameOf(c)}` : ''}{#if c.was !== undefined && c.would !== undefined}{t('support.colon')} <CalcEffect was={c.was} would={c.would} {outcome} />{/if}</li>{/each}</ul>
 					{/if}
+					{#each shown.filter((x) => old.has(x.id) && outdated(old.get(x.id)!).length) as x (x.id)}<p><b>{t('calc.outdated', { o: x.name })}</b> {t('calc.outdatedWhy', { x: outdated(old.get(x.id)!).map((k) => nameIn(x, k)).join(' ; ') })}</p>{/each}
 					{#if waiting}<p><b>{t(waiting === 1 ? 'calc.unansweredOne' : 'calc.unanswered', { n: waiting })}</b> {t('calc.lostWhy')}</p>{/if}
 					<p>{t(rests.sourced === 1 ? 'calc.oneSourced' : 'calc.sourced', { n: rests.sourced, of: rests.of })}</p>
 					{#if rests.heavy}{@const h = rests.heavy}<p>{t('calc.heavy', { x: h.value.name, a: amount(h.low, outcome.unit), b: amount(h.high, outcome.unit) })}{#if all.has(h.value.id)}{' '}<button class="link" onclick={() => jump(h.value.id)}>{t('calc.seeValue')}</button>{/if}</p>{/if}
 					{#if rests.turn}{@const r = rests.turn}<p><b>{t('calc.unsettled')}</b> {t(r.of ? 'calc.unsettledOwn' : 'calc.unsettledWhy', { o: r.of ?? '', x: r.value.name, a: amount(r.at, r.value.unit), b: amount(r.value.value, r.value.unit), c: r.name })}</p>
-					{:else if rests.compared}<p>{t('calc.settled')}</p>{/if}
+					{:else if rests.compared && ![...old.values()].some((v) => outdated(v).length)}<p>{t('calc.settled')}</p>{/if}
 				</div>
 			{/if}
 			<div class="compare">
 				<CalcChart {curves} selected={at} {model} />
 				<div class="versions" role="group" aria-label={t('calc.versions')}>
-					<p class="soft">{t('calc.resultIn', { y: outcome.year })}</p>
+					<p class="soft">{t('calc.resultIn', { y: outcome.year })}{apartUnit(outcome.unit) && `, ${outcome.unit}`}</p>
 					{#each shown as x, i (x.id)}
 						<button aria-pressed={i === at} disabled={!x.run} onclick={() => pick(x.id)}>
-							<i style:background={x.colour}></i><b>{x.name}</b><span class="n">{x.run ? amount(resultOf(x, i)!, outcome.unit) : '?'}</span>
+							<i style:background={x.colour}></i><b>{x.name}</b><span class="n">{x.run ? listed(resultOf(x, i)!, outcome.unit) : '?'}</span>
 							{#if x.wrong}<small class="error">{x.wrong}</small>{/if}
-							{#if i && x.run && shown[0].run && useless(x.run, shown[0].run)}<small>{t('calc.useless')}</small>{/if}
+							{#if old.has(x.id) && outdated(old.get(x.id)!).length}<small class="error">{t('calc.notComparable')}</small>
+							{:else if i && x.run && shown[0].run}
+								{#if useless(x.run, shown[0].run)}<small>{t('calc.useless')}</small>{/if}
+								{#if gapOf(x)}{@const g = gapOf(x)!}<small>{t('calc.apart', { y: g.year, a: amount(g.mine, outcome.unit), b: amount(g.shared, outcome.unit) })}</small>{/if}
+							{/if}
 							{#if added.has(x.id)}{@const l = added.get(x.id)!}<small>{t('calc.late', { x: l.ids.map((k) => x.model!.values.find((v) => v.id === k)!.name).join(', ') })}{#if l.without}{' '}{t('calc.lateWithout', { a: amount(l.without.result, outcome.unit) })}{/if}</small>{/if}
 						</button>
 					{/each}
@@ -244,6 +254,10 @@
 					<p class="soft">{t('calc.writtenBy', { x: by(version ?? found) })}</p>
 					{#if found.can_add && !before}<button onclick={start}>{t(version ? 'calc.startFromThis' : 'calc.start')}</button>{/if}
 				{/if}
+
+				{#each version && !before ? version.behind.filter((b) => b.why) : [] as b (b.id)}
+					<p><b>{t('calc.keepsOwn', { x: nameIn(now, b.id) })}</b> {b.why} <button class="link" onclick={() => jump(b.id)}>{t('calc.seeValue')}</button></p>
+				{/each}
 
 				{#if weights.size}
 					<h3>{t('calc.heaviest')}</h3>
@@ -315,12 +329,12 @@
 	.compare { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; }
 	.versions { display: grid; gap: 4px; align-content: start; }
 	.versions .soft { margin: 0 10px; }
-	.versions button { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; min-height: 48px; padding: 8px 10px; border: none; border-radius: 10px; background: none; font-size: 1rem; text-align: left; }
+	.versions button { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 10px; align-items: center; min-height: 48px; padding: 8px 10px; border: none; border-radius: 10px; background: none; font-size: 1rem; text-align: left; }
 	.versions button:hover { background: var(--paper); }
 	.versions button[aria-pressed='true'] { background: var(--paper); box-shadow: inset 0 0 0 2px var(--ink); }
 	.versions i { width: 14px; height: 14px; border-radius: 4px; }
 	.versions b { line-height: 1.25; overflow-wrap: anywhere; }
-	.versions .n { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+	.versions .n { grid-column: 2; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 	.versions small { grid-column: 2 / -1; }
 	.trying { margin: 12px 0 0; }
 	.two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }

@@ -81,7 +81,7 @@ func TestAgentsCalculate(t *testing.T) {
 	camps := obj{"camps": []obj{{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Partage", "text": "Il faut partager les tâches"}}}
 	write := func(e *exchange, body obj, want string) *float64 {
 		t.Helper()
-		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400, "invalid_not_applied": 400}[want]
+		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400, "invalid_not_applied": 400, "invalid_keeps": 400}[want]
 		var out struct {
 			Exchange calculating
 			Result   *float64
@@ -202,6 +202,56 @@ func TestAgentsCalculate(t *testing.T) {
 	asModel(t, h, e.key, "GET", "/api/v1/llm/exchange/calculation", "", 200, &worked)
 	if w := worked.Worked; len(w) != 2 || w[0].Result != *first || w[1].VersionID != nombre || len(w[1].Weights) == 0 {
 		t.Errorf("worked out: %+v", w)
+	}
+
+	// What is corrected for everybody has to reach a version that nobody criticised, where it had put its own.
+	e = start(8, "")
+	end(e, camps)
+	end(e, nil)
+	end(e, nil)
+	write(e, obj{"step": "SHARED", "shared": trial.Model}, "")
+	write(e, obj{"step": "VERSION", "camp": "Nombre", "version": version(with)}, "")
+	write(e, obj{"step": "VERSION", "camp": "Partage", "version": version(with)}, "")
+	for e.x.step() == "" && e.x.Next != nil {
+		end(e, nil)
+	}
+	own := func(v int, id string) string {
+		seen = calculationSeen{}
+		call(t, h, ben, "GET", e.debate+"/calculation", "", 200, &seen)
+		for _, c := range seen.Versions[v].Changes {
+			if c.ID == id && c.Formula != nil {
+				return *c.Formula
+			}
+		}
+		return ""
+	}
+	i := slices.IndexFunc(trial.Model.Lines, func(l calc.Line) bool { return own(0, l.ID) != "" })
+	line := trial.Model.Lines[i]
+	corrected := func(formula, note string) []obj {
+		return []obj{{"op": "set", "part": "line", "id": line.ID, "formula": "0.9 * (" + formula + ")"}, {"op": "set", "part": "value", "id": value.ID, "note": note}}
+	}
+	write(e, obj{"step": "CRITIQUE", "camp": "Nombre", "critique": obj{"kind": "CALCULATION", "target": line.ID, "text": "Trop haut", "changes": corrected(line.Formula, "")}, "done": true}, "")
+	write(e, obj{"step": "CRITIQUE", "camp": "Partage", "done": true}, "")
+	at(e, "REPLY ")
+	seen = calculationSeen{}
+	call(t, h, ben, "GET", e.debate+"/calculation", "", 200, &seen)
+	write(e, obj{"step": "REPLY", "critique_id": seen.Critiques[0].ID, "reply": obj{"verdict": "ACCEPT", "text": "Oui", "changes": corrected(line.Formula, "Relu")}, "done": true}, "")
+	at(e, "UPDATE Nombre")
+	mine := own(0, line.ID)
+	for _, v := range seen.Versions {
+		if len(v.Behind) != 1 || v.Behind[0].ID != line.ID || v.Behind[0].Why != "" {
+			t.Errorf("behind: %+v", v.Behind)
+		}
+	}
+	write(e, obj{"step": "UPDATE", "camp": "Nombre", "update": obj{"keeps": []obj{{"id": value.ID, "why": "Je le garde"}}}}, "invalid_keeps")
+	write(e, obj{"step": "UPDATE", "camp": "Nombre", "update": obj{"changes": corrected(mine, "")[:1]}, "done": true}, "")
+	at(e, "UPDATE Partage")
+	write(e, obj{"step": "UPDATE", "camp": "Partage", "update": obj{"keeps": []obj{{"id": line.ID, "why": "Le mien le compte déjà"}}}}, "")
+	at(e, "READING Nombre") // it said why
+	seen = calculationSeen{}
+	call(t, h, ben, "GET", e.debate+"/calculation", "", 200, &seen)
+	if a, b := seen.Versions[0], seen.Versions[1]; len(a.Behind) != 0 || len(b.Behind) != 1 || b.Behind[0].Why != "Le mien le compte déjà" {
+		t.Errorf("after the update: %+v, %+v", a.Behind, b.Behind)
 	}
 
 	// A question that does not suit it, a debate that wants none, and a camp that a person holds.

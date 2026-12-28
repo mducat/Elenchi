@@ -10,7 +10,7 @@
 	const better = $derived(outcome.goal_direction === 'at_most' ? would < was : would > was);
 </script>
 
-{#if before === after}{t('calc.sameResult', { y: outcome.year })}{:else}{t('calc.from', { x: before })} <span class:better class:worse={!better}>{after}</span> {t('calc.inYear', { y: outcome.year })}{/if}
+{#if before === after}{t(was === would ? 'calc.sameResult' : 'calc.hardly', { y: outcome.year })}{:else}{t('calc.from', { x: before })} <span class:better class:worse={!better}>{after}</span> {t('calc.inYear', { y: outcome.year })}{/if}
 
 <style>
 	.better { color: var(--ok); }

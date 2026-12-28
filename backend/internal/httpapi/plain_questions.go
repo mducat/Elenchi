@@ -37,8 +37,8 @@ func plainQuestions(ctx context.Context, q *db.Queries, snap *snapshot.Snapshot)
 
 // toSayPlainly lists the claims that readers are asked about and that nobody said in plain words, with the exchange whose moderator is
 // about to sum up. None at any other time.
-func (s *Server) toSayPlainly(ctx context.Context, q *db.Queries, key db.LlmKey, d db.Debate) ([]api.ClaimRef, uuid.UUID, error) {
-	out := []api.ClaimRef{}
+func (s *Server) toSayPlainly(ctx context.Context, q *db.Queries, key db.LlmKey, d db.Debate) ([]api.ToSayPlainly, uuid.UUID, error) {
+	out := []api.ToSayPlainly{}
 	t, err := turnOf(ctx, q, key, d)
 	if err != nil {
 		return out, uuid.Nil, err
@@ -59,16 +59,24 @@ func (s *Server) toSayPlainly(ctx context.Context, q *db.Queries, key db.LlmKey,
 		return out, t.exchange.ID, err
 	}
 	statements := snap.StatementByID()
-	var asked, roots []uuid.UUID
-	for _, id := range argumentation.OwnClaims(snap, func(id string) bool { return statements[id].Text != "" && statements[id].Text != hiddenText(ctx) }) {
-		if _, done := said[id]; !done {
-			asked, roots = append(asked, uuid.MustParse(id)), append(roots, uuid.MustParse(statements[id].CanonicalID))
+	var asked []api.ToSayPlainly
+	var roots []uuid.UUID
+	for _, p := range argumentation.OwnPoints(snap, func(id string) bool { return statements[id].Text != "" && statements[id].Text != hiddenText(ctx) }) {
+		if _, done := said[p.Claim]; done {
+			continue
 		}
+		c := api.ToSayPlainly{Id: uuid.MustParse(p.Claim), Text: statements[p.Claim].Text}
+		if p.Against {
+			c.ObjectsTo = claimRef(statements, p.To)
+		} else {
+			c.Supports = claimRef(statements, p.To)
+		}
+		asked, roots = append(asked, c), append(roots, uuid.MustParse(statements[p.Claim].CanonicalID))
 	}
 	models, err := llmClaims(ctx, q, roots)
-	for i, id := range asked {
+	for i, c := range asked {
 		if _, wrote := models[roots[i]]; wrote && len(out) < maxPlainQuestions {
-			out = append(out, *claimRef(statements, id.String()))
+			out = append(out, c)
 		}
 	}
 	return out, t.exchange.ID, err
@@ -100,7 +108,7 @@ func (s *Server) SayPlainly(ctx context.Context, req api.SayPlainlyRequestObject
 		for _, p := range *req.Body {
 			text := strings.Join(strings.Fields(p.Text), " ")
 			// One that was worded again or withdrawn meanwhile goes without.
-			if len([]rune(text)) < minProposal || !slices.ContainsFunc(waits, func(c api.ClaimRef) bool { return c.Id == p.Claim }) {
+			if len([]rune(text)) < minProposal || !slices.ContainsFunc(waits, func(c api.ToSayPlainly) bool { return c.Id == p.Claim }) {
 				continue
 			}
 			if err := q.AddPlainQuestion(ctx, db.AddPlainQuestionParams{StatementID: p.Claim, Text: text, ExchangeID: exchange}); err != nil {

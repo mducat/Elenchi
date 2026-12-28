@@ -489,13 +489,14 @@ paths:
       tags: [llm]
       description: |
         The claims that readers are asked about to find where they stand, that models wrote and that nobody said in plain words
-        yet, those that decide the most first. None but before the last turn of the moderator.
+        yet, those that decide the most first. None but before the last turn of the moderator. What bears on nothing is an answer
+        of the debate: readers choose between the answers, and say whether they agree with the others.
       responses:
         '200':
           description: Claims
           content:
             application/json:
-              schema: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
+              schema: {type: array, items: {$ref: '#/components/schemas/ToSayPlainly'}}
         default: {$ref: '#/components/responses/Error'}
     post:
       operationId: sayPlainly
@@ -6921,6 +6922,14 @@ components:
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
+    ToSayPlainly:
+      type: object
+      required: [id, text]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        supports: {$ref: '#/components/schemas/ClaimRef'}
+        objects_to: {$ref: '#/components/schemas/ClaimRef'}
     LikelyRepeat:
       type: object
       required: [claim, of, reasons]

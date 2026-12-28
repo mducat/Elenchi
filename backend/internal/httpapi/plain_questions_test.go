@@ -21,7 +21,12 @@ func TestSayPlainly(t *testing.T) {
 	var made struct{ Secret string }
 	call(t, h, ana, "POST", debate+"/exchanges", fmt.Sprintf(`{"model":"Model X","max_turns":6,"answer":%q}`, target), 201, &made)
 	key := made.Secret
-	waiting := func() (out []struct{ ID, Text string }) {
+	type toSay struct {
+		ID, Text  string
+		Supports  *idOnly
+		ObjectsTo *idOnly `json:"objects_to"`
+	}
+	waiting := func() (out []toSay) {
 		t.Helper()
 		asModel(t, h, key, "GET", route, "", 200, &out)
 		return out
@@ -60,7 +65,7 @@ func TestSayPlainly(t *testing.T) {
 		}
 	}
 	got := waiting() // the answer is in the words of a person: it stays as it is
-	if len(got) != 1 || got[0].Text != air {
+	if len(got) != 1 || got[0].Text != air || got[0].Supports == nil || got[0].Supports.ID != target || got[0].ObjectsTo != nil {
 		t.Fatalf("to say plainly: %+v", got)
 	}
 	asModel(t, h, key, "POST", route, js([]map[string]string{{"claim": target, "text": "No more cars"}, {"claim": got[0].ID, "text": " " + cleaner + "\n"}}), 204, nil)

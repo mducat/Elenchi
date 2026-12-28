@@ -69,7 +69,7 @@ test('somebody takes a view on a phone, writes, and finds who answered them', as
 	await expect(reply).toContainText(BUT);
 	await reply.getByRole('button', { name: 'D’accord', exact: true }).click();
 	await expect(reply.getByRole('button', { name: 'D’accord', exact: true })).toHaveAttribute('aria-pressed', 'true');
-	await page.getByRole('button', { name: 'Reprendre : reste 1 point' }).click();
+	await page.getByRole('button', { name: 'Reprendre', exact: true }).click();
 	await expect(views.getByRole('button', { name: MINE })).toHaveAttribute('aria-pressed', 'true');
 
 	// The same as a conversation reads.
@@ -94,4 +94,36 @@ test('without an account one can look at the views, and a debate without any ope
 	await expect(page.getByLabel('Votre message')).toHaveCount(0);
 	await page.goto(`/debates/${(await newDebate(request, ana, { language: 'fr' })).id}`);
 	await expect(page.getByRole('tab', { name: 'Vue d’ensemble' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the count goes down with each view taken, and no point comes back', async ({ browser, request }) => {
+	const [ana, ben] = [handle('ana'), handle('ben')];
+	const d = await newDebate(request, ana, { language: 'fr', answers: [TOLL, FREE] });
+	const at = `/debates/${d.id}/points`;
+	const [question] = (await api(request, ana, 'GET', at)).points;
+	for (const why of [WHY, 'Il paie des trams', 'Il rend l’air plus propre', 'Il ne coûte rien à installer']) {
+		await api(request, ana, 'POST', `${at}/${question.id}/posts`, { text: why, place: { view: question.views[0].key } });
+		const said = (await api(request, ben, 'GET', at)).points[0].posts.at(-1).claim.id;
+		await api(request, ben, 'POST', `${at}/${question.id}/posts`, { text: `Personne n’a montré que ceci est vrai : ${why}`, place: { answers: said } });
+	}
+	const page = await pageAs(browser, handle('lea'), 'fr');
+	await page.goto(`/debates/${d.id}`);
+	const point = page.getByRole('heading', { level: 2 });
+	const met: (string | null)[] = [];
+	for (let left = 5; left > 0; left--) {
+		await expect(page.getByText(left > 1 ? `Reste ${left} points à trancher` : 'Reste 1 point à trancher', { exact: true })).toBeVisible();
+		if (met.length) await expect(point).not.toHaveText(met.at(-1)!);
+		const now = await point.textContent();
+		expect(met).not.toContain(now);
+		met.push(now);
+		await page.getByRole('button', { name: 'Je ne sais pas' }).click();
+		if (left > 1) await page.getByRole('button', { name: 'Point suivant' }).click();
+	}
+	await expect(page.getByText('Vous avez donné votre avis sur tous les points', { exact: true })).toBeVisible();
+	await page.getByRole('button', { name: 'Terminer' }).click();
+	await expect(point).toHaveText('Vous avez donné votre avis sur tous les points');
+	await page.getByText('5 points où vous avez donné votre avis').click();
+	await page.getByRole('button', { name: 'Il paie des trams' }).click(); // one can still go back to each
+	await expect(point).toHaveText('Il paie des trams');
+	await expect(page.getByRole('button', { name: 'Je ne sais pas' })).toHaveAttribute('aria-pressed', 'true');
 });

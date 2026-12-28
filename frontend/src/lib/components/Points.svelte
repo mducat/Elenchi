@@ -8,7 +8,7 @@
 	import { spaced } from '$lib/prose';
 	import { loginHref, session } from '$lib/session.svelte';
 	import { colours } from '$lib/theses';
-	import type { Debate, DebatePoints, PointPlace, PointPost, PointSaying, PointView } from '$lib/types';
+	import type { Debate, DebatePoints, Point, PointPlace, PointPost, PointSaying, PointView } from '$lib/types';
 	import InOrder from './InOrder.svelte';
 	import PointGestures from './PointGestures.svelte';
 	import PointNews from './PointNews.svelte';
@@ -25,10 +25,18 @@
 	const open = $derived(points.points.filter((p) => !p.settled));
 	const settled = $derived(points.points.filter((p) => p.settled));
 
-	let at = $state(''); // the point on screen
-	const point = $derived(points.points.find((p) => p.id === at) ?? open.find((p) => !p.choice) ?? points.points[0]);
+	let at = $state(''); // the point on screen, once the reader went to one
 	let guess = $state<Record<string, string>>({}); // what somebody who is not signed in chose, on this page only
-	const choice = $derived(signedIn ? point?.choice : guess[point?.id ?? '']);
+	const viewOn = (p?: Point) => (signedIn ? p?.choice : guess[p?.id ?? '']);
+	/** The points that wait for a view of the reader. Theirs alone make the count go down: that a point is still disputed among others is no work left for them. */
+	const waiting = $derived(open.filter((p) => !viewOn(p)));
+	const taken = $derived(open.filter((p) => viewOn(p)));
+	const left = $derived(waiting.length + (signedIn ? points.more : 0));
+	const point = $derived(points.points.find((p) => p.id === at) ?? waiting[0] ?? points.points[0]);
+	let ended = $state(false); // the reader said so
+	/** Nothing waits for them. Where they can write, the point that they were on is still a conversation to come back to. */
+	const finished = $derived(!waiting.length && !points.points.some((p) => p.id === at) && (ended || !writes));
+	const choice = $derived(viewOn(point));
 	const chosen = $derived(point?.views.find((v) => v.key === choice));
 	let inOrder = $state(false);
 	let read = $state(false); // the news
@@ -60,7 +68,8 @@
 		return said.find((c) => !written.has(c.id) && !(c.author && c.author === session.handle));
 	});
 	const together = $derived(point && sameStand(point));
-	const next = $derived(open.filter((p) => p !== point));
+	const others = (all: Point[]) => all.filter((p) => finished || p !== point);
+	const next = $derived(others(waiting));
 
 	async function attempt(what: () => Promise<unknown>): Promise<boolean> {
 		if (busy) return false;
@@ -78,10 +87,15 @@
 		}
 	}
 	async function show(p: string) {
+		ended = false;
 		[at, reply, adding, editing, error] = [p, null, false, '', ''];
 		await tick();
 		scrollTo({ top: 0 });
 		top?.focus({ preventScroll: true });
+	}
+	async function finish() {
+		await show('');
+		ended = true;
 	}
 	function choose(key: string) {
 		const to = choice === key ? undefined : key;
@@ -146,13 +160,15 @@
 		onreply={(limits) => toReply(c, limits, where)} {onchange} />
 {/snippet}
 
+{#snippet goTo(p: Point)}<button onclick={() => show(p.id)}>{spaced(p.text)}</button>{/snippet}
+
 {#if point}
 	<div class="points">
 		<div class="row">
-			{#if !news && !inOrder}
+			{#if !news && !inOrder && !finished}
 				<div class="prog">
-					<small>{open.length ? t('points.left', { n: open.length + points.more }) : t('points.allSettled')}</small>
-					<div aria-hidden="true">{#each points.points as p (p.id)}<i class:on={p.settled}></i>{/each}{#each { length: Math.min(points.more, 9) }}<i></i>{/each}</div>
+					<small>{left ? t('points.left', { n: left }) : t(open.length ? 'points.allSeen' : 'points.allSettled')}</small>
+					<div aria-hidden="true">{#each taken as p (p.id)}<i class="on"></i>{/each}{#each { length: Math.min(left, 12) }}<i></i>{/each}</div>
 				</div>
 			{/if}
 			<button class="link order" aria-pressed={inOrder} onclick={() => { inOrder = !inOrder; reply = null; }}>{t(inOrder ? 'points.byPoint' : 'points.inOrder')}</button>
@@ -161,8 +177,13 @@
 		{#if inOrder}
 			<InOrder debateId={id} version={points} {colour} />
 		{:else if news}
-			<PointNews {news} left={open.length} {by} {gestures} {colour} onopen={(p) => { done(); show(p); }} onread={() => { done(); show(at); }} />
+			<PointNews {news} {left} {by} {gestures} {colour} onopen={(p) => { done(); show(p); }} onread={() => { done(); show(at); }} />
 		{:else}
+			{#if finished}
+				<h2 bind:this={top} tabindex="-1">{t(open.length ? 'points.allSeen' : 'points.allSettled')}</h2>
+				<p>{t('points.afterwards')}{#if !signedIn && points.more}{' '}{t('points.moreSignedIn', { n: points.more })}{/if}</p>
+				<p class="row"><a class="btn" href="/debates/{id}/own-view">{t('own.title')}</a><a href="/debates/{id}?tab=overview">{t('tab.overview')}</a></p>
+			{:else}
 			<h2 bind:this={top} tabindex="-1">{spaced(point.text)}</h2>
 			{#if point.claim}<p><span class="dim">{t('points.about')}</span> {spaced(i18n.locale === 'fr' ? `« ${point.claim} »` : `“${point.claim}”`)}</p>{/if}
 			{#if together !== undefined}<p class="result"><strong>{t(together ? 'points.allAgree' : 'points.noneAgrees')}</strong>{#if point.views.some((v) => v.camps.length && v.text)}{' '}{t('points.proposalsDiffer')}{/if}</p>
@@ -227,15 +248,22 @@
 				</ol>
 			{/if}
 
-			{#if choice && next.length}<button class="primary go" onclick={() => show((next.find((p) => !p.choice) ?? next[0]).id)}>{t('points.next')}</button>{/if}
-			{#if next.length || settled.length}
+			{#if choice && (next.length || !writes || open.length > 1)}<button class="primary go" onclick={() => (next.length ? show(next[0].id) : finish())}>{t(next.length ? 'points.next' : 'points.finish')}</button>{/if}
+			{/if}
+			{#if next.length || taken.length || settled.length}
 				<nav aria-label={t('points.others')}>
 					{#if next.length}<small>{t('points.then')}</small>{/if}
-					{#each next as p (p.id)}<button onclick={() => show(p.id)}>{spaced(p.text)}</button>{/each}
+					{#each next as p (p.id)}{@render goTo(p)}{/each}
+					{#if others(taken).length}
+						<details>
+							<summary>{t('points.seen', { n: others(taken).length })}</summary>
+							{#each others(taken) as p (p.id)}{@render goTo(p)}{/each}
+						</details>
+					{/if}
 					{#if settled.length}
 						<details>
-							<summary><span class="tick" aria-hidden="true">✓</span> {t('points.settledCount', { n: settled.length })}</summary>
-							{#each settled as p (p.id)}<button onclick={() => show(p.id)}>{spaced(p.text)}</button>{/each}
+							<summary><span class="tick" aria-hidden="true">✓</span> {t(settled.some((p) => p.kind === 'ISSUE') ? 'points.together' : 'points.settledCount', { n: settled.length })}</summary>
+							{#each settled as p (p.id)}{@render goTo(p)}{/each}
 						</details>
 					{/if}
 				</nav>
@@ -243,7 +271,7 @@
 		{/if}
 
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		{#if writes && news && !reply}<!-- what is new comes first: one answers it there, or goes on to the points -->
+		{#if writes && (news || finished && !inOrder) && !reply}<!-- what is new comes first: one answers it there, or goes on to the points -->
 		{:else if writes}
 			<form class="say" onsubmit={(e) => { e.preventDefault(); send(); }}>
 				{#if reply}<small>{t(reply.limits ? 'points.limiting' : 'points.objecting', { x: by(reply.claim) })} <button type="button" class="link" onclick={() => (reply = null)}>{t('common.cancel')}</button></small>{/if}

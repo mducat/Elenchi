@@ -467,6 +467,12 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 				ObjectionType: typeOrNil(c.Type), Limit: types[c.ID].disputed(), TypeDecided: onlyTrue(types[c.ID].decided())})
 		}
 	}
+	if falls := argumentation.Falls(snap); len(falls) > 0 {
+		out.Falls = &[]api.LLMFall{}
+		for _, f := range falls {
+			*out.Falls = append(*out.Falls, api.LLMFall{Answer: uuid.MustParse(f.Answer), By: parseIDs(f.By)})
+		}
+	}
 	out.Replies = append(out.Replies, o.replies...)
 	for _, r := range o.steps.rows {
 		if thesis, said := o.steps.now[r.ThesisStep.StatementID], o.steps.now[r.ThesisStep.WordsID]; thesis != "" && said != "" {

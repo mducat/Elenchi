@@ -70,6 +70,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0074` | Who asked that the page of a prediction be opened on its date, and when it was |
 | `0075` | The claims of a debate said in short and plain words by an agent, one text for a version, to ask readers whether they agree with them |
 | `0076` | Whether a correction that a model agreed to could not be made in the calculation, so that its results do not count it |
+| `0078` | The side that somebody shows on their posts in a debate, one row for each change. Taking it back deletes them all, and no event records it |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

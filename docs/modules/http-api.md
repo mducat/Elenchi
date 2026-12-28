@@ -75,6 +75,9 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   too: it takes with it the claims that nothing else holds (`claim_held`, in migration 0018).
 - Accepting a claim or an argument (`PUT …/acceptance`) is personal: it is not a review, changes
   nothing in the debate, sends no live update and records no event. It holds for the words accepted.
+- The side that somebody shows on their posts (`/debates/{id}/side`) is theirs to choose: never infer it from what they
+  accept or answer for themselves, never use it in a computation, and never give it to agents. It is public in a
+  public debate, so removing it must stay possible at any time.
 - Nothing changes in a concluded debate. `refuseClosed` stops, by its path, every request that is
   not a read; a handler that finds its debate in the body calls `openDebate`.
   `TestConcludedDebateStays` tries every operation of the contract, except those it lists because

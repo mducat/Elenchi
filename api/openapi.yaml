@@ -4334,6 +4334,48 @@ paths:
         '204': {description: What the caller answered is erased}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/side:
+    get:
+      operationId: getMySide
+      tags: [contributions]
+      description: The side that the caller shows on their posts in a debate, if any
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Their side
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MySide'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: setMySide
+      tags: [contributions]
+      description: >-
+        Shows a side next to the name of the caller on all their posts in the debate, to whoever can read
+        it. Only this sets it, never what they accept or answer for themselves. It changes nothing in what
+        the debate computes. A post written under another side goes on saying which.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SideChoice'}
+      responses:
+        '200':
+          description: Their side
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MySide'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteMySide
+      tags: [contributions]
+      description: Takes it off every post and erases the former ones, even in a concluded debate
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '204': {description: The caller shows no side}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/shown-sets:
     get:
       operationId: listShownSets
@@ -4798,6 +4840,45 @@ components:
         withdrawn_at: {type: string, format: date-time, description: By its author; its text is then only in its history}
         redacted: {type: boolean, description: Erased with the account of its author}
         reply_to: {$ref: '#/components/schemas/RepliedTo'}
+        author_side:
+          allOf: [{$ref: '#/components/schemas/ShownSide'}]
+          description: The side that its author chose to show in the debate
+        author_side_then:
+          allOf: [{$ref: '#/components/schemas/ShownSide'}]
+          description: The side that they showed when they wrote it, if it was another
+    Stance:
+      type: string
+      enum: [FOR, AGAINST, UNDECIDED]
+      x-enum-varnames: [StanceFOR, StanceAGAINST, StanceUNDECIDED]
+    ShownSide:
+      type: object
+      required: [stance, since]
+      properties:
+        stance: {$ref: '#/components/schemas/Stance'}
+        answer:
+          allOf: [{$ref: '#/components/schemas/ClaimRef'}]
+          description: For or against which answer of the debate, in the words that they chose
+        since: {type: string, format: date-time}
+    SideChoice:
+      type: object
+      required: [stance]
+      properties:
+        stance: {$ref: '#/components/schemas/Stance'}
+        statement_id: {type: string, format: uuid, description: 'An answer of the debate, unless undecided'}
+    MySide:
+      type: object
+      properties:
+        side: {$ref: '#/components/schemas/ShownSide'}
+        reworded: {type: string, description: 'What the answer says now, if it was worded again since'}
+        gone: {type: boolean, description: 'They chose one, whose answer is no longer in the debate: nobody sees it'}
+    ShownSideExport:
+      type: object
+      required: [debate_id, stance, since]
+      properties:
+        debate_id: {type: string, format: uuid}
+        stance: {$ref: '#/components/schemas/Stance'}
+        answer: {type: string}
+        since: {type: string, format: date-time}
     RepliedTo:
       type: object
       description: What a post answers
@@ -8411,12 +8492,16 @@ components:
         admin: {type: boolean}
     UserExport:
       type: object
-      required: [user, contributions, texts, accepted, claim_sets, own_views, events, exported_at]
+      required: [user, contributions, texts, accepted, claim_sets, own_views, events, exported_at, shown_sides]
       properties:
         claim_sets:
           type: array
           description: The groups of claims they named
           items: {$ref: '#/components/schemas/ClaimSet'}
+        shown_sides:
+          type: array
+          description: The sides that they show in debates, and those they showed before
+          items: {$ref: '#/components/schemas/ShownSideExport'}
         own_views:
           type: array
           description: What they answered to find where they stand in debates, which nobody else can read

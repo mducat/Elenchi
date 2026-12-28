@@ -2110,6 +2110,15 @@ type Review struct {
 	OutdatedAt  pgtype.Timestamptz `json:"outdated_at"`
 }
 
+type ShownSide struct {
+	ID       int64              `json:"id"`
+	DebateID uuid.UUID          `json:"debate_id"`
+	UserID   uuid.UUID          `json:"user_id"`
+	Stance   string             `json:"stance"`
+	AnswerID uuid.NullUUID      `json:"answer_id"`
+	Since    pgtype.Timestamptz `json:"since"`
+}
+
 type Situation struct {
 	DebateID   uuid.UUID          `json:"debate_id"`
 	ExchangeID uuid.UUID          `json:"exchange_id"`

@@ -312,6 +312,24 @@ paths:
                   maxItems: 8
                   items: {$ref: '#/components/schemas/LLMIssueClaims'}
                   description: 'MODERATOR only, in an exchange between camps: what was already said on some issues, those of `issues` included'
+                digs:
+                  type: array
+                  maxItems: 3
+                  items: {$ref: '#/components/schemas/LLMDigCreate'}
+                  description: 'MODERATOR only, when `digging` is set: the issues that the exchange goes into from now on, those of `issues` included'
+                left_out:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMLeftOutCreate'}
+                  description: 'MODERATOR only, when `digging` is set: why it does not go into some of the others'
+                outcomes:
+                  type: array
+                  maxItems: 3
+                  items: {$ref: '#/components/schemas/LLMOutcomeCreate'}
+                  description: 'MODERATOR only, in its last turn: what the issues that the exchange went into came to'
+                crux:
+                  $ref: '#/components/schemas/LLMCruxCreate'
+                  description: 'CAMP only, in an exchange that `digs`: what would change its mind. The first one that it gives is kept'
                 stances:
                   type: array
                   maxItems: 8
@@ -453,6 +471,31 @@ paths:
       responses:
         '200':
           description: The exchange, with the checks
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/exchange/findings:
+    post:
+      operationId: addFindings
+      tags: [llm]
+      description: |
+        What an agent that takes no side found online about the FACT issues that the exchange goes into, before the turn in
+        progress. Once for each issue: 409 already_checked. They count among the facts that `may_check` allows.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [before, findings]
+              properties:
+                before: {type: integer, description: The turn in progress}
+                findings: {type: array, minItems: 1, maxItems: 3, items: {$ref: '#/components/schemas/IssueFindingCreate'}}
+      responses:
+        '200':
+          description: The exchange, with them
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LLMExchange'}
@@ -5309,6 +5352,65 @@ components:
         issue: {type: string, format: uuid}
         holds: {type: boolean}
         reason: {type: string, maxLength: 500}
+    LLMIssueKind:
+      type: string
+      enum: [FACT, WORD, FUTURE, VALUE]
+      x-enum-varnames: [IssueFact, IssueWord, IssueFuture, IssueValue]
+      description: |
+        What kind of disagreement it is. FACT: a page can show who is right. WORD: they take a word in different senses.
+        FUTURE: nobody can know yet. VALUE: they put different things first, which no fact settles.
+    LLMIssueOutcome:
+      type: string
+      enum: [SETTLED, NARROWED, OPEN, CHOICE]
+      x-enum-varnames: [IssueSettled, IssueNarrowed, IssueOpen, IssueChoice]
+      description: 'CHOICE: the camps put different things first, and it is for the reader to choose'
+    LLMDigCreate:
+      type: object
+      required: [issue, kind, question, camps]
+      properties:
+        issue: {type: string, minLength: 3, maxLength: 300, description: The words of the issue}
+        kind: {$ref: '#/components/schemas/LLMIssueKind'}
+        question: {type: string, minLength: 3, maxLength: 200, description: 'The same point, as a short question for readers'}
+        word: {type: string, minLength: 2, maxLength: 60, description: 'Needed for WORD: the word that they take in different senses'}
+        camps: {type: array, maxItems: 4, items: {type: string}, description: 'Those that said that they would change their mind on it, one way or the other'}
+    LLMLeftOutCreate:
+      type: object
+      required: [issue, why]
+      properties:
+        issue: {type: string, minLength: 3, maxLength: 300, description: The words of the issue}
+        why: {type: string, minLength: 3, maxLength: 300}
+    LLMOutcomeCreate:
+      type: object
+      required: [issue, outcome, text]
+      properties:
+        issue: {type: string, format: uuid}
+        outcome: {$ref: '#/components/schemas/LLMIssueOutcome'}
+        text: {type: string, minLength: 3, maxLength: 500}
+        missing: {type: string, maxLength: 300, description: What one would have to know to go further}
+    LLMCruxCreate:
+      type: object
+      required: [shown, then]
+      properties:
+        shown: {type: string, minLength: 3, maxLength: 300, description: 'What would change its mind, if it was shown'}
+        then: {type: string, minLength: 3, maxLength: 300, description: What it would say instead}
+    LLMCrux:
+      type: object
+      required: [camp, turn, shown, then]
+      properties:
+        camp: {type: string}
+        turn: {type: integer}
+        shown: {type: string}
+        then: {type: string}
+        issue: {type: string, format: uuid, description: 'The issue on which it turns, as the moderator says'}
+    IssueFindingCreate:
+      type: object
+      required: [issue, verdict, finding]
+      properties:
+        issue: {type: string, format: uuid}
+        verdict: {$ref: '#/components/schemas/FactVerdict'}
+        finding: {type: string, minLength: 3, maxLength: 800}
+        url: {type: string, maxLength: 2000, description: 'The page that settles it, needed unless NOT_FOUND'}
+        source: {type: string, maxLength: 300, description: What that page is}
     LLMIssue:
       type: object
       required: [id, text, turn, stances, claims]
@@ -5321,6 +5423,17 @@ components:
           description: Every one that the camps took, in order. The last one of a camp is where it stands
           items: {$ref: '#/components/schemas/LLMStance'}
         claims: {type: array, items: {type: string, format: uuid}, description: 'The claims that bear on it, as whoever wrote them said, oldest first. None for those written before that was asked'}
+        kind: {allOf: [{$ref: '#/components/schemas/LLMIssueKind'}], description: 'None unless the exchange goes into it'}
+        question: {type: string, description: 'With kind: the same point, as a short question'}
+        word: {type: string, description: 'Of a WORD: the one that they take in different senses'}
+        left_out: {type: string, description: Why the exchange does not go into it}
+        verdict: {allOf: [{$ref: '#/components/schemas/FactVerdict'}], description: 'Of a FACT that was looked up online: what a page says of the claim in `text`'}
+        finding: {type: string}
+        url: {type: string}
+        source: {type: string}
+        outcome: {$ref: '#/components/schemas/LLMIssueOutcome'}
+        outcome_text: {type: string, description: 'What it came to, once it was summed up'}
+        missing: {type: string, description: What one would have to know to go further}
     LLMStance:
       type: object
       required: [camp, turn, holds]
@@ -5612,7 +5725,7 @@ components:
         exchange: {$ref: '#/components/schemas/LLMExchange'}
     LLMExchange:
       type: object
-      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, situation, can_contest, created_at]
+      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, situation, can_contest, cruxes, created_at]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
@@ -5635,6 +5748,9 @@ components:
         more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}
         camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
         issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
+        digs: {type: boolean, description: 'Between camps: each says first what would change its mind, then the moderator chooses the few issues to go into'}
+        digging: {type: boolean, description: 'For its agents: the moderator chooses these issues in this turn'}
+        cruxes: {type: array, items: {$ref: '#/components/schemas/LLMCrux'}, description: 'What would change the mind of each camp, as it said at first'}
         checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'The real cases it cites that were checked online, the first ones first'}
         checked_before: {type: integer, description: 'The turn before which the claims were last read to be checked, 0 at first'}
         may_check: {type: integer, description: 'How many more facts the settings of the debate let its agents check'}

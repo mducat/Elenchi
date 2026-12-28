@@ -171,7 +171,7 @@ func (s *Server) withSubQuestions(ctx context.Context, d db.Debate, x *api.LLMEx
 func mayOpenAside(x api.LLMExchange) bool {
 	n := x.Next
 	return x.OpensQuestions != nil && *x.OpensQuestions && n != nil && x.UpdatesAfter == nil && len(x.Turns) > 0 &&
-		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue
+		n.Role == api.RoleModerator && !n.Last && n.Phase == api.PhaseArgue && x.Digging == nil // it chooses first what to go into
 }
 
 // setAside tells what an exchange in progress waits for, or that another waits for it and runs it.

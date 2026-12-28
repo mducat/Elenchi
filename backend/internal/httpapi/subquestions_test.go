@@ -21,7 +21,7 @@ func TestUpdatingASummaryTakesOneTurnOfEach(t *testing.T) {
 		play := func(turns []db.LlmTurn, limit, stopAfter int) (string, []db.LlmTurn) {
 			out := ""
 			for {
-				n := nextTurn(turns, sides, limit, false, false)
+				n := nextTurn(turns, sides, limit, false, false, false)
 				if n.Number > limit {
 					t.Fatalf("%d camps: turn %d of %d", camps, n.Number, limit)
 				}
@@ -303,12 +303,12 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 		call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Richesse", "question": "Comment limiter la concentration ?", "kind": "DELIBERATION", "language": "fr", "participants": "MODELS"}), 201, &d)
 		var s started
 		call(t, h, ana, "POST", "/api/v1/debates/"+d.ID+"/exchanges", js(map[string]any{"model": "Model X", "max_turns": 12, "camps": true, "opens_questions": opens}), 201, &s)
-		for n := 1; n < 6; n++ {
-			body := map[string]any{"number": n, "opens": map[string]any{"question": "Trop tôt ?"}}
+		for n := 1; n < 9; n++ {
+			body := map[string]any{"number": n, "opens": map[string]any{"question": "Trop tôt ?"}} // at turn 4, it chooses what to go into
 			if n == 1 {
 				body["camps"] = []any{map[string]any{"name": "Taxer", "text": "Taxer le stock"}, map[string]any{"name": "Partager", "text": "Partager à la source"}}
 			}
-			if n > 1 {
+			if n > 1 && x.Next.Camp != "" {
 				for _, c := range x.Camps {
 					if c.Name == x.Next.Camp {
 						asModel(t, h, s.Secret, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "REASON", "target": c.Answer.ID, "text": fmt.Sprintf("Raison %d", n)}), 201, nil)
@@ -317,7 +317,7 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 			}
 			x = agentView{}
 			asModel(t, h, s.Secret, "POST", turns, js(body), 200, &x)
-			if x.Aside != nil || x.MayOpen != (opens && n == 5) {
+			if x.Aside != nil || x.MayOpen != (opens && n == 8) {
 				t.Fatalf("after turn %d: %+v", n, x)
 			}
 		}
@@ -334,21 +334,21 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 
 	d, key, _ := begin(false) // who started it did not let it
 	x := agentView{}
-	asModel(t, h, key, "POST", turns, js(map[string]any{"number": 6, "opens": map[string]any{"question": "Faut-il un accord mondial ?"}, "not_opened": "Rien n’en dépend"}), 200, &x)
-	if v := subs(d); len(v.Opened) != 0 || x.Turns[5].NotOpened != "" {
+	asModel(t, h, key, "POST", turns, js(map[string]any{"number": 9, "opens": map[string]any{"question": "Faut-il un accord mondial ?"}, "not_opened": "Rien n’en dépend"}), 200, &x)
+	if v := subs(d); len(v.Opened) != 0 || x.Turns[8].NotOpened != "" {
 		t.Errorf("opened without being let: %+v", v)
 	}
 	asModel(t, h, key, "POST", mine+"/aside", "", 409, nil)
 
 	_, key, _ = begin(true) // it says why it opens none
-	asModel(t, h, key, "POST", turns, `{"number":6,"not_opened":"Rien n’en dépend"}`, 200, &x)
-	if x.Aside != nil || x.Turns[5].NotOpened != "Rien n’en dépend" {
+	asModel(t, h, key, "POST", turns, `{"number":9,"not_opened":"Rien n’en dépend"}`, 200, &x)
+	if x.Aside != nil || x.Turns[8].NotOpened != "Rien n’en dépend" {
 		t.Errorf("why not: %+v", x)
 	}
 
 	d, key, _ = begin(true)
 	x = agentView{}
-	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
+	asModel(t, h, key, "POST", turns, ask(9, "Faut-il un accord mondial ?"), 200, &x)
 	if x.Aside == nil || x.Aside.Question != "Faut-il un accord mondial ?" || x.MayOpen || x.Next == nil || x.Next.Last {
 		t.Fatalf("waits: %+v", x)
 	}
@@ -356,7 +356,7 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 	if len(v.Opened) != 1 || !v.Opened[0].ByModerator || v.Opened[0].Why != "Tout en dépend" || v.Opened[0].State != "RUNNING" || len(v.Proposed) != 0 {
 		t.Fatalf("opened: %+v", v)
 	}
-	asModel(t, h, key, "POST", turns, `{"number":7}`, 409, nil) // it waits
+	asModel(t, h, key, "POST", turns, `{"number":10}`, 409, nil) // it waits
 	var old, below started
 	asModel(t, h, key, "POST", mine+"/aside", "", 200, &old)
 	asModel(t, h, key, "POST", mine+"/aside", "", 200, &below) // taken up again after a stop
@@ -407,7 +407,7 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 
 	// Whoever stops the exchange stops what it waits for.
 	d, key, x = begin(true)
-	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
+	asModel(t, h, key, "POST", turns, ask(9, "Faut-il un accord mondial ?"), 200, &x)
 	call(t, h, ana, "POST", "/api/v1/debates/"+d+"/exchanges/"+x.ID+"/stop", "", 204, nil)
 	if v = subs(d); v.Opened[0].State != "STOPPED" {
 		t.Errorf("stopped: %+v", v)
@@ -415,11 +415,11 @@ func TestModeratorOpensASubQuestion(t *testing.T) {
 
 	// Stopped alone, the exchange goes on without it.
 	d, key, x = begin(true)
-	asModel(t, h, key, "POST", turns, ask(6, "Faut-il un accord mondial ?"), 200, &x)
+	asModel(t, h, key, "POST", turns, ask(9, "Faut-il un accord mondial ?"), 200, &x)
 	asModel(t, h, key, "POST", mine+"/aside", "", 200, &below)
 	call(t, h, ana, "POST", "/api/v1/debates/"+subs(d).Opened[0].ID+"/exchanges/"+below.Exchange.ID+"/stop", "", 204, nil)
 	x = agentView{}
-	asModel(t, h, key, "POST", turns, `{"number":7}`, 200, &x)
+	asModel(t, h, key, "POST", turns, `{"number":10}`, 200, &x)
 	if x.Aside != nil || len(x.SubQuestions) != 0 {
 		t.Errorf("without it: %+v", x)
 	}

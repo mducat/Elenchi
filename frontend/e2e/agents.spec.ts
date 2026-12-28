@@ -229,6 +229,7 @@ elif camp and camp[1] == "Dualistes" and "What you granted:" in asked:
 elif camp and camp[1] == "Fonctionnalistes" and "granted by Matérialistes" in asked and "granted by Fonctionnalistes" not in asked:
     out = {"messages": [], "granted": [at("Aucun langage")]}
 elif camp: out = {"messages": []}
+elif '"digs"' in asked: out = {"note": "Allez au fond.", "directions": []}
 else: out = {"note": "Les matérialistes doivent une réponse.", "directions": ["La douleur"], "done": True,
   "issues": [{"text": "Décrire une chose suffit à l’expliquer", "claims": [at("Décrire une tempête"), at("Aucune description"), at("L’esprit n’est"), "c999"]}],
   "camp": {"name": "Panpsychistes", "text": "La matière porte déjà une forme d’expérience", "why": "Personne ne pense que ce qu’on ressent échappe à la physique sans réalité séparée du corps."} if "Panpsychistes" not in asked else None}
@@ -247,7 +248,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(panel).toContainText('Tour 1 sur 40');
 	const said = await runAgents(command, CAMPS);
 	expect(said).toContain('camp : Fonctionnalistes');
-	expect(said).toMatch(/Tour 11 .*aucune objection n’attend sa réponse.*Tour 12 .*Tout tient à ce qu’on ressent/s); // closed by the moderator: last words, then the summary
+	expect(said).toMatch(/Tour 14 .*Tour 15 .*Tour 16 .*Tout tient à ce qu’on ressent/s); // closed by the moderator: last words, then the summary
 	expect(said).toContain('propose un camp de plus : Panpsychistes');
 	expect(said).toContain('défend désormais : Un esprit peut exister sans neurones');
 	await expect(panel).toContainText('Camps : Dualistes, Matérialistes, Fonctionnalistes.');
@@ -261,7 +262,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(pair).toContainText('Dualistes défendent');
 	const table = page.getByRole('table');
 	const row = table.getByRole('row', { name: /sans neurones/ });
-	expect(said).toContain('point en jeu : Décrire une chose suffit à l’expliquer (2 textes déjà là)');
+	expect(said).toContain('point en jeu : Décrire une chose suffit à l’expliquer (1 texte déjà là)');
 	expect(said).toContain('point en jeu : Rien n’existe sans quelqu’un pour le ressentir (1 texte déjà là)');
 	await expect(table.locator('tbody tr')).toHaveCount(5);
 
@@ -272,7 +273,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await expect(table.getByRole('region', { name: 'Dualistes' })).toContainText('Aucun langage ne dit ce que cela fait');
 	await table.getByRole('button', { name: late }).click();
 	await expect(row).toContainText(/Conteste.*Défend.*a changé d’avis au tour 10.*Défend/s);
-	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*1\s*3\s*0/);
+	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*1\s*3\s*1/);
 	await page.getByRole('slider').fill('4');
 	await expect(row).toContainText(/Conteste.*Conteste.*Défend/s);
 	await expect(table.getByRole('row', { name: /Points concédés/ })).toHaveText(/Points concédés\s*0\s*0\s*0/);
@@ -306,7 +307,7 @@ test('several camps debate, and one more joins', async ({ browser, request }) =>
 	await free.getByRole('button', { name: 'Confier ce camp à un agent' }).click();
 	const again = await page.getByLabel('Commande à lancer').inputValue();
 	expect(again).not.toBe(command);
-	expect(await runAgents(again, CAMPS)).toMatch(/Tour 13 sur 30 : Panpsychistes\s+\+ Rien ne naît de ce qui n’en contient aucune trace/); // it speaks first
+	expect(await runAgents(again, CAMPS)).toMatch(/Tour 17 sur 34 : Panpsychistes\s+\+ Rien ne naît de ce qui n’en contient aucune trace/); // it speaks first
 	await page.reload();
 	await expect(table.getByRole('columnheader')).toHaveText(['Point en jeu', 'Dualistes', 'Matérialistes', 'Fonctionnalistes', 'Panpsychistes']);
 	await expect(pairs.getByRole('button')).toHaveCount(6);

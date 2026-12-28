@@ -15,6 +15,7 @@ import (
 
 // Whatever the length and the number of camps, each has a last word right before the summary.
 func TestEveryCampHasALastWord(t *testing.T) {
+	digs := false
 	type plan struct {
 		limit, camps, joinAfter int
 		reopens                 bool // for one more camp, once it is over
@@ -25,7 +26,7 @@ func TestEveryCampHasALastWord(t *testing.T) {
 		for i := range p.camps {
 			sides = append(sides, side{api.RoleCamp, string(rune('A' + i))})
 		}
-		out, x := "", db.LlmExchange{MaxTurns: int32(p.limit)}
+		out, x := "", db.LlmExchange{MaxTurns: int32(p.limit), Digs: digs}
 		for {
 			if p.joinAfter > 0 && len(turns) == p.joinAfter {
 				was := turnAfter(x, turns, sides, false)
@@ -59,12 +60,16 @@ func TestEveryCampHasALastWord(t *testing.T) {
 			turns = append(turns, v)
 		}
 	}
-	for camps := 2; camps <= 4; camps++ {
+	for i := range 6 { // the same when the moderator chooses what to go into
+		camps := 2 + i%3
+		digs = i >= 3
 		all := "ABCD"[:camps]
 		for limit := 2*camps + 2; limit <= mostTurns; limit++ { // each argues, then has a last word
 			got := play(plan{limit, camps, 0, false})
 			if before, ok := strings.CutSuffix(got, all); !ok || before != strings.ToLower(before) {
 				t.Errorf("%d camps, %d turns: %s", camps, limit, got)
+			} else if early := strings.HasPrefix(got, "m"+strings.ToLower(all)+"m"); early != (digs && limit >= 3*camps+3) {
+				t.Errorf("%d camps, %d turns: it chooses after the first round: %s", camps, limit, got)
 			}
 			if camps == 4 {
 				continue
@@ -103,7 +108,7 @@ func TestNextTurnOfCamps(t *testing.T) {
 		for _, c := range camps {
 			sides = append(sides, side{api.RoleCamp, string(c)})
 		}
-		n := nextTurn(turns, sides, limit, false, false)
+		n := nextTurn(turns, sides, limit, false, false, false)
 		got := "M"
 		if n.Camp != nil {
 			got = *n.Camp
@@ -197,7 +202,7 @@ func TestCamps(t *testing.T) {
 		Secret   string
 	}
 	exchanges := "/api/v1/debates/" + d.ID + "/exchanges"
-	call(t, h, ana, "POST", exchanges, `{"model":"Model X","max_turns":12,"camps":true}`, 201, &made)
+	call(t, h, ana, "POST", exchanges, `{"model":"Model X","max_turns":16,"camps":true}`, 201, &made)
 	x, key := made.Exchange, made.Secret
 	if x.Next.Role != "MODERATOR" || len(x.Camps) != 0 || x.Answer != nil || x.CanJoin {
 		t.Fatalf("started: %+v", x)
@@ -272,6 +277,11 @@ func TestCamps(t *testing.T) {
 	say(map[string]any{"kind": "OBJECTION", "target": claim(red), "text": "Une description n’a pas à faire vivre ce qu’elle décrit"}, "")
 	end(map[string]any{"granted": []string{claim("Une description n’a pas à faire vivre ce qu’elle décrit")}}, 400, "not_theirs")
 	end(map[string]any{"granted": []string{claim(red)}, "stances": []any{map[string]any{"issue": senses, "holds": false}}}, 200, "")
+	end(map[string]any{"note": "On creuse."}, 200, "") // it speaks after the first round: see TestDigs
+	for i, answer := range []string{mine, theirs} {
+		say(map[string]any{"kind": "REASON", "target": answer, "text": fmt.Sprintf("Autre raison %d", i)}, "")
+		end(map[string]any{}, 200, "")
+	}
 
 	// A camp carries its own theses on, and changes its mind.
 	var read struct {
@@ -283,7 +293,7 @@ func TestCamps(t *testing.T) {
 	asModel(t, h, key, "GET", "/api/v1/llm/debates/"+d.ID, "", 200, &read)
 	say(map[string]any{"kind": "REPLY", "target": read.Objections[0].ID, "text": "Il manque alors quelque chose à la description", "step": map[string]any{"granted": "Décrire n’est pas vivre", "thesis": red + ", même au savant qui le connaît"}}, "")
 	end(map[string]any{"stances": []any{map[string]any{"issue": senses, "holds": true}, map[string]any{"issue": machines, "holds": true, "reason": "Penser n’est pas sentir"}}}, 200, "")
-	if s := x.Issues[1].Stances; len(x.Issues[0].Stances) != 2 || len(s) != 2 || s[1].Turn != 4 || !s[1].Holds || s[1].Reason == "" {
+	if s := x.Issues[1].Stances; len(x.Issues[0].Stances) != 2 || len(s) != 2 || s[1].Turn != 7 || !s[1].Holds || s[1].Reason == "" {
 		t.Errorf("stances: %+v", x.Issues)
 	}
 	if now := claim(red + ", même au savant qui le connaît"); !slices.Equal(x.Issues[0].Claims, []string{now}) || len(x.Issues[1].Claims) != 0 { // worded again, it still bears on it
@@ -293,7 +303,7 @@ func TestCamps(t *testing.T) {
 		t.Errorf("granted, then worded again: %+v", g)
 	}
 	end(map[string]any{"granted": []string{claim(red + ", même au savant qui le connaît")}}, 200, "")
-	if g := x.Turns[4].Granted; len(g) != 1 || g[0].Said != "" {
+	if g := x.Turns[7].Granted; len(g) != 1 || g[0].Said != "" {
 		t.Errorf("a thesis worded again is granted: %+v", g)
 	}
 
@@ -306,13 +316,13 @@ func TestCamps(t *testing.T) {
 	raised := map[string]any{"issue": "décrire suffit  à expliquer", "claims": []string{first, described, d.ID}} // the first version of it, and what is no claim
 	end(map[string]any{"issue_claims": []any{raised}}, 400, "not_an_issue")
 	end(map[string]any{"issues": []string{"Décrire suffit à expliquer"}, "issue_claims": []any{raised}, "camps": []any{missing}, "asks": []any{map[string]any{"to": "Dualistes", "text": "Répondez-y", "claim": described}, map[string]any{"to": "Matérialistes stricts", "text": "Et la douleur ?"}}}, 200, "")
-	if a := x.Turns[5].Asks; len(a) != 2 || a[0].To != "Dualistes" || a[0].Claim == nil || a[0].Claim.ID != described || a[1].Text != "Et la douleur ?" || a[1].Claim != nil {
+	if a := x.Turns[8].Asks; len(a) != 2 || a[0].To != "Dualistes" || a[0].Claim == nil || a[0].Claim.ID != described || a[1].Text != "Et la douleur ?" || a[1].Claim != nil {
 		t.Errorf("asked: %+v", a)
 	}
 	if len(x.Issues) != 3 || !slices.Equal(x.Issues[2].Claims, []string{claim(red + ", même au savant qui le connaît"), described}) {
 		t.Errorf("what was already said on a new issue: %+v", x.Issues)
 	}
-	if len(x.Camps) != 3 || x.Camps[2].Joined || x.Camps[2].AfterTurn != 6 || x.Next.Camp != "Dualistes" {
+	if len(x.Camps) != 3 || x.Camps[2].Joined || x.Camps[2].AfterTurn != 9 || x.Next.Camp != "Dualistes" {
 		t.Fatalf("proposed: %+v", x)
 	}
 	refused(t, h, refusedCase{ben, "POST", join, `{"proposed":3}`, 403, "cannot_join"})
@@ -324,7 +334,7 @@ func TestCamps(t *testing.T) {
 	}
 	var joined entry
 	call(t, h, ana, "POST", join, `{"proposed":3}`, 200, &joined)
-	if c := joined.Exchange.Camps[2]; !c.Joined || c.Answer == nil || joined.Exchange.MaxTurns != 14 || joined.Secret != "" {
+	if c := joined.Exchange.Camps[2]; !c.Joined || c.Answer == nil || joined.Exchange.MaxTurns != 19 || joined.Secret != "" {
 		t.Fatalf("joined: %+v", joined)
 	}
 	for _, camp := range []string{"Matérialistes stricts", "Panpsychistes"} {
@@ -332,7 +342,7 @@ func TestCamps(t *testing.T) {
 			t.Fatalf("whose turn: %+v, want %s", x.Next, camp)
 		}
 	}
-	if x.Turns[6].Written != 0 {
+	if x.Turns[9].Written != 0 {
 		t.Error("the answer of the camp that joined counts as written by another")
 	}
 
@@ -353,7 +363,7 @@ func TestCamps(t *testing.T) {
 		if i > 40 {
 			t.Fatal("it never ends")
 		}
-		if x.Next.Role == "CAMP" && len(x.Turns) < 15 {
+		if x.Next.Role == "CAMP" && len(x.Turns) < 18 {
 			say(map[string]any{"kind": "REASON", "target": x.Camps[3].Answer.ID, "text": fmt.Sprintf("Raison %d", i)}, map[bool]string{false: "not_your_role"}[x.Next.Camp == "Illusionnistes"])
 		}
 		rest := map[string]any{"done": true} // from the moderator
@@ -450,5 +460,131 @@ func TestProposedCampsWait(t *testing.T) {
 	end(200, "")
 	if x.Next.Camp != "Dualistes" {
 		t.Errorf("then: %+v", x.Next)
+	}
+}
+
+// Each camp says what would change its mind. The moderator chooses after the first round what the exchange goes into, facts are
+// looked up, and the summary says what came of each.
+func TestDigs(t *testing.T) {
+	ana := handles("ana")[0]
+	h := devServer(t)
+	type crux struct {
+		Camp, Shown, Then, Issue string
+		Turn                     int
+	}
+	type digsView struct {
+		campsView
+		Digs, Digging bool
+		Cruxes        []crux
+		MayCheck      int `json:"may_check"`
+		Issues        []struct {
+			ID, Text, Kind, Question, Word, Verdict, Finding, URL, Source, Outcome, Missing string
+			LeftOut                                                                         string `json:"left_out"`
+			OutcomeText                                                                     string `json:"outcome_text"`
+		}
+	}
+	var d idOnly
+	call(t, h, ana, "POST", "/api/v1/debates", js(map[string]any{"title": "Médecins", "question": "Comment avoir assez de médecins ?", "kind": "DELIBERATION", "language": "fr", "participants": "MODELS"}), 201, &d)
+	var made struct {
+		Exchange digsView
+		Secret   string
+	}
+	call(t, h, ana, "POST", "/api/v1/debates/"+d.ID+"/exchanges", `{"model":"Model X","max_turns":16,"camps":true}`, 201, &made)
+	x, key := made.Exchange, made.Secret
+	if !x.Digs || x.Digging || x.Cruxes == nil {
+		t.Fatalf("started: %+v", x)
+	}
+	post := func(path string, body map[string]any, code int, want string) {
+		t.Helper()
+		v := digsView{}
+		if got := asModel(t, h, key, "POST", "/api/v1/llm/exchange/"+path, js(body), code, &v); got != want {
+			t.Errorf("%v: %q, want %q", body, got, want)
+		}
+		if code == 200 {
+			x = v
+		}
+	}
+	end := func(body map[string]any, code int, want string) {
+		t.Helper()
+		body["number"] = len(x.Turns) + 1
+		if code == 200 && x.Next.Camp != "" {
+			for _, c := range x.Camps {
+				if c.Name == x.Next.Camp {
+					asModel(t, h, key, "POST", "/api/v1/llm/debates/"+d.ID+"/proposals", js(map[string]any{"kind": "REASON", "target": c.Answer.ID, "text": fmt.Sprintf("Raison %d", len(x.Turns))}), 201, nil)
+				}
+			}
+		}
+		post("turns", body, code, want)
+	}
+	end(map[string]any{"camps": []any{map[string]any{"name": "Obliger", "text": "Il faut obliger"}, map[string]any{"name": "Payer", "text": "Il faut payer"}},
+		"issues":   []string{"Obliger fait venir des médecins", "Un désert médical est une commune sans médecin", "La liberté passe avant l’égalité"},
+		"digs":     []any{map[string]any{"issue": "Obliger fait venir des médecins", "kind": "FACT", "question": "Trop tôt ?", "camps": []string{}}},
+		"outcomes": []any{}}, 200, "")
+	if x.Issues[0].Kind != "" {
+		t.Errorf("dug before the camps spoke: %+v", x.Issues)
+	}
+	end(map[string]any{"crux": map[string]any{"shown": "Obliger a fait fuir les médecins ailleurs", "then": "Payer vaut mieux"}}, 200, "")
+	end(map[string]any{"crux": map[string]any{"shown": "Obliger a marché ailleurs", "then": "Obliger est possible"}}, 200, "")
+	if x.Next.Role != "MODERATOR" || !x.Digging || len(x.Cruxes) != 2 || x.Cruxes[0].Then != "Payer vaut mieux" || x.Cruxes[1].Turn != 3 {
+		t.Fatalf("after the first round: %+v", x)
+	}
+	dig := func(issue, kind string, camps ...string) map[string]any {
+		return map[string]any{"issue": issue, "kind": kind, "question": "Quoi " + kind + " ?", "camps": append([]string{}, camps...)}
+	}
+	fact := dig("obliger  fait venir des médecins", "FACT", "Obliger", "Payer")
+	word := dig("Un désert médical est une commune sans médecin", "WORD", "Payer")
+	end(map[string]any{"digs": []any{dig("Autre chose", "FACT")}}, 400, "not_an_issue")
+	end(map[string]any{"digs": []any{fact, fact}}, 400, "dug_twice")
+	end(map[string]any{"digs": []any{word}}, 400, "word_needed")
+	end(map[string]any{"digs": []any{fact}, "left_out": []any{map[string]any{"issue": "Obliger fait venir des médecins", "why": "Personne ne bougerait"}}}, 400, "dug_twice")
+	word["word"] = "désert médical"
+	end(map[string]any{"done": true, "issues": []string{"Il manquera des médecins en 2040"}, "digs": []any{fact, word, dig("Il manquera des médecins en 2040", "FUTURE")},
+		"left_out": []any{map[string]any{"issue": "La liberté passe avant l’égalité", "why": "Tous le pensent"}}}, 200, "")
+	i := x.Issues
+	if len(i) != 4 || i[0].Kind != "FACT" || i[0].Question != "Quoi FACT ?" || i[1].Word != "désert médical" || i[2].LeftOut != "Tous le pensent" || i[2].Kind != "" || i[3].Kind != "FUTURE" {
+		t.Fatalf("chosen: %+v", i)
+	}
+	if x.Digging || x.Next.Closing || x.Cruxes[0].Issue != i[0].ID || x.Cruxes[1].Issue != i[0].ID {
+		t.Errorf("what would change their mind turns on the first issue that says so: %+v", x.Cruxes)
+	}
+
+	find := func(before, code int, want string, findings ...map[string]any) {
+		t.Helper()
+		post("findings", map[string]any{"before": before, "findings": findings}, code, want)
+	}
+	seen := func(issue, verdict, url string) map[string]any {
+		m := map[string]any{"issue": issue, "verdict": verdict, "finding": "Cela a marché dans un pays", "source": "Un office"}
+		if url != "" {
+			m["url"] = url
+		}
+		return m
+	}
+	room := x.MayCheck
+	find(4, 409, "turn_over", seen(i[0].ID, "PARTLY", "https://example.org/a"))
+	find(5, 400, "not_dug", seen(i[1].ID, "PARTLY", "https://example.org/a"))
+	find(5, 400, "source_needed", seen(i[0].ID, "PARTLY", ""))
+	find(5, 400, "not_a_page", seen(i[0].ID, "PARTLY", "http://localhost/a"))
+	find(5, 200, "", seen(i[0].ID, "PARTLY", "https://example.org/a"))
+	if got := x.Issues[0]; got.Verdict != "PARTLY" || got.URL != "https://example.org/a" || got.Source != "Un office" || x.MayCheck != room-1 {
+		t.Errorf("found: %+v, room for %d", got, x.MayCheck)
+	}
+	find(5, 409, "already_checked", seen(i[0].ID, "CONFIRMED", "https://example.org/b"))
+
+	for !x.Next.Last {
+		if x.Digging {
+			t.Errorf("turn %d chooses again", x.Next.Number)
+		}
+		end(map[string]any{"crux": map[string]any{"shown": "Autre chose", "then": "Autre chose"}, "digs": []any{fact}, "done": x.Next.Camp == ""}, 200, "")
+	}
+	if x.Cruxes[0].Shown != "Obliger a fait fuir les médecins ailleurs" {
+		t.Errorf("said once: %+v", x.Cruxes)
+	}
+	came := func(issue, outcome string) map[string]any {
+		return map[string]any{"issue": issue, "outcome": outcome, "text": "Cela marche en partie", "missing": "Une mesure ici"}
+	}
+	end(map[string]any{"outcomes": []any{came(i[2].ID, "SETTLED")}}, 400, "not_dug")
+	end(map[string]any{"note": "Bilan", "outcomes": []any{came(i[0].ID, "NARROWED"), came(i[3].ID, "OPEN")}}, 200, "")
+	if got := x.Issues[0]; x.EndReason != "DONE" || got.Outcome != "NARROWED" || got.OutcomeText == "" || got.Missing != "Une mesure ici" || x.Issues[1].Outcome != "" {
+		t.Errorf("what came of them: %+v", x.Issues)
 	}
 }

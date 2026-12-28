@@ -268,6 +268,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/llm/exchange/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description What an agent that takes no side found online about the FACT issues that the exchange goes into, before the turn in
+         *     progress. Once for each issue: 409 already_checked. They count among the facts that `may_check` allows.
+         */
+        post: operations["addFindings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/llm/exchange/situation": {
         parameters: {
             query?: never;
@@ -282,6 +302,28 @@ export interface paths {
          *     their page, and no opinion. Once for a debate, even when nothing was found; 409 not_looked_up when `may_situate` is not true.
          */
         post: operations["addSituation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/llm/exchange/plain-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The claims that readers are asked about to find where they stand, that models wrote and that nobody said in plain words
+         *     yet, those that decide the most first. None but before the last turn of the moderator. What bears on nothing is an answer
+         *     of the debate: readers choose between the answers, and say whether they agree with the others.
+         */
+        get: operations["listToSayPlainly"];
+        put?: never;
+        /** @description Says some of these claims in short and plain words. The claims do not change, and what is no longer listed is left out. */
+        post: operations["sayPlainly"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4486,6 +4528,68 @@ export interface components {
             holds: boolean;
             reason?: string;
         };
+        /**
+         * @description What kind of disagreement it is. FACT: a page can show who is right. WORD: they take a word in different senses.
+         *     FUTURE: nobody can know yet. VALUE: they put different things first, which no fact settles.
+         * @enum {string}
+         */
+        LLMIssueKind: "FACT" | "WORD" | "FUTURE" | "VALUE";
+        /**
+         * @description CHOICE: the camps put different things first, and it is for the reader to choose
+         * @enum {string}
+         */
+        LLMIssueOutcome: "SETTLED" | "NARROWED" | "OPEN" | "CHOICE";
+        LLMDigCreate: {
+            /** @description The words of the issue */
+            issue: string;
+            kind: components["schemas"]["LLMIssueKind"];
+            /** @description The same point, as a short question for readers */
+            question: string;
+            /** @description Needed for WORD: the word that they take in different senses */
+            word?: string;
+            /** @description Those that said that they would change their mind on it, one way or the other */
+            camps: string[];
+        };
+        LLMLeftOutCreate: {
+            /** @description The words of the issue */
+            issue: string;
+            why: string;
+        };
+        LLMOutcomeCreate: {
+            /** Format: uuid */
+            issue: string;
+            outcome: components["schemas"]["LLMIssueOutcome"];
+            text: string;
+            /** @description What one would have to know to go further */
+            missing?: string;
+        };
+        LLMCruxCreate: {
+            /** @description What would change its mind, if it was shown */
+            shown: string;
+            /** @description What it would say instead */
+            then: string;
+        };
+        LLMCrux: {
+            camp: string;
+            turn: number;
+            shown: string;
+            then: string;
+            /**
+             * Format: uuid
+             * @description The issue on which it turns, as the moderator says
+             */
+            issue?: string;
+        };
+        IssueFindingCreate: {
+            /** Format: uuid */
+            issue: string;
+            verdict: components["schemas"]["FactVerdict"];
+            finding: string;
+            /** @description The page that settles it, needed unless NOT_FOUND */
+            url?: string;
+            /** @description What that page is */
+            source?: string;
+        };
         LLMIssue: {
             /** Format: uuid */
             id: string;
@@ -4496,6 +4600,24 @@ export interface components {
             stances: components["schemas"]["LLMStance"][];
             /** @description The claims that bear on it, as whoever wrote them said, oldest first. None for those written before that was asked */
             claims: string[];
+            /** @description None unless the exchange goes into it */
+            kind?: components["schemas"]["LLMIssueKind"];
+            /** @description With kind: the same point, as a short question */
+            question?: string;
+            /** @description Of a WORD: the one that they take in different senses */
+            word?: string;
+            /** @description Why the exchange does not go into it */
+            left_out?: string;
+            /** @description Of a FACT that was looked up online: what a page says of the claim in `text` */
+            verdict?: components["schemas"]["FactVerdict"];
+            finding?: string;
+            url?: string;
+            source?: string;
+            outcome?: components["schemas"]["LLMIssueOutcome"];
+            /** @description What it came to, once it was summed up */
+            outcome_text?: string;
+            /** @description What one would have to know to go further */
+            missing?: string;
         };
         LLMStance: {
             camp: string;
@@ -4839,6 +4961,12 @@ export interface components {
             camps: components["schemas"]["LLMCamp"][];
             /** @description What sets the camps apart */
             issues: components["schemas"]["LLMIssue"][];
+            /** @description Between camps: each says first what would change its mind, then the moderator chooses the few issues to go into */
+            digs?: boolean;
+            /** @description For its agents: the moderator chooses these issues in this turn */
+            digging?: boolean;
+            /** @description What would change the mind of each camp, as it said at first */
+            cruxes: components["schemas"]["LLMCrux"][];
             /** @description The real cases it cites that were checked online, the first ones first */
             checks: components["schemas"]["FactCheck"][];
             /** @description The turn before which the claims were last read to be checked, 0 at first */
@@ -4885,8 +5013,11 @@ export interface components {
             /** Format: date-time */
             ended_at?: string;
         };
-        /** @enum {string} */
-        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY";
+        /**
+         * @description With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+         * @enum {string}
+         */
+        CalculationStepKind: "SHARED" | "VERSION" | "CRITIQUE" | "REPLY" | "READING";
         /** @description What its agents do now about the calculation, before the next turn */
         CalculationStep: {
             step: components["schemas"]["CalculationStepKind"];
@@ -6011,11 +6142,17 @@ export interface components {
             left_out?: string[];
             changes: components["schemas"]["CalculationChange"][];
         };
+        CalculationConclusion: {
+            answer: string;
+            reading: string;
+        };
         CalculationVersion: {
             /** Format: uuid */
             id: string;
             name: string;
             answer: string;
+            /** @description Before the critiques, if its author worded it again since */
+            first_answer?: string;
             reading?: string;
             left_out: string[];
             changes: components["schemas"]["CalculationChange"][];
@@ -6056,12 +6193,16 @@ export interface components {
             text: string;
             /** @description What is changed after it, none when it is refused */
             changes?: components["schemas"]["CalculationChange"][];
+            /** @description From agents only: the correction that they agreed to could not be written, so nothing is changed */
+            not_applied?: boolean;
         };
         CalculationReply: {
             verdict: components["schemas"]["CalculationVerdict"];
             /** @description None once its author erased it */
             text?: string;
             changes: components["schemas"]["CalculationChange"][];
+            /** @description What it agrees to could not be written as a change: the results do not count it, and it can be answered again */
+            not_applied?: boolean;
             author?: string;
             model?: string;
             /** Format: date-time */
@@ -6243,6 +6384,13 @@ export interface components {
             id: string;
             text: string;
         };
+        ToSayPlainly: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            supports?: components["schemas"]["ClaimRef"];
+            objects_to?: components["schemas"]["ClaimRef"];
+        };
         LikelyRepeat: {
             claim: components["schemas"]["ClaimRef"];
             of: components["schemas"]["ClaimRef"];
@@ -6409,6 +6557,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             text: string;
+            /** @description The same in short and plain words, that an agent wrote to ask about it */
+            plain?: string;
             /** @description Who wrote it, once the caller answered about it */
             author?: string;
             /** @description The model that wrote it, and for which side, once the caller answered about it */
@@ -8356,6 +8506,14 @@ export interface operations {
                     issues?: string[];
                     /** @description MODERATOR only, in an exchange between camps: what was already said on some issues, those of `issues` included */
                     issue_claims?: components["schemas"]["LLMIssueClaims"][];
+                    /** @description MODERATOR only, when `digging` is set: the issues that the exchange goes into from now on, those of `issues` included */
+                    digs?: components["schemas"]["LLMDigCreate"][];
+                    /** @description MODERATOR only, when `digging` is set: why it does not go into some of the others */
+                    left_out?: components["schemas"]["LLMLeftOutCreate"][];
+                    /** @description MODERATOR only, in its last turn: what the issues that the exchange went into came to */
+                    outcomes?: components["schemas"]["LLMOutcomeCreate"][];
+                    /** @description CAMP only, in an exchange that `digs`: what would change its mind. The first one that it gives is kept */
+                    crux?: components["schemas"]["LLMCruxCreate"];
                     /**
                      * @description CAMP only: where it stands on some issues, when it had not said or changed its mind. In its last
                      *     turn (`closing`), also what it holds more precisely than it said, with another `reason`.
@@ -8520,6 +8678,35 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    addFindings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The turn in progress */
+                    before: number;
+                    findings: components["schemas"]["IssueFindingCreate"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The exchange, with them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMExchange"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     addSituation: {
         parameters: {
             query?: never;
@@ -8545,6 +8732,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LLMExchange"];
                 };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listToSayPlainly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Claims */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToSayPlainly"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    sayPlainly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    claim: string;
+                    text: string;
+                }[];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };
@@ -8595,6 +8830,7 @@ export interface operations {
                      */
                     critique_id?: string;
                     reply?: components["schemas"]["CalculationReplyInput"];
+                    conclusion?: components["schemas"]["CalculationConclusion"];
                 };
             };
         };

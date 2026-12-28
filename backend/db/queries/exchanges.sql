@@ -1,5 +1,5 @@
 -- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions, digs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
 
 -- name: ListExchanges :many
 -- Those of a debate, the latest first, with who answers for them.
@@ -126,3 +126,24 @@ SET exclusive = EXCLUDED.exclusive, reason = EXCLUDED.reason, exchange_id = EXCL
 SELECT r.first_id, r.second_id, r.exclusive, r.reason, k.model FROM answer_relation r
 JOIN llm_exchange x ON x.id = r.exchange_id JOIN llm_key k ON k.id = x.key_id
 WHERE r.debate_id = $1 ORDER BY r.created_at, r.first_id, r.second_id;
+
+-- name: DigIssue :exec
+UPDATE llm_issue SET kind = $2, question = $3, word = $4, left_out = NULL WHERE id = $1;
+
+-- name: LeaveIssueOut :exec
+UPDATE llm_issue SET left_out = $2 WHERE id = $1 AND kind IS NULL;
+
+-- name: SetIssueFinding :exec
+UPDATE llm_issue SET verdict = $2, finding = $3, source_url = $4, source_title = $5 WHERE id = $1;
+
+-- name: SetIssueOutcome :exec
+UPDATE llm_issue SET outcome = $2, outcome_text = $3, missing = $4 WHERE id = $1;
+
+-- name: ListDebateCruxes :many
+SELECT * FROM llm_crux WHERE debate_id = $1 ORDER BY exchange_id, turn;
+
+-- name: AddCrux :exec
+INSERT INTO llm_crux (exchange_id, debate_id, camp, turn, shown, then_says) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING;
+
+-- name: TieCrux :exec
+UPDATE llm_crux SET issue_id = $3 WHERE exchange_id = $1 AND camp = $2;

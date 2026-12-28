@@ -62,7 +62,7 @@ func issuesOf(ctx context.Context, q *db.Queries, debate uuid.UUID) (map[uuid.UU
 				v.Stances = append(v.Stances, api.LLMStance{Camp: s.Camp, Holds: s.Holds, Reason: pg.StrPtr(s.Reason), Turn: int(s.Turn)})
 			}
 		}
-		out[i.ExchangeID] = append(out[i.ExchangeID], v)
+		out[i.ExchangeID] = append(out[i.ExchangeID], withDug(v, i))
 	}
 	return out, err
 }

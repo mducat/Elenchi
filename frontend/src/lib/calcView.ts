@@ -11,13 +11,36 @@ export function number(x: number): string {
 	return (Object.is(x, -0) ? 0 : x).toLocaleString(i18n.locale, { maximumFractionDigits: size >= 100 ? 0 : size >= 10 ? 1 : size >= 1 ? 2 : 4 });
 }
 
+/** A large number the way it is said: 52.4 million. */
+function large(x: number): { text: string; said: boolean } {
+	const size = Math.abs(x);
+	if (size < 999_500) return { text: number(x), said: false };
+	const billions = size >= 999.5e6;
+	const by = billions ? 1e9 : 1e6;
+	const one = size / by < 1.995;
+	return { text: `${number(x / by)}\u00a0${t(billions ? (one ? 'calc.billion' : 'calc.billions') : one ? 'calc.million' : 'calc.millions')}`, said: true };
+}
+
+export const short = (x: number) => large(x).text;
+
+const counted = (unit: string) => /^(million|milliard|billion|thousand|millier)/i.test(unit);
+
 /** A number with its unit. A share is written as a percentage. */
 export function amount(x: number, unit: string): string {
 	if (isYear(unit)) return String(Math.round(x));
-	if (!share(unit)) return unit ? `${number(x)}\u00a0${unit}` : number(x);
+	if (!share(unit)) {
+		const { text, said } = counted(unit) ? { text: number(x), said: false } : large(x);
+		if (!unit) return text;
+		return said && i18n.locale === 'fr' ? `${text} ${/^[aeiouyàâéèêîôh€]/i.test(unit) ? 'd’' : 'de '}${unit.replace(/^€/, 'euros')}` : `${text}${said ? ' ' : '\u00a0'}${unit}`;
+	}
 	const rest = unit.replace(/^\S+\s*/, '');
 	return `${number(x * 100)}\u00a0%${/^(par|per|a)\b/i.test(rest) ? ` ${rest}` : ''}`;
 }
+
+/** A unit that is too long to repeat beside each result of a list: it is said once, above. */
+export const apartUnit = (unit: string) => (unit.length > 14 && !share(unit) && !counted(unit) ? unit : '');
+/** A result in such a list. */
+export const listed = (x: number, unit: string) => (apartUnit(unit) ? short(x) : amount(x, unit));
 
 export const kindOf = (n: CalcNode) => ('kind' in n ? n.kind : 'calculated');
 

@@ -1252,6 +1252,7 @@ type CalculationVersion struct {
 	Model        pgtype.Text        `json:"model"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
 	FirstAnswer  pgtype.Text        `json:"first_answer"`
+	Behind       json.RawMessage    `json:"behind"`
 }
 
 type ClaimLink struct {

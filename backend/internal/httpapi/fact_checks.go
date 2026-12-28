@@ -105,7 +105,11 @@ func (s *Server) AddFactChecks(ctx context.Context, req api.AddFactChecksRequest
 		if err != nil {
 			return err
 		}
-		if len(req.Body.Checks) > mayCheck(d, len(before)) {
+		issues, err := issuesOf(ctx, q, d.ID)
+		if err != nil {
+			return err
+		}
+		if len(req.Body.Checks) > mayCheck(d, len(before)+lookedUp(issues)) {
 			return errConflict("enough_checks", "the settings of the debate let no more facts be checked")
 		}
 		known := []uuid.UUID{}

@@ -26,6 +26,8 @@ elif camp and "say what this changes for you" in asked: out = {"note": camp[1] +
 elif camp:
     new = [t for t in [OPENS[camp[1]]] + [OPENS[camp[1]] + ", partout"] * (not below) if t not in asked]
     out = {"messages": [{"action": "open", "text": t} for t in new[:1]]}
+    about = {id: text for id, text in re.findall("(c[0-9]+) [[][^\\n]*[]]: (.*)", asked) if text in OPENS.values() and text != OPENS[camp[1]]}
+    if not new and not below and "tour de " + camp[1] not in asked: out["messages"] = [{"action": "object", "target": min(about, key=lambda c: int(c[1:])), "text": "Cela compte moins, au tour de " + camp[1]}]
 else: out = {"note": "Continuez.", "directions": [], "done": True, "opens": None, "not_opened": "Aucune réponse ne changerait assez ce débat."}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))
 `;
@@ -98,7 +100,7 @@ test('a debate between agents opens a sub-question, then takes it up in its summ
 	await expect(subs.getByRole('button', { name: 'Mettre à jour le bilan principal' })).toHaveCount(0);
 });
 
-// Two camps, whose moderator opens a sub-question at its second turn.
+// Two camps, whose moderator opens a sub-question at its third turn, once it chose what to go into.
 const OPENS = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
@@ -116,7 +118,7 @@ elif "ends now" in asked:
     out = {"conclusion": "La fuite ne départage plus les camps.", "learned": ["Un accord de quelques pays limite les départs."]}
 elif camp:
     text = "Un impôt annuel suit les fortunes" if camp[1] == "Taxer" else "Un capital taxé s’en va"
-    new = [t for t in ([text + " ici"] if below else [text, text + " partout"]) if t not in asked]
+    new = [t for t in ([text + " ici"] if below else [text, text + " partout", text + " très vite"]) if t not in asked]
     out = {"messages": [{"action": "open", "text": t, "gives": "case"} for t in new[:1]]}
     theirs = re.search("(c[0-9]+) [[][^\\n]*Un impôt annuel suit les fortunes ici", asked)
     if below and theirs and camp[1] == "Laisser faire": out["granted"] = [theirs[1]]

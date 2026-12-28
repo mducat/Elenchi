@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -59,10 +60,10 @@ func issuesOf(ctx context.Context, q *db.Queries, debate uuid.UUID) (map[uuid.UU
 		v := api.LLMIssue{Id: i.ID, Text: i.Text, Turn: int(i.Turn), Stances: []api.LLMStance{}, Claims: []uuid.UUID{}}
 		for _, s := range stances {
 			if s.IssueID == i.ID {
-				v.Stances = append(v.Stances, api.LLMStance{Camp: s.Camp, Holds: s.Holds, Reason: pg.StrPtr(s.Reason), Turn: int(s.Turn)})
+				v.Stances = append(v.Stances, api.LLMStance{Camp: s.Camp, Holds: s.Holds, Reason: pg.StrPtr(s.Reason), Proposes: pg.StrPtr(s.Proposes), Turn: int(s.Turn)})
 			}
 		}
-		out[i.ExchangeID] = append(out[i.ExchangeID], v)
+		out[i.ExchangeID] = append(out[i.ExchangeID], withDug(v, i))
 	}
 	return out, err
 }
@@ -273,20 +274,27 @@ func takeStances(ctx context.Context, q *db.Queries, d db.Debate, t *turn, stanc
 		if at < 0 || slices.ContainsFunc(stances[:n], func(o api.LLMStanceCreate) bool { return o.Issue == st.Issue }) {
 			return errBadRequest("not_an_issue", "say once where you stand on an issue of the exchange")
 		}
-		reason := ""
-		if st.Reason != nil {
-			reason = strings.TrimSpace(*st.Reason)
+		said := func(text *string) string {
+			if text == nil {
+				return ""
+			}
+			return strings.TrimSpace(*text)
 		}
-		same := false // but its last word can say how it holds what it still does
+		reason, proposes := said(st.Reason), said(st.Proposes)
+		same := false // but it can say what it proposes, and its last word how it holds what it still does
 		for _, was := range all[t.exchange.ID][at].Stances {
 			if was.Camp == *t.next.Camp {
-				same = was.Holds == st.Holds && !(t.next.Closing && reason != "" && (was.Reason == nil || reason != *was.Reason))
+				before, proposed := said(was.Reason), said(was.Proposes)
+				more := t.next.Closing && reason != "" && reason != before || proposes != "" && proposes != proposed
+				if same = was.Holds == st.Holds && !more; was.Holds == st.Holds {
+					reason, proposes = cmp.Or(reason, before), cmp.Or(proposes, proposed)
+				}
 			}
 		}
 		if same {
 			continue
 		}
-		if err := q.AddStance(ctx, db.AddStanceParams{IssueID: st.Issue, Camp: *t.next.Camp, Turn: int32(t.next.Number), Holds: st.Holds, Reason: pg.Text(reason)}); err != nil {
+		if err := q.AddStance(ctx, db.AddStanceParams{IssueID: st.Issue, Camp: *t.next.Camp, Turn: int32(t.next.Number), Holds: st.Holds, Reason: pg.Text(reason), Proposes: pg.Text(proposes)}); err != nil {
 			return err
 		}
 	}

@@ -241,7 +241,17 @@ export interface Exchange {
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
 	/** What sets the camps apart. `stances`: every one that they took, in order. `claims`: what was said on it, as whoever wrote it said; none in the first debates. */
-	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[]; claims: UUID[] }[];
+	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string; /** What it would do or say on it, as one sentence. */ proposes?: string }[]; claims: UUID[];
+		/** Of one that the exchange goes into: what kind of disagreement it is, the same point as a short question, and of a WORD the one with several senses. */
+		kind?: 'FACT' | 'WORD' | 'FUTURE' | 'VALUE'; question?: string; word?: string;
+		/** Why it does not go into it. */
+		left_out?: string;
+		/** Of a FACT: what was found online. */
+		verdict?: (typeof FACT_VERDICTS)[number]; finding?: string; url?: string; source?: string;
+		/** What it came to in the summary. `missing`: what one would have to know to go further. */
+		outcome?: 'SETTLED' | 'NARROWED' | 'OPEN' | 'CHOICE'; outcome_text?: string; missing?: string }[];
+	/** What would change the mind of each camp, said at its first turn. `issue`: the one on which it turns. */
+	cruxes: { camp: string; turn: number; shown: string; then: string; issue?: UUID }[];
 	/** The real cases that were looked up online. `can_contest`: the reader may say that one is wrong. */
 	checks: FactCheck[]; can_contest: boolean;
 	/** Where things stood before the debate, looked up online: a sub-question has those of the larger debate. No `situation_missing`: it was not looked up. */

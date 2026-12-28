@@ -63,17 +63,20 @@ func sidesOf(x db.LlmExchange, camps []db.LlmCamp) []side {
 // nextTurn tells who speaks after some turns, and whether that turn is the last. The moderator
 // speaks first, to give directions. In a debate that defines its concepts first, so do the sides, and these
 // turns count like the others. Once the moderator closed the exchange, each side has a last word before the
-// summary, and so do they in the last round that fits.
-func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool) api.LLMNextTurn {
+// summary, and so do they in the last round that fits. When the exchange `digs`, the moderator also speaks after the first
+// round in which they argued, to choose what they go into: see dig.go.
+func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed, digs bool) api.LLMNextTurn {
 	next := api.LLMNextTurn{Number: len(turns) + 1, Role: api.RoleModerator, Phase: api.PhaseArgue}
 	since, at, argued := 0, 0, 0 // the moderator spoke, and whose turn it is among the sides, and how often they argued
+	fresh := 0                   // how often they did since then
 	for _, t := range turns {
 		if since++; api.LLMRole(t.Role) == api.RoleModerator {
-			since, at = 0, 0
+			since, at, fresh = 0, 0, 0
 		} else {
 			at = slices.Index(sides, sideOf(t)) + 1
 			if !t.Defining {
 				argued++
+				fresh++
 			}
 		}
 	}
@@ -90,6 +93,7 @@ func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool
 	case len(turns) == 0:
 	case closed && since >= n:
 		next.Last = true
+	case digs && !closed && !defining && round && digTurn(argued, fresh, n, left) && !silent(turns, n):
 	case !closed && round && since >= roundsPerSummary*n:
 		next.Last = ends(since, left) || silent(turns, n)
 	case !closed && round && (ends(since, left) || silent(turns, n)):
@@ -111,7 +115,7 @@ func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool
 // turnAfter is the turn in progress of an exchange. A camp that joined during it does not take it from who writes it,
 // and has yet to speak: that turn ends nothing.
 func turnAfter(x db.LlmExchange, turns []db.LlmTurn, sides []side, defining bool) api.LLMNextTurn {
-	next := nextTurn(turns, sides, int(x.MaxTurns), defining, x.ClosedBy.Valid)
+	next := nextTurn(turns, sides, int(x.MaxTurns), defining, x.ClosedBy.Valid, x.Digs)
 	if !keptTurn(x, next.Number) {
 		return next
 	}
@@ -358,6 +362,11 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
+	cruxes, err := cruxesOf(ctx, q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	looked := lookedUp(issues)
 	snap, err := store.LoadSnapshot(ctx, q, d.ID)
 	if err != nil {
 		return nil, err
@@ -397,8 +406,8 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			OpensQuestions: &x.OpensQuestions, Private: &private, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
-			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked), Situation: facts, SituationMissing: missing}
+			Digs: &x.Digs, Cruxes: append([]api.LLMCrux{}, cruxes[x.ID]...), OpensQuestions: &x.OpensQuestions, Private: &private, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked+looked), Situation: facts, SituationMissing: missing}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
 			v.UpdatesAfter = &after
@@ -469,6 +478,10 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 				return nil, err
 			}
 			next.Person = next.Person && v.Aside == nil
+			if digging(x, his, next, len(sidesOf(x, theirs))) {
+				yes := true
+				v.Digging = &yes
+			}
 			v.CanDefend = mayRun && !d.ConcludedAt.Valid && modelsOnly(d) && v.Led == nil // agents answer what a moderator asks by itself
 		}
 		if len(out) == 0 && x.Camps { // the latest
@@ -558,7 +571,7 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 			return err
 		}
 		opens := req.Body.OpensQuestions != nil && *req.Body.OpensQuestions && !d.ParentID.Valid
-		x, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens})
+		x, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens, Digs: between && !d.ParentID.Valid})
 		if err != nil {
 			return err
 		}
@@ -755,7 +768,7 @@ func relateAnswers(ctx context.Context, q *db.Queries, d db.Debate, exchange uui
 
 func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {
 	moderates := t.next.Role == api.RoleModerator
-	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
+	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) && x.Digging == nil // it did not know of the camp that joined, or nobody went into what it chooses
 	if (moderates || t.exchange.UpdatesAfter.Valid) && b.Note != nil {
 		note = pg.Text(strings.TrimSpace(*b.Note))
 	}
@@ -865,6 +878,9 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 			if err := takeStances(ctx, q, d, t, *b.Stances); err != nil {
 				return err
 			}
+		}
+		if err := digInTurn(ctx, q, d, x, t, b); err != nil {
+			return err
 		}
 	}
 	notOpened := pgtype.Text{}

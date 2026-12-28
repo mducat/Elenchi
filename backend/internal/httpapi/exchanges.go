@@ -774,7 +774,9 @@ func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text s
 	}
 	answer := t.answer(snap)
 	find := argumentation.Finder(snap)
-	if answer == "" || !slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool { return c.Admitted && !c.Answered && find(c.TargetStatementID) == answer }) {
+	if answer == "" || !slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+		return c.Admitted && !c.Answered && find(c.TargetStatementID) == answer
+	}) {
 		return errUnprocessable("nothing_admitted", "a side words its answer again once it granted an objection that contradicts it")
 	}
 	text = strings.Join(strings.Fields(text), " ")

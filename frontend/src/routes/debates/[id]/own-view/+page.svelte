@@ -366,7 +366,7 @@
 	h3 { margin: 10px 0 4px; font-size: 1.15rem; line-height: 1.35; overflow-wrap: anywhere; }
 	p { max-width: 46rem; }
 	.question { font-size: 1.15rem; font-weight: 600; }
-	.asked { color: var(--muted); }
+	.asked { color: var(--ink-2); }
 	.note, .count { font-size: .95rem; color: var(--ink-3); }
 	.note { margin-top: 18px; }
 	.card { margin: 0 0 12px; padding: 18px 20px; border: none; border-radius: 14px; }

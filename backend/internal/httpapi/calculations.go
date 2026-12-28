@@ -178,6 +178,12 @@ func (s *Server) calculationView(ctx context.Context, d db.Debate) (api.DebateCa
 			if err := json.Unmarshal(k.ReplyChanges, &w.Reply.Changes); err != nil {
 				return out, err
 			}
+			if k.NotApplied {
+				w.Reply.NotApplied = &k.NotApplied
+			}
+		}
+		if k.Verdict.Valid && !k.NotApplied {
+			w.CanReply = false
 		} else if v := c.version(k.VersionID); v != nil {
 			w.CanReply = may.replies(v.AuthorID, v.Model)
 		} else {
@@ -330,7 +336,7 @@ func (w writer) criticizes(ctx context.Context, q *db.Queries, c *calculation, k
 
 // replies answers a critique, and makes the changes that the answer comes with.
 func (w writer) replies(ctx context.Context, q *db.Queries, c *calculation, k db.CalculationCritique, r api.CalculationReplyInput) error {
-	if k.Verdict.Valid {
+	if k.Verdict.Valid && !k.NotApplied {
 		return errConflict("answered", "this critique was answered already")
 	}
 	text, changes := strings.TrimSpace(r.Text), []calc.Change{}
@@ -339,6 +345,10 @@ func (w writer) replies(ctx context.Context, q *db.Queries, c *calculation, k db
 	}
 	if r.Verdict == api.CritiqueRefused && len(changes) > 0 {
 		return errBadRequest("refused_changes", "nothing is changed after a critique that is refused")
+	}
+	lost := r.NotApplied != nil && *r.NotApplied
+	if lost && (w.model == "" || len(changes) > 0 || r.Verdict == api.CritiqueRefused) {
+		return errBadRequest("invalid_not_applied", "only a model says that it could not write what it agreed to, and then it changes nothing")
 	}
 	if text == "" && r.Verdict != api.CritiqueAccepted {
 		return errBadRequest("text_required", "say why, unless you accept it")
@@ -352,7 +362,7 @@ func (w writer) replies(ctx context.Context, q *db.Queries, c *calculation, k db
 	if err != nil {
 		return err
 	}
-	return q.ReplyToCalculationCritique(ctx, db.ReplyToCalculationCritiqueParams{ID: k.ID, Verdict: pg.Text(string(r.Verdict)), Reply: pg.Text(text), ReplyChanges: raw, RepliedBy: pg.UUID(w.user), ReplyModel: pg.Text(w.model)})
+	return q.ReplyToCalculationCritique(ctx, db.ReplyToCalculationCritiqueParams{ID: k.ID, Verdict: pg.Text(string(r.Verdict)), Reply: pg.Text(text), ReplyChanges: raw, RepliedBy: pg.UUID(w.user), ReplyModel: pg.Text(w.model), NotApplied: lost})
 }
 
 // change makes some changes in a version, or for everybody in what all share: then every version has to hold.

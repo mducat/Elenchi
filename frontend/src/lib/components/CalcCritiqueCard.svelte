@@ -51,8 +51,10 @@
 	{#if critique.reply}
 		<div class:reply={!short}>
 			<p><strong>{t(`calc.verdict.${critique.reply.verdict}`)}</strong>{#if critique.reply.text && !short}<br />{critique.reply.text}{/if}</p>
+			{#if critique.reply.not_applied}<p class="lost">{t('calc.notApplied')}</p>{/if}
 		</div>
-	{:else if replying}
+	{/if}
+	{#if replying}
 		<form onsubmit={reply}>
 			<fieldset>
 				<legend>{t('calc.yourReply')}</legend>
@@ -70,11 +72,11 @@
 			<label>{t(verdict === 'ACCEPT' ? 'calc.replyWhyOptional' : 'calc.replyWhy')}<textarea rows="3" maxlength="3000" required={verdict !== 'ACCEPT'} bind:value={text}></textarea></label>
 			<div class="row"><button class="primary">{t('calc.sendReply')}</button><button type="button" onclick={() => (replying = false)}>{t('calc.cancel')}</button></div>
 		</form>
-	{:else}<p class="by">{t('calc.waiting')}</p>{/if}
+	{:else if !critique.reply}<p class="by">{t('calc.waiting')}</p>{/if}
 	{#if error}<p class="error" role="alert">{error}</p>{/if}
 	{#if !replying && (critique.can_reply || critique.can_delete)}
 		<div class="row">
-			{#if critique.can_reply}<button onclick={start}>{t('calc.reply')}</button>{/if}
+			{#if critique.can_reply}<button onclick={start}>{t(critique.reply ? 'calc.replyAgain' : 'calc.reply')}</button>{/if}
 			{#if critique.can_delete}<button class="link quiet" onclick={remove}>{t('calc.remove')}</button>{/if}
 		</div>
 	{/if}
@@ -88,6 +90,7 @@
 	.by { font-size: .92rem; color: var(--ink-3); }
 	.effect { font-weight: 600; }
 	.reply { margin: 10px 0; padding-left: 14px; border-left: 3px solid var(--field); font-size: .95rem; }
+	.lost { font-weight: 600; }
 	.link { min-height: 32px; padding: 0; border: none; background: none; font-size: 1rem; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 	.quiet { font-weight: 400; color: var(--ink-3); }
 	form { display: grid; gap: 10px; margin: 10px 0; }

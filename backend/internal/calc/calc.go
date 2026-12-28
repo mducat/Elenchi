@@ -173,7 +173,7 @@ func Apply(m Model, changes []Change) (Model, error) {
 			c.stock(&x)
 			m.Stocks = append(m.Stocks, x)
 		default:
-			return m, &Error{"change", c.ID, "a change sets, adds or removes a value, a line or a stock"}
+			return m, &Error{"change", c.ID, "a change has an \"op\", that is set, add or remove, and a \"part\", that is value, line or stock"}
 		}
 	}
 	return m, nil

@@ -1227,6 +1227,7 @@ type CalculationCritique struct {
 	RepliedBy    uuid.NullUUID      `json:"replied_by"`
 	ReplyModel   pgtype.Text        `json:"reply_model"`
 	RepliedAt    pgtype.Timestamptz `json:"replied_at"`
+	NotApplied   bool               `json:"not_applied"`
 }
 
 type CalculationStep struct {

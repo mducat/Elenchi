@@ -30,6 +30,7 @@ elif '"crux"' in asked:
       "stances": [stance("p1", FREE, "Le prix décide" if FREE else "Les gens tiennent à leur voiture"), stance("p2", FREE, "C’est un service pour tous" if FREE else "Chacun paie ce qu’il prend"), stance("p3", True, "")]}
 elif '"digs"' in asked:
     assert "What would change the mind of the camps:\\n- Gratuité would change its mind if: “Presque personne" in asked, asked
+    assert '"prediction" below is about that point and nothing else' in " ".join(asked.split()) and asked.index("is about that point") < asked.index('In "prediction", you can name'), asked
     out = {"note": "Regardons d’abord la voiture.", "directions": [], "done": True, "issues": ["Le prix de l’électricité doublera d’ici 2035"],
       "digs": [{"point": "p1", "kind": "fact", "question": "Un tram gratuit remplace-t-il la voiture ?", "word": None, "camps": ["Gratuité", "Tarif", "Personne"]},
         {"point": "p2", "kind": "value", "question": "Qui paie les trams, la ville ou les voyageurs ?", "word": None, "camps": ["Tarif"]},
@@ -38,7 +39,9 @@ elif '"digs"' in asked:
       "left_out": [{"point": "p3", "why": "Les deux camps le pensent."}, {"point": "p1", "why": "Déjà choisi."}]}
 elif "ends now" in asked:
     assert '"outcomes"' in asked and "Looked up online, the claim is partly. Un trajet sur dix" in asked, asked
-    out = {"conclusion": "Les trams gratuits remplacent peu de voitures.", "outcomes": [{"point": "p1", "outcome": "narrowed", "text": "Un trajet sur dix vient de la voiture. Les camps ne disent plus que c’est tout ou rien.", "missing": "Il faudrait compter avant et après."},
+    assert "  In the end, Gratuité proposes: “La ville paie, avec l’impôt de tous.”\\n  In the end, Tarif proposes: “Chaque voyageur paie un petit prix.”" in asked, asked
+    out = {"together": [{"text": "Rendre le tram gratuit aux plus pauvres.", "camps": ["Gratuité", "Tarif"], "apart": "Jusqu’à quel revenu."}, {"text": "Construire un métro.", "camps": ["Tarif", "Personne"], "apart": None}],
+      "untouched": ["Le travail des conducteurs."], "conclusion": "Les trams gratuits remplacent peu de voitures.", "outcomes": [{"point": "p1", "outcome": "settled", "text": "Un trajet sur dix vient de la voiture. Les camps ne disent plus que c’est tout ou rien.", "missing": "Il faudrait compter avant et après."},
       {"point": "p2", "outcome": "choice", "text": "Il faut choisir entre un service payé par tous et un prix pour chacun.", "missing": None}, {"point": "p3", "outcome": "settled", "text": "Pas creusé.", "missing": None}]}
 elif camp and "You said that you would change your mind if this was shown" in asked:
     assert "Write 3 messages at" in " ".join(asked.split()) and "On p1, a fact" in asked and "On p2, what each puts first" in asked, asked
@@ -65,7 +68,9 @@ test('a debate between camps goes into the few points that can move one of them'
 	expect(said).toMatch(/Tour 4 .*à creuser \(un fait\) : Un tram gratuit remplace-t-il la voiture \? \(peut faire bouger Gratuité, Tarif\).*Recherche en ligne sur les points à creuser, avant le tour 5/s);
 	expect(said).toContain('confirmé en partie : Un tram gratuit remplace-t-il la voiture ?');
 	expect(said).toContain('écarté (point à creuser incompréhensible, ou de trop) Un de trop ?');
-	expect(said).toMatch(/Tour 9 sur 40 : Modérateur.*réduit : Un trajet sur dix.*Échange terminé/s); // it could not close it at the turn that chose
+	expect(said).toMatch(/Tour 9 sur 40 : Modérateur.*réduit : Un trajet sur dix.*Échange terminé/s); // it could not close it at the turn that chose, and what still misses something is not settled
+	expect(said).toMatch(/\n\nLà où les propositions des camps se rejoignent\n– Rendre le tram gratuit aux plus pauvres\. \(Gratuité, Tarif\) Reste à trancher entre eux : Jusqu’à quel revenu\.\n\nCe dont le débat n’a presque pas parlé\n– Le travail des conducteurs\./);
+	expect(said).toContain('écarté (rapprochement que deux camps n’ont pas écrit) Construire un métro.');
 
 	const [x] = await api(request, ana, 'GET', `/debates/${d.id}/exchanges`);
 	expect(x.issues.map((i: any) => [i.kind, i.verdict, i.outcome, i.left_out])).toEqual([['FACT', 'PARTLY', 'NARROWED', undefined], ['VALUE', undefined, 'CHOICE', undefined],

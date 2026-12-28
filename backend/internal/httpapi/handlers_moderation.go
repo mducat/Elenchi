@@ -25,10 +25,8 @@ import (
 // ---- hidden content ---------------------------------------------------------------
 
 func hiddenText(ctx context.Context) string {
-	if i18n.FromContext(ctx) == i18n.FR {
-		return "[Masqué par la modération]"
-	}
-	return "[Hidden by moderation]"
+	return i18n.Words{i18n.EN: "[Hidden by moderation]", i18n.FR: "[Masqué par la modération]", i18n.ES: "[Oculto por la moderación]",
+		i18n.DE: "[Von der Moderation ausgeblendet]", i18n.IT: "[Nascosto dalla moderazione]", i18n.PT: "[Ocultado pela moderação]"}.For(ctx)
 }
 
 // hiddenSet returns which of ids are currently hidden (typ: statement | contribution).

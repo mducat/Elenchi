@@ -3,10 +3,12 @@ package summary
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
 	"elenchi/internal/argumentation"
+	"elenchi/internal/i18n"
 	"elenchi/internal/snapshot"
 )
 
@@ -234,6 +236,31 @@ func TestStandingOfTheAnswers(t *testing.T) {
 			got := plain(standing(answers, p, func(id string) Segment { return Segment{Text: p.open + id + p.close} }))
 			if strings.ReplaceAll(got, "\u00a0", " ") != want {
 				t.Errorf("%v: %q, want %q", c.standings, got, want)
+			}
+		}
+	}
+}
+
+// Each language of the site says everything: a phrase that is missing would leave a hole in a sentence, or panic.
+func TestPhrasesInEachLanguage(t *testing.T) {
+	for _, lang := range i18n.Supported {
+		p, ok := wordings[lang]
+		if !ok {
+			t.Errorf("no phrases in %s", lang)
+			continue
+		}
+		v := reflect.ValueOf(p)
+		for i := range v.NumField() {
+			if v.Field(i).IsZero() {
+				t.Errorf("%s: no %s", lang, v.Type().Field(i).Name)
+			}
+		}
+		if len(p.nature) != len(english.nature) || strings.Count(p.thisIs, "%s") != 1 || strings.Count(p.severalHold, "%d") != 1 {
+			t.Errorf("%s: %v, %q, %q", lang, p.nature, p.thisIs, p.severalHold)
+		}
+		for n, say := range []func(int) string{p.unsourced, p.headClaims, p.headAnswers, p.facing, p.awaiting, p.openQuestions} {
+			if one, two := say(1), say(2); !strings.Contains(one, "1") || !strings.Contains(two, "2") || strings.Contains(one+two, "%!") {
+				t.Errorf("%s, count %d: %q, %q", lang, n, one, two)
 			}
 		}
 	}

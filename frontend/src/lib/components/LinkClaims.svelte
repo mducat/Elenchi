@@ -82,7 +82,7 @@
 	a { color: var(--ink); text-decoration: none; }
 	a:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.open a { font-size: 1.12rem; font-weight: 600; }
-	small { margin-left: .4rem; font-size: .92rem; color: var(--ink-3); white-space: nowrap; }
+	small { margin-left: .4rem; font-size: .92rem; color: var(--ink-3); display: inline-block; }
 	button { flex: none; min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; border-color: var(--field); background: transparent; }
 
 	.answers { display: grid; gap: 8px; margin: 12px 0 6px; }

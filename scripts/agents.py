@@ -657,17 +657,55 @@ the words of a reader, without ids. When nobody opened a document that bears on 
 # What a summary asks for, whether the group linked documents or not.
 WITH_DOCUMENTS = {"options": ", and each solution that a document of the group weighs", "sourced": 'a claim quotes a document for it, under "What the claims draw from them"'}
 WITHOUT_DOCUMENTS = {"options": "", "sourced": '"Where things stand" gives it or "Facts checked online" confirms it, if there are such lists, and then for what they say only'}
+# What this program writes itself in a summary, in each language of the site.
 HEADINGS = {"fr": ("Ce qui est acquis des deux côtés", "Ce qui reste disputé", "Réponses qui ne tiennent pas, en l’état du débat", "Les autres réponses", "Ce qui est jugé le plus faisable", "Resté sans réponse", "Arrivé à la fin, quand il ne restait qu’un dernier mot pour répondre", "Demandé par le modérateur, avec une réponse qu’il juge incomplète", "Demandé par le modérateur, sans réponse"),
-            "en": ("What both sides hold", "What stays disputed", "Answers that do not hold, as the debate stands", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer", "Asked by the moderator, with an answer that it finds incomplete", "Asked by the moderator, and not answered")}
-CAMP_HEADINGS = {"fr": ("Ce que plusieurs camps admettent",) + HEADINGS["fr"][1:], "en": ("What several camps hold",) + HEADINGS["en"][1:]}
+            "en": ("What both sides hold", "What stays disputed", "Answers that do not hold, as the debate stands", "The other answers", "What is held to be the most feasible", "Never answered", "Came at the end, when only a last word was left to answer", "Asked by the moderator, with an answer that it finds incomplete", "Asked by the moderator, and not answered"),
+            "es": ("Lo que ambos lados admiten", "Lo que sigue en disputa", "Respuestas que no se sostienen, tal como está el debate", "Las demás respuestas", "Lo que se considera más factible", "Quedó sin respuesta", "Llegó al final, cuando solo quedaba una última palabra para responder", "Pedido por el moderador, con una respuesta que considera incompleta", "Pedido por el moderador, sin respuesta"),
+            "de": ("Was beide Seiten annehmen", "Was umstritten bleibt", "Antworten, die beim jetzigen Stand der Debatte nicht standhalten", "Die anderen Antworten", "Was als am ehesten machbar gilt", "Ohne Antwort geblieben", "Kam am Ende, als nur noch ein Schlusswort zum Antworten blieb", "Vom Moderator verlangt, mit einer Antwort, die er unvollständig findet", "Vom Moderator verlangt, ohne Antwort"),
+            "it": ("Che cosa ammettono entrambe le parti", "Che cosa resta contestato", "Risposte che non reggono, allo stato del dibattito", "Le altre risposte", "Che cosa è ritenuto più fattibile", "Rimasto senza risposta", "Arrivato alla fine, quando restava solo un’ultima parola per rispondere", "Chiesto dal moderatore, con una risposta che giudica incompleta", "Chiesto dal moderatore, senza risposta"),
+            "pt": ("O que os dois lados admitem", "O que continua contestado", "Respostas que não se sustentam, no estado atual do debate", "As outras respostas", "O que é considerado mais viável", "Ficou sem resposta", "Chegou no fim, quando só restava uma palavra final para responder", "Pedido pelo moderador, com uma resposta que ele considera incompleta", "Pedido pelo moderador, sem resposta")}
+SEVERAL = {"fr": "Ce que plusieurs camps admettent", "en": "What several camps hold", "es": "Lo que admiten varios bandos", "de": "Was mehrere Lager annehmen", "it": "Che cosa ammettono più schieramenti", "pt": "O que vários campos admitem"}
+CAMP_HEADINGS = {language: (SEVERAL[language],) + titles[1:] for language, titles in HEADINGS.items()}
 
-SIDE_NAMES = {"fr": {"FOR": "Pour", "AGAINST": "Contre"}, "en": {"FOR": "For", "AGAINST": "Against"}}
-UNPROVED = {"fr": "Admis, mais sur un fait qui n’est pas établi", "en": "Granted, but on a fact that is not established"}
-RESERVE = re.compile(r"à (ma|notre) connaissance|de mémoire|sauf erreur|si je me souviens|(as|so) far as (I|we) know|to (my|our) knowledge|from memory|if I remember", re.I)
+SIDE_NAMES = {"fr": {"FOR": "Pour", "AGAINST": "Contre"}, "en": {"FOR": "For", "AGAINST": "Against"}, "es": {"FOR": "A favor", "AGAINST": "En contra"},
+              "de": {"FOR": "Dafür", "AGAINST": "Dagegen"}, "it": {"FOR": "A favore", "AGAINST": "Contro"}, "pt": {"FOR": "A favor", "AGAINST": "Contra"}}
+UNPROVED = {"fr": "Admis, mais sur un fait qui n’est pas établi", "en": "Granted, but on a fact that is not established", "es": "Admitido, pero sobre un hecho que no está establecido",
+            "de": "Zugestanden, aber auf eine Tatsache gestützt, die nicht gesichert ist", "it": "Ammesso, ma su un fatto che non è accertato", "pt": "Admitido, mas com base em um fato que não está estabelecido"}
+RESERVE = re.compile(r"à (ma|notre) connaissance|de mémoire|sauf erreur|si je me souviens|(as|so) far as (I|we) know|to (my|our) knowledge|from memory|if I remember"
+                     r"|que yo sepa|hasta donde (sé|sabemos)|de memoria|salvo error|si no recuerdo mal|meines Wissens|unseres Wissens|soweit (ich weiß|wir wissen)|aus dem Gedächtnis"
+                     r"|a (mia|nostra) conoscenza|per quanto (ne )?(so|sappiamo)|a memoria|salvo errore|se ben ricordo|que eu saiba|até onde (sei|sabemos)|de memória|salvo engano", re.I)
 MORE_HEADINGS = {"fr": ("Ce que les sous-questions ont établi", "Ce que cela change pour le débat principal"),
-                 "en": ("What the sub-questions came to", "What this changes for the main debate")}
-TOGETHER = {"fr": "Là où les propositions des camps se rejoignent", "en": "Where the proposals of the camps meet"}
-LEFT_ASIDE = {"fr": "Ce dont le débat n’a presque pas parlé", "en": "What the debate hardly spoke of"}
+                 "en": ("What the sub-questions came to", "What this changes for the main debate"),
+                 "es": ("Lo que han establecido las subpreguntas", "Lo que esto cambia para el debate principal"),
+                 "de": ("Was die Unterfragen ergeben haben", "Was das für die Hauptdebatte ändert"),
+                 "it": ("Che cosa hanno stabilito le sotto-domande", "Che cosa cambia per il dibattito principale"),
+                 "pt": ("O que as subperguntas estabeleceram", "O que isso muda para o debate principal")}
+TOGETHER = {"fr": "Là où les propositions des camps se rejoignent", "en": "Where the proposals of the camps meet", "es": "Donde coinciden las propuestas de los bandos",
+            "de": "Wo die Vorschläge der Lager zusammenfinden", "it": "Dove le proposte degli schieramenti si incontrano", "pt": "Onde as propostas dos campos se encontram"}
+LEFT_ASIDE = {"fr": "Ce dont le débat n’a presque pas parlé", "en": "What the debate hardly spoke of", "es": "De lo que el debate casi no ha hablado",
+              "de": "Wovon die Debatte kaum gesprochen hat", "it": "Di che cosa il dibattito non ha quasi parlato", "pt": "Do que o debate quase não falou"}
+BECAUSE = {"fr": ", à cause de ", "en": ", because of ", "es": ", a causa de ", "de": ", wegen ", "it": ", a causa di ", "pt": ", por causa de "}
+REPLIED = {"granted by this side": {"fr": "ce camp l’admet", "en": "this side grants it", "es": "este lado lo admite", "de": "diese Seite gesteht es zu", "it": "questa parte lo ammette", "pt": "este lado o admite"},
+           "this side never replied to it": {"fr": "ce camp n’y a pas répliqué", "en": "this side did not reply to it", "es": "este lado no ha replicado", "de": "diese Seite hat nichts darauf erwidert",
+                                             "it": "questa parte non ha replicato", "pt": "este lado não replicou"},
+           "answered, but its reply does not hold": {"fr": "la réplique ne tient pas", "en": "the reply does not hold", "es": "la réplica no se sostiene", "de": "die Erwiderung hält nicht stand",
+                                                     "it": "la replica non regge", "pt": "a réplica não se sustenta"}}
+SHOWN_IN_PART = {"fr": "vérifié en partie", "en": "shown in part", "es": "verificado en parte", "de": "teilweise bestätigt", "it": "verificato in parte", "pt": "verificado em parte"}
+CONTRADICTED = {"fr": "contredit en ligne", "en": "contradicted online", "es": "contradicho en internet", "de": "online widerlegt", "it": "contraddetto in rete", "pt": "contradito na internet"}
+FROM_MEMORY = {"fr": "cité de mémoire, sans source", "en": "cited from memory, without a source", "es": "citado de memoria, sin fuente", "de": "aus dem Gedächtnis zitiert, ohne Quelle",
+               "it": "citato a memoria, senza fonte", "pt": "citado de memória, sem fonte"}
+AS_OF = {"fr": "date : ", "en": "as of ", "es": "fecha: ", "de": "Stand: ", "it": "data: ", "pt": "data: "}
+QUOTES = {"fr": ("«\u00a0", "\u00a0»"), "es": ("«", "»"), "de": ("„", "“"), "it": ("«", "»")}  # “ ” in the others
+
+
+def tongue(language):
+    """The language of what this program writes itself, from that of a debate: English for one that it does not write."""
+    return language[:2] if language[:2] in HEADINGS else "en"
+
+
+def colon(language):
+    return " : " if language == "fr" else ": "
+
 
 # What the instructions for two sides become between several camps.
 AMONG = (("Your opponent and a neutral moderator", "The other camps and a neutral moderator"),
@@ -1129,11 +1167,9 @@ class Reading:
     def fallen(self, limits=()):
         """For the readers of the summary: each answer that does not hold, what brings it down and what its side said of it. `limits`
         are the objections that the moderator has just held to be mere limits."""
-        french = self.debate["language"].startswith("fr")
-        told = {"granted by this side": ("ce camp l’admet", "this side grants it"), "this side never replied to it": ("ce camp n’y a pas répliqué", "this side did not reply to it"),
-                "answered, but its reply does not hold": ("la réplique ne tient pas", "the reply does not hold")}
-        quoted = lambda c: f"«\u00a0{self.claims[c]['text'].rstrip('.')}\u00a0»" if french else f"“{self.claims[c]['text'].rstrip('.')}”"
-        return [f"{quoted(a)}{', à cause de' if french else ', because of'} {', '.join(f'{quoted(c)} ({told[self.reply(a, c)][not french]})' for c in by[:3])}"
+        language = tongue(self.debate["language"])
+        quoted = lambda c: self.claims[c]["text"].rstrip(".").join(QUOTES.get(language, "“”"))
+        return [f"{quoted(a)}{BECAUSE[language]}{', '.join(f'{quoted(c)} ({REPLIED[self.reply(a, c)][language]})' for c in by[:3])}"
                 for a, all_of in self.falls.items() for by in [[c for c in all_of if c not in limits]] if by]
 
     def line(self, claim, short=False, former=True):
@@ -1434,7 +1470,7 @@ class Reading:
         """What keeps a sentence that is said to be agreed on, from these claims, from being established: "" for nothing, or a few words to
         add to it. `told` is what the moderator says has no source: it can be wrong both ways. What a side said with a reserve, or gave as
         a real case, counts too when the text cites something real."""
-        fr, told, checks = self.debate["language"].startswith("fr"), whole(told, 200), list(self.facts.values())[::-1]
+        language, told, checks = tongue(self.debate["language"]), whole(told, 200), list(self.facts.values())[::-1]
         for camp in self.camps:  # the name of a camp is no fact
             text = text.replace(camp, "")
         # The names of the whole debate tell nothing, nor do words that it also writes without a capital letter, like a bank.
@@ -1447,18 +1483,16 @@ class Reading:
         found = lambda words: bool(amounts(words)) and amounts(words) <= known
         for c in checks:  # the last ones first
             if c["verdict"] == "CONTRADICTED" and about(c, text) or c["verdict"] == "PARTLY" and about(c, text) and not found(text):
-                partly, finding = c["verdict"] == "PARTLY", c["finding"]  # whole: what was not shown often comes last
-                if fr:
-                    return f"{'vérifié en partie' if partly else 'contredit en ligne'} : {finding}"
-                return f"{'shown in part' if partly else 'contradicted online'}: {finding}"
+                # The finding is whole: what was not shown often comes last.
+                return f"{(SHOWN_IN_PART if c['verdict'] == 'PARTLY' else CONTRADICTED)[language]}{colon(language)}{c['finding']}"
         if told and not found(told) and not (found(text) and not amounts(told) and any(about(c, told) for c in checks if c["verdict"] != "NOT_FOUND")):
-            return f"cité de mémoire, sans source : {told}" if fr else f"cited from memory, without a source: {told}"
+            return f"{FROM_MEMORY[language]}{colon(language)}{told}"
         shown = {c["claim"]["id"] for c in checks if c["verdict"] == "CONFIRMED"} | ({q["claim"] for q in self.library.held["quotes"]} if self.library else set())
         cases = {t for (_, what), t in self.given.items() if what == "case"}
         claims = [c for c in claims if c in self.claims]
         doubtful = [c for c in claims if c not in shown and (RESERVE.search(self.claims[c]["text"]) or self.claims[c]["text"] in cases)]
         if not found(text) and (RESERVE.search(text) or doubtful and cites(text)):
-            return "cité de mémoire, sans source" if fr else "cited from memory, without a source"
+            return FROM_MEMORY[language]
         return ""
 
     def opens_round(self):
@@ -1722,11 +1756,6 @@ def told(reading, more):
                            missing=(WORN if reading.far else "") + (MISSING if reading.can_add_answer() else ' No answer is to be added: "answer" is null.'))))
 
 
-def tongue(reading):
-    """The language of what this program writes itself in a summary."""
-    return "fr" if reading.debate["language"].startswith("fr") else "en"
-
-
 def summary(out, reading):
     """The conclusion of the moderator as a text. What it says that both sides hold, or that nobody
     answered, is kept only if the debate shows it."""
@@ -1757,11 +1786,11 @@ def summary(out, reading):
     came = {(a["to"], a.get("claim", {}).get("id") or a["text"]): (met.get(s, s in reading.done), a) for s, (_, a) in reading.asks.items()}
     others, feasible = ([whole(x, 450) for x in items(key) if whole(x, 450)] for key in ("answers", "feasible"))
     fallen = reading.fallen({long(x.get("objection")) for x in items("types") if isinstance(x, dict) and x.get("type") == "limit"})
-    note, language = whole(out.get("conclusion"), 1500), tongue(reading)
+    note, language = whole(out.get("conclusion"), 1500), tongue(reading.debate["language"])
     together, untouched = dig.met(reading, out)
     learned = [whole(x, 450) for x in items("learned") if whole(x, 450)] if reading.updating or reading.exchange.get("sub_questions") else []
     larger = [whole(out.get("larger"), 450)] if reading.parent and whole(out.get("larger"), 450) else []
-    partly, asked = ([f"{a['to'] if reading.between else SIDE_NAMES[language][a['to']]}{' : ' if language == 'fr' else ': '}{a['text']}" for how, a in came.values() if how == kind] for kind in ("partly", False))
+    partly, asked = ([f"{a['to'] if reading.between else SIDE_NAMES[language][a['to']]}{colon(language)}{a['text']}" for how, a in came.values() if how == kind] for kind in ("partly", False))
     first, *rest = (CAMP_HEADINGS if reading.between else HEADINGS)[language]
     for title, found in zip((TOGETHER[language], *MORE_HEADINGS[language], first, UNPROVED[language], *rest, LEFT_ASIDE[language]),
                             (together, learned, larger, agreed, recalled, disputed, fallen, others, feasible[:3], unanswered, brief, partly, asked, untouched)):
@@ -2265,7 +2294,7 @@ def dated(text, as_of, page, language):
     as_of = str(as_of)
     if not re.fullmatch(r"(1\d|20)\d\d(-\d\d){0,2}", as_of) or as_of[:4] not in page or re.search(r"\b(1\d|20)\d\d\b", text):
         return text
-    end = f" (date : {as_of})" if language.startswith("fr") else f" (as of {as_of})"
+    end = f" ({AS_OF[tongue(language)]}{as_of})"
     return whole(text, 400 - len(end)) + end
 
 

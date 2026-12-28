@@ -10,6 +10,7 @@ import (
 
 	api "elenchi/internal/apigen"
 	"elenchi/internal/db"
+	"elenchi/internal/i18n"
 	"elenchi/internal/pg"
 )
 
@@ -61,17 +62,14 @@ func (s *Server) withPrediction(ctx context.Context, d db.Debate, x db.LlmExchan
 
 // sideNamed is how the page of the predictions calls the side whose turn it is.
 func sideNamed(d db.Debate, n api.LLMNextTurn) string {
-	switch {
-	case n.Camp != nil:
+	if n.Camp != nil {
 		return *n.Camp
-	case d.Language == "fr" && n.Role == api.RoleFor:
-		return "Pour"
-	case d.Language == "fr":
-		return "Contre"
-	case n.Role == api.RoleFor:
-		return "For"
 	}
-	return "Against"
+	name := i18n.Words{i18n.EN: "Against", i18n.FR: "Contre", i18n.ES: "En contra", i18n.DE: "Dagegen", i18n.IT: "Contro", i18n.PT: "Contra"}
+	if n.Role == api.RoleFor {
+		name = i18n.Words{i18n.EN: "For", i18n.FR: "Pour", i18n.ES: "A favor", i18n.DE: "Dafür", i18n.IT: "A favore", i18n.PT: "A favor"}
+	}
+	return name.In(i18n.Parse(d.Language))
 }
 
 // predictInTurn keeps what an agent says of a prediction as it ends its turn. `x` tells what it could.

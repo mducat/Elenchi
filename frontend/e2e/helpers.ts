@@ -13,7 +13,7 @@ export function handle(prefix: string): string {
 }
 
 /** A page acting as `who`, in `locale`, with first-visit hints dismissed. */
-export async function pageAs(browser: Browser, who: string | null, locale: 'en' | 'fr' = 'en'): Promise<Page> {
+export async function pageAs(browser: Browser, who: string | null, locale: 'en' | 'fr' | 'es' | 'de' | 'it' | 'pt' = 'en'): Promise<Page> {
 	const ctx = await browser.newContext();
 	await ctx.addInitScript(([h, l]) => {
 		// First load only: later reloads keep what the test changed.

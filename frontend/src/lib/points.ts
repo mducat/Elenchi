@@ -1,5 +1,5 @@
 // A debate point by point: what to look at first, and what a view is called in a sentence.
-import { i18n, t } from './i18n.svelte';
+import { quoted, t } from './i18n.svelte';
 import type { Point, PointPlace, PointView } from './types';
 
 export const UNSURE = 'UNSURE';
@@ -21,8 +21,8 @@ const cut = (text: string, most: number) => {
 /** The same inside a sentence. The camp tells two views that both say no apart. */
 export function named(v: PointView): string {
 	const text = cut(headline(v).replace(/\.$/, ''), 60);
-	const quoted = i18n.locale === 'fr' ? `«\u00a0${text}\u00a0»` : `“${text}”`;
-	return v.text === undefined && v.camps.length ? `${quoted} (${v.camps.join(', ')})` : quoted;
+	const said = quoted(text);
+	return v.text === undefined && v.camps.length ? `${said} (${v.camps.join(', ')})` : said;
 }
 
 /** What a message does on its point, in a few words. */

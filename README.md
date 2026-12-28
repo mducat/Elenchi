@@ -331,7 +331,7 @@ the screen, still loading, or in error. A new page is one line to add in `fronte
 | Variable | Effect |
 |---|---|
 | `SHOTS_ONLY=home,graph` | Only these pages |
-| `SHOTS_LANG=en` | The interface in English |
+| `SHOTS_LANG=en` | The interface in English (or `es`, `de`, `it`, `pt`); the debates stay in French |
 | `SHOTS_DARK=1` | Dark colours |
 | `SHOTS_DIR` | Another folder; it also remembers the debates, so keep one per database |
 | `SHOTS_CHROMIUM` | The browser to use, when Playwright's own is not installed |

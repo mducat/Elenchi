@@ -105,7 +105,7 @@ var english = phrases{
 	noneArgued: "None of them has a reviewed argument yet.",
 }
 
-// French counts follow French plural rules: 0 and 1 take the singular.
+// French and Portuguese counts: 0 and 1 take the singular.
 func plFR(n int, one, other string) string {
 	if n <= 1 {
 		return fmt.Sprintf(one, n)
@@ -174,9 +174,11 @@ var french = phrases{
 	noneArgued: "Aucune n’a encore d’argument relu.",
 }
 
+var wordings = map[string]phrases{"en": english, "fr": french, "es": spanish, "de": german, "it": italian, "pt": portuguese}
+
 func phrasesFor(lang string) phrases {
-	if lang == "fr" {
-		return french
+	if p, ok := wordings[lang]; ok {
+		return p
 	}
 	return english
 }

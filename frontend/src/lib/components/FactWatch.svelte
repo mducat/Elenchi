@@ -2,7 +2,7 @@
 	// One fact found online: what became of its page, who uses it, what would change if it were wrong, and what somebody
 	// makes of it. Nothing here changes the debate.
 	import { api, errorMessage } from '$lib/api';
-	import { day, i18n, t, quoted } from '$lib/i18n.svelte';
+	import { day, t, quoted } from '$lib/i18n.svelte';
 	import type { AnswerSupport, DebateSupport, PageReading, PageWatch, PageWatches, Statement } from '$lib/types';
 	import { figure, isWrong } from '$lib/watches';
 
@@ -28,7 +28,7 @@
 	const said = $derived.by(() => {
 		if (!last || last.by_person) return '';
 		if (last.trouble) return t(`watch.say.${last.trouble}`);
-		if (last.outcome === 'MISSING') return t('watch.say.MISSING', { x: last.missing.map((f) => figure(f, i18n.locale)).join(', ') });
+		if (last.outcome === 'MISSING') return t('watch.say.MISSING', { x: last.missing.map((f) => figure(f)).join(', ') });
 		return last.outcome === 'RETRACTED' ? t('watch.say.RETRACTED') : '';
 	});
 

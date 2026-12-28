@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -419,11 +420,8 @@ func (s *Server) ImportClaimReview(ctx context.Context, req api.ImportClaimRevie
 		title = strings.TrimSpace(cr.Name)
 	}
 	if title == "" {
-		if i18n.FromContext(ctx) == i18n.FR {
-			title = "Vérification : « " + label + " »"
-		} else {
-			title = "Fact-check: “" + label + "”"
-		}
+		title = fmt.Sprintf(i18n.Words{i18n.EN: "Fact-check: “%s”", i18n.FR: "Vérification : « %s »", i18n.ES: "Verificación: «%s»",
+			i18n.DE: "Faktencheck: „%s“", i18n.IT: "Verifica: «%s»", i18n.PT: "Checagem: “%s”"}.For(ctx), label)
 	}
 	if len([]rune(title)) > 500 {
 		title = string([]rune(title)[:500])

@@ -263,20 +263,22 @@ func (t *turn) camp() pgtype.Text {
 	return pg.TextPtr(t.next.Camp)
 }
 
+var roleNames = map[string]i18n.Words{
+	"FOR":       {i18n.EN: "for", i18n.FR: "pour", i18n.ES: "a favor", i18n.DE: "dafür", i18n.IT: "a favore", i18n.PT: "a favor"},
+	"AGAINST":   {i18n.EN: "against", i18n.FR: "contre", i18n.ES: "en contra", i18n.DE: "dagegen", i18n.IT: "contro", i18n.PT: "contra"},
+	"MODERATOR": {i18n.EN: "moderator", i18n.FR: "modérateur", i18n.ES: "moderador", i18n.DE: "Moderator", i18n.IT: "moderatore", i18n.PT: "moderador"},
+}
+
 // inRole names a model with the part it played, in the language of the reader, or the camp it spoke for.
 func inRole(ctx context.Context, model, role, camp string) string {
 	if camp != "" {
 		return model + " (" + camp + ")"
 	}
-	names := map[string][2]string{"FOR": {"for", "pour"}, "AGAINST": {"against", "contre"}, "MODERATOR": {"moderator", "modérateur"}}
-	name, ok := names[role]
+	name, ok := roleNames[role]
 	if !ok || model == "" {
 		return model
 	}
-	if i18n.FromContext(ctx) == i18n.FR {
-		return model + " (" + name[1] + ")"
-	}
-	return model + " (" + name[0] + ")"
+	return model + " (" + name.For(ctx) + ")"
 }
 
 // An ask is what the moderator expects from one side, as it is stored.
@@ -800,10 +802,11 @@ func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text s
 		} else if !granted {
 			return refused
 		}
-		reason = "To agree with what its side granted: " + held.Text
-		if strings.HasPrefix(d.Language, "fr") {
-			reason = "Pour s’accorder avec ce que son camp a admis\u00a0: " + held.Text
-		}
+		reason = i18n.Words{
+			i18n.EN: "To agree with what its side granted: ", i18n.FR: "Pour s’accorder avec ce que son camp a admis\u00a0: ",
+			i18n.ES: "Para concordar con lo que su lado ha concedido: ", i18n.DE: "Um zu dem zu passen, was seine Seite zugestanden hat: ",
+			i18n.IT: "Per accordarsi con ciò che la sua parte ha concesso: ", i18n.PT: "Para concordar com o que o seu lado concedeu: ",
+		}.In(i18n.Parse(d.Language)) + held.Text
 	}
 	text = strings.Join(strings.Fields(text), " ")
 	old := snap.StatementByID()[answer]

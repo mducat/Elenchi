@@ -14,10 +14,28 @@ import (
 const (
 	EN = "en"
 	FR = "fr"
+	ES = "es"
+	DE = "de"
+	IT = "it"
+	PT = "pt"
 )
 
 // Supported lists the languages the server writes, default first.
-var Supported = []string{EN, FR}
+var Supported = []string{EN, FR, ES, DE, IT, PT}
+
+// Words is one text in several languages.
+type Words map[string]string
+
+// In gives the text in a language, or in English when it is not translated there.
+func (w Words) In(lang string) string {
+	if s, ok := w[lang]; ok {
+		return s
+	}
+	return w[EN]
+}
+
+// For gives the text in the language of the request.
+func (w Words) For(ctx context.Context) string { return w.In(FromContext(ctx)) }
 
 type ctxKey struct{}
 

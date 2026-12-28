@@ -4825,7 +4825,7 @@ components:
     DebateLanguage:
       type: string
       description: 'What a debate can be opened in: the languages of the site'
-      enum: [en, fr]
+      enum: [en, fr, es, de, it, pt]
     LanguageCount:
       type: object
       required: [language, debates]

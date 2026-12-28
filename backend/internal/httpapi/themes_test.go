@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"slices"
 	"testing"
+
+	"elenchi/internal/i18n"
 )
 
 type themedView struct {
@@ -142,10 +144,17 @@ func TestDebatesByLanguage(t *testing.T) {
 	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Port","question":"Faut-il nettoyer le port ?","kind":"DELIBERATION","language":"fr","themes":["CITIES"]}`, 201, &french)
 	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Harbour","question":"Should the harbour be cleaned?","kind":"DELIBERATION","themes":["CITIES"]}`, 201, &english)
 	call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Hafen","question":"Soll der Hafen gereinigt werden?","kind":"DELIBERATION","language":"zz"}`, 400, nil)
+	for _, language := range i18n.Supported { // the contract and what the server writes name the same languages
+		var d struct{ Language string }
+		call(t, h, ana, "POST", "/api/v1/debates", `{"title":"Hafen","question":"Soll der Hafen gereinigt werden?","kind":"DELIBERATION","language":"`+language+`"}`, 201, &d)
+		if d.Language != language {
+			t.Errorf("opened in %s instead of %s", d.Language, language)
+		}
+	}
 	if french.Language != "fr" || english.Language != "en" {
 		t.Fatalf("in %s and %s", french.Language, english.Language)
 	}
-	if now := languagesOf(t, h, ""); now["fr"] != before["fr"]+1 || now["en"] != before["en"]+1 {
+	if now := languagesOf(t, h, ""); now["fr"] != before["fr"]+2 || now["en"] != before["en"]+2 || now["pt"] != before["pt"]+1 {
 		t.Errorf("%v, was %v", now, before)
 	}
 	in := func(language string) (ids []string) {

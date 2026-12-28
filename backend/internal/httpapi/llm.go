@@ -756,10 +756,11 @@ func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.A
 	if err := q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: p.StatementID}); err != nil {
 		return p, st, link, err
 	}
-	why := "Published without a review, in a debate of language models."
-	if i18n.Parse(d.Language) == i18n.FR {
-		why = "Publié sans relecture, dans un débat entre LLMs."
-	}
+	why := i18n.Words{
+		i18n.EN: "Published without a review, in a debate of language models.", i18n.FR: "Publié sans relecture, dans un débat entre LLMs.",
+		i18n.ES: "Publicado sin revisión, en un debate entre modelos de lenguaje.", i18n.DE: "Ohne Prüfung veröffentlicht, in einer Debatte zwischen Sprachmodellen.",
+		i18n.IT: "Pubblicato senza revisione, in un dibattito tra modelli linguistici.", i18n.PT: "Publicado sem revisão, em um debate entre modelos de linguagem.",
+	}.In(i18n.Parse(d.Language))
 	r := db.CreateReviewParams{ID: uuid.New(), DebateID: d.ID, ReviewerID: u.ID, Decision: db.ReviewStatusVALIDATED, Reason: pg.Text(why)}
 	var made proposal
 	switch {

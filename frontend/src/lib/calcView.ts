@@ -1,14 +1,20 @@
 // How the numbers of a calculation are written, and what their errors say.
 import { CalcError, type CalcNode, type Phrases } from './calc';
-import { i18n, t } from './i18n.svelte';
+import { i18n, t, type Locale } from './i18n.svelte';
 
-const share = (unit: string) => /^(part|share|fraction)\b/i.test(unit);
-export const isYear = (unit: string) => /^(année|year)$/i.test(unit.trim());
+const share = (unit: string) => /^(part|share|fraction|parte|proporción|fracción|anteil|quota|frazione|parcela|proporção|fração)(?!\p{L})/iu.test(unit);
+export const isYear = (unit: string) => /^(année|year|año|jahr|anno|ano)$/i.test(unit.trim());
 export const isShare = share;
 
 export function number(x: number): string {
 	const size = Math.abs(x);
 	return (Object.is(x, -0) ? 0 : x).toLocaleString(i18n.locale, { maximumFractionDigits: size >= 100 ? 0 : size >= 10 ? 1 : size >= 1 ? 2 : 4 });
+}
+
+/** The word after a number of millions, or of billions: 1.5 is singular in French, plural in Spanish. */
+export function millions(n: number, billions = false): string {
+	const one = new Intl.PluralRules(i18n.locale).select(Math.round(n * 100) / 100) === 'one';
+	return t(billions ? (one ? 'calc.billion' : 'calc.billions') : one ? 'calc.million' : 'calc.millions');
 }
 
 /** A large number the way it is said: 52.4 million. */
@@ -17,13 +23,15 @@ function large(x: number): { text: string; said: boolean } {
 	if (size < 999_500) return { text: number(x), said: false };
 	const billions = size >= 999.5e6;
 	const by = billions ? 1e9 : 1e6;
-	const one = size / by < 1.995;
-	return { text: `${number(x / by)}\u00a0${t(billions ? (one ? 'calc.billion' : 'calc.billions') : one ? 'calc.million' : 'calc.millions')}`, said: true };
+	return { text: `${number(x / by)}\u00a0${millions(size / by, billions)}`, said: true };
 }
 
 export const short = (x: number) => large(x).text;
 
-const counted = (unit: string) => /^(million|milliard|billion|thousand|millier)/i.test(unit);
+const counted = (unit: string) => /^(million|milliard|billion|thousand|millier|mill[óo]n|mil(le|a)? |tausend|milion|miliard|migliai|milh|bilh)/i.test(unit);
+
+/** Between a million and what it counts: "52 millions d’euros", "52 millones de euros". */
+const OF: Partial<Record<Locale, string>> = { fr: 'de', es: 'de', it: 'di', pt: 'de' };
 
 /** A number with its unit. A share is written as a percentage. */
 export function amount(x: number, unit: string): string {
@@ -31,10 +39,13 @@ export function amount(x: number, unit: string): string {
 	if (!share(unit)) {
 		const { text, said } = counted(unit) ? { text: number(x), said: false } : large(x);
 		if (!unit) return text;
-		return said && i18n.locale === 'fr' ? `${text} ${/^[aeiouyàâéèêîôh€]/i.test(unit) ? 'd’' : 'de '}${unit.replace(/^€/, 'euros')}` : `${text}${said ? ' ' : '\u00a0'}${unit}`;
+		const of = OF[i18n.locale];
+		if (!said || !of) return `${text}${said ? ' ' : '\u00a0'}${unit}`;
+		const elided = i18n.locale === 'fr' && /^[aeiouyàâéèêîôh€]/i.test(unit);
+		return `${text} ${elided ? 'd’' : `${of} `}${unit.replace(/^€/, i18n.locale === 'it' ? 'euro' : 'euros')}`;
 	}
 	const rest = unit.replace(/^\S+\s*/, '');
-	return `${number(x * 100)}\u00a0%${/^(par|per|a)\b/i.test(rest) ? ` ${rest}` : ''}`;
+	return `${number(x * 100)}\u00a0%${/^(par|per|a|por|pro)\b/i.test(rest) ? ` ${rest}` : ''}`;
 }
 
 /** A unit that is too long to repeat beside each result of a list: it is said once, above. */

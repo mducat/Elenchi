@@ -80,7 +80,12 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   that there is nothing. The graphs keep theirs until their nodes are placed, which can take
   longer than the request.
 - Add each interface string to both `i18n/en.ts` and `i18n/fr.ts`; a key missing from French
-  fails the type-check.
+  fails the type-check. The other languages can lack a key: its English text shows until it is
+  translated. `npm run i18n` lists what each lacks, and fails on a translation whose `{names}`
+  are not those of the English text. When a text changes its meaning, translate it again in all of
+  them, or remove its key there: nothing tells that a translation is out of date.
+- Spanish says "tú", Italian "tu", Portuguese (of Brazil) "você", German "Sie", French "vous".
+- English comes with the page; the catalogs of the other languages are fetched when they are chosen.
 - A debate reloads whenever somebody writes in it. What a person is filling in must be read once,
   with `onMount`: an `$effect` that reads a prop runs again at each reload.
 - What lets somebody write in a debate depends on `writer`, not on `session`: a concluded debate is
@@ -88,11 +93,11 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   reporting) stays on `session`.
 - A claim gets another id when it is reworded, maybe while somebody answers it. Its `canonical_id`
   stays: key what shows it on that (`first` in `argumentTree.ts`), or an open form is lost.
-- A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to both
+- A new link type in the dictionary is drawn without any change; add `voc.<TYPE>` to the
   language files so that it reads as words.
-- To add a language: its catalog in `i18n/`, `LOCALES`, its little words in `languages.ts`, `DebateLanguage` in
-  `openapi.yaml`, then what the server writes (`internal/i18n`, `summary/phrases.go`, `domain/schemes_fr.go`) and the
-  headings of `scripts/agents.py`. The rules that read a text (`analysis/`) know French only.
+- To add a language: its catalog in `i18n/`, `LOCALES`, `LOADERS` and `QUOTES` in `i18n.svelte.ts`, its little words in
+  `languages.ts`, `DebateLanguage` in `openapi.yaml`, then what the server writes (`internal/i18n` and where its `Words` are
+  used, `summary/phrases_*.go`, `domain/schemes_*.go`) and what `scripts/agents.py` and `dig.py` write themselves. The rules that read a text (`analysis/`) know French only.
 - When the API contract changes, update `types.ts` as well.
 
 ## Checks

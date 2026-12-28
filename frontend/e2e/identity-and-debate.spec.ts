@@ -36,7 +36,7 @@ test('switch the interface language', async ({ browser }) => {
 	const page = await pageAs(browser, null, 'en');
 	await page.goto('/');
 	await expect(page.getByRole('heading', { level: 1, name: 'Write the way you talk' })).toBeVisible();
-	await page.getByRole('group', { name: /language/i }).getByRole('button', { name: 'FR' }).click();
+	await page.getByLabel('Interface language').selectOption('Français');
 	await expect(page.getByRole('heading', { level: 1, name: 'Écrivez comme vous parlez' })).toBeVisible();
 	await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
 	await page.reload();

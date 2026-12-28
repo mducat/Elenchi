@@ -3,7 +3,7 @@
 	// message does is known, so it is among the arguments at once, and its author can place it otherwise afterwards.
 	import { tick } from 'svelte';
 	import { api, errorMessage } from '$lib/api';
-	import { i18n, t } from '$lib/i18n.svelte';
+	import { quoted, t } from '$lib/i18n.svelte';
 	import { headline, placed, sameStand, UNSURE } from '$lib/points';
 	import { spaced } from '$lib/prose';
 	import { loginHref, session } from '$lib/session.svelte';
@@ -185,7 +185,7 @@
 				<p class="row"><a class="btn" href="/debates/{id}/own-view">{t('own.title')}</a><a href="/debates/{id}?tab=overview">{t('tab.overview')}</a></p>
 			{:else}
 			<h2 bind:this={top} tabindex="-1">{spaced(point.text)}</h2>
-			{#if point.claim}<p><span class="dim">{t('points.about')}</span> {spaced(i18n.locale === 'fr' ? `« ${point.claim} »` : `“${point.claim}”`)}</p>{/if}
+			{#if point.claim}<p><span class="dim">{t('points.about')}</span> {spaced(quoted(point.claim))}</p>{/if}
 			{#if together !== undefined}<p class="result"><strong>{t(together ? 'points.allAgree' : 'points.noneAgrees')}</strong>{#if point.views.some((v) => v.camps.length && v.text)}{' '}{t('points.proposalsDiffer')}{/if}</p>
 			{:else if point.settled}<p class="result"><strong><span class="tick" aria-hidden="true">✓</span> {t('points.isSettled')}</strong></p>{/if}
 			{#if point.result}<p class="result"><strong>{t('points.soFar')}</strong> {spaced(point.result)}</p>{/if}

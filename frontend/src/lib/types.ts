@@ -564,7 +564,7 @@ export interface IntegritySignal {
 export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[]; answers?: boolean }
 
 /** An argument for an answer, or an objection to it. A pending one waits for a review and does not count yet. */
-export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; /** `LIMITS`: an objection that leaves its target standing, with a limit. */ state: 'HOLDS' | 'LIMITS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED'; objection_type?: ObjectionType }
+export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; /** `LIMITS`: an objection that leaves its target standing, with a limit. */ state: 'HOLDS' | 'LIMITS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED'; objection_type?: ObjectionType; /** By the side whose answer it contradicts. */ admitted?: boolean }
 /** A possible answer to the question of a debate. Unargued: no reviewed argument yet, nor an objection that holds. */
 export interface DebateAnswer {
 	statement_id: UUID; text: string; kind: StatementKind; author?: string; standing: 'UNARGUED' | 'ACCEPTED' | 'REJECTED' | 'UNDECIDED';
@@ -578,7 +578,7 @@ export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClai
 /** A claim that an answer rests on, or the answer. `status`: whether it stands. */
 export interface SupportClaim { id: UUID; text: string; status: 'ACCEPTED' | 'REJECTED' | 'UNDECIDED' }
 /** A reviewed link. The premises of one argument share its id. `UNDERCUT`: disputes the reasoning that starts from the claim. */
-export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean; /** It leaves its target standing, with a limit. */ limits?: boolean; objection_type?: ObjectionType }
+export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean; /** It leaves its target standing, with a limit. */ limits?: boolean; objection_type?: ObjectionType; /** By the side whose answer it contradicts. */ admitted?: boolean }
 /** What an answer rests on, itself first. `pivots`: the claims, alone or by two, that change its fate if refuted; `searched`: every group up to that size was tried. */
 export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; claims: SupportClaim[]; links: SupportLink[]; pivots: UUID[][]; searched: number }
 /** What a moderator said of two answers: whether they can both be right. Nothing checks it. */

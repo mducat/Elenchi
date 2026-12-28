@@ -61,6 +61,9 @@ type Conflict struct {
 	Answered bool `json:"answered,omitempty"`
 	// Type is what it does to what it aims at, once somebody said so: CONTRADICTION, DOUBT or LIMIT. Left out otherwise, for the same reason.
 	Type string `json:"type,omitempty"`
+	// Admitted by the side whose answer it contradicts. What this side had replied is GivenUp: it does not hold the objection off any more.
+	Admitted bool `json:"admitted,omitempty"`
+	GivenUp  bool `json:"given_up,omitempty"`
 }
 
 // Limits tells whether it only limits what it aims at, which can be held with it.

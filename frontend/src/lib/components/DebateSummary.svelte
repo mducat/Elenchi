@@ -71,6 +71,7 @@
 		if (!TONE[status]) return null;
 		const holding = answer ? answer.objections.filter((m) => m.state === 'HOLDS').length
 			: p.children.filter((c) => isObjection(c) && c.objection?.type !== 'LIMIT' && standing?.statuses[c.id] === 'ACCEPTED').length;
+		if (status === 'REJECTED' && answer?.objections.some((m) => m.admitted && m.state === 'HOLDS')) return { key: 'summary.admitted' as const, tone: status, n: holding };
 		return { key: status === 'REJECTED' && !holding ? ('summary.unsupported' as const) : TONE[status], tone: status, n: holding };
 	}
 	// Each side shows first what holds, then what waits for a review, then what was answered.
@@ -81,9 +82,10 @@
 		const state = (c: Point) =>
 			(c.link === 'supports' ? answer?.reasons.find((m) => m.id === c.argument!.id) : answer?.objections.find((m) => m.claims[0].id === c.id))?.state ??
 			(c.pending ? 'PENDING' : 'HOLDS');
+		const admitted = (c: Point) => !!answer?.objections.find((m) => m.claims[0].id === c.id)?.admitted;
 		const side = (title: string, points: Point[], show: number, add?: { label: string; field: string; side: 'FOR' | 'AGAINST' }) => ({
 			title, show, add: answer && writer.arguing ? add : undefined,
-			points: points.map((c) => ({ c, state: state(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
+			points: points.map((c) => ({ c, state: state(c), admitted: isObjection(c) && admitted(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
 		});
 		return [
 			side(t('summary.for'), p.children.filter((c) => c.link === 'supports'), 3, { label: t('answers.addReason'), field: t('answers.reasonText'), side: 'FOR' }),
@@ -196,7 +198,7 @@
 									{#if more}<AddLine label={more.label} field={more.field} maxlength={1000} onadd={(text) => add(p.id, more.side, text)} />{/if}
 								</div>
 								<ul class="points">
-									{#each side.points.slice(0, side.show) as { c, state } (c.key)}{@render row(c, c.id, c.text, NOTE[state] && !(state === 'LIMITS' && c.objection?.type === 'LIMIT') ? t(NOTE[state] as 'mark.limits') : '')}{/each}
+									{#each side.points.slice(0, side.show) as { c, state, admitted } (c.key)}{@render row(c, c.id, c.text, admitted ? t(state === 'DEFEATED' ? 'mark.metAgain' : 'mark.admitted') : NOTE[state] && !(state === 'LIMITS' && c.objection?.type === 'LIMIT') ? t(NOTE[state] as 'mark.limits') : '')}{/each}
 								</ul>
 								{#if side.points.length > side.show}<a class="rest" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.more', { n: side.points.length - side.show })}</a>{/if}
 							{/if}

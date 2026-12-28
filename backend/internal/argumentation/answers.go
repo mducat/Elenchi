@@ -35,6 +35,8 @@ type Move struct {
 	Claims []string // the premises, or the claim that objects
 	State  MoveState
 	Type   string // of an objection, once somebody said what it does
+	// Admitted by the side whose answer it contradicts.
+	Admitted bool
 }
 
 // MoveState says whether a move counts right now.
@@ -140,11 +142,11 @@ func (r *reading) objection(cf snapshot.Conflict) Move {
 			attackers = []string{a}
 		}
 	}
-	mv := Move{ID: cf.ID, State: Pending, Type: cf.Type}
+	mv := Move{ID: cf.ID, State: Pending, Type: cf.Type, Admitted: cf.Admitted}
 	if from != "" {
 		mv.Claims = []string{from}
 	}
-	if cf.Answered {
+	if cf.Answered || cf.GivenUp && !cf.Limits() {
 		mv.State = Defeated
 	} else if cf.Status == "VALIDATED" {
 		mv.State = moveState(r.labels, attackers)

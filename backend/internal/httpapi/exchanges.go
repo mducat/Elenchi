@@ -766,6 +766,40 @@ func relateAnswers(ctx context.Context, q *db.Queries, d db.Debate, exchange uui
 	return nil
 }
 
+// wordAnswer words again the answer of the side whose turn ends, when this side admitted an objection that contradicts it.
+func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text string, actor uuid.UUID) error {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	answer := t.answer(snap)
+	find := argumentation.Finder(snap)
+	if answer == "" || !slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+		return c.Admitted && !c.Answered && find(c.TargetStatementID) == answer
+	}) {
+		return errUnprocessable("nothing_admitted", "a side words its answer again once it granted an objection that contradicts it")
+	}
+	text = strings.Join(strings.Fields(text), " ")
+	old := snap.StatementByID()[answer]
+	if len([]rune(text)) < minProposal || text == old.Text {
+		return errUnprocessable("same_words", "say in one sentence what the answer is from now on")
+	}
+	if same, err := claimWorded(ctx, q, snap, d, text); err != nil {
+		return err
+	} else if same != "" && same != answer {
+		return errConflict("already_there", "another claim of the debate already says it")
+	}
+	was, err := q.GetStatement(ctx, uuid.MustParse(old.ID))
+	if err != nil {
+		return err
+	}
+	now, err := revise(ctx, q, was, actor, "", func(p *db.CreateStatementParams) { p.Text = text })
+	if err != nil {
+		return err
+	}
+	return q.WordAnswerInTurn(ctx, db.WordAnswerInTurnParams{ExchangeID: t.exchange.ID, Number: int32(t.next.Number), AnswerID: pg.UUID(now.ID)})
+}
+
 func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {
 	moderates := t.next.Role == api.RoleModerator
 	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) && x.Digging == nil // it did not know of the camp that joined, or nobody went into what it chooses
@@ -892,6 +926,11 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 	if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
 		Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks, AuthorID: by, NotOpened: notOpened}); err != nil {
 		return err
+	}
+	if !moderates && b.Answer != nil {
+		if err := wordAnswer(ctx, q, d, t, *b.Answer, key.UserID); err != nil {
+			return err
+		}
 	}
 	if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {
 		if _, err := startArguing(ctx, q, d, key.UserID); err != nil {

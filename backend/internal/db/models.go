@@ -1882,6 +1882,7 @@ type LlmTurn struct {
 	Asks       json.RawMessage    `json:"asks"`
 	NotOpened  pgtype.Text        `json:"not_opened"`
 	AuthorID   uuid.NullUUID      `json:"author_id"`
+	AnswerID   uuid.NullUUID      `json:"answer_id"`
 }
 
 type ModerationAction struct {

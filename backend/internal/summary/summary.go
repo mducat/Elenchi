@@ -140,7 +140,7 @@ func Build(in Input) Summary {
 			continue
 		}
 		c.Objections++
-		if cf.Answered { // no longer disputed
+		if cf.Answered || cf.GivenUp && !cf.Limits() { // no longer disputed
 			objectionSource[cf.SourceStatementID] = true
 			continue
 		}

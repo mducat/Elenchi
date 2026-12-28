@@ -290,6 +290,11 @@ paths:
                   maxItems: 6
                   items: {type: string, format: uuid}
                   description: 'FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them, or that a step worded to its satisfaction'
+                answer:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'FOR and CAMP only: what the answer of this side says from now on, once it granted, in this turn or before, an objection that contradicts it. The objection is then answered'
                 camps:
                   type: array
                   maxItems: 4
@@ -6834,6 +6839,7 @@ components:
         author: {type: string}
         state: {$ref: '#/components/schemas/MoveState'}
         objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        admitted: {type: boolean, description: 'The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again'}
     NewPrediction:
       type: object
       required: [past, measure, unit, margin, due, void_if]
@@ -7304,6 +7310,7 @@ components:
         assumed: {type: boolean, description: The argument takes it for granted (REASON only)}
         limits: {type: boolean, description: 'The objection leaves its target standing, with a limit: it says no more, or what replies to it only limits it'}
         objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        admitted: {type: boolean, description: 'The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again'}
     AnswerStanding:
       type: string
       enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]

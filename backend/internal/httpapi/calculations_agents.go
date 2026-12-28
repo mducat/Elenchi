@@ -15,7 +15,8 @@ import (
 )
 
 // The agents of an exchange between camps write the calculation of their debate, in scripts/calculate.py. Once each camp
-// has argued, one that takes no side writes what all share, if the question suits it, and each camp what it changes there.
+// has argued, one that takes no side writes what all share, if the question suits it, and has what weighs the most there looked
+// up online. Then each camp writes what it changes there.
 // Before the last words, each criticises the others, replies to what waits for it, that visitors wrote as well, takes up what
 // was corrected for everybody where it had put its own, then says what is left of its answer. The server tells what comes next, and keeps what was done, so that the same command goes on from there. A camp that a person
 // holds is left to them.
@@ -42,11 +43,11 @@ func setCalculation(ctx context.Context, q *db.Queries, d db.Debate, x db.LlmExc
 	if x.EndedAt.Valid || v.Aside != nil || x.UpdatesAfter.Valid || d.ParentID.Valid || d.ConcludedAt.Valid || !modelsOnly(d) || !*debateSettings(d).Calculation {
 		return nil
 	}
-	v.CalculationStep = calculationStep(c, steps, turns, sides, seats, *v.Next)
+	v.CalculationStep = calculationStep(c, steps, turns, sides, seats, *v.Next, mayCheck(d, 0) > 0)
 	return nil
 }
 
-func calculationStep(c *calculation, steps []db.CalculationStep, turns []db.LlmTurn, sides []side, seats []db.ListDebateSeatsRow, next api.LLMNextTurn) *api.CalculationStep {
+func calculationStep(c *calculation, steps []db.CalculationStep, turns []db.LlmTurn, sides []side, seats []db.ListDebateSeatsRow, next api.LLMNextTurn, online bool) *api.CalculationStep {
 	argued := 0
 	for _, t := range turns {
 		if api.LLMRole(t.Role) != api.RoleModerator && !t.Defining {
@@ -69,6 +70,11 @@ func calculationStep(c *calculation, steps []db.CalculationStep, turns []db.LlmT
 	}
 	if c == nil {
 		return due(api.StepShared, "")
+	}
+	if online && c.untouched() && c.row.Calculation.Model.Valid { // the camps start from what is found
+		if step := due(api.StepSource, ""); step != nil {
+			return step
+		}
 	}
 	for _, s := range sides {
 		if step := due(api.StepVersion, s.camp); step != nil && c.named(s.camp) == nil && len(c.versions) < maxVersions {
@@ -276,6 +282,18 @@ func (w writer) writes(ctx context.Context, q *db.Queries, debate uuid.UUID, c *
 			return nil, err
 		}
 		return worked(c.shared, append(changes, *b.Reply.Changes...))
+	case b.Step == api.StepSource && b.Update != nil && b.Update.Changes != nil:
+		for _, k := range *b.Update.Changes {
+			at := slices.IndexFunc(c.shared.Values, func(v calc.Value) bool { return v.ID == k.ID })
+			if k.Op != "set" || at < 0 || c.shared.Values[at].Kind == "decision" || k.Kind != nil && *k.Kind == "decision" {
+				return nil, errBadRequest("not_looked_up", "only a value that is not a decision is looked up online")
+			}
+		}
+		m, result, err := workedOut(c.shared, *b.Update.Changes)
+		if err != nil {
+			return nil, err
+		}
+		return &result, w.sets(ctx, q, debate, m) // nobody started from it yet, so this is how it was first written
 	case b.Step == api.StepUpdate && b.Update != nil:
 		v := c.named(w.speaks)
 		if v == nil {

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { apply, CalcError, footing, late, Run, useless } from '../src/lib/calc';
+import { apply, CalcError, footing, late, Run, span, useless } from '../src/lib/calc';
 import type { CalcChange, CalcModel } from '../src/lib/types';
 
 // The browser and the server work out calculations apart: the same cases hold both.
@@ -46,8 +46,9 @@ test('what a comparison of answers rests on, and what was added after the critiq
 	const base = Run.of(shared);
 
 	const near = footing(base, [answer('A', [set('teams', 14)]), answer('B', [set('pace', 20, { low: 8, high: 30 })])]);
-	expect(near).toMatchObject({ sourced: 1, of: 2, heavy: { value: { id: 'pace' }, low: 80, high: 95 }, turn: { value: { id: 'pace' }, at: 30, name: 'B', of: 'B' } });
+	expect(near).toMatchObject({ sourced: 1, of: 2, heavy: [{ value: { id: 'pace' }, low: 80, high: 95 }], turn: { value: { id: 'pace' }, at: 30, name: 'B', of: 'B' } });
 	expect(footing(base, [answer('A', [set('teams', 60)]), answer('B', [set('teams', 10)])]).turn).toBeUndefined(); // what they share moves both alike
+	expect(span(base)).toEqual([40, 140]); // what has a source moves it too
 	expect(useless(answer('C', [set('pace', 5)]).run, base)).toBe(true);
 	expect(useless(answer('A', [set('teams', 1)]).run, base)).toBe(false);
 

@@ -254,12 +254,25 @@ export interface Answer { name: string; run: Run; /** The ids that it changes or
 type Ranged = CalcValue & { low: number; high: number };
 const ranged = (m: CalcModel | Applied) => m.values.flatMap((v) => (v.kind !== 'decision' && v.low !== undefined && v.high !== undefined ? [v as Ranged] : []));
 
-/** What a calculation rests on: how many of its starting values come from a page, the one without a source that weighs the most, and one
+/** The least and the most that a result comes to when one value alone moves within its range. */
+export function span(run: Run): [number, number] | null {
+	const ends = [run.result, ...[...run.weights().values()].flat()];
+	const [low, high] = [Math.min(...ends), Math.max(...ends)];
+	return low < high ? [low, high] : null;
+}
+
+const SHOWN = 3; // values without a source
+const WEIGHS = 0.05; // of the result or of the goal: what one has to move to be told, as in scripts/calculate.py
+
+/** What a calculation rests on: how many of its starting values come from a page, those without one that weigh the most, and one
  *  that would put another answer first if it alone were at an end of its range. */
 export function footing(shared: Run, answers: Answer[]) {
 	const given = shared.model.values.filter((v) => v.kind !== 'decision');
-	const [id, ends] = [...shared.weights()].find(([x]) => given.some((v) => v.id === x && v.kind !== 'sourced')) ?? [];
-	const heavy = id && ends ? { value: given.find((v) => v.id === id)!, low: ends[0], high: ends[1] } : undefined;
+	const least = WEIGHS * Math.max(Math.abs(shared.result), Math.abs(shared.model.outcome.goal));
+	const heavy = [...shared.weights()].flatMap(([id, [a, b]]) => {
+		const value = given.find((v) => v.id === id);
+		return value && value.kind !== 'sourced' && !value.url && Math.abs(a - b) > least ? [{ value, low: Math.min(a, b), high: Math.max(a, b) }] : [];
+	}).slice(0, SHOWN);
 	const gain = shared.model.outcome.goal_direction === 'at_most' ? -1 : 1;
 	const first = (results: number[]) => results.reduce((best, r, i) => (gain * (r - results[best]) > 0 ? i : best), 0);
 	const now = answers.map((a) => a.run.result);

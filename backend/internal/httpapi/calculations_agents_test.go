@@ -81,7 +81,7 @@ func TestAgentsCalculate(t *testing.T) {
 	camps := obj{"camps": []obj{{"name": "Nombre", "text": "Il faut former plus de médecins"}, {"name": "Partage", "text": "Il faut partager les tâches"}}}
 	write := func(e *exchange, body obj, want string) *float64 {
 		t.Helper()
-		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400, "invalid_not_applied": 400, "invalid_keeps": 400}[want]
+		code := map[string]int{"": 200, "not_this_step": 409, "invalid_calculation": 422, "own_version": 400, "nothing_written": 400, "not_yours": 403, "not_a_target": 400, "invalid_request": 400, "invalid_not_applied": 400, "invalid_keeps": 400, "not_looked_up": 400}[want]
 		var out struct {
 			Exchange calculating
 			Result   *float64
@@ -118,6 +118,12 @@ func TestAgentsCalculate(t *testing.T) {
 		t.Fatalf("a trial: %v, %+v", first, e.x)
 	}
 	write(e, obj{"step": "SHARED", "shared": trial.Model}, "")
+	at(e, "SOURCE ")
+	look := func(change obj) obj { return obj{"step": "SOURCE", "update": obj{"changes": []obj{change}}} }
+	write(e, look(obj{"op": "set", "part": "line", "id": trial.Model.Lines[0].ID, "formula": "1"}), "not_looked_up")
+	write(e, look(obj{"op": "set", "part": "value", "id": trial.Model.Values[1].ID, "kind": "decision"}), "not_looked_up")
+	write(e, look(obj{"op": "set", "part": "value", "id": trial.Model.Values[1].ID, "sought": true}), "")
+	write(e, obj{"step": "SOURCE", "done": true}, "")
 	at(e, "VERSION Nombre")
 	if !e.x.Calculated {
 		t.Error("it has a calculation")
@@ -140,6 +146,9 @@ func TestAgentsCalculate(t *testing.T) {
 	// A visitor criticises what all share meanwhile.
 	var seen calculationSeen
 	call(t, h, ben, "GET", e.debate+"/calculation", "", 200, &seen)
+	if !seen.Shared.Values[1].Sought || !seen.First.Values[1].Sought || seen.Shared.Values[0].Sought {
+		t.Errorf("what was looked up: %+v, %+v", seen.Shared.Values[:2], seen.First.Values[:2])
+	}
 	if len(seen.Versions) != 1 || seen.Versions[0].Name != "Nombre" {
 		t.Fatalf("versions: %+v", seen.Versions)
 	}
@@ -210,6 +219,7 @@ func TestAgentsCalculate(t *testing.T) {
 	end(e, nil)
 	end(e, nil)
 	write(e, obj{"step": "SHARED", "shared": trial.Model}, "")
+	write(e, obj{"step": "SOURCE", "done": true}, "")
 	write(e, obj{"step": "VERSION", "camp": "Nombre", "version": version(with)}, "")
 	write(e, obj{"step": "VERSION", "camp": "Partage", "version": version(with)}, "")
 	for e.x.step() == "" && e.x.Next != nil {

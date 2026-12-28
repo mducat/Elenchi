@@ -88,6 +88,16 @@ const CLAUDE = `#!/usr/bin/env python3
 import json, re, sys
 asked = sys.stdin.read()
 trial = json.load(open(${JSON.stringify(resolve('../backend/internal/calc/testdata/cases.json'))}, encoding="utf-8"))
+if "WebSearch,WebFetch" in sys.argv: # it opened one page, and says that it opened another
+    event = lambda kind, *parts, **more: print(json.dumps({"type": kind, "message": {"content": list(parts)}} | more))
+    heavy = [next(v for v in trial["model"]["values"] if v["id"] == i) for i in re.findall(r"^- (\\w+): “.*By itself", asked, re.M)]
+    page = "https://example.org/medecins"
+    if heavy:
+        event("assistant", {"type": "tool_use", "id": "1", "name": "WebFetch", "input": {"url": page}})
+        event("user", {"type": "tool_result", "tool_use_id": "1", "content": f"En 2025 : {heavy[0]['value']}."}, tool_use_result={"code": 200, "url": page})
+    found = [{"id": v["id"], "verdict": "found", "value": v["value"], "low": v["low"], "high": v["high"], "finding": f"Un office en compte {v['value']} en 2025.", "how": None, "url": u, "source": "Un office"} for v, u in zip(heavy, [page, "https://example.org/jamais-ouverte"])]
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": json.dumps({"values": found, "checks": [], "facts": []})}))
+    sys.exit()
 model, versions = trial["model"], {v["name"]: v for v in trial["versions"]}
 again = "could not be taken" in asked
 fewer = {"op": "set", "part": "line", "id": "arrivees", "formula": "0.9 * (" + next(l["formula"] for l in model["lines"] if l["id"] == "arrivees") + ")"}
@@ -132,7 +142,7 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	const said = await runAgents(await panel.getByLabel('Commande à lancer').inputValue(), CLAUDE);
 	expect(said).toContain('Échange terminé');
 	expect(said).toContain('à reprendre'); // the formula, then the target
-	expect(said).toMatch(/un agent sans camp cherche.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*Nombre, ce qu’il reprend des corrections communes.*Répartition, ce qu’il reprend.*ce qui reste de sa réponse.*Tour \d+/s);
+	expect(said).toMatch(/un agent sans camp cherche.*ce qui pèse le plus, cherché en ligne.*Nombre, ce que sa réponse y change.*Répartition, ce que sa réponse y change.*Tour 4 .*ses critiques.*ses réponses aux critiques.*Nombre, ce qu’il reprend des corrections communes.*Répartition, ce qu’il reprend.*ce qui reste de sa réponse.*Tour \d+/s);
 	expect(said).toContain('“renfort” is a decision'.replace(/[“”]/g, '"')); // a reply brings no new measure
 	expect(said).not.toContain('this is not what comes next');
 	const log = readFileSync(said.match(/Journal : (.*)/)![1], 'utf8');
@@ -144,7 +154,11 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	expect(c.versions.map((v: any) => v.name)).toEqual(['Nombre', 'Répartition']);
 	expect(c.versions[0]).toMatchObject({ answer: 'Ce que Nombre propose encore', reading: 'Le camp Nombre y voit un effet, qui dépend des départs.' });
 	expect(c.versions[0].first_answer).toBeTruthy();
-	expect(c.shared.values.some((v: any) => v.kind === 'sourced')).toBe(false); // no fact was found in this debate
+	const looked = c.shared.values.filter((v: any) => v.kind === 'sourced' || v.sought); // no other fact was found in this debate
+	expect(looked).toHaveLength(3);
+	expect(looked.filter((v: any) => v.kind === 'sourced')).toMatchObject([{ url: 'https://example.org/medecins' }]);
+	expect(said).toContain('écarté (la page citée n’a pas été ouverte)');
+	expect(log).toContain('looked up online without finding it');
 	expect(c.critiques.map((k: any) => [k.speaker, k.target ?? null, k.reply.verdict])).toEqual([['Nombre', null, 'ACCEPT'], ['Nombre', 'arrivees', 'ACCEPT'], ['Nombre', 'part_reportee', 'PARTLY']]);
 	expect(c.critiques.map((k: any) => !!k.reply.not_applied)).toEqual([true, false, false]);
 	expect(c.versions.map((v: any) => v.behind)).toEqual([[], [{ id: 'arrivees' }]]); // nobody criticised either on this
@@ -156,6 +170,7 @@ test('the agents of a debate write its calculation, criticise it and reply', asy
 	await page.getByRole('link', { name: 'L’inspecter ou le critiquer' }).click();
 	await expect(page.getByRole('group', { name: 'Versions du calcul' }).getByRole('button', { name: /Répartition/ })).toContainText(/millions.*Ne se compare pas aux autres/s);
 	await expect(page.getByText('1 critique a été acceptée, mais sa correction n’a pas pu être faite.')).toBeVisible();
+	await expect(page.getByText('Cherchée en ligne, sans trouver de page qui la donne.')).toHaveCount(2);
 	await page.getByRole('button', { name: 'Faire la correction' }).click(); // whoever runs the debate answers it again
 	await page.getByRole('radio', { name: 'Je refuse' }).check();
 	await page.getByRole('textbox', { name: 'Pourquoi' }).fill('Ils sont comptés dans les installations');

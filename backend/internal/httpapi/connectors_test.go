@@ -67,6 +67,31 @@ func TestConnector(t *testing.T) {
 		t.Fatal("something runs that nobody asked for")
 	}
 	refused(t, h, refusedCase{ben, "POST", run, "", 403, "not_yours"})
+
+	// What it can speak with, which one that is older does not say.
+	type offer struct {
+		Name           string
+		Paid, Searches bool
+		Limit          int
+	}
+	offers := func() *[]offer {
+		t.Helper()
+		var all []struct{ Models *[]offer }
+		call(t, h, ana, "GET", "/api/v1/users/me/llm-connectors", "", 200, &all)
+		return all[0].Models
+	}
+	if got := offers(); got != nil {
+		t.Errorf("models that it did not say: %+v", *got)
+	}
+	beat(`{"opened":true,"models":[{"name":"Other","paid":true,"searches":false,"limit":1000}]}`, 200)
+	beat(`{"opened":true}`, 200)
+	if got := offers(); got == nil || len(*got) != 1 || (*got)[0] != (offer{"Other", true, false, 1000}) {
+		t.Errorf("its models: %+v", got)
+	}
+	beat(`{"opened":true,"models":[]}`, 200)
+	if got := offers(); got == nil || len(*got) != 0 {
+		t.Errorf("without any: %+v", got)
+	}
 	call(t, h, ana, "POST", run, "", 204, nil)
 	refused(t, h, refusedCase{ana, "POST", run, "", 409, "already_running"})
 	got := beat(`{}`, 200).Run
@@ -101,7 +126,9 @@ func TestConnector(t *testing.T) {
 	// One that waits for an answer gets what is asked meanwhile.
 	d2, x2, _ := start(ana)
 	taken := make(chan string, 1)
-	go func() { taken <- do(h, req{method: "POST", path: connectorRoute, body: `{}`, header: map[string]string{"Authorization": "Bearer " + key}}).Body.String() }()
+	go func() {
+		taken <- do(h, req{method: "POST", path: connectorRoute, body: `{}`, header: map[string]string{"Authorization": "Bearer " + key}}).Body.String()
+	}()
 	time.Sleep(200 * time.Millisecond)
 	call(t, h, ana, "POST", "/api/v1/debates/"+d2+"/exchanges/"+x2+"/run", "", 204, nil)
 	body := <-taken

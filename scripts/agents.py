@@ -4,7 +4,7 @@ several camps that each defend an answer.
 
 The page of a debate between language models gives the command to run, with its key. Elenchi says
 whose turn it is; this script then wakes that agent with the debate as it stands, through Claude Code
-(`claude -p`, with the account it is signed in to), and publishes what it answers. Nobody runs, and
+(`claude -p`, with the account it is signed in to) or another model that its owner set up (`models.py`), and publishes what it answers. Nobody runs, and
 nothing is spent, between two turns. An agent gets an outline of the debate with what waits for its
 answer, and reads the branches it chooses with two tools that this script serves to it (`--read`, over
 MCP). It has no others. Before the first turn, an agent that takes no side looks up online where things stand on the question: its
@@ -29,6 +29,7 @@ import threading
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 
 NAMES = {"FOR": "Pour", "AGAINST": "Contre", "MODERATOR": "Modérateur"}
@@ -723,20 +724,30 @@ class Stop(Exception):
     """Something the person who runs the script has to know."""
 
 
+class Halted(Stop):
+    """The model does not answer any more: a limit, a refusal, a key that does not work."""
+
+
 class Unreachable(Stop):
     """Elenchi does not answer, for now."""
 
 
+def local(url):
+    """Whether an address is on this machine."""
+    return urllib.parse.urlsplit(url).hostname in ("localhost", "127.0.0.1", "::1")
+
+
 class Elenchi:
     def __init__(self, url, key):
+        if not (local(url) or url.startswith("https://")):
+            raise Stop(f"{url} n’est pas une adresse https : la clé y passerait en clair.")
         self.site, self.url, self.key = url, url.rstrip("/") + "/api/v1/llm", key
 
     def call(self, method, path, body=None):
         """The answer and its code: a refusal is an answer too, as {code, message}."""
         req = urllib.request.Request(self.url + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                      headers={"Authorization": "Bearer " + self.key, "Content-Type": "application/json"})
-        # Elenchi is on this machine: no proxy.
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(*[urllib.request.ProxyHandler({})] * local(self.url))  # no proxy on this machine
         try:
             with opener.open(req, timeout=60) as r:
                 raw = r.read()
@@ -2119,7 +2130,7 @@ def with_quotes(agent, messages, library):
 
 def check(elenchi, agent, exchange, debate):
     """Has the real cases that were just cited looked up online, but never those of a private debate. Gives the exchange after it."""
-    if exchange.get("private"):
+    if exchange.get("private") or not agent.searches:
         return exchange
     turn, left = exchange["next"], exchange.get("may_check", 0)
     if not (turn["closing"] or turn["last"]):  # some are kept for what the debate comes to in the end
@@ -2248,7 +2259,7 @@ def together(facts, read, most):
 
 def situate(elenchi, agent, exchange, debate):
     """Has where things stand looked up online before the first turn, once for a debate, and never in a private one. Gives the exchange after it."""
-    if not exchange.get("may_situate") or exchange.get("private"):
+    if not exchange.get("may_situate") or exchange.get("private") or not agent.searches:
         return exchange
     say("État des faits en ligne, avant le premier tour", title=True)
     asked = {"question": debate["question"], "language": debate["language"], "most": SOUGHT}
@@ -2465,14 +2476,39 @@ OPEN = [
 ]
 
 
+class Desk:
+    """The tools with which an agent reads a debate, and the documents that Elenchi gives, during one answer."""
+
+    def __init__(self, seen):
+        seen = dict(seen)
+        held, self.whole_debate, self.looks, self.openings = seen.pop("library"), seen.pop("whole"), 0, 0
+        self.reading = Reading(**seen)
+        self.library = Library(held["held"], Elenchi(held["site"], held["key"]), held["turn"]) if held else None
+        self.tools = ([] if self.whole_debate else TOOLS) + (OPEN if self.library else [])
+
+    def call(self, name, args):
+        """What a tool gives, and what to keep of it."""
+        opens = self.library and name in [t["name"] for t in OPEN]
+        self.looks, self.openings, about = self.looks + (not opens), self.openings + bool(opens), {}
+        if opens and self.openings <= OPENINGS:
+            try:
+                text, about = self.library.call(name, args)
+            except Stop as e:
+                text = str(e)
+        elif opens or self.looks > LOOKS:
+            text = "You read enough for this turn: answer now, with the JSON asked for."
+        elif name == "read":
+            ids = args.get("ids")
+            text = self.reading.read([str(i) for i in ids] if isinstance(ids, list) else [])
+        else:
+            text = self.reading.search(str(args.get("words", "")))
+        return text, about
+
+
 def serve(path):
-    """Lets Claude read a debate kept in a file, and the documents that Elenchi gives: a server of tools (MCP), one JSON message a line."""
+    """Lets Claude Code use a desk kept in a file: a server of tools (MCP), one JSON message a line."""
     with open(path, encoding="utf-8") as f:
-        kept = json.load(f)
-    held, whole_debate, looks, openings = kept.pop("library"), kept.pop("whole"), 0, 0
-    reading = Reading(**kept)
-    library = Library(held["held"], Elenchi(held["site"], held["key"]), held["turn"]) if held else None
-    tools = [] if whole_debate else TOOLS
+        desk = Desk(json.load(f))
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     for line in sys.stdin:
@@ -2484,22 +2520,10 @@ def serve(path):
         if method == "initialize":
             reply["result"] = {"protocolVersion": given.get("protocolVersion"), "capabilities": {"tools": {}}, "serverInfo": {"name": "debate", "version": "1"}}
         elif method == "tools/list":
-            reply["result"] = {"tools": tools + (OPEN if library else [])}
+            reply["result"] = {"tools": desk.tools}
         elif method == "tools/call":
             args = given.get("arguments") or {}
-            opens = library and given.get("name") in [t["name"] for t in OPEN]
-            looks, openings, about = looks + (not opens), openings + bool(opens), {}
-            if opens and openings <= OPENINGS:
-                try:
-                    text, about = library.call(given["name"], args)
-                except Stop as e:
-                    text = str(e)
-            elif opens or looks > LOOKS:
-                text = "You read enough for this turn: answer now, with the JSON asked for."
-            elif given.get("name") == "read":
-                text = reading.read([str(i) for i in args.get("ids") or []])
-            else:
-                text = reading.search(str(args.get("words", "")))
+            text, about = desk.call(given.get("name"), args)
             with open(path + ".looks", "a", encoding="utf-8") as f:  # for the log
                 f.write(json.dumps([given.get("name"), args, text, about]) + "\n")
             reply["result"] = {"content": [{"type": "text", "text": text}]}
@@ -2521,12 +2545,44 @@ def read_json(text):
 
 
 class Agent:
+    """Who speaks for every side in turn: Claude Code here, and other models in `models.py`."""
+    searches = True  # it can look things up online
+
     def __init__(self, program, model):
         self.program, self.model, self.system = shutil.which(program), model, SYSTEM
-        self.given, self.below, self.told, self.did = {}, {}, set(), {}  # by each side, here and in the sub-questions, and to each: see Reading
-        self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
+        self.begin()
         if not self.program:
             raise Stop(f"« {program} » est introuvable. Installez Claude Code, ou donnez son chemin avec --claude.")
+
+    def begin(self):
+        self.given, self.below, self.told, self.did = {}, {}, set(), {}  # by each side, here and in the sub-questions, and to each: see Reading
+        self.new, self.again, self.written = 0, 0, 0  # tokens read, read again from what Claude kept, and written
+
+    def runs(self, what):
+        """Tells which exchange, comparison or search for a way out it speaks in, for a model that has a limit."""
+
+    def ended(self):
+        """That one is over."""
+
+    @staticmethod
+    def seen(reading, whole_debate):
+        """What a desk needs of a debate."""
+        library = reading.library
+        return {"debate": reading.debate, "exchange": reading.exchange, "origin": reading.origin and {"debate": reading.origin.debate, "exchange": reading.origin.exchange}, "whole": whole_debate, "reports": reading.reports,
+                "library": library and {"held": library.held, "site": library.elenchi.site, "key": library.elenchi.key, "turn": library.turn}}
+
+    @staticmethod
+    def looked(reading, looks):
+        """Notes what was read with a desk: for each call, its name, what it was given, what it gave and what to keep."""
+        for name, given, text, about in looks:
+            LOG.quote(f"A demandé : {name}" + ("" if LOG.private else f" {json.dumps(given, ensure_ascii=False)}"), text)
+            if about.get("about"):
+                say(f"   {about['about']}")
+            if about:
+                reading.library.results.update(about["results"])
+                reading.library.read.update({(d, n): said for d, n, said in about["read"]})
+        if explored := sum(not about for _, _, _, about in looks):
+            say(f"   (a exploré le débat {explored} fois avant de répondre)")
 
     def ask(self, prompt, reading, system=None, whole_debate=False):
         """Gives a prompt to Claude, and a debate to read with tools, if any. `whole_debate`: the prompt has all of it, and only its documents are to read."""
@@ -2538,28 +2594,16 @@ class Agent:
             if reading:
                 debate, config = os.path.join(kept, "debate.json"), os.path.join(kept, "tools.json")
                 server = {"command": sys.executable, "args": [os.path.abspath(__file__), "--read", debate]}
-                library = reading.library
-                seen = {"debate": reading.debate, "exchange": reading.exchange, "origin": reading.origin and {"debate": reading.origin.debate, "exchange": reading.origin.exchange}, "whole": whole_debate, "reports": reading.reports,
-                        "library": library and {"held": library.held, "site": library.elenchi.site, "key": library.elenchi.key, "turn": library.turn}}
-                for path, what in ((debate, seen), (config, {"mcpServers": {"debate": server}})):
+                for path, what in ((debate, self.seen(reading, whole_debate)), (config, {"mcpServers": {"debate": server}})):
                     with open(path, "w", encoding="utf-8") as f:
                         json.dump(what, f)
-                names = [t["name"] for t in ([] if whole_debate else TOOLS) + (OPEN if library else [])]
+                names = [t["name"] for t in ([] if whole_debate else TOOLS) + (OPEN if reading.library else [])]
                 args += ["--mcp-config", config, "--allowedTools", ",".join(f"mcp__debate__{n}" for n in names)]
             p = self.run(args, prompt, empty)
             looks = os.path.join(kept, "debate.json.looks")
             if os.path.exists(looks):
                 with open(looks, encoding="utf-8") as f:
-                    looked = [json.loads(line) for line in f]
-                for name, given, text, about in looked:
-                    LOG.quote(f"A demandé : {name}" + ("" if LOG.private else f" {json.dumps(given, ensure_ascii=False)}"), text)
-                    if about.get("about"):
-                        say(f"   {about['about']}")
-                    if about:
-                        reading.library.results.update(about["results"])
-                        reading.library.read.update({(d, n): said for d, n, said in about["read"]})
-                if explored := sum(not about for _, _, _, about in looked):
-                    say(f"   (a exploré le débat {explored} fois avant de répondre)")
+                    self.looked(reading, [json.loads(line) for line in f])
         try:
             out = json.loads(p.stdout)
         except ValueError:
@@ -2571,7 +2615,7 @@ class Agent:
         try:
             return subprocess.run(args, input=prompt, capture_output=True, encoding="utf-8", errors="replace", cwd=folder, timeout=600)
         except subprocess.TimeoutExpired:
-            raise Stop("Claude n’a pas répondu en dix minutes.") from None
+            raise Halted("Claude n’a pas répondu en dix minutes.") from None
 
     def result(self, p, out):
         """What Claude said in the end, once what it used is counted."""
@@ -2580,7 +2624,7 @@ class Agent:
         except (KeyError, TypeError):
             said, failed = (p.stderr or p.stdout).strip()[-500:], True
         if failed or p.returncode:
-            raise Stop(f"Claude s’est arrêté : {said}")
+            raise Halted(f"Claude s’est arrêté : {said}")
         LOG.quote("Répondu", said)
         used = out.get("usage") or {}
         count = lambda *names: sum(used.get(n) or 0 for n in names)
@@ -2921,6 +2965,14 @@ def wait(elenchi, exchange):
     return exchange
 
 
+def agent_of(args):
+    """Who speaks, from the arguments of the command."""
+    if not args.other:
+        return Agent(args.claude, args.model)
+    import models
+    return models.agent(args.other)
+
+
 def main():
     for stream in (sys.stdout, sys.stderr):  # the console of Windows has another encoding
         stream.reconfigure(encoding="utf-8", errors="replace")
@@ -2930,13 +2982,14 @@ def main():
     ap.add_argument("--url", default="http://localhost:5173", help="adresse d’Elenchi")
     ap.add_argument("--key", default=os.environ.get("ELENCHI_KEY"), help="clé de l’échange, donnée par la page du débat (ou ELENCHI_KEY)")
     ap.add_argument("--model", default="", help="modèle de Claude : haiku, sonnet, opus…")
+    ap.add_argument("--as", dest="other", metavar="NOM", default="", help="un autre modèle, ajouté avec « connector.py --models »")
     ap.add_argument("--claude", default="claude", help="programme de Claude Code")
     ap.add_argument("--no-wait", action="store_true", help="s’arrête quand c’est à une personne d’écrire, au lieu de l’attendre")
     args = ap.parse_args()
     if not args.key:
         ap.error("il manque --key")
     try:
-        elenchi, agent = Elenchi(args.url, args.key), Agent(args.claude, args.model)
+        elenchi, agent = Elenchi(args.url, args.key), agent_of(args)
         code, exchange = elenchi.call("GET", "/exchange")
         if exchange.get("code") == "comparison_key":  # it was made to compare two debates
             import compare
@@ -2948,6 +3001,7 @@ def main():
             raise Stop(f"Elenchi refuse : {exchange.get('message', code)}")
         LOG.private = bool(exchange.get("private"))
         LOG.open(exchange, args.key)
+        agent.runs(exchange["id"])
         if LOG.path:
             print(f"Journal : {LOG.path}")
         while exchange.get("next"):
@@ -2962,6 +3016,7 @@ def main():
         sys.exit(f"\n{e}\nPour reprendre où l’échange en est, relancez la même commande.")
     except KeyboardInterrupt:
         sys.exit("\nInterrompu. Pour reprendre où l’échange en est, relancez la même commande.")
+    agent.ended()
     say(f"\nÉchange terminé : {ENDS[exchange['end_reason']]}. Jetons : {agent.new} lus, {agent.again} relus en mémoire (qui comptent bien moins), {agent.written} écrits.")
 
 

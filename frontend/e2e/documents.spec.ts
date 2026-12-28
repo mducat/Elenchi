@@ -140,7 +140,7 @@ test('agents of a private debate read the documents that a member allowed, and t
 	const page = await pageAs(browser, ana);
 	await page.goto(`/debates/${debate.id}`);
 	const panel = page.getByRole('region', { name: 'Debate between agents' });
-	await expect(panel.getByRole('heading', { name: 'No document will be sent to Claude' })).toBeVisible();
+	await expect(panel.getByRole('heading', { name: 'No document will be sent to the model' })).toBeVisible();
 	await expect(panel).not.toContainText('checked online');
 	await panel.getByRole('link', { name: 'Change which documents they can read' }).click();
 	for (const file of ['statutes.pdf', 'meetings.xlsx']) {
@@ -148,7 +148,7 @@ test('agents of a private debate read the documents that a member allowed, and t
 		await expect(page.getByText(`Agents can read ${file}.`)).toBeVisible();
 	}
 	await page.getByRole('tab', { name: 'Overview' }).click();
-	await expect(panel.getByRole('heading', { name: 'Passages of 2 documents will be sent to Claude' })).toBeVisible();
+	await expect(panel.getByRole('heading', { name: 'Passages of 2 documents will be sent to the model' })).toBeVisible();
 	await expect(panel.getByRole('listitem').filter({ hasText: 'rules.docx' })).toContainText('Not sent');
 	await panel.getByLabel('Length').selectOption('12');
 	await panel.getByRole('button', { name: 'I understand, get the agents ready' }).click();

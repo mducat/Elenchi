@@ -253,7 +253,7 @@ def look(elenchi, agent, exchange, debate, reading):
     """Has the facts that were just chosen looked up online, once each. Gives the exchange after it."""
     facts = {short: i for short, i in reading.dug.items() if i["kind"] == "FACT" and not i.get("verdict")}
     facts = dict(list(facts.items())[:exchange.get("may_check", 0)])
-    if not facts or exchange.get("private") or reading.updating or exchange["turns"][-1]["role"] != "MODERATOR" or exchange["next"]["last"]:
+    if not facts or not agent.searches or exchange.get("private") or reading.updating or exchange["turns"][-1]["role"] != "MODERATOR" or exchange["next"]["last"]:
         return exchange
     say(f"Recherche en ligne sur les points à creuser, avant le tour {exchange['next']['number']}", title=True)
     turns_on = {i["id"]: [c for c in cruxes(reading).values() if c.get("issue") == i["id"]] for i in facts.values()}

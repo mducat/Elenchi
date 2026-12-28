@@ -47,7 +47,8 @@ elenchi/
 ├── scripts/plain.py           the points of a debate said in plain words, for readers who look for where they stand (run by agents.py before the summary)
 ├── scripts/calculate.py       the calculation of a debate between camps, written by its agents (run by agents.py before a turn)
 ├── scripts/dig.py             what a debate between camps goes into: the few points that can move one of them (used by agents.py)
-├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher)
+├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher, or downloaded from the site)
+├── scripts/models.py          the models other than Claude Code that agents can speak with, and where their keys stay (used by agents.py)
 ├── .run/                       shared GoLand/WebStorm run configurations · go.work at the root
 ├── api/requests.http           JetBrains HTTP Client walkthrough of the API
 ├── docker-compose.yml · Makefile · .github/workflows/ci.yml

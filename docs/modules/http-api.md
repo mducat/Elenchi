@@ -93,6 +93,10 @@ part of the JSON contract. `/healthz`, `/readyz` and `/metrics` sit outside `/ap
   but in its own requests. That key opens `/llm/connector` only. All it is ever given is an exchange or a comparison of
   the person who linked it, with a key made at that moment: never a command. What stopped before its end is
   `HALTED` and never goes on by itself, since each turn spends the subscription of somebody.
+- A connector says which models its computer has (`models`, `null` for one from before): the name, whether it is paid for
+  by use, whether it looks things up online, and its token limit. The keys of the services stay in `logs/models.json` on
+  that computer, and no request to Elenchi carries them. A connector refuses a model that it does not have. A model that
+  does not search does without what is found online: the state of the facts and the checks of the cases cited.
 - A key made for a comparison opens `/llm/comparison` only, and gets `403 comparison_key` elsewhere: `agents.py` goes
   by that code, so that the command and the connector stay the same for both. The agent gives ids and one sentence of its own, never
   a text of the debates. `SAME` and `OPPOSITE` are for what both of its readings found; anything less is `CLOSE`, shown as unsure.

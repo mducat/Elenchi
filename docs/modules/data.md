@@ -73,6 +73,7 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0077` | What a debate between camps goes into: what would change the mind of each camp, which issues the moderator chose and what kind of disagreement each is, what was found online about a fact, what each came to, and why the others were left out. Exchanges from before go on without it |
 | `0078` | The side that somebody shows on their posts in a debate, one row for each change. Taking it back deletes them all, and no event records it |
 | `0081` | What each version of a calculation has in its own way and that was corrected since for everybody, with the reason of its author if they gave one |
+| `0082` | The models that a connector says its computer has, never their keys. None for a connector from before |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.

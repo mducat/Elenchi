@@ -1,4 +1,4 @@
-// Package lexicon gives the base forms and categories of French words. It is a plain
+// Package lexicon gives the base forms and categories of French and English words. It is a plain
 // dictionary lookup: no statistics, no model.
 package lexicon
 
@@ -71,11 +71,19 @@ func Load(r io.Reader) (*Lexicon, error) {
 //go:embed data/dela-fr.tsv.gz
 var delaFR []byte
 
-// French returns the embedded dictionary, loaded on first use.
-var French = sync.OnceValues(func() (*Lexicon, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(delaFR))
+//go:embed data/dela-en.tsv.gz
+var delaEN []byte
+
+// French and English return the embedded dictionaries, loaded on first use.
+var (
+	French  = sync.OnceValues(func() (*Lexicon, error) { return unzip(delaFR) })
+	English = sync.OnceValues(func() (*Lexicon, error) { return unzip(delaEN) })
+)
+
+func unzip(b []byte) (*Lexicon, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil, err
 	}
 	return Load(zr)
-})
+}

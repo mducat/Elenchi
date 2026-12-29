@@ -1,4 +1,4 @@
-// Package analysis reads French sentences with dictionaries and rules, compares them, and
+// Package analysis reads French sentences, and English ones as a trial, with dictionaries and rules, compares them, and
 // finds which statements of a graph a new text talks about. No language model, no machine
 // learning, no network, no database.
 package analysis
@@ -21,14 +21,23 @@ import (
 type Analyzer struct {
 	lexicon   *lexicon.Lexicon
 	graph     *concept.Graph
-	parser    *frame.Parser
+	parser    parser
 	questions *question.Reader
+	posts     *argument.Reader // breaks posts down
+}
+
+// parser is the grammar of one language. The frames it gives do not depend on the language.
+type parser interface {
+	Parse(text string) []frame.Clause
+	HasVerb(text string) bool
+	Resolve(before, claim string) string
+	Words(text string) []frame.Word
 }
 
 // New builds an analyzer from a word lexicon and a concept graph.
 func New(lex *lexicon.Lexicon, g *concept.Graph) *Analyzer {
 	p := frame.NewParser(lex, g)
-	return &Analyzer{lexicon: lex, graph: g, parser: p, questions: question.French(lex, p.HasVerb)}
+	return &Analyzer{lexicon: lex, graph: g, parser: p, questions: question.French(lex, p.HasVerb), posts: argument.French(p.HasVerb)}
 }
 
 // French uses the embedded dictionaries, plus optional extra vocabulary such as that of a debate.
@@ -49,17 +58,35 @@ func French(extra ...concept.Dictionary) (*Analyzer, error) {
 	return New(lex, g), nil
 }
 
+// English reads English: a trial that no page uses yet. Its reasons are still given in French.
+func English(extra ...concept.Dictionary) (*Analyzer, error) {
+	lex, err := lexicon.English()
+	if err != nil {
+		return nil, err
+	}
+	g, err := concept.English()
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range extra {
+		if g, err = g.With(d); err != nil {
+			return nil, err
+		}
+	}
+	return &Analyzer{lexicon: lex, graph: g, parser: frame.NewEnglish(lex, g), posts: argument.English()}, nil
+}
+
 // Parse splits a text into clauses and gives the structure of each.
 func (a *Analyzer) Parse(text string) []frame.Clause { return a.parser.Parse(text) }
 
 // Read breaks a post down into claims, with their reasons and objections.
 func (a *Analyzer) Read(text string) argument.Breakdown {
-	return a.settle(argument.French(a.parser.HasVerb).Read(text))
+	return a.settle(a.posts.Read(text))
 }
 
 // Reply breaks down a text that answers a claim, which comes first in the result.
 func (a *Analyzer) Reply(text, answered string) argument.Breakdown {
-	r := argument.French(a.parser.HasVerb)
+	r := *a.posts
 	r.Echo = func(said, claim string) (same, contrary bool) {
 		v := a.Compare(said, claim).Verdict
 		return v == match.Same, v == match.Opposite
@@ -71,7 +98,7 @@ func (a *Analyzer) Reply(text, answered string) argument.Breakdown {
 // it repeats or contradicts, or else the one that shares most words with it. It is -1 when
 // nothing tells.
 func (a *Analyzer) Answered(text string, claims []string) int {
-	return argument.French(a.parser.HasVerb).Answered(text, claims, func(said, claim string) bool {
+	return a.posts.Answered(text, claims, func(said, claim string) bool {
 		v := a.Compare(said, claim).Verdict
 		return v == match.Same || v == match.Opposite
 	})
@@ -97,7 +124,12 @@ func (a *Analyzer) settle(b argument.Breakdown) argument.Breakdown {
 
 // Answers lists the answers a question names: "Faut-il fermer le centre ?" gives "Il faut
 // fermer le centre".
-func (a *Analyzer) Answers(q string) []string { return a.questions.Answers(q) }
+func (a *Analyzer) Answers(q string) []string {
+	if a.questions == nil {
+		return question.English(q)
+	}
+	return a.questions.Answers(q)
+}
 
 // Compare links two sentences. With several clauses, the strongest link wins.
 func (a *Analyzer) Compare(s, t string) match.Result {

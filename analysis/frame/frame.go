@@ -42,6 +42,7 @@ type Arg struct {
 
 	place *Arg // place found inside the noun phrase, moved up to the frame
 	main  bool
+	noun  bool // English: read from a noun, not a verb
 }
 
 // Quantity is an interval: a share between 0 and 1 when Share is set, a count otherwise.

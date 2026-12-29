@@ -505,7 +505,7 @@ What a language needs, and what it shares:
 
 | Shared with French | Written for English |
 |---|---|
-| The 759 notions, their links and definitions (`concepts.fr.json`) | Their names: 1,800 words and expressions, `concept/data/labels.en.tsv` |
+| The 759 notions, their links and definitions (`concepts.fr.json`) | Names for 734 of them, 1,828 words and expressions, `concept/data/labels.en.tsv`; the others only help French definitions |
 | Frames, with their French names inside ("pour", "manière") | The grammar: `frame/english.go` and `english_words.go`, about 1,850 lines |
 | Comparison, keys, repeats, `match` | 320,000 word forms, from the English DELA of Unitex |
 

@@ -29,7 +29,7 @@ dictionary.
 
 | Package | Role |
 |---|---|
-| `lexicon` | 537,000 French word forms with lemma and category, from the DELA dictionary |
+| `lexicon` | 537,000 French word forms with lemma and category, from the DELA dictionary; and English ones |
 | `concept` | The dictionary of meanings, a graph: concepts and actions |
 | `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts; and the words left unread |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
@@ -495,6 +495,43 @@ reading of 40 links found about one in five wrong at that point. That half had b
 an indication, not a measure.
 
 All three sets have now been read: annotate new sentences before measuring the next change.
+
+## English, as a trial
+
+`analysis.English()` reads English; `go run ./cmd/analyze -en …` tries it. **No page and no worker uses it**:
+`vocabulary.Supports` still answers for French only.
+
+What a language needs, and what it shares:
+
+| Shared with French | Written for English |
+|---|---|
+| The 759 notions, their links and definitions (`concepts.fr.json`) | Their names: 1,800 words and expressions, `concept/data/labels.en.tsv` |
+| Frames, with their French names inside ("pour", "manière") | The grammar: `frame/english.go` and `english_words.go`, about 1,850 lines |
+| Comparison, keys, repeats, `match` | 320,000 word forms, from the English DELA of Unitex |
+
+A line of `labels.en.tsv` may give other prepositions than French: "responsible **for**".
+
+Measured on 2026-12-29. The 208 pairs of `testdata/en/` are the French ones written in English, by the same author, before the
+grammar and the names. The real comments are the 9,828 English ones of the same consultation as the French ones, split in two by
+proposal; they stay out of the repository too.
+
+| | English, first version | French, after its rounds of corrections |
+|---|---|---|
+| Pairs set aside, all right (116) | 83, one wrong link | 83, no wrong link |
+| Pairs that say the same found by `Repeats` (59 and 60) | 24, none wrong | 19, none wrong |
+| Words of the frames known to the dictionary, real comments set aside | 47 % | 46 % |
+| Main verb right, real sentences set aside | 33 of 45 | 40 of 48 |
+| Main verb, subject and object right | 26 of 45 | 31 of 48 |
+| Links between comments on the same proposal, wrong in a quick reading | about 1 in 3 (20 of 60) | about 1 in 5 |
+
+- **`Repeats` is good enough to be tried**: in all the comments it proposes 31 pairs. None says two different things; three join
+  fragments ("is the way to go") and seven say no more than "I support this proposal".
+- **`Find` is not**: one link in three is wrong, mostly in sentences partly read. Corrections made on the other half of the comments
+  did not lower that on new links.
+- "Raising the minimum wage" and "the increase in the minimum wage", "housing prices" and "the price of housing" are read alike.
+- Not done: "it" and "they" are never replaced; the reasons shown are in French; expressions, places, real cases, concepts put
+  side by side, descriptions and shifts are read in French only.
+- The sentences, the pairs and 100 of the links have been read: take new ones before the next measure.
 
 ## Watch out
 

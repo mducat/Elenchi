@@ -16,8 +16,7 @@ func englishAnalyzer(t testing.TB) *Analyzer {
 	return a
 }
 
-// score compares the pairs of a file and gives those read right, the links missed and the wrong
-// links, by verdict wanted.
+// score compares the pairs of a file and counts those read right and the wrong links.
 func score(t *testing.T, a *Analyzer, path string) (right, wrong int) {
 	total, good := map[string]int{}, map[string]int{}
 	for _, r := range rows(t, path) {
@@ -48,8 +47,44 @@ func score(t *testing.T, a *Analyzer, path string) (right, wrong int) {
 	return right, wrong
 }
 
-func TestEnglishDevPairs(t *testing.T) {
-	score(t, englishAnalyzer(t), "testdata/en/pairs_dev.tsv")
+// The two files hold the same pairs as the French ones. The errors of the second were read after
+// its first run and none was corrected: write new pairs before measuring the next change.
+func TestEnglishPairs(t *testing.T) {
+	a := englishAnalyzer(t)
+	for path, known := range map[string][2]int{"testdata/en/pairs_dev.tsv": {79, 1}, "testdata/en/pairs_holdout.tsv": {83, 1}} {
+		if right, wrong := score(t, a, path); right < known[0] || wrong > known[1] {
+			t.Errorf("%s: %d right and %d wrong links, was %d and %d", path, right, wrong, known[0], known[1])
+		}
+	}
+}
+
+func TestEnglishLookalikes(t *testing.T) {
+	a := englishAnalyzer(t)
+	for _, c := range [][3]string{
+		{"same", "Cars pollute the city", "The city is polluted by cars"},
+		{"same", "I think that traffic has fallen", "Traffic has decreased"},
+		{"same", "It is important to protect bees", "Bees must be protected"},
+		{"same", "Voting must be compulsory", "We must make voting compulsory"},
+		{"opposite", "It is false that traffic has fallen", "Traffic has fallen"},
+		{"opposite", "Traffic didn’t fall", "Traffic fell"},
+		{"opposite", "We should ban cars in town", "We should not ban cars in town"},
+		{"opposite", "I am for a carbon tax", "I am against a carbon tax"},
+		{"quantity", "One adult in three smokes", "One adult in five smokes"},
+		{"none", "Buses reduce traffic", "Bikes reduce traffic"},
+		{"none", "Traffic has fallen in London", "Traffic has fallen in Brussels"},
+		{"none", "The bus is more expensive than the car", "The car is more expensive than the bus"},
+		{"none", "The mayor wants to close the centre", "The centre is closed"},
+		{"none", "Traffic will fall", "Traffic fell"},
+		{"none", "Do cars pollute?", "Cars pollute"},
+		{"none", "The EU has", "The EU has an army"},
+	} {
+		if got := a.Compare(c[1], c[2]); verdict(got) != c[0] {
+			t.Errorf("%q / %q: %s, want %s %v", c[1], c[2], got.Verdict, c[0], got.Reasons)
+		}
+	}
+	if r := a.Repeats([]Statement{{"1", "We need a common language"}, {"2", "Instead of fighting, we need a common language"}}); len(r) > 0 {
+		t.Errorf("a clause left out was not noticed: %v", r)
+	}
 }
 
 func TestEnglishNeverPanics(t *testing.T) {

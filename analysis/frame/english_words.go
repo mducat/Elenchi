@@ -59,7 +59,7 @@ type word struct {
 }
 
 var (
-	wordRE = regexp.MustCompile(`\d+(?:[.,]\d+)*|[\p{L}\d]+(?:['’][\p{L}]+)?|%|['’]|[.;:!?,«»"“”()…\n]`)
+	wordRE = regexp.MustCompile(`\d+(?:[.,]\d+)*|[+-]\d+|[\p{L}\d]+(?:['’][\p{L}]+)?|%|['’]|[.;:!?,«»"“”()…\n]`)
 
 	enDet   = set("the a an this these those our your their his her its my some any each every several all both such another no various certain which")
 	enPrep  = map[string]string{"to": "à", "for": "pour", "of": "de", "from": "de", "by": "par", "with": "avec", "without": "sans", "against": "contre", "in": "dans", "into": "dans", "inside": "dans", "within": "dans", "at": "dans", "on": "sur", "upon": "sur", "onto": "sur", "about": "sur", "over": "sur", "under": "sous", "between": "entre", "during": "pendant", "after": "après", "before": "avant", "since": "depuis", "through": "par", "via": "par", "among": "parmi", "amongst": "parmi", "per": "par", "despite": "malgré", "towards": "vers", "toward": "vers", "until": "jusque", "as": "comme", "than": "que", "around": "dans", "across": "dans", "outside": "hors", "beyond": "hors", "above": "sur", "below": "sous", "regarding": "sur", "concerning": "sur", "throughout": "dans", "like": "comme", "along": "avec", "near": "dans", "nearby": "dans", causal: causal}
@@ -97,8 +97,9 @@ var (
 		"higher": "augmenter", "lower": "diminuer"}
 	enIrregular = map[string]string{"better": "good", "best": "good", "worse": "bad", "worst": "bad"}
 	enSpell     = map[string]string{"center": "centre", "color": "colour", "labor": "labour", "neighbor": "neighbour", "favor": "favour", "honor": "honour", "behavior": "behaviour", "harbor": "harbour", "defense": "defence", "program": "programme", "programs": "programme", "tyre": "tire", "colored": "coloured", "neighborhood": "neighbourhood", "licence": "license", "fulfil": "fulfill"}
-	enSplit     = map[string][]string{"cannot": {"can", "not"}, "gonna": {"going", "to"}, "wanna": {"want", "to"}, "won't": {"will", "not"}, "can't": {"can", "not"}, "shan't": {"shall", "not"}, "let's": {"let", "us"}}
-	enSuffix    = map[string]string{"re": "are", "ve": "have", "ll": "will", "d": "would", "m": "am"}
+	enSplit     = map[string][]string{"cannot": {"can", "not"}, "gonna": {"going", "to"}, "wanna": {"want", "to"}, "won't": {"will", "not"}, "can't": {"can", "not"}, "shan't": {"shall", "not"}, "let's": {"let", "us"},
+		"dont": {"do", "not"}, "doesnt": {"does", "not"}, "didnt": {"did", "not"}, "isnt": {"is", "not"}, "arent": {"are", "not"}, "wasnt": {"was", "not"}, "cant": {"can", "not"}, "wont": {"will", "not"}, "shouldnt": {"should", "not"}}
+	enSuffix = map[string]string{"re": "are", "ve": "have", "ll": "will", "d": "would", "m": "am"}
 )
 
 // words cuts a text into base forms, and undoes contractions: "don't" is "do not".
@@ -268,8 +269,9 @@ func (w *word) third() bool {
 	return w.norm == "is" || w.norm == "has" || w.norm == "does" || w.norm == "was" || w.is(lexicon.Finite) && strings.HasSuffix(w.norm, "s") && w.lemma(lexicon.Finite) != w.norm
 }
 
+// past recognises "banned" and "fell".
 func (w *word) past() bool {
-	return w.is(lexicon.Finite) && w.is(lexicon.Participle) && w.lemma(lexicon.Participle) != w.norm
+	return !w.third() && slices.ContainsFunc(w.readings, func(r lexicon.Reading) bool { return r.Tag == lexicon.Finite && r.Lemma != w.norm })
 }
 
 // units groups the words that a label of the graph names, the longest expression first.

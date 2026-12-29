@@ -243,7 +243,7 @@ type voice struct {
 }
 
 func (e *English) clause(ws []word) *Frame {
-	for len(ws) > 0 && (ws[0].punct || enConj[ws[0].norm] && !conditional(&ws[0]) || ws[0].adverb() && enFill[ws[0].norm]) {
+	for len(ws) > 0 && (ws[0].punct || enConj[ws[0].norm] && !conditional(&ws[0]) || ws[0].adverb() && enFill[ws[0].norm] && !(len(ws) > 1 && ws[1].norm == "of")) {
 		ws[0].read = true
 		ws = ws[1:]
 	}
@@ -305,6 +305,9 @@ func (e *English) condition(ws []word) (*Frame, bool) {
 	}
 	main, cond := ws[:at], ws[at+1:]
 	if at == 0 {
+		if !slices.ContainsFunc(ws, func(w word) bool { return w.norm == "," || w.norm == "then" }) {
+			return nil, true // "if a child sees this": the end is missing
+		}
 		cut := slices.IndexFunc(ws, func(w word) bool { return w.norm == "," || w.norm == "then" })
 		if cut < 2 || cut+2 >= len(ws) {
 			return nil, false

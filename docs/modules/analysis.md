@@ -356,7 +356,7 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 `Repeats` looks for claims already published that say the same thing, for the "À relire" tab. It
 is stricter: every clause must be fully understood and find its equal on the other side. Claims
 are compared only when they have the same keys, so that a debate of 3,000 arguments takes less
-than half a second. On the 209 pairs of `testdata/pairs_*.tsv` it finds 19 of the 60 pairs that
+than half a second. It reads French and English. On the 209 French pairs of `testdata/pairs_*.tsv` it finds 19 of the 60 pairs that
 say the same, and none of the others.
 
 ## Measured
@@ -496,10 +496,12 @@ an indication, not a measure.
 
 All three sets have now been read: annotate new sentences before measuring the next change.
 
-## English, as a trial
+## English
 
-`analysis.English()` reads English; `go run ./cmd/analyze -en …` tries it. **No page and no worker uses it**:
-`vocabulary.Supports` still answers for French only.
+`analysis.English()` reads English; `go run ./cmd/analyze -en …` tries it. **The site only uses its `Repeats`**: the likely
+duplicates of an English debate, in the "To review" tab (`vocabulary.SupportsRepeats`). A debate only compares the claims in its own
+language, and the words added to an English debate do not serve. Everything else asks `vocabulary.Supports`, which answers for
+French only. The API loads the English word forms at the first request that needs them.
 
 What a language needs, and what it shares:
 
@@ -524,8 +526,10 @@ proposal; they stay out of the repository too.
 | Main verb, subject and object right | 26 of 45 | 31 of 48 |
 | Links between comments on the same proposal, wrong in a quick reading | about 1 in 3 (20 of 60) | about 1 in 5 |
 
-- **`Repeats` is good enough to be tried**: in all the comments it proposes 31 pairs. None says two different things; three join
-  fragments ("is the way to go") and seven say no more than "I support this proposal".
+- **`Repeats` is good enough to be shown**: in all the comments it proposed 31 pairs, and 24 since two corrections. One pair said
+  two different things ("GMT-1 should read GMT+1" and the reverse): names with a signed figure are now compared as written. Those
+  that said no more than "I support this proposal" are left out, as two people may mean two proposals. Most of the 24 are one
+  sentence copied with other punctuation; four or five are real rewordings.
 - **`Find` is not**: one link in three is wrong, mostly in sentences partly read. Corrections made on the other half of the comments
   did not lower that on new links.
 - "Raising the minimum wage" and "the increase in the minimum wage", "housing prices" and "the price of housing" are read alike.

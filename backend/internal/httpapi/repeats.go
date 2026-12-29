@@ -28,18 +28,20 @@ const (
 
 // sameness is which claims of a debate say the same thing. It names each by its first version.
 type sameness struct {
-	claims  map[uuid.UUID]db.Statement // as they are now, without those withdrawn
-	order   []uuid.UUID                // the oldest first
-	authors map[uuid.UUID]uuid.NullUUID
-	answers map[uuid.UUID]bool
-	said    []db.ListDebateRepeatsRow
-	into    map[uuid.UUID]uuid.UUID // confirmed: the claim that stands for each one replaced
-	argued  []db.ListArguedPairsRow
-	rule    api.DebateSettingsRepeats // what it takes to confirm it
+	language string                     // of the debate: only the claims in it are compared
+	claims   map[uuid.UUID]db.Statement // as they are now, without those withdrawn
+	order    []uuid.UUID                // the oldest first
+	authors  map[uuid.UUID]uuid.NullUUID
+	answers  map[uuid.UUID]bool
+	said     []db.ListDebateRepeatsRow
+	into     map[uuid.UUID]uuid.UUID // confirmed: the claim that stands for each one replaced
+	argued   []db.ListArguedPairsRow
+	rule     api.DebateSettingsRepeats // what it takes to confirm it
 }
 
-func loadSameness(ctx context.Context, q *db.Queries, debate uuid.UUID) (*sameness, error) {
-	x := &sameness{claims: map[uuid.UUID]db.Statement{}, authors: map[uuid.UUID]uuid.NullUUID{}, answers: map[uuid.UUID]bool{}, into: map[uuid.UUID]uuid.UUID{}}
+func loadSameness(ctx context.Context, q *db.Queries, d db.Debate) (*sameness, error) {
+	debate := d.ID
+	x := &sameness{language: d.Language, claims: map[uuid.UUID]db.Statement{}, authors: map[uuid.UUID]uuid.NullUUID{}, answers: map[uuid.UUID]bool{}, into: map[uuid.UUID]uuid.UUID{}}
 	rows, err := q.ListDebateStatements(ctx, db.ListDebateStatementsParams{DebateID: debate, Limit: math.MaxInt32})
 	if err != nil {
 		return nil, err
@@ -164,7 +166,7 @@ func (x *sameness) pair(a, b uuid.UUID) (from, to uuid.UUID, err error) {
 func (x *sameness) likely(a *analysis.Analyzer, claims []uuid.UUID) []likelyRepeat {
 	var statements []analysis.Statement
 	for _, c := range claims {
-		if st := x.claims[c]; vocabulary.Supports(st.Language) && len(statements) < maxCompared {
+		if st := x.claims[c]; vocabulary.Base(st.Language) == vocabulary.Base(x.language) && len(statements) < maxCompared {
 			statements = append(statements, analysis.Statement{ID: c.String(), Text: st.Text})
 		}
 	}
@@ -212,11 +214,14 @@ func (s *Server) ListLikelyRepeats(ctx context.Context, req api.ListLikelyRepeat
 	if err != nil {
 		return nil, err
 	}
-	x, err := loadSameness(ctx, s.Store.Q, d.ID)
+	x, err := loadSameness(ctx, s.Store.Q, d)
 	if err != nil {
 		return nil, err
 	}
-	a, err := vocabulary.Analyzer(ctx, s.Store.Q, d.ID)
+	if !vocabulary.SupportsRepeats(d.Language) {
+		return api.ListLikelyRepeats200JSONResponse{}, nil
+	}
+	a, err := vocabulary.RepeatsAnalyzer(ctx, s.Store.Q, d.ID, d.Language)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +258,7 @@ func (s *Server) changeSameness(ctx context.Context, debate uuid.UUID, do func(*
 		if err != nil {
 			return err
 		}
-		x, err := loadSameness(ctx, q, debate)
+		x, err := loadSameness(ctx, q, d)
 		if err != nil {
 			return err
 		}
@@ -305,12 +310,15 @@ func (s *Server) CompareClaims(ctx context.Context, req api.CompareClaimsRequest
 			Evidence: json.RawMessage("{}"), CreatedBy: pg.UUID(u.ID)}
 		event := events.RepeatProposed
 		if req.Body.Same {
-			a, err := vocabulary.Analyzer(ctx, q, req.DebateId)
-			if err != nil {
-				return err
-			}
 			// The rules proposed it, so that a reviewer who agrees is somebody else already.
-			found := x.likely(a, []uuid.UUID{from, to})
+			var found []likelyRepeat
+			if vocabulary.SupportsRepeats(x.language) {
+				a, err := vocabulary.RepeatsAnalyzer(ctx, q, req.DebateId, x.language)
+				if err != nil {
+					return err
+				}
+				found = x.likely(a, []uuid.UUID{from, to})
+			}
 			if len(found) > 0 {
 				said.Evidence, _ = json.Marshal(map[string]any{"rules": found[0].reasons})
 			}

@@ -87,6 +87,28 @@ func TestEnglishLookalikes(t *testing.T) {
 	}
 }
 
+func TestEnglishRepeats(t *testing.T) {
+	a := englishAnalyzer(t)
+	for _, c := range []struct {
+		one, other string
+		want       bool
+	}{
+		{"Stop animal testing in the EU", "Animal testing must end in the EU", true},
+		{"We should support this proposal to ban cars", "I support this proposal", false},
+		{"I agree with this idea", "I support this proposal", false}, // two proposals, maybe
+		{"GMT-1 should read GMT+1", "GMT+1 should read GMT-1", false},
+		{"This should be banned", "This must be banned", false},
+		{"They pollute the city", "The city is polluted by them", false},
+		{"Cars pollute the city", "The city is polluted by cars", true},
+		{"Cars do not pollute the city", "The city is polluted by cars", false},
+		{"I support a carbon tax", "I am for a carbon tax", true},
+	} {
+		if got := len(a.Repeats([]Statement{{"1", c.one}, {"2", c.other}})) > 0; got != c.want {
+			t.Errorf("%q / %q: %t %v %v", c.one, c.other, got, a.Parse(c.one), a.Parse(c.other))
+		}
+	}
+}
+
 func TestEnglishNeverPanics(t *testing.T) {
 	a := englishAnalyzer(t)
 	words := strings.Fields("Closing the centre , . to cars not that who if when is has done of a more than 30 % half it must see and so reduces better ' 's don't too many there no one in five make less London for by with")

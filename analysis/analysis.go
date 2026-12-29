@@ -1,9 +1,10 @@
-// Package analysis reads French sentences, and English ones as a trial, with dictionaries and rules, compares them, and
+// Package analysis reads French and English sentences with dictionaries and rules, compares them, and
 // finds which statements of a graph a new text talks about. No language model, no machine
 // learning, no network, no database.
 package analysis
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -58,7 +59,8 @@ func French(extra ...concept.Dictionary) (*Analyzer, error) {
 	return New(lex, g), nil
 }
 
-// English reads English: a trial that no page uses yet. Its reasons are still given in French.
+// English reads English. Only Repeats is good enough to be shown: Find is wrong too often, and the
+// reasons are still given in French.
 func English(extra ...concept.Dictionary) (*Analyzer, error) {
 	lex, err := lexicon.English()
 	if err != nil {
@@ -233,6 +235,7 @@ const maxAlike = 20
 // Repeats lists the statements that say the same thing as an earlier one, whatever their words.
 // Every clause must be fully understood and find its equal: one word left out may change
 // everything. Statements without the same keys are not compared, since they cannot be the same.
+// "I support this proposal" is left out: two texts that say so may point to two proposals.
 func (a *Analyzer) Repeats(statements []Statement) []Repeat {
 	type read struct {
 		Statement
@@ -245,7 +248,10 @@ func (a *Analyzer) Repeats(statements []Statement) []Repeat {
 		if len(r.clauses) == 0 || slices.ContainsFunc(r.clauses, func(c frame.Clause) bool { return c.Frame == nil || len(c.Unread) > 0 }) {
 			continue
 		}
-		key := strings.Join(a.keys(r.clauses), " ")
+		if !slices.ContainsFunc(r.clauses, func(c frame.Clause) bool { return !points(c.Frame) }) {
+			continue
+		}
+		key := strings.Join(append(a.keys(r.clauses), codes.FindAllString(strings.ToLower(s.Text), -1)...), " ")
 		earlier := alike[key]
 		for _, e := range earlier[:min(len(earlier), maxAlike)] {
 			if reasons, ok := a.equal(e.clauses, r.clauses); ok {
@@ -255,6 +261,15 @@ func (a *Analyzer) Repeats(statements []Statement) []Repeat {
 		alike[key] = append(earlier, r)
 	}
 	return repeats
+}
+
+// codes are the names that end with a signed figure, which the grammars read without it: "GMT+1".
+var codes = regexp.MustCompile(`\pL+[-+−]\d+`)
+
+// points tells whether a clause only takes a stance on an idea that it does not name.
+func points(f *frame.Frame) bool {
+	return f.Process == "soutien" && f.Theme != nil && f.Theme.Concept == "idee" && f.Theme.Of == nil && len(f.Theme.Mods) == 0 &&
+		f.Cause == nil && len(f.Rest) == 0
 }
 
 // equal tells whether two texts say the same things, in any order, and why.

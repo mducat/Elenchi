@@ -23,6 +23,7 @@ test('a debate starts from the answers its question names', async ({ browser, re
 	await page.getByLabel('Commencer par définir les concepts').uncheck();
 	await page.getByRole('button', { name: 'Créer', exact: true }).click();
 
+	await page.getByRole('tab', { name: 'Vue d’ensemble' }).click();
 	await expect(answers(page)).toHaveText([CLOSE, TOLL, 'Il ne faut rien changer']);
 	await expect(card(page, CLOSE)).toContainText('sans argument pour l’instant');
 
@@ -63,7 +64,7 @@ test('claims are linked to the answers they speak for or against', async ({ brow
 
 	// A visitor reads them, and comes back to the overview.
 	const visitor = await pageAs(browser, null);
-	await visitor.goto(`/debates/${debate.id}`);
+	await visitor.goto(`/debates/${debate.id}?tab=overview`);
 	const left = visitor.getByRole('region', { name: 'Not linked to an answer yet' });
 	await expect(left).toContainText('Car traffic pollutes the air + 1 linked claim');
 	await expect(left.getByRole('button')).toHaveCount(0);
@@ -73,7 +74,7 @@ test('claims are linked to the answers they speak for or against', async ({ brow
 	await expect(visitor.getByRole('tab', { selected: true })).toContainText('Overview');
 
 	const page = await pageAs(browser, ben);
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	const unlinked = page.getByRole('region', { name: 'Not linked to an answer yet' });
 	await unlinked.getByRole('group', { name: close }).getByRole('button', { name: 'For' }).click();
 	await expect(card(page, close).getByRole('link', { name: 'Car traffic pollutes the air awaiting review' })).toBeVisible();
@@ -86,7 +87,7 @@ test('claims are linked to the answers they speak for or against', async ({ brow
 test('a debate without answers proposes its first ones', async ({ browser, request }) => {
 	const debate = await newDebate(request, handle('ana'), { question: 'Should we close the centre to cars?' });
 	const page = await pageAs(browser, handle('ben'));
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	await expect(page.getByLabel('Answer 1', { exact: true })).toHaveValue('We should close the centre to cars');
 	await page.getByRole('button', { name: 'Save this answer' }).click();
 	await expect(answers(page)).toHaveText(['We should close the centre to cars']);
@@ -104,7 +105,7 @@ test('a post says which answer it is about', async ({ browser, request }) => {
 	const ana = handle('ana');
 	const debate = await newDebate(request, ana, { language: 'fr', answers: [CLOSE, TOLL] });
 	const page = await pageAs(browser, ana, 'fr');
-	await page.goto(`/debates/${debate.id}`);
+	await page.goto(`/debates/${debate.id}?tab=overview`);
 	await page.getByRole('button', { name: 'Contribuer', exact: true }).click();
 	await page.locator('#contrib-text').fill('Les commerces perdraient des clients.');
 	await page.getByRole('button', { name: 'Publier', exact: true }).click();

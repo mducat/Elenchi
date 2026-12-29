@@ -2,12 +2,13 @@
 	// The sub-questions of a debate between agents: short debates of their own, that a person opens from this one,
 	// and that its summary takes up when asked. The moderator proposes some. Exchange.svelte, on the same page, follows
 	// the connectors that run their agents.
-	import { commands, launch, MODELS } from '$lib/agents.svelte';
+	import { commands, launch, modelNote } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { i18n, t } from '$lib/i18n.svelte';
 	import { session } from '$lib/session.svelte';
 	import { colours } from '$lib/theses';
 	import type { Exchange, SubQuestions } from '$lib/types';
+	import ModelPicker from './ModelPicker.svelte';
 	import AgentCommand from './AgentCommand.svelte';
 	import Prose from './Prose.svelte';
 
@@ -20,7 +21,7 @@
 	let question = $state('');
 	let left = $state<string[]>([]); // camps that do not come
 	let turns = $state(16);
-	let model = $state('sonnet');
+	let model = $state('Claude Sonnet');
 
 	// About what a turn cost in the first long debates, with what the models read.
 	const PER_TURN = [16_000, 22_000];
@@ -60,8 +61,7 @@
 	const open = () => act(async () => {
 		const made = await api.openSubQuestion(debateId, { question, proposed: preparing || undefined, camps: come.length ? come : undefined });
 		preparing = null;
-		const name = MODELS.find(([, id]) => id === model)![0];
-		const started = await api.startExchange(made.id, { model: name, max_turns: turns, camps: true });
+		const started = await api.startExchange(made.id, { model, max_turns: turns, camps: true });
 		await launch(started.exchange, started.secret);
 		if (commands[started.exchange.id]) commands[made.id] = commands[started.exchange.id]; // no connector is open
 	});
@@ -140,11 +140,9 @@
 			<label>{t('agents.turns')}
 				<select bind:value={turns}>{#each [12, 16, 24] as n (n)}<option value={n}>{t('agents.turnsOf', { n })}</option>{/each}</select>
 			</label>
-			<label>{t('agents.model')}
-				<select bind:value={model}>{#each MODELS as [name, id] (id)}<option value={id}>{name}</option>{/each}</select>
-			</label>
-			<p class="muted wide">{t('subs.cost', { x: tokens(turns * PER_TURN[0], 50_000), y: tokens(turns * PER_TURN[1], 50_000) })}</p>
-			<button class="primary" type="submit" disabled={busy || (camps.length > 0 && come.length < 2)}>{t('subs.open')}</button>
+			<ModelPicker bind:value={model} />
+			<p class="muted wide">{t('subs.cost', { x: tokens(turns * PER_TURN[0], 50_000), y: tokens(turns * PER_TURN[1], 50_000) })} {modelNote(model, 'agents.unsearched')}</p>
+			<button class="primary" type="submit" disabled={busy || !model || (camps.length > 0 && come.length < 2)}>{t('subs.open')}</button>
 			<button type="button" onclick={() => (preparing = null)}>{t('subs.cancel')}</button>
 		</form>
 	{/snippet}

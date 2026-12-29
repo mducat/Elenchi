@@ -646,11 +646,23 @@ SELECT x.kind, x.about, x.text, x.written_at FROM (
   UNION ALL SELECT 'WORDING', p.debate_id, concat_ws(E'\n', p.text, p.reason), p.created_at FROM wording_proposal p WHERE p.created_by = $1
   UNION ALL SELECT 'GRANTED', g.statement_id, g.granted, g.created_at FROM thesis_step g WHERE g.created_by = $1 AND g.granted IS NOT NULL
   UNION ALL SELECT 'NOTE', t.debate_id, t.note, t.created_at FROM llm_turn t WHERE t.author_id = $1 AND t.note IS NOT NULL
-  UNION ALL SELECT 'STANCE', i.debate_id, s.reason, t.created_at FROM llm_turn t JOIN llm_issue i ON i.exchange_id = t.exchange_id
-    JOIN llm_stance s ON s.issue_id = i.id AND s.camp = t.camp AND s.turn = t.number WHERE t.author_id = $1 AND s.reason IS NOT NULL
+  UNION ALL SELECT 'STANCE', i.debate_id, concat_ws(E'\n', s.proposes, s.reason), t.created_at FROM llm_turn t JOIN llm_issue i ON i.exchange_id = t.exchange_id
+    JOIN llm_stance s ON s.issue_id = i.id AND s.camp = t.camp AND s.turn = t.number WHERE t.author_id = $1 AND (s.reason IS NOT NULL OR s.proposes IS NOT NULL)
   UNION ALL SELECT 'FACT', a.debate_id, a.text, a.created_at FROM fact_check_answer a WHERE $1 IN (a.user_id, a.author_id)
   UNION ALL SELECT 'FACT', a.debate_id, a.text, a.created_at FROM starting_fact_dispute a WHERE $1 IN (a.user_id, a.author_id)
   UNION ALL SELECT 'IDEA', i.id, i.definition, i.defined_at FROM idea i WHERE i.defined_by = $1 AND i.definition <> ''
+  UNION ALL SELECT 'CALCULATION', c.debate_id, c.first::text, c.created_at FROM calculation c WHERE c.author_id = $1 AND c.model IS NULL
+  UNION ALL SELECT 'CALCULATION', v.debate_id, concat_ws(E'\n', v.name, v.answer, v.reading, v.first_changes::text), v.created_at FROM calculation_version v
+    WHERE v.author_id = $1 AND v.model IS NULL
+  UNION ALL SELECT 'CALCULATION', k.debate_id, k.text, k.created_at FROM calculation_critique k WHERE k.author_id = $1 AND k.model IS NULL
+  UNION ALL SELECT 'CALCULATION', k.debate_id, k.reply, k.replied_at FROM calculation_critique k WHERE k.replied_by = $1 AND k.reply IS NOT NULL AND k.reply_model IS NULL
+  UNION ALL SELECT 'PREDICTION', p.debate_id, concat_ws(E'\n', p.measure, p.start, p.void_if), p.created_at FROM prediction p WHERE p.author_id = $1 AND p.model IS NULL
+  UNION ALL SELECT 'PREDICTION', p.debate_id, p.result_note, p.result_at FROM prediction p WHERE p.result_by = $1 AND p.result_note IS NOT NULL AND p.result_model IS NULL
+  UNION ALL SELECT 'PREDICTION', p.debate_id, p.settled_why, p.settled_at FROM prediction p WHERE p.settled_by = $1 AND p.settled_why IS NOT NULL
+  UNION ALL SELECT 'PREDICTION', f.debate_id, concat_ws(E'\n', f.side, f.why), f.written_at FROM prediction_forecast f WHERE f.author_id = $1 AND f.model IS NULL
+  UNION ALL SELECT 'PREDICTION', f.debate_id, f.afterwards, f.written_at FROM prediction_forecast f WHERE f.author_id = $1 AND f.afterwards IS NOT NULL
+  UNION ALL SELECT 'PREDICTION', o.debate_id, o.text, o.created_at FROM prediction_objection o WHERE o.author_id = $1 AND o.model IS NULL
+  UNION ALL SELECT 'PREDICTION', o.debate_id, o.reply, o.replied_at FROM prediction_objection o WHERE o.replied_by = $1 AND o.reply IS NOT NULL AND o.reply_model IS NULL
 ) x
 ORDER BY x.written_at
 `

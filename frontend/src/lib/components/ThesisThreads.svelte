@@ -3,6 +3,7 @@
 	// with who objects, who replies, and what the thesis becomes.
 	import { onMount, tick } from 'svelte';
 	import { t } from '$lib/i18n.svelte';
+	import ObjectionTag from './ObjectionTag.svelte';
 	import StepShift from './StepShift.svelte';
 	import { spaced } from '$lib/prose';
 	import { campOf, colours, groups, rounds, turnAt, turnsAfter, type Group, type Root, type Round } from '$lib/theses';
@@ -116,6 +117,7 @@
 						<div class="talk">
 							<div>
 								<p class="line">{@render who(r.objection)} <span class="dim">{r.again ? t('threads.again', { n: r.again }) : t('threads.objects')}{#if turn(r.at)}, {t('threads.turn', { n: turn(r.at)! })}{/if}</span></p>
+								{#if r.objection.objection_type}<p><ObjectionTag type={r.objection.objection_type} effect /></p>{/if}
 								<p><a href="/statements/{r.objection.claim.id}">{spaced(r.text)}</a></p>
 								{@render checked(r.objection.claim.id)}
 								{#if !r.again}{#each backing(r.objection.thesis) as x (x.id)}<p class="reply"><span class="dim">{t(unsaid(x, r.objection.thesis) ? 'threads.assumes' : 'threads.backing')}</span> {spaced(x.first)}</p>{@render checked(x.id)}{/each}{/if}
@@ -123,7 +125,7 @@
 							</div>
 							{#if r.step}
 								<div class="reply">
-									<p class="line">{@render who({ ...shown, person: r.step.person })} <span class="dim">{t('threads.answers')}</span></p>
+									<p class="line">{@render who({ ...shown, person: r.step.person })} <span class="dim">{t('threads.answers')}</span>{#if r.step.reply_type}{' '}<ObjectionTag type={r.step.reply_type} />{/if}</p>
 									{#if r.step.granted}<p><strong>{t('threads.grants')}</strong> {spaced(r.step.granted)}</p>{/if}
 									<p>{#if r.step.granted}<strong>{t('threads.but')}</strong>{' '}{/if}<a href="/statements/{r.step.words.id}">{spaced(r.step.words.text)}</a></p>
 									{@render checked(r.step.words.id)}

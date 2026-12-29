@@ -6,6 +6,10 @@ RETURNING *;
 -- name: SetDebateThemes :one
 UPDATE debate SET themes = $2 WHERE id = $1 RETURNING *;
 
+-- name: SetDebateLanguage :exec
+-- Its sub-questions go with it.
+UPDATE debate SET language = $2 WHERE id = $1 OR parent_id = $1;
+
 -- name: SetDebateSettings :one
 UPDATE debate SET settings = $2 WHERE id = $1 RETURNING *;
 

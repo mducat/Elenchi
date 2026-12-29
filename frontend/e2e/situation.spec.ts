@@ -38,7 +38,7 @@ elif "ends now" in asked:
     out = {"conclusion": "Tout dépend du coût."}
 elif "You are FOR" in asked:
     assert '"disputes"' in asked
-    out = {"messages": [] if "Tout le monde" in asked else [{"action": "support", "target": answer, "text": "Tout le monde y gagne"}]}
+    out = {"messages": [] if "Tout le monde" in asked else [{"action": "support", "target": answer, "text": "Tout le monde y gagne", "uses": ["s1", "s9"]}]}
 elif "You are AGAINST" in asked: out = {"messages": [] if "paierait" in asked else [{"action": "object", "target": answer, "text": "Quelqu’un paierait"}], "disputes": [{"fact": "s3", "text": "Ce coût oublie les recettes perdues."}, {"fact": "s9", "text": "Rien"}]}
 else: out = {"note": "Et ensuite ?", "directions": []}
 print(json.dumps({"result": json.dumps(out), "is_error": False}))
@@ -51,7 +51,7 @@ test('a debate starts from facts that were looked up online, the same for every 
 	const pdf = info.outputPath('rapport.pdf');
 	writeFileSync(pdf, await page.pdf());
 	const d = await newDebate(request, ana, { language: 'fr', participants: 'MODELS', answers: ['Les trams doivent être gratuits'] });
-	await page.goto(`/debates/${d.id}`);
+	await page.goto(`/debates/${d.id}?tab=overview`);
 	const panel = page.getByRole('region', { name: 'Débat entre agents' });
 	await expect(panel).toContainText('un agent cherchera en ligne un état des faits, donné à tous les camps');
 	await panel.getByRole('button', { name: 'Préparer les agents' }).click();
@@ -65,6 +65,8 @@ test('a debate starts from facts that were looked up online, the same for every 
 
 	const [x] = await api(request, ana, 'GET', `/debates/${d.id}/exchanges`);
 	expect(x.situation.map((f: { text: string }) => f.text)).toEqual(['343 000 personnes vivaient en 2025 dans une ville aux trams gratuits.', 'Le coût annuel des essais était de 14,5 millions.', 'La gratuité coûte 14,5 millions d’euros par an.', 'Poste 0 : 14,5 millions.']);
+	const { facts: watched } = await api(request, ana, 'GET', `/debates/${d.id}/watches`);
+	expect(watched[0].claims).toEqual([expect.objectContaining({ text: 'Tout le monde y gagne', why: 'AGENT' })]);
 	const facts = page.getByRole('region', { name: 'État des faits au départ' });
 	await expect(facts.getByText('Lire les 4 faits et leurs sources (1 contesté)')).toBeVisible();
 	await expect(facts.getByText('343 000')).toBeHidden();
@@ -82,7 +84,7 @@ test('a debate starts from facts that were looked up online, the same for every 
 	await facts.screenshot({ path: info.outputPath('facts.png') });
 
 	const reader = await pageAs(browser, handle('ben'), 'fr');
-	await reader.goto(`/debates/${d.id}`);
+	await reader.goto(`/debates/${d.id}?tab=overview`);
 	const read = reader.getByRole('region', { name: 'État des faits au départ' });
 	await read.getByText('Lire les 4 faits').click();
 	await expect(read.getByRole('button', { name: 'Contester' })).toHaveCount(0);

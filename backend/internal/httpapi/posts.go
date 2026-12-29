@@ -22,19 +22,15 @@ import (
 
 // postText is what others read of a post.
 func postText(ctx context.Context, text string, hidden bool, withdrawn, erased pgtype.Timestamptz) string {
-	gone := func(fr, en string) string {
-		if i18n.FromContext(ctx) == i18n.FR {
-			return fr
-		}
-		return en
-	}
 	switch {
 	case erased.Valid:
-		return gone("[Effacé avec le compte de son auteur]", "[Erased with its author’s account]")
+		return i18n.Words{i18n.EN: "[Erased with its author’s account]", i18n.FR: "[Effacé avec le compte de son auteur]", i18n.ES: "[Borrado con la cuenta de su autor]",
+			i18n.DE: "[Mit dem Konto des Autors gelöscht]", i18n.IT: "[Cancellato con l’account del suo autore]", i18n.PT: "[Apagado com a conta do autor]"}.For(ctx)
 	case hidden:
 		return hiddenText(ctx)
 	case withdrawn.Valid:
-		return gone("[Retiré par son auteur]", "[Withdrawn by its author]")
+		return i18n.Words{i18n.EN: "[Withdrawn by its author]", i18n.FR: "[Retiré par son auteur]", i18n.ES: "[Retirado por su autor]",
+			i18n.DE: "[Vom Autor zurückgezogen]", i18n.IT: "[Ritirato dal suo autore]", i18n.PT: "[Retirado pelo autor]"}.For(ctx)
 	}
 	return text
 }

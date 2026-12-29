@@ -297,4 +297,22 @@ func TestAssumptionsFollowTheirReason(t *testing.T) {
 	if _, texts := read(); texts["Owners accept the tax"] == "" {
 		t.Error("what was objected to and looked up left the debate")
 	}
+
+	// Replaced while an objection waits, it leaves the reason once its author answers, and stays in the debate.
+	round("A tax would pay for some", map[string]any{"thesis": "A tax would pay for many", "assumes": "Few would leave"})
+	to("AGAINST")
+	_, texts = read()
+	say(map[string]any{"kind": "OBJECTION", "target": texts["Few would leave"], "text": "Many left before"})
+	say(map[string]any{"kind": "OBJECTION", "target": texts["Few would leave"], "text": "Some would hide"})
+	say(map[string]any{"kind": "OBJECTION", "target": texts["A tax would pay for many"], "text": "Not in poor towns"})
+	to("FOR")
+	say(map[string]any{"kind": "REPLY", "target": objection("Not in poor towns"), "text": "The state would share", "step": map[string]any{"thesis": "A shared tax would pay for many", "assumes": "Those who leave would still pay"}})
+	assumes("Few would leave", "Those who leave would still pay")
+	say(map[string]any{"kind": "REPLY", "target": objection("Many left before"), "text": "The law has changed", "step": map[string]any{"granted": "Some did leave"}})
+	assumes("Few would leave", "Those who leave would still pay") // an objection still waits
+	say(map[string]any{"kind": "REPLY", "target": objection("Some would hide"), "text": "Houses cannot hide", "step": map[string]any{}})
+	assumes("Those who leave would still pay")
+	if _, texts := read(); texts["Few would leave"] == "" {
+		t.Error("what was argued about left the debate with the reason that needed it")
+	}
 }

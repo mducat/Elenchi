@@ -30,12 +30,12 @@ type Segment struct {
 
 // Item is one sentence.
 type Item struct {
-	Tone     string    `json:"tone"` // neutral | stands | fails | undecided | agreed | disputed | pending | missing
+	Tone     string    `json:"tone"` // neutral | stands | fails | undecided | agreed | disputed | limit | pending | missing
 	Segments []Segment `json:"segments"`
 }
 
 type Section struct {
-	Key   string `json:"key"` // claims | agreed | disputed | missing
+	Key   string `json:"key"` // claims | agreed | disputed | limits | missing
 	Title string `json:"title"`
 	Items []Item `json:"items"`
 	More  int    `json:"more"` // items omitted for brevity
@@ -140,7 +140,7 @@ func Build(in Input) Summary {
 			continue
 		}
 		c.Objections++
-		if cf.Answered { // no longer disputed
+		if cf.Answered || cf.GivenUp && !cf.Limits() { // no longer disputed
 			objectionSource[cf.SourceStatementID] = true
 			continue
 		}
@@ -257,7 +257,7 @@ func Build(in Input) Summary {
 	agreed = capped(agreed)
 
 	// --- disputes -------------------------------------------------------------------------
-	disputed := Section{Key: "disputed", Title: p.titleDisputed}
+	disputed, limits := Section{Key: "disputed", Title: p.titleDisputed}, Section{Key: "limits", Title: p.titleLimits}
 	for _, cf := range liveConflicts {
 		var segs []Segment
 		by := who(cf.ID, p.someone)
@@ -267,15 +267,27 @@ func Build(in Input) Summary {
 		} else if cf.SourceInferenceID != "" {
 			source = []Segment{txt(p.theArgumentFor), stmt(conclusionOf[cf.SourceInferenceID])}
 		}
-		switch cf.Kind {
-		case "UNDERCUT":
+		switch {
+		case cf.Limits():
+			verb, target := p.limits, cf.TargetStatementID
+			if target == "" {
+				verb, target = p.limitsReasoning, conclusionOf[cf.TargetInferenceID]
+			}
+			segs = []Segment{txt(by + verb), stmt(target), txt(p.colon)}
+		case cf.Kind == "UNDERCUT":
 			segs = []Segment{txt(by + p.questionsReasoning), stmt(conclusionOf[cf.TargetInferenceID]), txt(p.colon)}
-		case "UNDERMINE":
+		case cf.Type == "DOUBT":
+			segs = []Segment{txt(by + p.doubts), stmt(cf.TargetStatementID), txt(p.colon)}
+		case cf.Kind == "UNDERMINE":
 			segs = []Segment{txt(by + p.disputesPremise), stmt(cf.TargetStatementID), txt(p.colon)}
 		default:
 			segs = []Segment{txt(by + p.contradicts), stmt(cf.TargetStatementID), txt(p.colon)}
 		}
 		segs = append(segs, source...)
+		if cf.Limits() && cf.Status != "PROPOSED" { // both can be held
+			limits.Items = append(limits.Items, Item{Tone: "limit", Segments: append(segs, txt("."))})
+			continue
+		}
 		if cf.Status == "PROPOSED" {
 			segs = append(segs, txt(p.objectionAwaitsReview))
 			disputed.Items = append(disputed.Items, Item{Tone: "pending", Segments: segs})
@@ -291,7 +303,7 @@ func Build(in Input) Summary {
 	sort.SliceStable(disputed.Items, func(i, j int) bool { // validated before pending
 		return disputed.Items[i].Tone == "disputed" && disputed.Items[j].Tone != "disputed"
 	})
-	disputed = capped(disputed)
+	disputed, limits = capped(disputed), capped(limits)
 
 	// --- missing ----------------------------------------------------------------------------
 	missing := Section{Key: "missing", Title: p.titleMissing}
@@ -371,7 +383,7 @@ func Build(in Input) Summary {
 	}
 
 	var sections []Section
-	for _, sec := range []Section{claimsSec, agreed, disputed, missing} {
+	for _, sec := range []Section{claimsSec, agreed, disputed, limits, missing} {
 		if len(sec.Items) > 0 {
 			sections = append(sections, sec)
 		}

@@ -34,6 +34,9 @@ type Move struct {
 	ID     string   // the inference or the conflict
 	Claims []string // the premises, or the claim that objects
 	State  MoveState
+	Type   string // of an objection, once somebody said what it does
+	// Admitted by the side whose answer it contradicts.
+	Admitted bool
 }
 
 // MoveState says whether a move counts right now.
@@ -41,6 +44,7 @@ type MoveState string
 
 const (
 	Holds     MoveState = "HOLDS"
+	Limits    MoveState = "LIMITS" // an objection that stands and only limits its target, or that is held off by such replies alone
 	Undecided MoveState = "UNDECIDED"
 	Pending   MoveState = "PENDING"  // not reviewed yet: it does not count
 	Defeated  MoveState = "DEFEATED" // answered by an objection that stands, or by a step of the thesis it aimed at
@@ -88,12 +92,20 @@ type reading struct {
 	find       func(string) string
 	m          *Mapping
 	labels     map[string]Label
+	attack     func(snapshot.Conflict) bool
+	limits     map[string]bool             // the conflicts that only limit their target
 	conclusion map[string]string           // of each argument
 	alone      map[string]map[string]Label // by claim: the labels if nothing objected to it directly
 }
 
 func read(s *snapshot.Snapshot) *reading {
-	r := &reading{Snapshot: s, find: Finder(s), m: Build(s), conclusion: map[string]string{}, alone: map[string]map[string]Label{}}
+	r := &reading{Snapshot: s, find: Finder(s), m: Build(s), conclusion: map[string]string{}, alone: map[string]map[string]Label{},
+		attack: attacks(s), limits: map[string]bool{}}
+	for _, c := range s.Conflicts {
+		if c.Limits() {
+			r.limits[c.ID] = true
+		}
+	}
 	r.labels = r.m.grounded()
 	for _, inf := range s.Inferences {
 		r.conclusion[inf.ID] = r.find(inf.ConclusionID)
@@ -130,16 +142,33 @@ func (r *reading) objection(cf snapshot.Conflict) Move {
 			attackers = []string{a}
 		}
 	}
-	mv := Move{ID: cf.ID, State: Pending}
+	mv := Move{ID: cf.ID, State: Pending, Type: cf.Type, Admitted: cf.Admitted}
 	if from != "" {
 		mv.Claims = []string{from}
 	}
-	if cf.Answered {
+	if cf.Answered || cf.GivenUp && !cf.Limits() {
 		mv.State = Defeated
 	} else if cf.Status == "VALIDATED" {
 		mv.State = moveState(r.labels, attackers)
+		if mv.State == Holds && !r.attack(cf) || mv.State == Defeated && r.limited(attackers) {
+			mv.State = Limits
+		}
 	}
 	return mv
+}
+
+// limited tells whether what holds off some arguments only limits them.
+func (r *reading) limited(args []string) bool {
+	some := false
+	for _, a := range r.m.Attacks {
+		if slices.Contains(args, a.To) && r.labels[a.From] == In {
+			if !r.limits[a.ConflictID] {
+				return false
+			}
+			some = true
+		}
+	}
+	return some
 }
 
 // bearings tells which claims speak for others or against them, reviewed or not.
@@ -293,7 +322,7 @@ func moveState(labels map[string]Label, args []string) MoveState {
 }
 
 func moveRank(m MoveState) int {
-	return slices.Index([]MoveState{Holds, Undecided, Pending, Defeated}, m)
+	return slices.Index([]MoveState{Holds, Limits, Undecided, Pending, Defeated}, m)
 }
 
 // Positions are what a debate comes down to: the possible answers to its question when it lists

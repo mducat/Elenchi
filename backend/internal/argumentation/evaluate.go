@@ -1,16 +1,18 @@
 package argumentation
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"elenchi/internal/snapshot"
 )
 
 // EngineVersion is recorded with every evaluation (App. E #8).
-const EngineVersion = "argeng-0.2.0"
+const EngineVersion = "argeng-0.3.0"
 
 // Semantics names an acceptability semantics; the API never says "accepted" alone (§7.2).
 type Semantics string
@@ -138,6 +140,39 @@ func inferenceArg(inf string) string { return "I:" + inf }
 // counts tells whether a conflict is an attack: reviewed, and aimed at what a claim still says.
 func counts(c snapshot.Conflict) bool { return c.Status == "VALIDATED" && !c.Answered }
 
+// attacks tells which conflicts are attacks among those that count. One that only limits a claim leaves it standing, except
+// when it replies to an objection: the claim objected to is then defended, and the objection is read as a limit in its turn.
+// What a side gave up by admitting the objection that it replied to is none.
+func attacks(s *snapshot.Snapshot) func(snapshot.Conflict) bool {
+	if !slices.ContainsFunc(s.Conflicts, snapshot.Conflict.Limits) {
+		return func(c snapshot.Conflict) bool { return counts(c) && !c.GivenUp }
+	}
+	resolve, _ := resolver(s)
+	speaks := map[string]bool{} // for something: a possible answer, or a premise
+	for _, id := range s.Answers {
+		speaks[resolve(id)] = true
+	}
+	conclusion := map[string]string{}
+	for _, i := range s.Inferences {
+		conclusion[i.ID] = i.ConclusionID
+		if i.Status == "VALIDATED" {
+			for _, p := range i.Premises {
+				speaks[resolve(p)] = true
+			}
+		}
+	}
+	objects := map[string]bool{}
+	for _, c := range s.Conflicts {
+		if counts(c) {
+			objects[resolve(cmp.Or(c.SourceStatementID, conclusion[c.SourceInferenceID]))] = true
+		}
+	}
+	return func(c snapshot.Conflict) bool {
+		to := resolve(c.TargetStatementID)
+		return counts(c) && !c.GivenUp && (!c.Limits() || c.TargetInferenceID == "" && objects[to] && !speaks[to])
+	}
+}
+
 // Build constructs arguments and maps VALIDATED conflicts to attacks.
 //
 // Construction rules (MVP subset of ASPIC+):
@@ -197,8 +232,9 @@ func Build(s *snapshot.Snapshot) *Mapping {
 		sort.Strings(m.users[k])
 	}
 
+	attack := attacks(s)
 	for _, c := range s.Conflicts {
-		if !counts(c) {
+		if !attack(c) {
 			continue
 		}
 		var attackers []string
@@ -432,9 +468,9 @@ func classifyDisagreements(s *snapshot.Snapshot, m *Mapping) []Disagreement {
 	for _, inf := range s.Inferences {
 		valued[inf.ID] = len(inf.Values) > 0
 	}
-	out := []Disagreement{}
+	out, attack := []Disagreement{}, attacks(s)
 	for _, c := range s.Conflicts {
-		if !counts(c) {
+		if !attack(c) {
 			continue
 		}
 		d := Disagreement{ConflictID: c.ID}
@@ -508,8 +544,9 @@ func dimensions(s *snapshot.Snapshot, r *Result) Dimensions {
 			d.CriticalQuestionsConceded++
 		}
 	}
+	attack := attacks(s)
 	for _, c := range s.Conflicts {
-		if c.Answered {
+		if c.Answered || counts(c) && !attack(c) {
 			continue
 		}
 		switch c.Status {
@@ -537,9 +574,9 @@ func dimensions(s *snapshot.Snapshot, r *Result) Dimensions {
 func findPivots(ctx context.Context, s *snapshot.Snapshot, m *Mapping, sem Semantics, b Budget, base []StatementResult) ([]Pivot, bool) {
 	var out []Pivot
 	left := pivotSearches * b.ExtensionSteps
-	checks, incomplete := 0, false
+	checks, incomplete, attack := 0, false, attacks(s)
 	for _, c := range s.Conflicts {
-		if !counts(c) {
+		if !attack(c) {
 			continue
 		}
 		if checks++; checks > b.PivotChecks {

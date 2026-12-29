@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import { api, errorMessage, HttpError } from '$lib/api';
 	import { session } from '$lib/session.svelte';
-	import { day, i18n, t } from '$lib/i18n.svelte';
+	import { day, i18n, t, quoted } from '$lib/i18n.svelte';
 	import { argOf, buildDeck, changes, tone, type Card, type Claim } from '$lib/focus';
 	import DoiLookup from '$lib/components/DoiLookup.svelte';
 	import ReviewHistory from '$lib/components/ReviewHistory.svelte';
@@ -68,7 +68,6 @@
 	const mains = $derived((standing?.main_claims ?? []).map((m) => ({ id: m, label: labelOf.get(m) ?? '…', tone: tone(standing?.statuses[m]) })));
 
 	const short = (s: string, n = 110) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
-	const quote = (s: string) => (i18n.locale === 'fr' ? `« ${s} »` : `“${s}”`);
 
 	// Form state for the current card.
 	let answer = $state('');
@@ -138,9 +137,9 @@
 	// An answer is a post in the discussion, linked to the claim it states: it shows there
 	// ("answers a critical question") and on the map.
 	const doAnswer = (c: Extract<Card, { kind: 'question' }>) => act(async () => {
-		const text = answer.trim();
-		const post = await api.contribute(id, text, i18n.locale, false);
-		const q = await api.answerQuestion(c.questionId, { mode: 'ANSWER', answer: { text, kind: 'FACT', language: i18n.locale,
+		const text = answer.trim(), language = debate?.language ?? i18n.locale;
+		const post = await api.contribute(id, text, language, false);
+		const q = await api.answerQuestion(c.questionId, { mode: 'ANSWER', answer: { text, kind: 'FACT', language,
 			occurrence: { contribution_id: post.contribution_id, start: 0, end: [...text].length } } });
 		const links: Link[] = [{ href: `/debates/${id}?tab=discussion#c-${post.contribution_id}`, label: t('focus.inDiscussion') }];
 		if (q.answer_statement_id) links.push(onMap(q.answer_statement_id));
@@ -253,7 +252,7 @@
 			{#each impact.claims as c}
 				<p class={`moved t-${tone(c.to)}`}>
 					<span class="shape" aria-hidden="true"></span>
-					<span>{#if c.main}<b>{t(standing?.answers ? 'focus.possibleAnswer' : 'focus.mainClaim')}</b>{' '}{/if}{quote(short(c.label, 90))} {t(`focus.now.${tone(c.to)}`)}</span>
+					<span>{#if c.main}<b>{t(standing?.answers ? 'focus.possibleAnswer' : 'focus.mainClaim')}</b>{' '}{/if}{quoted(short(c.label, 90))} {t(`focus.now.${tone(c.to)}`)}</span>
 				</p>
 			{/each}
 			{#if impact.trust}
@@ -314,8 +313,8 @@
 					{@render verdict(card, t('focus.fair'), t('focus.offTarget'))}
 
 				{:else if card.kind === 'source'}
-					<h2 id="card-h" class="ask">{quote(short(card.claim.label, 160))}</h2>
-					<p class="stakesline">{t('focus.noSource')} {t('focus.feeds')} {quote(short(card.feeds.label, 80))}</p>
+					<h2 id="card-h" class="ask">{quoted(short(card.claim.label, 160))}</h2>
+					<p class="stakesline">{t('focus.noSource')} {t('focus.feeds')} {quoted(short(card.feeds.label, 80))}</p>
 					{#if trustBefore && trustBefore.label !== 'UNSOURCED'}<p class="small muted">{t(`trust.label.${trustBefore.label}`)}</p>{/if}
 					<form onsubmit={(e) => { e.preventDefault(); doSource(card as Extract<Card, { kind: 'source' }>); }}>
 						<div class="seg" role="group" aria-label={t('focus.role')}>
@@ -341,7 +340,7 @@
 				{:else if card.kind === 'judge'}
 					{@render argument(card.arg, true)}
 					<p class="qsmall">{card.prompt}</p>
-					<h2 id="card-h" class="ask answer">{quote(short(card.answer.label, 200))}</h2>
+					<h2 id="card-h" class="ask answer">{quoted(short(card.answer.label, 200))}</h2>
 					<p class="stakesline">{t('focus.settleQ')}</p>
 					<div class="actions big">
 						<button class="yes" disabled={busy} onclick={() => doJudge(card as Extract<Card, { kind: 'judge' }>, 'SETTLES')}>{t('focus.settles')}</button>

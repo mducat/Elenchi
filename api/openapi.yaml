@@ -26,6 +26,7 @@ tags:
   - name: ideas
   - name: tasks
   - name: acceptances
+  - name: points
   - name: evaluations
   - name: catalog
   - name: users
@@ -134,6 +135,11 @@ paths:
               properties:
                 opened: {type: boolean, description: 'It just opened: what waited for it, or was running, does not go on by itself'}
                 running: {type: string, format: uuid, description: 'The exchange, the comparison or the resolution that it runs'}
+                models:
+                  type: array
+                  description: What its agents can speak with, when it opens and when that changes
+                  maxItems: 50
+                  items: {$ref: '#/components/schemas/LLMOffer'}
                 failed:
                   type: object
                   description: The exchange that it ran stopped before the end
@@ -268,6 +274,12 @@ paths:
                   maxItems: 6
                   items: {type: string, minLength: 1, maxLength: 150}
                   description: 'MODERATOR only: the directions that are worth exploring, instead of those it gave before'
+                prediction:
+                  $ref: '#/components/schemas/NewPrediction'
+                  description: 'MODERATOR only, when `may_predict` is set: a figure that will tell later which side was right'
+                forecast:
+                  $ref: '#/components/schemas/TurnForecast'
+                  description: 'What a side expects of the figure given in `prediction`'
                 asks:
                   type: array
                   maxItems: 3
@@ -278,6 +290,15 @@ paths:
                   maxItems: 6
                   items: {type: string, format: uuid}
                   description: 'FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them, or that a step worded to its satisfaction'
+                answer:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  description: 'FOR and CAMP only: what the answer of this side says from now on, once it granted, in this turn or before, an objection that contradicts it. The objection is then answered'
+                answer_for:
+                  type: string
+                  format: uuid
+                  description: 'With `answer`, when no objection that contradicts it was granted: a claim that this side granted, or a thesis of its own that granted something in a step, since the answer was last worded, and that the answer did not agree with any more. The objections to the answer stay'
                 camps:
                   type: array
                   maxItems: 4
@@ -306,6 +327,24 @@ paths:
                   maxItems: 8
                   items: {$ref: '#/components/schemas/LLMIssueClaims'}
                   description: 'MODERATOR only, in an exchange between camps: what was already said on some issues, those of `issues` included'
+                digs:
+                  type: array
+                  maxItems: 3
+                  items: {$ref: '#/components/schemas/LLMDigCreate'}
+                  description: 'MODERATOR only, when `digging` is set: the issues that the exchange goes into from now on, those of `issues` included'
+                left_out:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMLeftOutCreate'}
+                  description: 'MODERATOR only, when `digging` is set: why it does not go into some of the others'
+                outcomes:
+                  type: array
+                  maxItems: 3
+                  items: {$ref: '#/components/schemas/LLMOutcomeCreate'}
+                  description: 'MODERATOR only, in its last turn: what the issues that the exchange went into came to'
+                crux:
+                  $ref: '#/components/schemas/LLMCruxCreate'
+                  description: 'CAMP only, in an exchange that `digs`: what would change its mind. The first one that it gives is kept'
                 stances:
                   type: array
                   maxItems: 8
@@ -336,6 +375,13 @@ paths:
                   maxItems: 8
                   items: {$ref: '#/components/schemas/FactCheckReply'}
                   description: 'FOR, AGAINST and CAMP only: what this side makes of facts that were checked. It answers each once'
+                objection_types:
+                  type: array
+                  maxItems: 8
+                  items: {$ref: '#/components/schemas/LLMObjectionTypeCreate'}
+                  description: |
+                    From a side: the objections to its own claims that it holds to be only a LIMIT, which it recognises in `reason`.
+                    From the MODERATOR: its decision on those that a side disputes so.
                 exclusions:
                   type: array
                   maxItems: 15
@@ -445,6 +491,31 @@ paths:
               schema: {$ref: '#/components/schemas/LLMExchange'}
         default: {$ref: '#/components/responses/Error'}
 
+  /llm/exchange/findings:
+    post:
+      operationId: addFindings
+      tags: [llm]
+      description: |
+        What an agent that takes no side found online about the FACT issues that the exchange goes into, before the turn in
+        progress. Once for each issue: 409 already_checked. They count among the facts that `may_check` allows.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [before, findings]
+              properties:
+                before: {type: integer, description: The turn in progress}
+                findings: {type: array, minItems: 1, maxItems: 3, items: {$ref: '#/components/schemas/IssueFindingCreate'}}
+      responses:
+        '200':
+          description: The exchange, with them
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
   /llm/exchange/situation:
     post:
       operationId: addSituation
@@ -468,6 +539,234 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LLMExchange'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/exchange/plain-questions:
+    get:
+      operationId: listToSayPlainly
+      tags: [llm]
+      description: |
+        The claims that readers are asked about to find where they stand, that models wrote and that nobody said in plain words
+        yet, those that decide the most first. None but before the last turn of the moderator. What bears on nothing is an answer
+        of the debate: readers choose between the answers, and say whether they agree with the others.
+      responses:
+        '200':
+          description: Claims
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ToSayPlainly'}}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: sayPlainly
+      tags: [llm]
+      description: Says some of these claims in short and plain words. The claims do not change, and what is no longer listed is left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 80
+              items:
+                type: object
+                required: [claim, text]
+                properties:
+                  claim: {type: string, format: uuid}
+                  text: {type: string, minLength: 3, maxLength: 200}
+      responses:
+        '204': {description: Done}
+        default: {$ref: '#/components/responses/Error'}
+
+  /llm/exchange/calculation:
+    get:
+      operationId: readMyCalculation
+      tags: [llm]
+      description: The calculation of the debate of an exchange, with what each version comes to and what it hangs on, for its agents.
+      responses:
+        '200':
+          description: The calculation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkedCalculation'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: writeMyCalculation
+      tags: [llm]
+      description: |
+        What an agent writes about the calculation of its debate, at the step that `calculation_step` of the exchange gives: 409
+        not_this_step for another one. The calculation or a version ends its step. Critiques and replies come one by one, then `done`
+        ends the step, as it does when there is nothing to write. With `trial`, nothing is kept: it only tells what comes out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step]
+              properties:
+                step: {$ref: '#/components/schemas/CalculationStepKind'}
+                camp: {type: string}
+                trial: {type: boolean}
+                done: {type: boolean}
+                note: {type: string, minLength: 3, maxLength: 500, description: 'With done: why there is nothing'}
+                shared: {$ref: '#/components/schemas/CalculationModel'}
+                version: {$ref: '#/components/schemas/NewCalculationVersion'}
+                critique: {$ref: '#/components/schemas/NewCalculationCritique'}
+                critique_id: {type: string, format: uuid, description: The one that is answered}
+                reply: {$ref: '#/components/schemas/CalculationReplyInput'}
+                update: {$ref: '#/components/schemas/CalculationUpdate'}
+                conclusion: {$ref: '#/components/schemas/CalculationConclusion'}
+      responses:
+        '200':
+          description: The exchange after it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [exchange]
+                properties:
+                  exchange: {$ref: '#/components/schemas/LLMExchange'}
+                  result: {type: number, format: double, description: 'What the outcome comes to with what was written, if anything was'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches:
+    parameters:
+      - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listPageWatches
+      tags: [llm]
+      description: |
+        The facts found online that a debate rests on, each with what its page said when it was read again. For a sub-question, the
+        facts that the larger debate started from are among them.
+      responses:
+        '200':
+          description: What can be read again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/readings:
+    post:
+      operationId: readPagesAgain
+      tags: [llm]
+      description: |
+        Has the server open again every page that a public debate rests on, for whoever runs it or started an exchange, even once it is
+        concluded. It looks for the figures of each fact and calls no language model. One read less than an hour ago is left alone:
+        409 read_lately when all were. Nothing changes in the debate.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '202':
+          description: The pages, those that will be read marked so
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/{watchId}/readings:
+    post:
+      operationId: addPageReading
+      tags: [llm]
+      description: |
+        What a person found by themselves about a fact, for whoever runs the debate or started an exchange, even once it is concluded.
+        It is kept beside the fact with its date, and changes nothing in the debate.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: watchId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PageReadingCreate'}
+      responses:
+        '201':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/plan:
+    put:
+      operationId: followPages
+      tags: [llm]
+      description: |
+        Has the pages of a public debate read again every month, or stops it, for whoever runs it or started an exchange. The last
+        one who asked is told when a page is not what it was, and when a fact comes to a day that it names. Off until somebody asks.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monthly]
+              properties:
+                monthly: {type: boolean}
+      responses:
+        '200':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/{watchId}/claims/{statementId}:
+    put:
+      operationId: setFactUse
+      tags: [llm]
+      description: |
+        Says that a claim uses a fact, or that it does not, for whoever runs the debate or started an exchange. It takes the place of
+        what the figures suggest, and changes no computation.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: watchId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: statementId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [used]
+              properties:
+                used: {type: boolean}
+      responses:
+        '200':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/watches/{watchId}/rulings:
+    post:
+      operationId: ruleOnFact
+      tags: [llm]
+      description: |
+        What somebody makes of a change: what the debate says of this fact still holds, or not. It is kept with its date beside the
+        conclusion. Neither the conclusion nor any computation changes.
+      parameters:
+        - {name: debateId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: watchId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [holds]
+              properties:
+                holds: {type: boolean}
+                note: {type: string, maxLength: 500}
+      responses:
+        '201':
+          description: The facts after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PageWatches'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/situation/{factId}/contest:
@@ -1177,6 +1476,7 @@ paths:
           in: query
           description: Only the debates that have this theme
           schema: {$ref: '#/components/schemas/Theme'}
+        - $ref: '#/components/parameters/InLanguage'
       responses:
         '200':
           description: Public debates, newest first
@@ -1357,6 +1657,7 @@ paths:
     get:
       operationId: listThemes
       tags: [debates]
+      parameters: [{$ref: '#/components/parameters/InLanguage'}]
       responses:
         '200':
           description: The themes of the debates the caller may read, and how many have each, most first
@@ -1365,6 +1666,20 @@ paths:
               schema:
                 type: array
                 items: {$ref: '#/components/schemas/ThemeCount'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /languages:
+    get:
+      operationId: listLanguages
+      tags: [debates]
+      responses:
+        '200':
+          description: The languages of the debates the caller may read, and how many are in each, most first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/LanguageCount'}
         default: {$ref: '#/components/responses/Error'}
 
   /debates/{debateId}/documents:
@@ -1466,7 +1781,7 @@ paths:
       tags: [documents]
       description: |
         Lets the agents that debate there, and in its sub-questions, read a document, or not any more, for who added it or a
-        moderator of the group. They run with Claude: what they read is sent there, and cannot be taken back.
+        moderator of the group. What they read is sent to the model that they run with, and cannot be taken back.
       parameters:
         - {$ref: '#/components/parameters/DebateId'}
         - {$ref: '#/components/parameters/DocumentId'}
@@ -1571,8 +1886,9 @@ paths:
       operationId: setDebateThemes
       tags: [debates]
       description: |
-        Says what a debate is about, in place of what was said before. For those that its settings
-        name; a concluded debate can still be filed.
+        Says what a debate is about, in place of what was said before, and in which language it is. For
+        those that its settings name; a concluded debate can still be filed. What is already written
+        keeps the language it was given.
       parameters: [{$ref: '#/components/parameters/DebateId'}]
       requestBody:
         required: true
@@ -1583,6 +1899,7 @@ paths:
               required: [themes]
               properties:
                 themes: {$ref: '#/components/schemas/Themes'}
+                language: {allOf: [{$ref: '#/components/schemas/DebateLanguage'}], description: Unchanged if left out}
       responses:
         '200':
           description: The debate
@@ -2852,6 +3169,24 @@ paths:
               schema: {$ref: '#/components/schemas/Conflict'}
         default: {$ref: '#/components/responses/Error'}
 
+  /conflicts/{conflictId}/type:
+    post:
+      operationId: sayObjectionType
+      tags: [conflicts]
+      description: |
+        Says what an objection does. Its author can always, but for making it stronger again once it was decided. Whoever wrote the
+        target can only say, once, that it is a LIMIT, and recognise it in `reason`: this changes nothing until the author agrees or
+        somebody else who can review decides.
+      parameters: [{$ref: '#/components/parameters/ConflictId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ObjectionTypeCreate'}
+      responses:
+        '204': {description: Said}
+        default: {$ref: '#/components/responses/Error'}
+
   /conflicts/{conflictId}/appeal:
     post:
       operationId: appealConflict
@@ -3478,6 +3813,348 @@ paths:
               schema: {$ref: '#/components/schemas/Standing'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/calculation:
+    get:
+      operationId: getCalculation
+      tags: [answers]
+      description: |
+        The calculation that the debate argues about, if it has one, its versions and what was said of them. Versions are
+        given as the changes that they make: whoever reads them works them out. No status is worked out from any of it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: setCalculation
+      tags: [answers]
+      description: |
+        Gives the debate its calculation, or replaces it while nobody changed nor criticised it. 422 `invalid_calculation`
+        when it cannot be worked out every year, or read: the message says where. Formulas know numbers, ids, `year`,
+        `+ - * / **`, comparisons, `min`, `max`, `when(condition, then, otherwise)` and `delay(what, years)`, and nothing else.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CalculationModel'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteCalculation
+      tags: [answers]
+      description: Takes it away with all its versions, for whoever runs the debate, or who wrote it while nobody changed nor criticised it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/versions:
+    post:
+      operationId: addCalculationVersion
+      tags: [answers]
+      description: An answer to the question, as what it changes in the calculation.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewCalculationVersion'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/versions/{versionId}:
+    delete:
+      operationId: deleteCalculationVersion
+      tags: [answers]
+      description: For who wrote it and for whoever runs the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: versionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/critiques:
+    post:
+      operationId: criticizeCalculation
+      tags: [answers]
+      description: |
+        Anybody signed in who can read the debate, even one where only models argue. The effect of its changes on the outcome is
+        worked out and kept with it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewCalculationCritique'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/critiques/{critiqueId}:
+    delete:
+      operationId: deleteCalculationCritique
+      tags: [answers]
+      description: For who wrote it, until it is answered, and for whoever runs the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: critiqueId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/calculation/critiques/{critiqueId}/reply:
+    post:
+      operationId: replyToCalculationCritique
+      tags: [answers]
+      description: |
+        For who wrote what it aims at and, when a model did, whoever runs the debate. The changes that it gives are made: in the
+        version, or for everybody in the calculation that all share. 409 `breaks_version` when a version could no longer be worked out.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: critiqueId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CalculationReplyInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Calculation'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions:
+    get:
+      operationId: getPredictions
+      tags: [answers]
+      description: |
+        What the sides of the debate expect to see by some date, and what came of it. No status is worked out from any of it.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: addPrediction
+      tags: [answers]
+      description: |
+        A figure that some page will give, for the sides to say what it will be. One about the past quotes what was published before its date.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPrediction'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}:
+    put:
+      operationId: changePrediction
+      tags: [answers]
+      description: |
+        For who wrote it and whoever runs the debate, until it is sealed. What others forecast before that has to be given again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPrediction'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deletePrediction
+      tags: [answers]
+      description: |
+        For who wrote it and whoever runs the debate, until it is sealed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/forecasts:
+    post:
+      operationId: setForecast
+      tags: [answers]
+      description: |
+        What a side says that the figure will be, until it is sealed. It takes the place of what the same side said before.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewForecast'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}:
+    delete:
+      operationId: deleteForecast
+      tags: [answers]
+      description: |
+        For who wrote it and whoever runs the debate, until it is sealed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: forecastId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Gone}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}/afterwards:
+    post:
+      operationId: explainForecast
+      tags: [answers]
+      description: |
+        What the author of a forecast that missed makes of it, once it is settled. It is shown as said afterwards.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: forecastId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionWords'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/objections:
+    post:
+      operationId: objectToPrediction
+      tags: [answers]
+      description: |
+        To the measure until it is sealed, then to how the figure was read until this is settled. Anybody signed in who can read the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionWords'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/objections/{objectionId}/reply:
+    post:
+      operationId: replyToPredictionObjection
+      tags: [answers]
+      description: |
+        To an objection to the measure, for who wrote it and whoever runs the debate. All have a reply before it is sealed.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: objectionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionWords'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/seal:
+    post:
+      operationId: sealPrediction
+      tags: [answers]
+      description: |
+        For whoever runs the debate. Nothing in it changes after that. 409 `not_ready` while something is missing.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/page:
+    put:
+      operationId: openPredictionPage
+      tags: [answers]
+      description: |
+        For whoever runs a public debate. Off unless they ask: when the date of a sealed prediction comes, the server opens its page once and tells them. It gives no figure.
+        Asking again once it was done has it opened again.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: ['on']
+              properties:
+                'on': {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/result:
+    post:
+      operationId: setPredictionResult
+      tags: [answers]
+      description: |
+        The figure read on its date or later, which others can contest for some days. It takes the place of the one that its reader gave before, or anybody when the caller runs the debate.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewPredictionResult'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/predictions/{predictionId}/settlement:
+    post:
+      operationId: settlePrediction
+      tags: [answers]
+      description: |
+        For whoever runs the debate, once the time to contest is over, or at once when all the forecasts are theirs. Says why when somebody contests the figure.
+      parameters:
+        - $ref: '#/components/parameters/DebateId'
+        - {name: predictionId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PredictionSettlement'}
+      responses:
+        '200': {$ref: '#/components/responses/Predictions'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/support:
     get:
       operationId: getSupport
@@ -3536,6 +4213,7 @@ paths:
         - {name: order, in: query, schema: {type: string, enum: [value, recent], default: value}}
         - {name: kind, in: query, schema: {$ref: '#/components/schemas/DiscoveryKind'}}
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 40}}
+        - $ref: '#/components/parameters/InLanguage'
       responses:
         '200':
           description: Feed items
@@ -3690,6 +4368,228 @@ paths:
               schema: {$ref: '#/components/schemas/Position'}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/points:
+    get:
+      operationId: getPoints
+      tags: [points]
+      description: >-
+        The debate point by point: what it turns on, with the views that each point opposes, what was said for and against each,
+        what the caller chose and what is new since their last visit. A point is an issue between camps, the question of the
+        debate, or a claim that somebody objects to.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The points, those to look at first in front
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DebatePoints'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/in-order:
+    get:
+      operationId: getInOrder
+      tags: [points]
+      description: What people and agents wrote in the debate, oldest first, as a conversation reads
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: The 1000 last, at most
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/InOrder'}}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/visit:
+    put:
+      operationId: visitDebate
+      tags: [points]
+      description: >-
+        The caller comes to the debate: what is newer than their former visit is told as news. Only they know. Within half an hour
+        it is the same visit.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                read: {type: boolean, description: They read what is new}
+      responses:
+        '204': {description: Noted}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/points/{pointId}/choice:
+    put:
+      operationId: choosePointView
+      tags: [points]
+      description: The view that the caller takes on a point, or none. It is theirs alone, and changes nothing in the debate, even concluded.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/PointId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                view: {type: string, maxLength: 60, description: 'The key of the view, or `UNSURE`. Left out to take none any more'}
+      responses:
+        '204': {description: Chosen}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/points/{pointId}/views:
+    post:
+      operationId: addPointView
+      tags: [points]
+      description: >-
+        Adds a view on a point, when none of those there is the caller's: what they propose, and why if they say it. It is a message
+        of theirs and a claim of the debate, that others can take and answer. On the question of the debate, it is a possible answer.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/PointId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: {type: string, minLength: 3, maxLength: 500, description: What they propose, in one sentence}
+                reason: {type: string, maxLength: 1000, description: Why}
+      responses:
+        '201':
+          description: Added, and taken by the caller
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PointPosted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/points/{pointId}/posts:
+    post:
+      operationId: postOnPoint
+      tags: [points]
+      description: >-
+        Publishes a message on a point. It enters the arguments at once, where its author places it: nothing is read in it, and
+        they can place it again. It is a claim of the debate, unless it is a remark.
+      parameters: [{$ref: '#/components/parameters/DebateId'}, {$ref: '#/components/parameters/PointId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, place]
+              properties:
+                text: {type: string, minLength: 1, maxLength: 1000}
+                place: {$ref: '#/components/schemas/PointPlace'}
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PointPosted'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /contributions/{contributionId}/place:
+    put:
+      operationId: placeContribution
+      tags: [points]
+      description: Lets the author of a message posted on a point place it otherwise. What it did before leaves the debate.
+      parameters: [{$ref: '#/components/parameters/ContributionId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PointPlace'}
+      responses:
+        '204': {description: Placed}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/own-view:
+    get:
+      operationId: getOwnView
+      tags: [acceptances]
+      description: >-
+        Where the caller stands in a debate, from what they answered about its points: what becomes of
+        each answer for them, what to ask them next, and what would change the result. What they did not
+        answer stays open, whatever the debate says of it. Only they can read it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Where the caller stands
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OwnView'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: setOwnView
+      tags: [acceptances]
+      description: >-
+        Replaces what the caller answered, and tells where they stand. It is written even in a concluded
+        debate, where it changes nothing. What bears on claims that are not in the debate, or that were
+        worded again since, is left out.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OwnChoices'}
+      responses:
+        '200':
+          description: Where the caller stands
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OwnView'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteOwnView
+      tags: [acceptances]
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '204': {description: What the caller answered is erased}
+        default: {$ref: '#/components/responses/Error'}
+
+  /debates/{debateId}/side:
+    get:
+      operationId: getMySide
+      tags: [contributions]
+      description: The side that the caller shows on their posts in a debate, if any
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '200':
+          description: Their side
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MySide'}
+        default: {$ref: '#/components/responses/Error'}
+    put:
+      operationId: setMySide
+      tags: [contributions]
+      description: >-
+        Shows a side next to the name of the caller on all their posts in the debate, to whoever can read
+        it. Only this sets it, never what they accept or answer for themselves. It changes nothing in what
+        the debate computes. A post written under another side goes on saying which.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SideChoice'}
+      responses:
+        '200':
+          description: Their side
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MySide'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: deleteMySide
+      tags: [contributions]
+      description: Takes it off every post and erases the former ones, even in a concluded debate
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      responses:
+        '204': {description: The caller shows no side}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/shown-sets:
     get:
       operationId: listShownSets
@@ -3799,6 +4699,11 @@ paths:
 
 components:
   parameters:
+    InLanguage:
+      name: language
+      in: query
+      description: Only the debates in this language, like `fr`
+      schema: {type: string, pattern: '^[a-z]{2,3}$'}
     DocumentId:
       name: documentId
       in: path
@@ -3826,6 +4731,11 @@ components:
       schema: {type: string, format: uuid}
     ResolutionId:
       name: resolutionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PointId:
+      name: pointId
       in: path
       required: true
       schema: {type: string, format: uuid}
@@ -3871,6 +4781,16 @@ components:
       schema: {type: string, maxLength: 128}
 
   responses:
+    Predictions:
+      description: The predictions of the debate as they stand
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DebatePredictions'}
+    Calculation:
+      description: The calculation of the debate as it stands
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/DebateCalculation'}
     Error:
       description: Structured error with a stable code and no internal details
       content:
@@ -3902,6 +4822,16 @@ components:
       maxItems: 3
       uniqueItems: true
       items: {$ref: '#/components/schemas/Theme'}
+    DebateLanguage:
+      type: string
+      description: 'What a debate can be opened in: the languages of the site'
+      enum: [en, fr, es, de, it, pt]
+    LanguageCount:
+      type: object
+      required: [language, debates]
+      properties:
+        language: {type: string, description: 'Like `fr`, without a region'}
+        debates: {type: integer}
     ThemeCount:
       type: object
       required: [theme, debates]
@@ -4003,6 +4933,11 @@ components:
           description: |
             In a public debate of models, where things stand is looked up online before the first turn and given to every side.
             By default, yes unless `fact_checks` is 0.
+        calculation:
+          type: boolean
+          description: |
+            In a debate between camps of models, the agents write a calculation when the question suits one: one that takes no side
+            writes what all share, each camp what it changes there, then they criticise each other's. Yes by default.
     UserSettings:
       type: object
       required: [accept_own, reviewed_oppositions, show_named, llm_proposals, tell_conclusions, tell_repeats, list_order, list_length]
@@ -4097,7 +5032,7 @@ components:
         title: {type: string, minLength: 3, maxLength: 200}
         question: {type: string, minLength: 3, maxLength: 1000}
         kind: {$ref: '#/components/schemas/QuestionKind'}
-        language: {type: string, default: en}
+        language: {allOf: [{$ref: '#/components/schemas/DebateLanguage'}], default: en}
         answers:
           type: array
           maxItems: 12
@@ -4139,6 +5074,45 @@ components:
         withdrawn_at: {type: string, format: date-time, description: By its author; its text is then only in its history}
         redacted: {type: boolean, description: Erased with the account of its author}
         reply_to: {$ref: '#/components/schemas/RepliedTo'}
+        author_side:
+          allOf: [{$ref: '#/components/schemas/ShownSide'}]
+          description: The side that its author chose to show in the debate
+        author_side_then:
+          allOf: [{$ref: '#/components/schemas/ShownSide'}]
+          description: The side that they showed when they wrote it, if it was another
+    Stance:
+      type: string
+      enum: [FOR, AGAINST, UNDECIDED]
+      x-enum-varnames: [StanceFOR, StanceAGAINST, StanceUNDECIDED]
+    ShownSide:
+      type: object
+      required: [stance, since]
+      properties:
+        stance: {$ref: '#/components/schemas/Stance'}
+        answer:
+          allOf: [{$ref: '#/components/schemas/ClaimRef'}]
+          description: For or against which answer of the debate, in the words that they chose
+        since: {type: string, format: date-time}
+    SideChoice:
+      type: object
+      required: [stance]
+      properties:
+        stance: {$ref: '#/components/schemas/Stance'}
+        statement_id: {type: string, format: uuid, description: 'An answer of the debate, unless undecided'}
+    MySide:
+      type: object
+      properties:
+        side: {$ref: '#/components/schemas/ShownSide'}
+        reworded: {type: string, description: 'What the answer says now, if it was worded again since'}
+        gone: {type: boolean, description: 'They chose one, whose answer is no longer in the debate: nobody sees it'}
+    ShownSideExport:
+      type: object
+      required: [debate_id, stance, since]
+      properties:
+        debate_id: {type: string, format: uuid}
+        stance: {$ref: '#/components/schemas/Stance'}
+        answer: {type: string}
+        since: {type: string, format: date-time}
     RepliedTo:
       type: object
       description: What a post answers
@@ -4343,6 +5317,19 @@ components:
         open: {type: boolean}
         created_at: {type: string, format: date-time}
         last_seen_at: {type: string, format: date-time}
+        models:
+          type: array
+          description: What its agents can speak with. Absent from a connector that does not say it, which has Claude Code
+          items: {$ref: '#/components/schemas/LLMOffer'}
+    LLMOffer:
+      type: object
+      description: A model that a connector can speak with. Its key, if it has one, stays on the computer of the connector.
+      required: [name, paid, searches]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 60}
+        paid: {type: boolean, description: Whoever provides it bills what it uses}
+        searches: {type: boolean, description: 'It can look things up online. Without it, a debate starts without its facts and nothing is checked'}
+        limit: {type: integer, minimum: 1, description: Tokens after which an exchange stops and waits to be asked again}
     LLMGapKind:
       type: string
       enum: [ANSWER, REASON, OBJECTION, QUESTION, REPLY, MEANING, IMPLICATION]
@@ -4391,6 +5378,9 @@ components:
         against_claim: {type: string, format: uuid}
         against_argument: {type: string, format: uuid}
         reviewed: {type: boolean}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        limit: {type: string, description: 'What whoever wrote the target recognises as a limit, while nobody decided whether the objection is only that'}
+        type_decided: {type: boolean, description: 'Somebody else than the two parties decided its type, which its target can no longer dispute'}
     LLMDebateList:
       type: object
       required: [items]
@@ -4444,6 +5434,19 @@ components:
           description: The steps of the theses, oldest first
           items: {$ref: '#/components/schemas/LLMStep'}
         gaps: {type: array, items: {$ref: '#/components/schemas/LLMGap'}}
+        falls:
+          type: array
+          description: The possible answers that do not hold as things stand, none when it is left out
+          items: {$ref: '#/components/schemas/LLMFall'}
+    LLMFall:
+      type: object
+      required: [answer, by]
+      properties:
+        answer: {type: string, format: uuid}
+        by:
+          type: array
+          items: {type: string, format: uuid}
+          description: 'The claims whose objections bring it down and that nothing holds off: those made to it or, without any, to the reasons that it no longer has'
     ThesisThread:
       type: object
       required: [id, text, first, person, about, steps, objections, created_at]
@@ -4481,6 +5484,7 @@ components:
         words: {$ref: '#/components/schemas/ClaimRef'}
         text: {type: string, description: What the thesis says from there on}
         person: {type: boolean, description: A person took it}
+        reply_type: {allOf: [{$ref: '#/components/schemas/ObjectionType'}], description: What the reply does to the objection}
         granted: {type: string, description: What the objection was right about}
         shifts:
           type: array
@@ -4512,6 +5516,7 @@ components:
         thesis: {type: string, format: uuid, description: 'The thesis that it comes from: the claim itself, or the one that the claim is a step of'}
         step: {type: integer, description: 'Which step of that thesis it is, from 1; none when it is how the thesis started'}
         model: {type: string}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
     LLMConcept:
       type: object
       required: [id, name, meanings]
@@ -4565,6 +5570,7 @@ components:
             With a REASON, in a debate of models: one claim that this reason takes for granted, without which it would not back its
             target. It becomes a second premise, that others can object to: once it is refuted, the reason no longer counts.
         step: {$ref: '#/components/schemas/LLMStepCreate'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
         turn: {type: integer, description: 'In an exchange, the number of the turn that this is written for: refused once it is over'}
         quotes:
           type: array
@@ -4572,6 +5578,7 @@ components:
           items: {$ref: '#/components/schemas/AgentQuote'}
           description: 'In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word'
         issues: {type: array, maxItems: 2, items: {type: string, format: uuid}, description: 'In an exchange between camps, the issues that this claim bears on'}
+        facts: {type: array, maxItems: 5, items: {type: string, format: uuid}, description: 'In a debate of models, the facts that the debate starts from that this claim rests on. 400 unknown_fact for any other'}
     LLMAnswerRelation:
       type: object
       required: [first, second, exclusive, reason]
@@ -4643,6 +5650,66 @@ components:
         issue: {type: string, format: uuid}
         holds: {type: boolean}
         reason: {type: string, maxLength: 500}
+        proposes: {type: string, maxLength: 300, description: 'What the camp would do or say on this issue, as one sentence that stands on its own: that it contests it does not tell. Kept, with the reason, until it says otherwise or changes its mind'}
+    LLMIssueKind:
+      type: string
+      enum: [FACT, WORD, FUTURE, VALUE]
+      x-enum-varnames: [IssueFact, IssueWord, IssueFuture, IssueValue]
+      description: |
+        What kind of disagreement it is. FACT: a page can show who is right. WORD: they take a word in different senses.
+        FUTURE: nobody can know yet. VALUE: they put different things first, which no fact settles.
+    LLMIssueOutcome:
+      type: string
+      enum: [SETTLED, NARROWED, OPEN, CHOICE]
+      x-enum-varnames: [IssueSettled, IssueNarrowed, IssueOpen, IssueChoice]
+      description: 'CHOICE: the camps put different things first, and it is for the reader to choose'
+    LLMDigCreate:
+      type: object
+      required: [issue, kind, question, camps]
+      properties:
+        issue: {type: string, minLength: 3, maxLength: 300, description: The words of the issue}
+        kind: {$ref: '#/components/schemas/LLMIssueKind'}
+        question: {type: string, minLength: 3, maxLength: 200, description: 'The same point, as a short question for readers'}
+        word: {type: string, minLength: 2, maxLength: 60, description: 'Needed for WORD: the word that they take in different senses'}
+        camps: {type: array, maxItems: 4, items: {type: string}, description: 'Those that said that they would change their mind on it, one way or the other'}
+    LLMLeftOutCreate:
+      type: object
+      required: [issue, why]
+      properties:
+        issue: {type: string, minLength: 3, maxLength: 300, description: The words of the issue}
+        why: {type: string, minLength: 3, maxLength: 300}
+    LLMOutcomeCreate:
+      type: object
+      required: [issue, outcome, text]
+      properties:
+        issue: {type: string, format: uuid}
+        outcome: {$ref: '#/components/schemas/LLMIssueOutcome'}
+        text: {type: string, minLength: 3, maxLength: 500}
+        missing: {type: string, maxLength: 300, description: What one would have to know to go further}
+    LLMCruxCreate:
+      type: object
+      required: [shown, then]
+      properties:
+        shown: {type: string, minLength: 3, maxLength: 300, description: 'What would change its mind, if it was shown'}
+        then: {type: string, minLength: 3, maxLength: 300, description: What it would say instead}
+    LLMCrux:
+      type: object
+      required: [camp, turn, shown, then]
+      properties:
+        camp: {type: string}
+        turn: {type: integer}
+        shown: {type: string}
+        then: {type: string}
+        issue: {type: string, format: uuid, description: 'The issue on which it turns, as the moderator says'}
+    IssueFindingCreate:
+      type: object
+      required: [issue, verdict, finding]
+      properties:
+        issue: {type: string, format: uuid}
+        verdict: {$ref: '#/components/schemas/FactVerdict'}
+        finding: {type: string, minLength: 3, maxLength: 800}
+        url: {type: string, maxLength: 2000, description: 'The page that settles it, needed unless NOT_FOUND'}
+        source: {type: string, maxLength: 300, description: What that page is}
     LLMIssue:
       type: object
       required: [id, text, turn, stances, claims]
@@ -4655,6 +5722,17 @@ components:
           description: Every one that the camps took, in order. The last one of a camp is where it stands
           items: {$ref: '#/components/schemas/LLMStance'}
         claims: {type: array, items: {type: string, format: uuid}, description: 'The claims that bear on it, as whoever wrote them said, oldest first. None for those written before that was asked'}
+        kind: {allOf: [{$ref: '#/components/schemas/LLMIssueKind'}], description: 'None unless the exchange goes into it'}
+        question: {type: string, description: 'With kind: the same point, as a short question'}
+        word: {type: string, description: 'Of a WORD: the one that they take in different senses'}
+        left_out: {type: string, description: Why the exchange does not go into it}
+        verdict: {allOf: [{$ref: '#/components/schemas/FactVerdict'}], description: 'Of a FACT that was looked up online: what a page says of the claim in `text`'}
+        finding: {type: string}
+        url: {type: string}
+        source: {type: string}
+        outcome: {$ref: '#/components/schemas/LLMIssueOutcome'}
+        outcome_text: {type: string, description: 'What it came to, once it was summed up'}
+        missing: {type: string, description: What one would have to know to go further}
     LLMStance:
       type: object
       required: [camp, turn, holds]
@@ -4663,6 +5741,7 @@ components:
         turn: {type: integer}
         holds: {type: boolean}
         reason: {type: string}
+        proposes: {type: string, description: 'What the camp would do or say on this issue'}
     ComparableDebate:
       type: object
       required: [id, title, question, created_at, close, compared]
@@ -4946,7 +6025,7 @@ components:
         exchange: {$ref: '#/components/schemas/LLMExchange'}
     LLMExchange:
       type: object
-      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, situation, can_contest, created_at]
+      required: [id, debate_id, model, max_turns, turns, can_stop, can_defend, seats, between_camps, camps, issues, checks, checked_before, may_check, situation, can_contest, cruxes, created_at]
       properties:
         id: {type: string, format: uuid}
         debate_id: {type: string, format: uuid}
@@ -4969,6 +6048,9 @@ components:
         more_turns: {type: integer, description: 'With can_join: by how many turns the exchange would get longer'}
         camps: {type: array, items: {$ref: '#/components/schemas/LLMCamp'}}
         issues: {type: array, items: {$ref: '#/components/schemas/LLMIssue'}, description: What sets the camps apart}
+        digs: {type: boolean, description: 'Between camps: each says first what would change its mind, then the moderator chooses the few issues to go into'}
+        digging: {type: boolean, description: 'For its agents: the moderator chooses these issues in this turn'}
+        cruxes: {type: array, items: {$ref: '#/components/schemas/LLMCrux'}, description: 'What would change the mind of each camp, as it said at first'}
         checks: {type: array, items: {$ref: '#/components/schemas/FactCheck'}, description: 'The real cases it cites that were checked online, the first ones first'}
         checked_before: {type: integer, description: 'The turn before which the claims were last read to be checked, 0 at first'}
         may_check: {type: integer, description: 'How many more facts the settings of the debate let its agents check'}
@@ -4979,9 +6061,16 @@ components:
           description: 'Where things stood before the debate, looked up online. A sub-question has those of the larger debate'
         situation_missing: {type: array, items: {type: string}, description: 'What was looked for then and not found. None if nothing was looked up'}
         may_situate: {type: boolean, description: 'For its agents: this is to be looked up now, before the first turn'}
+        calculated: {type: boolean, description: The debate has a calculation}
+        calculation_step: {$ref: '#/components/schemas/CalculationStep'}
+        not_calculated: {type: string, description: 'Why the agent that takes no side wrote no calculation, if it says so'}
         aside: {$ref: '#/components/schemas/LLMAside'}
         private: {type: boolean, description: 'The debate is private: nothing in it is looked up online, and its agents may read some of its documents'}
         led: {type: boolean, description: 'The exchange in progress in the larger debate waits for this one, and runs it'}
+        may_predict: {type: boolean, description: 'For its agents: the moderator may name a figure on which the sides expect different things'}
+        prediction:
+          $ref: '#/components/schemas/Prediction'
+          description: 'For its agents: the one of which the side whose turn it is did not say yet what it expects'
         may_open: {type: boolean, description: 'For its agents: the moderator may open a sub-question in this turn'}
         opens_questions: {type: boolean, description: Its moderator may open one sub-question by itself}
         updates_after: {type: integer, description: 'Once that many turns were over, its summary was brought up to date with the sub-questions: each side has one turn, then the moderator'}
@@ -4994,6 +6083,18 @@ components:
         asked: {type: array, items: {type: string}, description: 'For its agents: the sub-questions that were opened or proposed already'}
         created_at: {type: string, format: date-time}
         ended_at: {type: string, format: date-time}
+    CalculationStepKind:
+      type: string
+      enum: [SHARED, SOURCE, VERSION, CRITIQUE, REPLY, UPDATE, READING]
+      x-enum-varnames: [StepShared, StepSource, StepVersion, StepCritique, StepReply, StepUpdate, StepReading]
+      description: 'With SOURCE, the values that weigh the most and have no source are looked up online, before the camps start from them: `update` changes one. With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over'
+    CalculationStep:
+      type: object
+      required: [step]
+      description: What its agents do now about the calculation, before the next turn
+      properties:
+        step: {$ref: '#/components/schemas/CalculationStepKind'}
+        camp: {type: string, description: 'None for the agent that takes no side'}
     LLMSeat:
       type: object
       properties:
@@ -5021,6 +6122,7 @@ components:
         by: {type: string, description: 'FOR, AGAINST or the name of a camp'}
         thesis: {allOf: [{$ref: '#/components/schemas/ClaimRef'}], description: The thesis of this side that it aims at}
         concept: {type: string, description: 'The word that `thesis` defines, if it is a definition: answered without a `step`'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
     PersonThesis:
       type: object
       required: [claim, by, worn]
@@ -5067,6 +6169,95 @@ components:
           properties:
             kind: {$ref: '#/components/schemas/StartingFactKind'}
             caveat: {type: string, minLength: 3, maxLength: 300, description: What limits it}
+    PageWatches:
+      type: object
+      required: [facts, may_read, may_find]
+      properties:
+        facts: {type: array, items: {$ref: '#/components/schemas/PageWatch'}}
+        may_read: {type: boolean, description: The viewer can have the pages read again}
+        may_find: {type: boolean, description: 'The viewer can say what they found, which claims use a fact, and what they make of a change'}
+        followed_by: {type: string, description: 'Who has the pages read again every month, if somebody does'}
+    PageWatch:
+      type: object
+      required: [id, kind, text, url, reading, readings, to_review, claims, sentences, rulings]
+      properties:
+        id: {type: string, format: uuid, description: 'That of the starting fact, the check or the prediction'}
+        kind: {type: string, enum: [STARTING_FACT, CHECK, PREDICTION]}
+        text: {type: string, description: What the page is cited for}
+        found: {type: string, description: 'What the page said then, when a claim was checked against it'}
+        url: {type: string}
+        source: {type: string}
+        reading: {type: boolean, description: It is about to be read}
+        readings: {type: array, description: The latest first, items: {$ref: '#/components/schemas/PageReading'}}
+        change: {$ref: '#/components/schemas/PageReading'}
+        to_review: {type: boolean, description: 'It changed, and nobody decided what to make of it since'}
+        claims: {type: array, items: {$ref: '#/components/schemas/FactUse'}}
+        sentences: {type: array, items: {type: string}, description: 'Those of what the agents concluded that give the same figures'}
+        due: {$ref: '#/components/schemas/FactDue'}
+        rulings: {type: array, description: The latest first, items: {$ref: '#/components/schemas/FactRuling'}}
+    FactUse:
+      type: object
+      description: A claim that uses a fact
+      required: [id, text, why]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        why:
+          type: string
+          description: 'CHECKED: the fact was checked for it. FIGURES: it gives the same figures. AGENT, PERSON: who wrote it, or somebody, said so'
+          enum: [CHECKED, FIGURES, AGENT, PERSON]
+    FactDue:
+      type: object
+      description: The first day after it was found that a fact names, when it can change
+      required: ['on', why, past]
+      properties:
+        'on': {type: string, format: date}
+        why: {type: string, description: The words that name it}
+        past: {type: boolean}
+    FactRuling:
+      type: object
+      required: [id, holds, at]
+      properties:
+        id: {type: string, format: uuid}
+        holds: {type: boolean}
+        note: {type: string}
+        by: {type: string, description: 'The person, unless their account was deleted'}
+        at: {type: string, format: date-time}
+    PageReadingOutcome:
+      type: string
+      description: |
+        SAME: the page still gives the figures. THERE: the page is there, and there was no figure to look for. MISSING: the page no
+        longer gives some of them. UNVERIFIABLE: nothing can be said, which never means that the fact is wrong. RETRACTED: the
+        publication was withdrawn. Only a person says UPDATED or CONTRADICTED.
+      enum: [SAME, THERE, MISSING, UNVERIFIABLE, UPDATED, CONTRADICTED, RETRACTED]
+    PageReading:
+      type: object
+      required: [id, outcome, missing, url, by_person, read_at]
+      properties:
+        id: {type: string, format: uuid}
+        outcome: {$ref: '#/components/schemas/PageReadingOutcome'}
+        trouble:
+          type: string
+          description: 'Why nothing can be said. GONE: the page does not exist any more. SILENT: the site does not answer, or refuses. UNREADABLE: its text cannot be read. NOT_FOUND: the figures were not found, and never had been'
+          enum: [GONE, SILENT, UNREADABLE, NOT_FOUND]
+        missing: {type: array, items: {type: string}, description: 'The figures that are gone, as in 3.1M, 88% or 16/12'}
+        value: {type: string, description: 'What was read, with its unit'}
+        passage: {type: string, description: The words of the page around the figures}
+        finding: {type: string, description: What a person says of it}
+        url: {type: string}
+        source: {type: string}
+        by_person: {type: boolean, description: 'Read by somebody, not by the server'}
+        by: {type: string, description: 'The person, unless their account was deleted'}
+        read_at: {type: string, format: date-time}
+    PageReadingCreate:
+      type: object
+      required: [outcome, finding, url]
+      properties:
+        outcome: {type: string, enum: [SAME, UPDATED, CONTRADICTED, RETRACTED]}
+        finding: {type: string, minLength: 3, maxLength: 500}
+        value: {type: string, maxLength: 100}
+        url: {type: string, maxLength: 2000}
+        source: {type: string, maxLength: 200}
     StartingFact:
       allOf:
         - {$ref: '#/components/schemas/StartingFactCreate'}
@@ -5651,6 +6842,418 @@ components:
         claims: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}}
         author: {type: string}
         state: {$ref: '#/components/schemas/MoveState'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        admitted: {type: boolean, description: 'The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again'}
+    NewPrediction:
+      type: object
+      required: [past, measure, unit, margin, due, void_if]
+      properties:
+        past: {type: boolean, description: 'Its date is over: every forecast gives the day and the page where it was published. Never changes'}
+        measure: {type: string, minLength: 3, maxLength: 500, description: 'What is counted, where and between which dates'}
+        unit: {type: string, maxLength: 40}
+        margin: {type: number, format: double, minimum: 0, description: 'This close to a threshold, nothing is decided'}
+        start: {type: string, maxLength: 300, description: Where the figure stands}
+        url: {type: string, maxLength: 2000, description: 'The page that will give the figure, needed to seal it'}
+        backup_url: {type: string, maxLength: 2000}
+        due: {type: string, format: date, description: When the figure can be read}
+        void_if: {type: string, minLength: 3, maxLength: 500, description: 'What would make it pointless, said beforehand'}
+    NewForecast:
+      type: object
+      required: [side, why]
+      properties:
+        side: {type: string, minLength: 1, maxLength: 80, description: 'A camp, or whoever made it'}
+        low: {type: number, format: double, description: 'The figure is this at least; one of both is needed'}
+        high: {type: number, format: double, description: And this at most}
+        why: {type: string, minLength: 3, maxLength: 1000}
+        said_on: {type: string, format: date, description: 'For a prediction about the past: when it was published, and where'}
+        said_url: {type: string, maxLength: 2000}
+    TurnForecast:
+      type: object
+      required: [why]
+      properties:
+        low: {type: number, format: double}
+        high: {type: number, format: double}
+        why: {type: string, minLength: 3, maxLength: 1000}
+    PredictionWords:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 3, maxLength: 1500}
+    PredictionReading:
+      type: object
+      required: [value]
+      properties:
+        label: {type: string, maxLength: 120, description: 'What was counted, when the measure can be counted in several ways'}
+        value: {type: number, format: double}
+    PredictionOutcome:
+      type: string
+      enum: [READ, VOID, NOT_FOUND]
+      x-enum-varnames: [FigureRead, PredictionVoid, FigureNotFound]
+      description: 'The figure was read, what would make the prediction pointless happened, or no page gives the figure any more'
+    NewPredictionResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: {$ref: '#/components/schemas/PredictionOutcome'}
+        readings: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/PredictionReading'}, description: 'One, or one for each way to count, only when the figure was read'}
+        url: {type: string, maxLength: 2000, description: Needed with a figure}
+        note: {type: string, maxLength: 1500, description: 'The words of the page, or what happened, which is needed without a figure'}
+    PredictionSettlement:
+      type: object
+      properties:
+        why: {type: string, maxLength: 1500}
+    ForecastVerdict:
+      type: string
+      enum: [HELD, MISSED, TOO_CLOSE, AMBIGUOUS]
+      x-enum-varnames: [ForecastHeld, ForecastMissed, ForecastTooClose, ForecastAmbiguous]
+      description: 'Ambiguous when the ways to count disagree'
+    PredictionNeed:
+      type: string
+      enum: [PAGE, LATER_DATE, FORECAST, DISAGREEMENT, REPLIES, NEW_FORECASTS]
+      x-enum-varnames: [NeedsPage, NeedsLaterDate, NeedsForecast, NeedsDisagreement, NeedsReplies, NeedsNewForecasts]
+      description: 'What is missing before it can be sealed. DISAGREEMENT: two sides whose forecasts cannot both hold. NEW_FORECASTS: some were written before the measure changed'
+    Forecast:
+      type: object
+      required: [id, side, stale, written_at, can_change, can_explain]
+      properties:
+        id: {type: string, format: uuid}
+        side: {type: string}
+        low: {type: number, format: double}
+        high: {type: number, format: double}
+        why: {type: string, description: None once its author erased it}
+        said_on: {type: string, format: date}
+        said_url: {type: string}
+        stale: {type: boolean, description: Written before the measure changed}
+        verdict: {$ref: '#/components/schemas/ForecastVerdict'}
+        afterwards: {type: string}
+        author: {type: string}
+        model: {type: string}
+        written_at: {type: string, format: date-time}
+        can_change: {type: boolean}
+        can_explain: {type: boolean}
+    PredictionObjection:
+      type: object
+      required: [id, to_result, text, created_at, can_reply]
+      properties:
+        id: {type: string, format: uuid}
+        to_result: {type: boolean, description: 'To how the figure was read, or else to the measure'}
+        text: {type: string}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        replied: {type: boolean}
+        reply: {type: string, description: None once its author erased it}
+        replier: {type: string}
+        can_reply: {type: boolean}
+    PredictionResult:
+      type: object
+      required: [outcome, readings, read_at, contestable_until]
+      properties:
+        outcome: {$ref: '#/components/schemas/PredictionOutcome'}
+        readings: {type: array, items: {$ref: '#/components/schemas/PredictionReading'}}
+        url: {type: string}
+        note: {type: string}
+        reader: {type: string}
+        model: {type: string}
+        read_at: {type: string, format: date-time}
+        contestable_until: {type: string, format: date-time}
+        settled_at: {type: string, format: date-time}
+        settled_why: {type: string}
+        settler: {type: string}
+    Prediction:
+      type: object
+      required: [id, past, measure, unit, margin, due, void_if, created_at, needs, separates, forecasts, objections, can_change, can_forecast, can_object, can_seal, can_read, can_settle, opens_page, can_open_page]
+      properties:
+        id: {type: string, format: uuid}
+        past: {type: boolean}
+        measure: {type: string}
+        unit: {type: string}
+        margin: {type: number, format: double}
+        start: {type: string}
+        url: {type: string}
+        backup_url: {type: string}
+        due: {type: string, format: date}
+        void_if: {type: string}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        sealed_at: {type: string, format: date-time}
+        needs: {type: array, items: {$ref: '#/components/schemas/PredictionNeed'}}
+        separates: {type: boolean, description: Two of its forecasts cannot both hold}
+        forecasts: {type: array, items: {$ref: '#/components/schemas/Forecast'}}
+        objections: {type: array, items: {$ref: '#/components/schemas/PredictionObjection'}}
+        result: {$ref: '#/components/schemas/PredictionResult'}
+        can_change: {type: boolean, description: The caller may reword it or take it away}
+        can_forecast: {type: boolean}
+        can_object: {type: boolean}
+        can_seal: {type: boolean, description: 'The caller runs the debate; it also needs nothing more'}
+        can_read: {type: boolean, description: The caller may give its result}
+        can_settle: {type: boolean}
+        opens_page: {type: boolean, description: 'Somebody asked that its page be opened when its date comes, and it is not done yet'}
+        can_open_page: {type: boolean, description: The caller may ask for it}
+        page: {$ref: '#/components/schemas/PredictionPage'}
+    PredictionPage:
+      type: object
+      description: What the server found on the page of a prediction, the last time that it opened it
+      required: [read_at, url]
+      properties:
+        read_at: {type: string, format: date-time}
+        url: {type: string}
+        passage: {type: string, description: 'The passage that has a figure and the most words of the measure, if one has half of them. Its figure may not be the one awaited.'}
+        trouble: {type: string, enum: [GONE, SILENT, UNREADABLE], description: 'Why nothing can be said, as for the pages of the facts'}
+    DebatePredictions:
+      type: object
+      required: [can_add, sides, predictions]
+      properties:
+        can_add: {type: boolean}
+        sides: {type: array, items: {type: string}, description: 'The camps of the debate, for whom to forecast'}
+        predictions: {type: array, items: {$ref: '#/components/schemas/Prediction'}}
+    CalculationModel:
+      type: object
+      x-go-type: calc.Model
+      x-go-type-import: {path: elenchi/internal/calc}
+      required: [years, outcome, values, lines, stocks, left_out]
+      properties:
+        years: {type: array, minItems: 2, maxItems: 2, items: {type: integer}, description: 'The first and the last, 60 years later at most'}
+        outcome:
+          type: object
+          required: [id, name, unit, year, goal, goal_direction]
+          properties:
+            id: {type: string, description: A line or a stock}
+            name: {type: string, minLength: 1, maxLength: 200}
+            unit: {type: string, maxLength: 60}
+            year: {type: integer, description: When it is read}
+            goal: {type: number}
+            goal_direction: {type: string, enum: [at_least, at_most]}
+            why: {type: string, maxLength: 1500}
+        values:
+          type: array
+          maxItems: 80
+          items:
+            type: object
+            required: [id, name, unit, kind, value]
+            properties:
+              id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+              name: {type: string, minLength: 1, maxLength: 200}
+              unit: {type: string, maxLength: 60}
+              kind: {$ref: '#/components/schemas/CalculationValueKind'}
+              value: {type: number}
+              low: {type: number, description: 'What is still plausible, required but for a decision'}
+              high: {type: number}
+              url: {type: string, maxLength: 2000}
+              quote: {type: string, maxLength: 1500}
+              note: {type: string, maxLength: 1500}
+              sought: {type: boolean, description: 'It was looked up online and no page gave it'}
+        lines:
+          type: array
+          maxItems: 80
+          items:
+            type: object
+            required: [id, name, unit, formula]
+            properties:
+              id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+              name: {type: string, minLength: 1, maxLength: 200}
+              unit: {type: string, maxLength: 60}
+              formula: {type: string, maxLength: 1000}
+              note: {type: string, maxLength: 1500}
+        stocks:
+          type: array
+          maxItems: 80
+          items:
+            type: object
+            required: [id, name, unit, start, change]
+            properties:
+              id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+              name: {type: string, minLength: 1, maxLength: 200}
+              unit: {type: string, maxLength: 60}
+              start: {type: string, maxLength: 1000, description: 'A formula, for the first year'}
+              change: {type: string, maxLength: 1000, description: 'A formula: what is added to it from each year to the next'}
+              note: {type: string, maxLength: 1500}
+        left_out: {type: array, maxItems: 20, items: {type: string, maxLength: 500}, description: What it does not count}
+    CalculationValueKind:
+      type: string
+      enum: [decision, sourced, estimated, assumed]
+      x-enum-varnames: [CalculationDecision, CalculationSourced, CalculationEstimated, CalculationAssumed]
+      description: 'A choice, read on a page (with its address and a quote), worked out from such figures, or supposed'
+    CalculationChange:
+      type: object
+      x-go-type: calc.Change
+      x-go-type-import: {path: elenchi/internal/calc}
+      description: Only the fields that it gives change. One that sets a value outside of its range widens the range
+      required: [op, id]
+      properties:
+        op: {type: string, enum: [set, add, remove]}
+        part: {type: string, enum: [value, line, stock], description: Not needed to remove}
+        id: {type: string, pattern: '^[a-z][a-z0-9_]{0,59}$'}
+        why: {type: string, maxLength: 1500}
+        name: {type: string, minLength: 1, maxLength: 200}
+        unit: {type: string, maxLength: 60}
+        kind: {$ref: '#/components/schemas/CalculationValueKind'}
+        value: {type: number}
+        low: {type: number}
+        high: {type: number}
+        url: {type: string, maxLength: 2000}
+        quote: {type: string, maxLength: 1500}
+        note: {type: string, maxLength: 1500}
+        sought: {type: boolean}
+        formula: {type: string, maxLength: 1000}
+        start: {type: string, maxLength: 1000}
+        change: {type: string, maxLength: 1000}
+    NewCalculationVersion:
+      type: object
+      required: [name, answer, changes]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        answer: {type: string, minLength: 3, maxLength: 2000}
+        reading: {type: string, maxLength: 3000, description: 'What its author concludes from it, also against them'}
+        left_out: {type: array, maxItems: 20, items: {type: string, maxLength: 500}}
+        changes: {type: array, minItems: 1, maxItems: 40, items: {$ref: '#/components/schemas/CalculationChange'}}
+    CalculationConclusion:
+      type: object
+      required: [answer, reading]
+      properties:
+        answer: {type: string, minLength: 3, maxLength: 2000}
+        reading: {type: string, minLength: 3, maxLength: 3000}
+    CalculationUpdate:
+      type: object
+      description: 'What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest'
+      properties:
+        changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}}
+        keeps:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [id, why]
+            properties:
+              id: {type: string, maxLength: 60}
+              why: {type: string, minLength: 3, maxLength: 1000}
+    CalculationBehind:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, description: 'A value, a line or a stock that was corrected for everybody, where the version keeps its own'}
+        why: {type: string, description: 'Why it does, if its author said so. Without it, the result does not compare with the others'}
+    CalculationVersion:
+      type: object
+      required: [id, name, answer, left_out, changes, first_changes, behind, created_at, can_delete, can_reply]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        answer: {type: string}
+        first_answer: {type: string, description: 'Before the critiques, if its author worded it again since'}
+        reading: {type: string}
+        left_out: {type: array, items: {type: string}}
+        changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        first_changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'As it was written, before any critique'}
+        behind: {type: array, items: {$ref: '#/components/schemas/CalculationBehind'}}
+        author: {type: string, description: None once they left}
+        model: {type: string, description: 'The language model that wrote it, if one did'}
+        created_at: {type: string, format: date-time}
+        can_delete: {type: boolean}
+        can_reply: {type: boolean, description: The caller may reply to its critiques}
+    CalculationCritiqueKind:
+      type: string
+      enum: [VALUE, OMISSION, CALCULATION]
+      x-enum-varnames: [CritiqueOfValue, CritiqueOfOmission, CritiqueOfCalculation]
+    NewCalculationCritique:
+      type: object
+      required: [kind, text]
+      properties:
+        version_id: {type: string, format: uuid, description: The calculation that all share without it}
+        kind: {$ref: '#/components/schemas/CalculationCritiqueKind'}
+        target: {type: string, maxLength: 60, description: 'The id of a value, a line or a stock; only an omission can go without'}
+        text: {type: string, minLength: 3, maxLength: 3000}
+        changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'What it would put instead, when it can tell'}
+        url: {type: string, maxLength: 2000}
+        quote: {type: string, maxLength: 1500}
+    CalculationVerdict:
+      type: string
+      enum: [ACCEPT, PARTLY, REFUSE]
+      x-enum-varnames: [CritiqueAccepted, CritiquePartlyAccepted, CritiqueRefused]
+    CalculationReplyInput:
+      type: object
+      required: [verdict, text]
+      properties:
+        verdict: {$ref: '#/components/schemas/CalculationVerdict'}
+        text: {type: string, maxLength: 3000, description: Needed unless it is accepted}
+        changes: {type: array, maxItems: 10, items: {$ref: '#/components/schemas/CalculationChange'}, description: 'What is changed after it, none when it is refused'}
+        not_applied: {type: boolean, description: 'From agents only: the correction that they agreed to could not be written, so nothing is changed'}
+    CalculationReply:
+      type: object
+      required: [verdict, changes, created_at]
+      properties:
+        verdict: {$ref: '#/components/schemas/CalculationVerdict'}
+        text: {type: string, description: None once its author erased it}
+        changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        not_applied: {type: boolean, description: 'What it agrees to could not be written as a change: the results do not count it, and it can be answered again'}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+    CalculationCritique:
+      type: object
+      required: [id, kind, text, changes, created_at, can_delete, can_reply]
+      properties:
+        id: {type: string, format: uuid}
+        version_id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/CalculationCritiqueKind'}
+        target: {type: string}
+        text: {type: string}
+        changes: {type: array, items: {$ref: '#/components/schemas/CalculationChange'}}
+        was: {type: number, format: double, description: 'The outcome when it was written, before its changes and after them; neither when it gives none'}
+        would: {type: number, format: double}
+        url: {type: string}
+        quote: {type: string}
+        speaker: {type: string, description: 'The camp that speaks, if one does'}
+        author: {type: string}
+        model: {type: string}
+        created_at: {type: string, format: date-time}
+        reply: {$ref: '#/components/schemas/CalculationReply'}
+        can_delete: {type: boolean}
+        can_reply: {type: boolean}
+    DebateCalculation:
+      type: object
+      required: [can_write, can_add, can_criticize, can_delete, versions, critiques]
+      properties:
+        shared: {$ref: '#/components/schemas/CalculationModel'}
+        first: {$ref: '#/components/schemas/CalculationModel'}
+        author: {type: string}
+        model: {type: string, description: 'The language model that wrote it, if one did'}
+        created_at: {type: string, format: date-time}
+        can_write: {type: boolean, description: 'The caller may give the debate a calculation, or replace the one it has'}
+        can_add: {type: boolean, description: The caller may add a version}
+        can_criticize: {type: boolean}
+        can_delete: {type: boolean}
+        versions: {type: array, items: {$ref: '#/components/schemas/CalculationVersion'}}
+        critiques: {type: array, items: {$ref: '#/components/schemas/CalculationCritique'}}
+    WorkedCalculation:
+      type: object
+      required: [calculation, worked]
+      properties:
+        calculation: {$ref: '#/components/schemas/DebateCalculation'}
+        worked:
+          type: array
+          description: 'What each comes to: first what all share, then the versions. One that can no longer be worked out is left out'
+          items:
+            type: object
+            required: [result, at_start, weights, idle]
+            properties:
+              version_id: {type: string, format: uuid}
+              result: {type: number, format: double}
+              at_start: {type: number, format: double, description: 'What the outcome is in the first year'}
+              weights:
+                type: array
+                description: 'What the outcome comes to at the low and at the high of each value, those that change it most first'
+                items:
+                  type: object
+                  x-go-type: calc.Weight
+                  x-go-type-import: {path: elenchi/internal/calc}
+                  required: [id, low, high]
+                  properties:
+                    id: {type: string}
+                    low: {type: number, format: double}
+                    high: {type: number, format: double}
+              idle: {type: array, items: {type: string}, description: The values that the outcome does not depend on}
     DebateSupport:
       type: object
       required: [answers, relations, checks, open_questions, awaiting_review]
@@ -5711,20 +7314,66 @@ components:
         from: {type: string, format: uuid}
         to: {type: string, format: uuid}
         assumed: {type: boolean, description: The argument takes it for granted (REASON only)}
+        limits: {type: boolean, description: 'The objection leaves its target standing, with a limit: it says no more, or what replies to it only limits it'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        admitted: {type: boolean, description: 'The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again'}
     AnswerStanding:
       type: string
       enum: [UNARGUED, ACCEPTED, REJECTED, UNDECIDED]
       description: UNARGUED has no reviewed argument and no objection that holds
     MoveState:
       type: string
-      enum: [HOLDS, UNDECIDED, PENDING, DEFEATED]
-      description: PENDING awaits review and does not count yet
+      enum: [HOLDS, LIMITS, UNDECIDED, PENDING, DEFEATED]
+      description: PENDING awaits review and does not count yet. LIMITS is an objection that leaves its target standing, with a limit
+    ObjectionType:
+      type: string
+      enum: [CONTRADICTION, DOUBT, LIMIT]
+      x-enum-varnames: [ObjectionCONTRADICTION, ObjectionDOUBT, ObjectionLIMIT]
+      description: |
+        What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+        shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+    ObjectionTypeSaid:
+      type: object
+      description: What somebody said that an objection does
+      required: [said_by, type, created_at]
+      properties:
+        said_by:
+          type: string
+          enum: [AUTHOR, TARGET, ARBITER]
+          x-enum-varnames: [SaidByAUTHOR, SaidByTARGET, SaidByARBITER]
+          description: Whoever objects, whoever wrote the target, or a third party who decides between them
+        type: {$ref: '#/components/schemas/ObjectionType'}
+        reason: {type: string, description: 'The limit that TARGET recognises, or why ARBITER decided so'}
+        side: {type: string, description: 'In an exchange between agents: a role, or the name of a camp'}
+        by: {type: string, description: Handle of the person}
+        created_at: {type: string, format: date-time}
+    ObjectionTypeCreate:
+      type: object
+      required: [type]
+      properties:
+        type: {$ref: '#/components/schemas/ObjectionType'}
+        reason: {type: string, maxLength: 500, description: 'Needed from anybody but the author of the objection, 10 characters at least'}
+    LLMObjectionTypeCreate:
+      type: object
+      required: [objection, type, reason]
+      properties:
+        objection: {type: string, format: uuid}
+        type: {$ref: '#/components/schemas/ObjectionType'}
+        reason: {type: string, minLength: 3, maxLength: 500}
     ClaimRef:
       type: object
       required: [id, text]
       properties:
         id: {type: string, format: uuid}
         text: {type: string}
+    ToSayPlainly:
+      type: object
+      required: [id, text]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        supports: {$ref: '#/components/schemas/ClaimRef'}
+        objects_to: {$ref: '#/components/schemas/ClaimRef'}
     LikelyRepeat:
       type: object
       required: [claim, of, reasons]
@@ -5809,6 +7458,263 @@ components:
         shown: {type: boolean, description: Others can see it}
         added: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: What the group has besides what was named}
         missing: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: What was named and is not in it any more}
+    OwnChoices:
+      type: object
+      required: [claims, objections, pairs]
+      properties:
+        lean: {type: string, format: uuid, description: The answer they leaned towards before the first question}
+        claims:
+          type: array
+          maxItems: 300
+          description: In the order in which they were asked
+          items: {$ref: '#/components/schemas/OwnClaimChoice'}
+        objections:
+          type: array
+          maxItems: 300
+          description: What the objections that they agree with do to what they bear on, for them
+          items: {$ref: '#/components/schemas/OwnObjectionChoice'}
+        pairs:
+          type: array
+          maxItems: 100
+          description: Whether two answers that a moderator said exclude each other can go together, for them
+          items: {$ref: '#/components/schemas/OwnPairChoice'}
+    OwnClaimChoice:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+        agrees: {type: boolean, description: Left out when they do not know}
+    OwnObjectionChoice:
+      type: object
+      required: [id, effect]
+      properties:
+        id: {type: string, format: uuid}
+        effect: {$ref: '#/components/schemas/OwnEffect'}
+    OwnPairChoice:
+      type: object
+      required: [first, second, together]
+      properties:
+        first: {type: string, format: uuid}
+        second: {type: string, format: uuid}
+        together: {type: boolean}
+    OwnQuestion:
+      type: object
+      required: [claim]
+      properties:
+        claim: {type: string, format: uuid}
+        reply_to: {type: string, format: uuid, description: The claim that they agree with and that it answers}
+    OwnHinge:
+      type: object
+      required: [claim, answer, fate]
+      properties:
+        claim: {type: string, format: uuid}
+        answer: {type: string, format: uuid}
+        fate: {$ref: '#/components/schemas/OwnFate'}
+    PointPlace:
+      type: object
+      description: What a message does on its point. With neither a view nor an answer, it is a remark, which argues for nothing.
+      properties:
+        view: {type: string, maxLength: 60, description: It is a reason for this view}
+        answers: {type: string, format: uuid, description: It objects to this claim}
+        limits: {type: boolean, description: It only limits the claim that it answers}
+    PointPosted:
+      type: object
+      required: [contribution_id]
+      properties:
+        contribution_id: {type: string, format: uuid}
+        view: {type: string, description: The key of the view added}
+    PointSaying:
+      type: object
+      required: [id, text, accepted]
+      description: A claim said for a view, or against it
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        plain: {type: string, description: 'The same as a short question, for the claims of agents that have one'}
+        author: {type: string}
+        llm: {type: string, description: The model that wrote it}
+        camp: {type: string}
+        accepted: {type: boolean, description: The caller accepts it}
+    PointView:
+      type: object
+      required: [key, camps, for, against]
+      properties:
+        key: {type: string}
+        stand: {type: boolean, description: 'Whether it agrees with the claim of the point. None for a view in words of its own that no camp holds'}
+        text: {type: string, description: 'What it proposes, in words that stand alone'}
+        reason: {type: string}
+        camps: {type: array, items: {type: string}, description: The camps that hold it}
+        author: {type: string, description: Who added it}
+        answer: {type: string, description: 'What the camp defends in the whole debate, when it did not say what it proposes on this point'}
+        for: {type: array, items: {$ref: '#/components/schemas/PointSaying'}}
+        against: {type: array, items: {$ref: '#/components/schemas/PointSaying'}}
+    PointPost:
+      type: object
+      required: [id, author, mine, text, created_at, place, adds]
+      properties:
+        id: {type: string, format: uuid}
+        author: {type: string}
+        mine: {type: boolean}
+        text: {type: string}
+        created_at: {type: string, format: date-time}
+        place: {$ref: '#/components/schemas/PointPlace'}
+        adds: {type: boolean, description: It added a view}
+        claim: {$ref: '#/components/schemas/PointSaying'}
+        answered: {$ref: '#/components/schemas/ClaimRef'}
+    PointKind:
+      type: string
+      enum: [ISSUE, QUESTION, CLAIM]
+      x-enum-varnames: [PointISSUE, PointQUESTION, PointCLAIM]
+    Point:
+      type: object
+      required: [id, kind, text, settled, views, posts]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: '#/components/schemas/PointKind'}
+        text: {type: string, description: 'The question that it asks, or the claim disputed'}
+        claim: {type: string, description: 'The claim that the camps agree with or not, when `text` asks a question about it: a yes to one can be a no to the other'}
+        settled: {type: boolean}
+        result: {type: string, description: What it came to}
+        choice: {type: string, description: 'The view that the caller takes, or `UNSURE`'}
+        views: {type: array, items: {$ref: '#/components/schemas/PointView'}}
+        posts: {type: array, items: {$ref: '#/components/schemas/PointPost'}}
+    PointReply:
+      type: object
+      required: [to, saying, objects]
+      properties:
+        to: {$ref: '#/components/schemas/ClaimRef'}
+        saying: {$ref: '#/components/schemas/PointSaying'}
+        objects: {type: boolean}
+        point: {type: string, format: uuid}
+    PointMoved:
+      type: object
+      required: [camp, point, text, after]
+      properties:
+        camp: {type: string}
+        point: {type: string, format: uuid}
+        text: {type: string}
+        before: {type: string}
+        after: {type: string}
+    PointViewAdded:
+      type: object
+      required: [point, text]
+      properties:
+        point: {type: string, format: uuid}
+        text: {type: string}
+        author: {type: string}
+    PointNews:
+      type: object
+      description: What others did since the former visit of the caller
+      required: [since, replies, moved, settled, views, others]
+      properties:
+        since: {type: string, format: date-time}
+        replies: {type: array, description: 'What answers a claim of the caller, latest first', items: {$ref: '#/components/schemas/PointReply'}}
+        moved: {type: array, description: 'The camps that changed their mind, or said more precisely what they hold', items: {$ref: '#/components/schemas/PointMoved'}}
+        settled: {type: array, items: {$ref: '#/components/schemas/ClaimRef'}, description: The points settled since}
+        views: {type: array, description: 'The views added to points', items: {$ref: '#/components/schemas/PointViewAdded'}}
+        others: {type: integer, description: How many messages and claims were written in all}
+    DebatePoints:
+      type: object
+      required: [points, more]
+      properties:
+        points: {type: array, items: {$ref: '#/components/schemas/Point'}, description: 'Three open ones at most, with those where the caller took a view or wrote, then those settled'}
+        more: {type: integer, description: How many other open points are left out}
+        news: {$ref: '#/components/schemas/PointNews'}
+    InOrder:
+      type: object
+      required: [id, kind, text, mine, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [POST, CLAIM], x-enum-varnames: [InOrderPOST, InOrderCLAIM], description: A message of somebody or a claim of an agent}
+        author: {type: string}
+        llm: {type: string}
+        camp: {type: string}
+        text: {type: string}
+        mine: {type: boolean}
+        created_at: {type: string, format: date-time}
+        answers: {type: string, description: The start of what it answers}
+    PointChoiceExport:
+      type: object
+      required: [debate_id, point_id, view, chosen_at]
+      properties:
+        debate_id: {type: string, format: uuid}
+        point_id: {type: string, format: uuid}
+        view: {type: string}
+        chosen_at: {type: string, format: date-time}
+    VisitExport:
+      type: object
+      required: [debate_id, seen_at]
+      properties:
+        debate_id: {type: string, format: uuid}
+        seen_at: {type: string, format: date-time}
+    OwnViewExport:
+      type: object
+      required: [debate_id, choices]
+      properties:
+        debate_id: {type: string, format: uuid}
+        choices: {$ref: '#/components/schemas/OwnChoices'}
+    OwnEffect:
+      type: string
+      enum: [FELLS, LIMITS, UNSURE]
+      x-enum-varnames: [OWNFELLS, OWNLIMITS, OWNUNSURE]
+    OwnFate:
+      type: string
+      enum: [FOLLOWS, FOLLOWS_WITH_LIMITS, DOUBTFUL, SET_ASIDE, UNSUPPORTED, OPEN]
+      x-enum-varnames: [OWNFOLLOWS, OWNFOLLOWSWITHLIMITS, OWNDOUBTFUL, OWNSETASIDE, OWNUNSUPPORTED, OWNOPEN]
+      description: >-
+        What becomes of an answer. DOUBTFUL has a reason that they agree with and an objection still open;
+        UNSUPPORTED has only reasons that they refuse
+    OwnMove:
+      type: object
+      required: [id, claims, to, state]
+      properties:
+        id: {type: string, format: uuid, description: The argument or the objection}
+        claims: {type: array, items: {type: string, format: uuid}}
+        to: {type: string, format: uuid, description: The claim it bears on}
+        reasoning: {type: boolean, description: 'It objects to the reasoning that starts from `to`, not to the claim'}
+        state:
+          type: string
+          enum: [AGREED, REFUSED, OPEN]
+          x-enum-varnames: [OWNSTATEAGREED, OWNSTATEREFUSED, OWNSTATEOPEN]
+        effect: {$ref: '#/components/schemas/OwnEffect'}
+    OwnAnswer:
+      type: object
+      required: [statement_id, fate, reasons, objections]
+      properties:
+        statement_id: {type: string, format: uuid}
+        fate: {$ref: '#/components/schemas/OwnFate'}
+        reasons: {type: array, items: {$ref: '#/components/schemas/OwnMove'}}
+        objections: {type: array, items: {$ref: '#/components/schemas/OwnMove'}}
+    OwnClaim:
+      type: object
+      required: [id, text]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string}
+        plain: {type: string, description: 'The same in short and plain words, that an agent wrote to ask about it'}
+        author: {type: string, description: 'Who wrote it, once the caller answered about it'}
+        llm: {type: string, description: 'The model that wrote it, and for which side, once the caller answered about it'}
+    OwnView:
+      type: object
+      required: [choices, claims, answers, replies, hinges, exclusive, checks, asked_again]
+      properties:
+        choices: {$ref: '#/components/schemas/OwnChoices'}
+        claims: {type: array, description: Every claim named below, items: {$ref: '#/components/schemas/OwnClaim'}}
+        answers: {type: array, items: {$ref: '#/components/schemas/OwnAnswer'}}
+        replies: {type: array, description: The objections to the claims that the answers rest on, items: {$ref: '#/components/schemas/OwnMove'}}
+        weigh:
+          allOf: [{$ref: '#/components/schemas/OwnMove'}]
+          description: To ask first. An objection that they agree with, and whose effect they have not said
+        next:
+          allOf: [{$ref: '#/components/schemas/OwnQuestion'}]
+          description: The claim to ask about. None when nothing more would change the result
+        hinges:
+          type: array
+          description: The claims about which another answer, alone, would change what becomes of an answer
+          items: {$ref: '#/components/schemas/OwnHinge'}
+        exclusive: {type: array, description: The answers that a moderator said exclude each other, items: {$ref: '#/components/schemas/AnswerRelation'}}
+        checks: {type: array, description: What was found online about these claims, items: {$ref: '#/components/schemas/FactCheck'}}
+        asked_again: {type: array, description: Those that were worded again since the caller answered, items: {$ref: '#/components/schemas/ClaimRef'}}
     ClaimSet:
       type: object
       required: [id, debate_id, name, shown, claims]
@@ -6323,6 +8229,7 @@ components:
         target_statement_id: {type: string, format: uuid}
         target_inference_id: {type: string, format: uuid}
         rationale: {type: string, maxLength: 2000}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
         critical_question_id: {type: string, format: uuid}
 
     CriticalQuestion:
@@ -6461,7 +8368,7 @@ components:
       type: object
       required: [tone, segments]
       properties:
-        tone: {type: string, enum: [neutral, stands, fails, undecided, agreed, disputed, pending, missing]}
+        tone: {type: string, enum: [neutral, stands, fails, undecided, agreed, disputed, limit, pending, missing]}
         segments:
           type: array
           items: {$ref: '#/components/schemas/SummarySegment'}
@@ -6469,7 +8376,7 @@ components:
       type: object
       required: [key, title, items, more]
       properties:
-        key: {type: string, enum: [claims, agreed, disputed, missing]}
+        key: {type: string, enum: [claims, agreed, disputed, limits, missing]}
         title: {type: string}
         items:
           type: array
@@ -6590,6 +8497,7 @@ components:
           description: REPLY answers a question asked about the reasoning; CONCEDED grants its point
         id: {type: string, format: uuid, description: 'Of the argument, the objection or the question'}
         state: {$ref: '#/components/schemas/MoveState'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
         nature:
           type: string
           enum: [EMPIRICAL, INFERENTIAL, AXIOLOGICAL, DEFINITIONAL]
@@ -6650,6 +8558,8 @@ components:
         created_by: {type: string, format: uuid, description: 'Who made the objection (REBUT, UNDERCUT and UNDERMINE), or said that two claims are the same (DUPLICATE_OF)'}
         former: {type: string, description: 'What the target said when this was written, if it was reworded since (HAS_CONCLUSION and objections)'}
         rationale: {type: string, description: 'Why it is an objection, in the words of its author (objections only)'}
+        objection_type: {$ref: '#/components/schemas/ObjectionType'}
+        types: {type: array, description: 'What was said of its type, oldest first (objections only). TARGET disputes it until ARBITER decides', items: {$ref: '#/components/schemas/ObjectionTypeSaid'}}
         reviews:
           type: array
           description: 'The decisions on the objection, oldest first, or the last one on two claims being the same'
@@ -6891,7 +8801,7 @@ components:
       required: [id, type, subject_type, subject_id, created_at, read]
       properties:
         id: {type: string, format: uuid}
-        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, MODERATION]}
+        type: {type: string, enum: [OBJECTION, QUESTION_ANSWERED, ANSWER_ASSESSED, PROPOSAL_VALIDATED, PROPOSAL_REJECTED, BREAKDOWN_READY, REPLY, RESEARCH_ENDED, DEBATE_CONCLUDED, DEBATE_REOPENED, QUESTION_REWORDED, WORDING_PROPOSED, CLAIM_REPEATS, YOUR_TURN, FACT_CHANGED, FACT_DUE, PREDICTION_DUE, MODERATION]}
         debate_id: {type: string, format: uuid}
         subject_type: {type: string}
         subject_id: {type: string, format: uuid}
@@ -7080,12 +8990,28 @@ components:
         admin: {type: boolean}
     UserExport:
       type: object
-      required: [user, contributions, texts, accepted, claim_sets, events, exported_at]
+      required: [user, contributions, texts, accepted, claim_sets, own_views, point_choices, visits, events, exported_at, shown_sides]
       properties:
         claim_sets:
           type: array
           description: The groups of claims they named
           items: {$ref: '#/components/schemas/ClaimSet'}
+        shown_sides:
+          type: array
+          description: The sides that they show in debates, and those they showed before
+          items: {$ref: '#/components/schemas/ShownSideExport'}
+        own_views:
+          type: array
+          description: What they answered to find where they stand in debates, which nobody else can read
+          items: {$ref: '#/components/schemas/OwnViewExport'}
+        point_choices:
+          type: array
+          description: The views they take on the points of debates, which nobody else can read
+          items: {$ref: '#/components/schemas/PointChoiceExport'}
+        visits:
+          type: array
+          description: When they last came to debates, which nobody else can read
+          items: {$ref: '#/components/schemas/VisitExport'}
         accepted:
           type: array
           description: The claims and the arguments they accept, which nobody else can read
@@ -7236,7 +9162,7 @@ components:
       type: object
       required: [kind, about, text, written_at]
       properties:
-        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition)'}
+        kind: {type: string, description: 'CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition), CALCULATION (that a debate shares, a version of it, a critique or a reply to one), PREDICTION (what is measured, a forecast, an objection, a reply or a result)'}
         about: {type: string, format: uuid, description: 'The claim, the post, the objection, the argument or objection reviewed, the research, the debate, or the idea'}
         text: {type: string}
         written_at: {type: string, format: date-time, description: 'For a reply, when what it answers was'}

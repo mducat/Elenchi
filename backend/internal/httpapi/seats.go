@@ -30,10 +30,7 @@ func errHeld() error {
 }
 
 func aPerson(ctx context.Context) string {
-	if i18n.FromContext(ctx) == i18n.FR {
-		return "une personne"
-	}
-	return "a person"
+	return i18n.Words{i18n.EN: "a person", i18n.FR: "une personne", i18n.ES: "una persona", i18n.DE: "ein Mensch", i18n.IT: "una persona", i18n.PT: "uma pessoa"}.For(ctx)
 }
 
 func seatsOf(ctx context.Context, q *db.Queries, x db.LlmExchange) ([]db.ListDebateSeatsRow, error) {
@@ -406,7 +403,7 @@ func (s *Server) GetPersonTurn(ctx context.Context, req api.GetPersonTurnRequest
 			out.Mine = append(out.Mine, ref)
 			for _, o := range x.Objections {
 				if who := by(o.Claim.Id); who != me {
-					out.Objections = append(out.Objections, api.PersonObjection{Id: o.Id, Claim: o.Claim, By: who, Thesis: ref})
+					out.Objections = append(out.Objections, api.PersonObjection{Id: o.Id, Claim: o.Claim, By: who, Thesis: ref, ObjectionType: o.ObjectionType})
 				}
 			}
 		}
@@ -461,7 +458,7 @@ func againstWords(snap *snapshot.Snapshot, concepts []debateConcept, me string, 
 				}) {
 					continue
 				}
-				out = append(out, api.PersonObjection{Id: uuid.MustParse(k.ID), Claim: *claimRef(statements, from), By: by(uuid.MustParse(from)), Thesis: *claimRef(statements, m.claim), Concept: &c.Name})
+				out = append(out, api.PersonObjection{Id: uuid.MustParse(k.ID), Claim: *claimRef(statements, from), By: by(uuid.MustParse(from)), Thesis: *claimRef(statements, m.claim), Concept: &c.Name, ObjectionType: typeOrNil(k.Type)})
 			}
 		}
 	}

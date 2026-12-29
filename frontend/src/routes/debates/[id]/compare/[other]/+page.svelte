@@ -2,9 +2,10 @@
 	// Two debates between agents side by side: what comes back in both, what is only close, and what one of them has
 	// alone. An agent of who asks matches their points; the texts shown are always those of the debates.
 	import { page } from '$app/state';
-	import { commands, launchComparison, linked, MODELS, openConnector, watchConnectors } from '$lib/agents.svelte';
+	import { commands, launchComparison, linked, modelNote, openConnector, watchConnectors } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
 	import { costOf, sortOut, type Alone, type Listed, type Met } from '$lib/comparison';
+	import ModelPicker from '$lib/components/ModelPicker.svelte';
 	import AgentCommand from '$lib/components/AgentCommand.svelte';
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import { day, i18n, t } from '$lib/i18n.svelte';
@@ -17,7 +18,7 @@
 	let view = $state<ComparisonView | null>(null);
 	let error = $state('');
 	let busy = $state(false);
-	let model = $state('sonnet');
+	let model = $state('Claude Sonnet');
 
 	let reads = 0;
 	async function load() {
@@ -61,9 +62,8 @@
 	const NAMES = ['beside.first', 'beside.second'] as const;
 
 	const start = () => act(async () => {
-		const name = MODELS.find(([, x]) => x === model)![0];
-		const made = await api.startComparison([id, other], name);
-		await launchComparison(made.id, name, made.secret);
+		const made = await api.startComparison([id, other], model);
+		await launchComparison(made.id, model, made.secret);
 	});
 	const run = (x: string) => act(async () => {
 		await api.runComparison(x);
@@ -135,11 +135,9 @@
 
 {#snippet form()}
 	<form onsubmit={(e) => { e.preventDefault(); start(); }}>
-		<label>{t('agents.model')}
-			<select bind:value={model}>{#each MODELS as [name, x] (x)}<option value={x}>{name}</option>{/each}</select>
-		</label>
-		<button class="primary" disabled={busy}>{t(connector ? 'beside.launch' : 'beside.prepare')}</button>
-		<p class="muted">{t('beside.cost', { x: costOf(view!.debates).toLocaleString(i18n.locale) })}
+		<ModelPicker bind:value={model} />
+		<button class="primary" disabled={busy || !model}>{t(connector ? 'beside.launch' : 'beside.prepare')}</button>
+		<p class="muted">{t('beside.cost', { x: costOf(view!.debates).toLocaleString(i18n.locale) })} {modelNote(model)}
 			{#if connector}{t('beside.on', { x: connector.name })}{:else if linked.list}{t('agents.noConnector')} <a href="/llm">{t('agents.openIt')}</a>{/if}</p>
 	</form>
 {/snippet}
@@ -251,9 +249,7 @@
 	.notice { margin: 0 0 8px; }
 	form { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; }
 	form p { flex: 1 0 100%; }
-	label { display: grid; gap: 4px; }
-	select, button { min-height: 44px; }
-	button { padding: 0 18px; font-size: 1rem; font-weight: 600; }
+	button { min-height: 44px; padding: 0 18px; font-size: 1rem; font-weight: 600; }
 	.quiet { justify-self: start; margin: -8px 0 -12px; padding: 0; border: none; background: none; color: var(--ink-3); font-size: .9rem; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
 	summary { cursor: pointer; font-weight: 600; }
 	details > ul, details > form { margin-top: 14px; }

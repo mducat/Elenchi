@@ -30,7 +30,7 @@ func (s *Server) ListDebates(ctx context.Context, req api.ListDebatesRequestObje
 		return nil, err
 	}
 	limit := limitOr(req.Params.Limit, 50)
-	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx), Theme: pg.TextPtr((*string)(req.Params.Theme))})
+	rows, err := s.Store.Q.ListVisibleDebates(ctx, db.ListVisibleDebatesParams{Limit: limit, Before: before, Viewer: viewerID(ctx), Theme: pg.TextPtr((*string)(req.Params.Theme)), Language: pg.TextPtr(req.Params.Language)})
 	if err != nil {
 		return nil, err
 	}
@@ -48,8 +48,8 @@ func (s *Server) CreateDebate(ctx context.Context, req api.CreateDebateRequestOb
 		return nil, err
 	}
 	lang := "en"
-	if req.Body.Language != nil && *req.Body.Language != "" {
-		lang = *req.Body.Language
+	if req.Body.Language != nil {
+		lang = string(*req.Body.Language)
 	}
 	visibility := "PUBLIC"
 	if req.Body.Visibility != nil {
@@ -159,16 +159,7 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 			}
 		}
 		var err error
-		if c, err = q.CreateContribution(ctx, p); err != nil {
-			return err
-		}
-		if err := notify.Send(ctx, q, notify.Notification{To: to, Type: notify.Reply, DebateID: c.DebateID,
-			SubjectType: "contribution", SubjectID: c.ID, Actor: pg.UUID(u.ID)}); err != nil {
-			return err
-		}
-		if err := events.Append(ctx, q, service, events.Event{Type: events.ContributionCreated, AggregateType: "contribution",
-			AggregateID: c.ID, Actor: pg.UUID(u.ID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": consent,
-				"reply_to": pg.UUIDOrNil(c.ReplyToID), "reply_to_statement": pg.UUIDOrNil(c.ReplyToStatementID)}}); err != nil {
+		if c, err = publishPost(ctx, q, p, to); err != nil {
 			return err
 		}
 		jobID, err = s.readPost(ctx, q, c, consent)
@@ -178,6 +169,21 @@ func (s *Server) CreateContribution(ctx context.Context, req api.CreateContribut
 		return nil, err
 	}
 	return api.CreateContribution202JSONResponse(accepted(c, jobID)), nil
+}
+
+// publishPost adds a post to its debate, and tells whom it answers. Must run in a tx.
+func publishPost(ctx context.Context, q *db.Queries, p db.CreateContributionParams, to uuid.NullUUID) (db.Contribution, error) {
+	c, err := q.CreateContribution(ctx, p)
+	if err != nil {
+		return c, err
+	}
+	if err := notify.Send(ctx, q, notify.Notification{To: to, Type: notify.Reply, DebateID: c.DebateID,
+		SubjectType: "contribution", SubjectID: c.ID, Actor: pg.UUID(c.AuthorID)}); err != nil {
+		return c, err
+	}
+	return c, events.Append(ctx, q, service, events.Event{Type: events.ContributionCreated, AggregateType: "contribution",
+		AggregateID: c.ID, Actor: pg.UUID(c.AuthorID), Payload: map[string]any{"debate_id": c.DebateID, "extraction_consent": c.ExtractionConsent,
+			"reply_to": pg.UUIDOrNil(c.ReplyToID), "reply_to_statement": pg.UUIDOrNil(c.ReplyToStatementID)}})
 }
 
 // replyTarget checks what a post answers and gives the post, the claim and whom to tell. A
@@ -278,9 +284,14 @@ func (s *Server) GetContribution(ctx context.Context, req api.GetContributionReq
 	if err != nil {
 		return nil, err
 	}
+	sides, err := s.shownSides(ctx, c.DebateID, []uuid.UUID{c.AuthorID})
+	if err != nil {
+		return nil, err
+	}
 	c.Text = s.maskContribution(ctx, c)
 	out := toContribution(c, author.Handle)
 	out.ReplyTo = replies[c.ID]
+	sides.on(&out, c.CreatedAt)
 	return api.GetContribution200JSONResponse(out), nil
 }
 
@@ -371,9 +382,13 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 		mode = *req.Params.Mode
 	}
 	feed := api.Feed{Mode: string(mode), Items: make([]api.FeedItem, 0, len(rows))}
-	cids := make([]uuid.UUID, len(rows))
+	cids, authors := make([]uuid.UUID, len(rows)), make([]uuid.UUID, len(rows))
 	for i, r := range rows {
-		cids[i] = r.ID
+		cids[i], authors[i] = r.ID, r.AuthorID
+	}
+	sides, err := s.shownSides(ctx, req.DebateId, authors)
+	if err != nil {
+		return nil, err
 	}
 	hiddenPosts := s.hiddenSet(ctx, s.Store.Q, "contribution", cids)
 	for _, r := range rows {
@@ -383,6 +398,7 @@ func (s *Server) GetDebateFeed(ctx context.Context, req api.GetDebateFeedRequest
 			CreatedAt: r.CreatedAt, EditedAt: r.EditedAt, WithdrawnAt: r.WithdrawnAt, RedactedAt: r.RedactedAt}
 		item := api.FeedItem{Contribution: toContribution(c, r.AuthorHandle), Signals: []string{}}
 		item.Contribution.ReplyTo = replies[r.ID]
+		sides.on(&item.Contribution, r.CreatedAt)
 		if r.WithdrawnAt.Valid { // with what it brought
 			feed.Items = append(feed.Items, item)
 			continue
@@ -484,6 +500,10 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		return nil, err
 	}
 	srcs, err := q.ListDebateSources(ctx, req.DebateId)
+	if err != nil {
+		return nil, err
+	}
+	types, err := s.typesOf(ctx, s.Store.Q, req.DebateId)
 	if err != nil {
 		return nil, err
 	}
@@ -688,6 +708,9 @@ func (s *Server) GetDebateGraph(ctx context.Context, req api.GetDebateGraphReque
 		}
 		if c.ReviewStatus != db.ReviewStatusRETRACTED { // by moderation, maybe for these words
 			e.Rationale = pg.StrPtr(c.Rationale)
+			if said := types[c.ID.String()]; len(said) > 0 {
+				e.Types, e.ObjectionType = (*[]api.ObjectionTypeSaid)(&said), said.now()
+			}
 		}
 		addEdge(e)
 	}

@@ -31,42 +31,53 @@ func (s *Server) canReview(ctx context.Context, q *db.Queries, u db.AppUser) (bo
 	if isReviewer(u) {
 		return true, "", nil
 	}
-	fr := i18n.FromContext(ctx) == i18n.FR
 	switch s.Cfg.ReviewPolicy {
 	case "reviewers":
-		if fr {
-			return false, "la relecture est réservée aux personnes ayant le rôle de relecteur", nil
-		}
-		return false, "reviewing is limited to people with the reviewer role", nil
+		return false, reviewersOnly.For(ctx), nil
 	case "trusted":
 		if age := time.Since(u.CreatedAt.Time); age < s.Cfg.ReviewMinAccountAge {
 			days := int((s.Cfg.ReviewMinAccountAge-age).Hours()/24) + 1
-			if fr {
-				return false, fmt.Sprintf("les comptes peuvent relire après %s d’ancienneté (encore %d j)", humanDays(s.Cfg.ReviewMinAccountAge, fr), days), nil
-			}
-			return false, fmt.Sprintf("accounts can review once they are %s old (%d more day(s))", humanDays(s.Cfg.ReviewMinAccountAge, fr), days), nil
+			return false, fmt.Sprintf(accountTooNew.For(ctx), int(s.Cfg.ReviewMinAccountAge.Hours()/24), days), nil
 		}
 		n, err := q.CountUserStatements(ctx, pg.UUID(u.ID))
 		if err != nil {
 			return false, "", err
 		}
 		if int(n) < s.Cfg.ReviewMinStatements {
-			if fr {
-				return false, fmt.Sprintf("rédigez au moins %d énoncés avant de relire (%d pour l’instant)", s.Cfg.ReviewMinStatements, n), nil
-			}
-			return false, fmt.Sprintf("write at least %d statements before reviewing (%d so far)", s.Cfg.ReviewMinStatements, n), nil
+			return false, fmt.Sprintf(tooFewStatements.For(ctx), s.Cfg.ReviewMinStatements, n), nil
 		}
 	}
 	return true, "", nil
 }
 
-func humanDays(d time.Duration, fr bool) string {
-	n := int(d.Hours() / 24)
-	if fr {
-		return fmt.Sprintf("%d jour(s)", n)
+var (
+	reviewersOnly = i18n.Words{
+		i18n.EN: "reviewing is limited to people with the reviewer role",
+		i18n.FR: "la relecture est réservée aux personnes ayant le rôle de relecteur",
+		i18n.ES: "la revisión está reservada a quienes tienen la función de revisor",
+		i18n.DE: "Prüfen dürfen nur Personen mit der Prüferrolle",
+		i18n.IT: "la revisione è riservata a chi ha il ruolo di revisore",
+		i18n.PT: "a revisão é reservada a quem tem a função de revisor",
 	}
-	return fmt.Sprintf("%d day(s)", n)
-}
+	// The age that an account needs, then what is left, in days.
+	accountTooNew = i18n.Words{
+		i18n.EN: "accounts can review once they are %d day(s) old (%d more day(s))",
+		i18n.FR: "les comptes peuvent relire après %d jour(s) d’ancienneté (encore %d j)",
+		i18n.ES: "las cuentas pueden revisar cuando tienen %d día(s) de antigüedad (faltan %d)",
+		i18n.DE: "Konten können prüfen, sobald sie %d Tag(e) alt sind (noch %d)",
+		i18n.IT: "gli account possono rivedere dopo %d giorno/i di anzianità (ne mancano %d)",
+		i18n.PT: "as contas podem revisar depois de %d dia(s) de existência (faltam %d)",
+	}
+	// How many statements it takes, then how many there are.
+	tooFewStatements = i18n.Words{
+		i18n.EN: "write at least %d statements before reviewing (%d so far)",
+		i18n.FR: "rédigez au moins %d énoncés avant de relire (%d pour l’instant)",
+		i18n.ES: "escribe al menos %d enunciados antes de revisar (%d por ahora)",
+		i18n.DE: "Schreiben Sie mindestens %d Aussagen, bevor Sie prüfen (bisher %d)",
+		i18n.IT: "scrivi almeno %d enunciati prima di rivedere (%d finora)",
+		i18n.PT: "escreva pelo menos %d enunciados antes de revisar (%d até agora)",
+	}
+)
 
 // checkReview refuses self-review and reviews the policy does not allow.
 func (s *Server) checkReview(ctx context.Context, q *db.Queries, u db.AppUser, createdBy uuid.NullUUID) error {

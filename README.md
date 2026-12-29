@@ -44,7 +44,11 @@ elenchi/
 ├── scripts/pdf_text.py        the text of a PDF, for the agent that checks facts online (standard library only)
 ├── scripts/compare.py         what comes back in two debates between agents (run by agents.py when its key was made for that)
 ├── scripts/resolve.py         looks for a way out of a debate that agents had, once it is over (run by agents.py in the same way)
-├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher)
+├── scripts/plain.py           the points of a debate said in plain words, for readers who look for where they stand (run by agents.py before the summary)
+├── scripts/calculate.py       the calculation of a debate between camps, written by its agents (run by agents.py before a turn)
+├── scripts/dig.py             what a debate between camps goes into: the few points that can move one of them (used by agents.py)
+├── scripts/connector.py       stays open so that the site can start these agents with a button (also in the launcher, or downloaded from the site)
+├── scripts/models.py          the models other than Claude Code that agents can speak with, and where their keys stay (used by agents.py)
 ├── .run/                       shared GoLand/WebStorm run configurations · go.work at the root
 ├── api/requests.http           JetBrains HTTP Client walkthrough of the API
 ├── docker-compose.yml · Makefile · .github/workflows/ci.yml
@@ -327,7 +331,7 @@ the screen, still loading, or in error. A new page is one line to add in `fronte
 | Variable | Effect |
 |---|---|
 | `SHOTS_ONLY=home,graph` | Only these pages |
-| `SHOTS_LANG=en` | The interface in English |
+| `SHOTS_LANG=en` | The interface in English (or `es`, `de`, `it`, `pt`); the debates stay in French |
 | `SHOTS_DARK=1` | Dark colours |
 | `SHOTS_DIR` | Another folder; it also remembers the debates, so keep one per database |
 | `SHOTS_CHROMIUM` | The browser to use, when Playwright's own is not installed |

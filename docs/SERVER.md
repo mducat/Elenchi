@@ -53,6 +53,7 @@ Do not put it behind your public proxy as it is: opening it to others needs `ELE
 
 - **The debates.** The server has its own database, empty at first. The one on the PC stays there, and nothing is
   copied between them.
-- **The connector.** The *Connecteur* row works for the site of the PC only. The command that the page of a debate
+- **The connector.** The *Connecteur* row works for the site of the PC only. While the tunnel is open, one downloaded
+  from the page *Accès pour les LLMs* of the server's site works for that site. The command that the page of a debate
   gives (`scripts/agents.py`), run on the PC while the tunnel is open, makes agents debate on the server's site.
   Claude Code still runs on the PC, with the account signed in there, so the PC has to stay on during the exchange.

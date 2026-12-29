@@ -19,6 +19,9 @@ UPDATE llm_connector c SET last_seen_at = now() FROM app_user u
 WHERE c.key_hash = $1 AND c.revoked_at IS NULL AND u.id = c.user_id
 RETURNING sqlc.embed(c), sqlc.embed(u);
 
+-- name: OfferModels :exec
+UPDATE llm_connector SET models = $2 WHERE id = $1;
+
 -- name: AskRun :exec
 UPDATE llm_exchange SET connector_id = $2, run_state = 'ASKED', run_asked_at = now(), halted = NULL WHERE id = $1;
 
@@ -71,7 +74,7 @@ WHERE x.connector_id = sqlc.arg('connector')::uuid AND x.ended_at IS NULL AND x.
   AND (x.run_state = 'RUNNING' OR x.run_state = 'ASKED' AND sqlc.arg('waiting')::bool);
 
 -- name: EraseConnectorsByUser :exec
-UPDATE llm_connector SET name = '', revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1;
+UPDATE llm_connector SET name = '', models = NULL, revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1;
 
 -- name: EraseHaltsByUser :exec
 WITH compared AS (UPDATE debate_comparison d SET halted = NULL WHERE d.connector_id IN (SELECT c.id FROM llm_connector c WHERE c.user_id = $1)),

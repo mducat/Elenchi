@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { session, setHandle, loadSession, loginHref, logout } from '$lib/session.svelte';
-	import { i18n, t, setLocale, LOCALES } from '$lib/i18n.svelte';
+	import { i18n, t, setLocale, LOCALES, type Locale } from '$lib/i18n.svelte';
 	import NotificationBell from '$lib/components/NotificationBell.svelte';
 	import { theme, toggleTheme } from '$lib/theme.svelte';
 	import { installPendingFeedback } from '$lib/pending';
@@ -55,6 +55,11 @@
 		};
 	});
 
+	async function changeLocale(select: HTMLSelectElement) {
+		await setLocale(select.value as Locale).catch(() => {});
+		select.value = i18n.locale; // its texts could not be fetched
+	}
+
 	// Pressed buttons show a spinner until the request they started is answered.
 	$effect(() => installPendingFeedback());
 	$effect(() => {
@@ -92,11 +97,12 @@
 			<a class="search-icon" href="/search" aria-label={t('search.title')}>
 				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
 			</a>
-			<div class="lang" role="group" aria-label={t('layout.languageSwitch')}>
-				{#each LOCALES as l (l.code)}
-					<button class:on={i18n.locale === l.code} aria-pressed={i18n.locale === l.code} lang={l.code} title={l.name}
-						onclick={() => setLocale(l.code)}>{l.label}</button>
-				{/each}
+			<div class="lang">
+				<!-- The list has the whole names; the bar only has room for the code. -->
+				<select aria-label={t('layout.languageSwitch')} value={i18n.locale} onchange={(e) => changeLocale(e.currentTarget)}>
+					{#each LOCALES as l (l.code)}<option value={l.code} lang={l.code}>{l.name}</option>{/each}
+				</select>
+				<span aria-hidden="true">{i18n.locale.toUpperCase()}<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg></span>
 			</div>
 			<button class="theme" title={t(theme.dark ? 'layout.light' : 'layout.dark')} onclick={toggleTheme}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">{#if theme.dark}<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />{:else}<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />{/if}</svg>
@@ -196,8 +202,9 @@
 	.links { display: flex; align-items: center; gap: .25rem; list-style: none; margin: 0; padding: 0; }
 	.search {
 		flex: 1; max-width: 22rem; margin-left: auto; display: flex; align-items: center; gap: .45rem; height: 36px; padding: 0 .6rem;
-		border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid transparent;
+		border-radius: 10px; background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid transparent; container-type: inline-size;
 	}
+	@container (max-width: 9rem) { .search kbd { display: none; } } /* where the names of the pages are long */
 	.search:focus-within { background: var(--surface); border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
 	.search svg, .search-icon svg { width: 17px; height: 17px; flex: none; fill: none; stroke: var(--ink-3); stroke-width: 2; stroke-linecap: round; }
 	.search input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; padding: 0; font-size: .9rem; box-shadow: none; }
@@ -212,9 +219,12 @@
 	.links a.active { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
 
 	.tools { display: flex; align-items: center; gap: .5rem; }
-	.lang { display: inline-flex; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
-	.lang button { border: none; border-radius: 999px; background: transparent; padding: .18rem .55rem; font-size: .72rem; font-weight: 700; letter-spacing: .03em; color: var(--ink-3); }
-	.lang button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+	.lang { position: relative; display: inline-flex; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+	.lang:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+	.lang:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+	.lang select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+	.lang span { display: inline-flex; align-items: center; gap: .15rem; height: 38px; padding: 0 .4rem 0 .6rem; font-size: .8rem; font-weight: 700; letter-spacing: .03em; color: var(--ink); pointer-events: none; }
+	.lang .chev { display: block; }
 
 	.theme { display: inline-flex; align-items: center; gap: .45rem; height: 38px; padding: 0 .8rem; border-color: var(--field); background: transparent; font-weight: 600; white-space: nowrap; }
 	.theme svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

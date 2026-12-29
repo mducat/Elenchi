@@ -6,17 +6,21 @@
 	import { ago, t, tOr } from '$lib/i18n.svelte';
 	import { hue } from '$lib/avatar';
 	import { session } from '$lib/session.svelte';
+	import { sideText } from '$lib/sides';
 	import { onScreen, writer } from '$lib/writing.svelte';
 	import type { ClaimRef, ContributionVersion, Feed, FeedItem } from '$lib/types';
 	import BreakdownReview from './BreakdownReview.svelte';
 	import ContributionEditor from './ContributionEditor.svelte';
+	import MySide from './MySide.svelte';
 	import ReportButton from './ReportButton.svelte';
 	import WithdrawPanel from './WithdrawPanel.svelte';
 
-	let { debateId, feed, answers, writing = $bindable(false), onchange, onolder }: {
+	let { debateId, feed, answers, group, writing = $bindable(false), onchange, onolder }: {
 		debateId: string; feed: Feed;
 		/** The answers to the question of the debate: a post may be about one of them. */
 		answers: ClaimRef[];
+		/** The group that a private debate belongs to. */
+		group?: string;
 		/** Writing a post that answers nobody. */
 		writing?: boolean;
 		/** Reloads the debate. */
@@ -139,6 +143,15 @@
 					<button class="when" aria-expanded={past?.post === c.id} title={t('post.history')} onclick={() => readPast(item)}>{t(c.withdrawn_at ? 'post.withdrawn' : 'post.edited', { when: ago(c.withdrawn_at ?? c.edited_at!) })}</button>
 				{/if}
 			</p>
+			{#if c.author_side || c.author_side_then}
+				<p class="camp">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h13l-3 4 3 4H5" /></svg>
+					<span>
+						{#if c.author_side}<span class="visually-hidden">{t('side.shown')}</span> {sideText(c.author_side)}{/if}
+						{#if c.author_side_then}<span class="then">{t('side.then', { x: sideText(c.author_side_then) })}</span>{/if}
+					</span>
+				</p>
+			{/if}
 			{#if to?.claim}
 				<a class="to" href={`/debates/${debateId}?tab=arguments&point=${to.claim.id}`}>{@render replyIcon()}<span>{t('reply.toClaim')} <q>{short(to.claim.text)}</q></span></a>
 			{:else if to?.contribution_id && to.contribution_id !== root.contribution.id}
@@ -205,6 +218,7 @@
 {/snippet}
 
 <div class="discussion">
+	{#if session.handle}<MySide {debateId} {answers} {feed} {group} {onchange} />{/if}
 	{#if writing}
 		<ContributionEditor {debateId} onposted={posted} onclose={() => (writing = false)} />
 	{:else if writer.handle}
@@ -251,6 +265,9 @@
 	.post.flash { animation: flash 2.4s ease; }
 	@keyframes flash { 0%, 40% { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); } }
 	.meta { margin: 0; font-size: .92rem; display: flex; gap: .2rem .9rem; flex-wrap: wrap; align-items: center; }
+	.camp { display: flex; gap: .4rem; margin: .15rem 0 0; font-size: .95rem; font-weight: 600; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+	.camp svg { margin-top: .15rem; }
+	.then { display: block; font-weight: 400; color: var(--ink-3); }
 	.author { color: inherit; text-decoration: none; }
 	.author:hover { text-decoration: underline; }
 	.text { font-size: 1.12rem; line-height: 1.55; white-space: pre-wrap; margin: .35rem 0 .5rem; overflow-wrap: anywhere; }

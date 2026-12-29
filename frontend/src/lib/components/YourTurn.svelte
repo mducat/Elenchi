@@ -4,8 +4,10 @@
 	import { api, errorMessage, HttpError } from '$lib/api';
 	import { t } from '$lib/i18n.svelte';
 	import { spaced } from '$lib/prose';
-	import type { ClaimRef, Exchange, PersonTurn, TurnMessage } from '$lib/types';
+	import type { ClaimRef, Exchange, ObjectionType, PersonTurn, TurnMessage } from '$lib/types';
+	import { OBJECTION_TYPES } from '$lib/reviews';
 	import { onMount } from 'svelte';
+	import ObjectionTag from './ObjectionTag.svelte';
 
 	/** `side`: the one that the reader holds; none while they have yet to choose a camp. */
 	let { exchange: x, side, onchange }: { exchange: Exchange; side?: string; onchange: () => Promise<void> } = $props();
@@ -27,11 +29,12 @@
 		theses: { text: string; about: string }[];
 		meanings: { concept: string; text: string }[];
 		stances: Record<string, { holds: '' | 'yes' | 'no'; reason: string }>; // by point at stake
+		types: Record<string, ObjectionType | ''>; // what an objection or a reply does, by the key of its message
 		points: Record<string, string>; // the point at stake that a text bears on, by the key of its message
 		facts: Record<string, { accepts: '' | 'yes' | 'no'; text: string }>; // by check
 		note: string;
 	}
-	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, points: {}, facts: {}, note: '' });
+	const empty = (): Draft => ({ replies: {}, wordings: {}, objections: {}, admitted: {}, theses: [], meanings: [], stances: {}, types: {}, points: {}, facts: {}, note: '' });
 	let draft = $state<Draft>(empty());
 	const kept = $derived(`elenchi.turn.${x.id}.${next.number}`);
 
@@ -80,7 +83,7 @@
 	const said = $derived.by(() => {
 		if (!turn || updating) return [];
 		const out: { key: string; m: TurnMessage }[] = [];
-		const say = (key: string, text: string, m: Omit<TurnMessage, 'text'>) => text.trim() && out.push({ key, m: { ...m, text: text.trim(), issues: x.issues.some((i) => i.id === draft.points[key]) ? [draft.points[key]] : undefined } });
+		const say = (key: string, text: string, m: Omit<TurnMessage, 'text'>) => text.trim() && out.push({ key, m: { ...m, text: text.trim(), issues: x.issues.some((i) => i.id === draft.points[key]) ? [draft.points[key]] : undefined, objection_type: m.kind === 'OBJECTION' || m.kind === 'REPLY' ? draft.types[key] || undefined : undefined } });
 		for (const o of turn.objections) {
 			const r = draft.replies[o.id];
 			const thesis = draft.wordings[o.thesis.id].trim();
@@ -140,6 +143,11 @@
 		</label>
 	{/if}
 {/snippet}
+{#snippet does(key: string)}
+	<label>{t('otype.ask')}
+		<select bind:value={() => draft.types[key] ?? '', (v) => (draft.types[key] = v)}><option value="">{t('otype.unsaid')}</option>{#each OBJECTION_TYPES as x}<option value={x}>{t(`otype.${x}`)} : {t(`otype.means.${x}`)}</option>{/each}</select>
+	</label>
+{/snippet}
 {#snippet no(key: string)}{#if refused === key}<p class="error" role="alert">{t('turn.refused', { x: error })}</p>{/if}{/snippet}
 
 <section class="card" aria-labelledby="turn-h">
@@ -179,8 +187,9 @@
 							{@const r = draft.replies[o.id]}
 							<li>
 								<p class="muted">{o.concept ? t('turn.toYourWord', { x: o.concept }) : t('turn.toYour')} {@render claim(o.thesis)}</p>
-								<p id="objection-{o.id}" class="claim"><strong>{by(o.by)}</strong>{' : '}{@render claim(o.claim)}</p>
+								<p id="objection-{o.id}" class="claim"><strong>{by(o.by)}</strong>{#if o.objection_type}{' '}<ObjectionTag type={o.objection_type} />{/if}{' : '}{@render claim(o.claim)}</p>
 								<label>{t('turn.reply')}<textarea rows="2" minlength="3" maxlength="500" aria-describedby="objection-{o.id}" required={r.partly} bind:value={r.text}></textarea></label>
+								{#if r.text.trim()}{@render does(o.id)}{/if}
 								{#if !o.concept}<label class="check"><input type="checkbox" bind:checked={r.partly} /> {t('turn.partly')}</label>{/if}
 								{#if r.partly}
 									<label>{t('turn.granted')}<textarea rows="2" minlength="3" maxlength="500" bind:value={r.granted}></textarea></label>
@@ -227,7 +236,7 @@
 									{#if !o.worn && !lastWord && !updating}<button type="button" aria-describedby="other-{id}" aria-expanded={id in draft.objections} onclick={() => { if (id in draft.objections) delete draft.objections[id]; else { draft.objections[id] = ''; delete draft.admitted[id]; } }}>{t('turn.object')}</button>{/if}
 									<button type="button" aria-describedby="other-{id}" aria-pressed={!!draft.admitted[id]} disabled={!draft.admitted[id] && granted.length >= GRANTS} onclick={() => { if (draft.admitted[id]) delete draft.admitted[id]; else { draft.admitted[id] = true; delete draft.objections[id]; } }}>{t('turn.admit')}</button>
 								</div>
-								{#if id in draft.objections}<label>{t('turn.objection')}<textarea rows="2" minlength="3" maxlength="500" required bind:value={draft.objections[id]}></textarea></label>{@render bears(id)}{/if}
+								{#if id in draft.objections}<label>{t('turn.objection')}<textarea rows="2" minlength="3" maxlength="500" required bind:value={draft.objections[id]}></textarea></label>{@render does(id)}{@render bears(id)}{/if}
 								{@render no(id)}
 							</li>
 						{/each}

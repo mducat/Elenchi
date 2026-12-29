@@ -36,7 +36,10 @@ type SupportLink struct {
 	ID       string // the argument or the objection; the premises of one argument share it
 	Kind     SupportKind
 	From, To string
-	Assumed  bool // the argument takes it for granted
+	Assumed  bool   // the argument takes it for granted
+	Limits   bool   // the objection leaves its target standing, with a limit
+	Type     string // of the objection, once somebody said what it does
+	Admitted bool   // by the side whose answer it contradicts
 }
 
 const (
@@ -165,7 +168,9 @@ func (r *reading) supportLinks() map[string][]SupportLink {
 		if cf.Kind == "UNDERCUT" {
 			l.Kind, l.To = LinkUndercut, first[cf.TargetInferenceID]
 		}
-		for _, from := range r.objection(cf).Claims {
+		mv := r.objection(cf)
+		l.Limits, l.Type, l.Admitted = mv.State == Limits, mv.Type, mv.Admitted
+		for _, from := range mv.Claims {
 			l.From = from
 			add(l)
 		}

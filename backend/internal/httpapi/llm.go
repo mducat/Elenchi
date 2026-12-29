@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -454,11 +455,22 @@ func (s *Server) GetLLMDebate(ctx context.Context, req api.GetLLMDebateRequestOb
 			out.Arguments = append(out.Arguments, a)
 		}
 	}
+	types, err := s.typesOf(ctx, s.Store.Q, d.ID)
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range snap.Conflicts {
 		if kept(c.Status) {
 			out.Objections = append(out.Objections, api.LLMObjection{Id: uuid.MustParse(c.ID), Reviewed: c.Status == "VALIDATED",
 				FromClaim: idOrNil(c.SourceStatementID), FromArgument: idOrNil(c.SourceInferenceID),
-				AgainstClaim: idOrNil(c.TargetStatementID), AgainstArgument: idOrNil(c.TargetInferenceID)})
+				AgainstClaim: idOrNil(c.TargetStatementID), AgainstArgument: idOrNil(c.TargetInferenceID),
+				ObjectionType: typeOrNil(c.Type), Limit: types[c.ID].disputed(), TypeDecided: onlyTrue(types[c.ID].decided())})
+		}
+	}
+	if falls := argumentation.Falls(snap); len(falls) > 0 {
+		out.Falls = &[]api.LLMFall{}
+		for _, f := range falls {
+			*out.Falls = append(*out.Falls, api.LLMFall{Answer: uuid.MustParse(f.Answer), By: parseIDs(f.By)})
 		}
 	}
 	out.Replies = append(out.Replies, o.replies...)
@@ -549,6 +561,18 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		if assumes = strings.TrimSpace(*b.Assumes); len([]rune(assumes)) < minProposal || b.Kind != api.LLMGapKindREASON || !among {
 			return p, errBadRequest("reason_assumes", "only a REASON, in a debate of models, tells what it takes for granted")
 		}
+	}
+	if b.ObjectionType != nil {
+		if !among || b.Kind != api.LLMGapKindOBJECTION && b.Kind != api.LLMGapKindREPLY {
+			return p, errBadRequest("objection_has_type", "only an OBJECTION or a REPLY, in a debate of models, has a type")
+		}
+		if err := knownType(*b.ObjectionType); err != nil {
+			return p, err
+		}
+	}
+	facts, err := startingFacts(ctx, q, d, b.Facts)
+	if err != nil {
+		return p, err
 	}
 	turn, err := turnOf(ctx, q, key, d)
 	if err != nil {
@@ -683,6 +707,12 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 			return p, err
 		}
 	}
+	if b.ObjectionType != nil && link.ConflictId != nil {
+		if err := q.SayObjectionType(ctx, db.SayObjectionTypeParams{ID: uuid.New(), ConflictID: *link.ConflictId, SaidBy: string(api.SaidByAUTHOR),
+			Type: string(*b.ObjectionType), Side: pg.Text(cmp.Or(turn.camp().String, turn.stored().String)), CreatedBy: pg.UUID(u.ID)}); err != nil {
+			return p, err
+		}
+	}
 	for _, c := range quoted {
 		c.StatementID = p.StatementID.UUID
 		if err := q.CreateDocumentCitation(ctx, c); err != nil {
@@ -694,9 +724,15 @@ func (s *Server) propose(ctx context.Context, q *db.Queries, d db.Debate, key db
 		if err == nil && step.Thesis != nil && step.Assumes != nil {
 			err = reassume(ctx, q, d, u, p, now, strings.TrimSpace(*step.Assumes))
 		}
+		if err == nil {
+			err = dropReplaced(ctx, q, d, now)
+		}
 		if err != nil {
 			return p, err
 		}
+	}
+	if err := restsOn(ctx, q, d, st.CanonicalID.UUID, facts); err != nil {
+		return p, err
 	}
 	for _, issue := range on {
 		if err := q.AddIssueClaim(ctx, db.AddIssueClaimParams{IssueID: issue, StatementID: st.CanonicalID.UUID}); err != nil {
@@ -720,10 +756,11 @@ func (s *Server) publish(ctx context.Context, q *db.Queries, d db.Debate, u db.A
 	if err := q.AcceptLLMProposal(ctx, db.AcceptLLMProposalParams{ID: p.ID, AcceptedBy: pg.UUID(u.ID), StatementID: p.StatementID}); err != nil {
 		return p, st, link, err
 	}
-	why := "Published without a review, in a debate of language models."
-	if i18n.Parse(d.Language) == i18n.FR {
-		why = "Publié sans relecture, dans un débat entre LLMs."
-	}
+	why := i18n.Words{
+		i18n.EN: "Published without a review, in a debate of language models.", i18n.FR: "Publié sans relecture, dans un débat entre LLMs.",
+		i18n.ES: "Publicado sin revisión, en un debate entre modelos de lenguaje.", i18n.DE: "Ohne Prüfung veröffentlicht, in einer Debatte zwischen Sprachmodellen.",
+		i18n.IT: "Pubblicato senza revisione, in un dibattito tra modelli linguistici.", i18n.PT: "Publicado sem revisão, em um debate entre modelos de linguagem.",
+	}.In(i18n.Parse(d.Language))
 	r := db.CreateReviewParams{ID: uuid.New(), DebateID: d.ID, ReviewerID: u.ID, Decision: db.ReviewStatusVALIDATED, Reason: pg.Text(why)}
 	var made proposal
 	switch {
@@ -755,11 +792,6 @@ func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by 
 	}
 	find, statements := argumentation.Finder(snap), snap.StatementByID()
 	thesis := find(reason.ID.String())
-	contested := func(claim string) bool {
-		return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
-			return kept(c.Status) && !c.Answered && find(c.TargetStatementID) == claim
-		})
-	}
 	dropped := []string{}
 	for _, i := range snap.Inferences {
 		if from := i.Given(); !kept(i.Status) || len(from) != 1 || find(from[0]) != thesis {
@@ -770,7 +802,7 @@ func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by 
 			claim := find(a)
 			if strings.EqualFold(statements[claim].Text, text) {
 				there = true
-			} else if !contested(claim) {
+			} else if !contested(snap, find, claim) {
 				if err := q.DropAssumption(ctx, db.DropAssumptionParams{InferenceID: uuid.MustParse(i.ID), StatementID: uuid.MustParse(a)}); err != nil {
 					return err
 				}
@@ -815,6 +847,51 @@ func reassume(ctx context.Context, q *db.Queries, d db.Debate, u db.AppUser, by 
 			continue
 		}
 		if err := withdrawClaim(ctx, q, st, u.ID, "withdrawn"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// contested tells whether an objection to a claim still waits for a step.
+func contested(snap *snapshot.Snapshot, find func(string) string, claim string) bool {
+	return slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+		return kept(c.Status) && !c.Answered && find(c.TargetStatementID) == claim
+	})
+}
+
+// dropReplaced takes a claim away from the reasons that took it for granted and say something else since: it only stayed
+// there until its author answered the objections to it. The claim and what was said of it stay in the debate.
+func dropReplaced(ctx context.Context, q *db.Queries, d db.Debate, st db.Statement) error {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	find := argumentation.Finder(snap)
+	claim := find(st.ID.String())
+	if contested(snap, find, claim) {
+		return nil
+	}
+	proposals, err := q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID})
+	if err != nil {
+		return err
+	}
+	for _, i := range snap.Inferences {
+		from := i.Given()
+		at := slices.IndexFunc(i.Assumed, func(a string) bool { return find(a) == claim })
+		if at < 0 || len(i.Assumed) < 2 || len(from) != 1 {
+			continue
+		}
+		var last *db.LlmProposal // what the reason said last that it takes for granted
+		for _, x := range proposals {
+			if p := x.LlmProposal; p.Gap == gapAssumption && p.TargetID.Valid && claimNow(p.TargetID, snap) == find(from[0]) && (last == nil || p.CreatedAt.Time.After(last.CreatedAt.Time)) {
+				last = &p
+			}
+		}
+		if last == nil || claimNow(last.StatementID, snap) == claim {
+			continue
+		}
+		if err := q.DropAssumption(ctx, db.DropAssumptionParams{InferenceID: uuid.MustParse(i.ID), StatementID: uuid.MustParse(i.Assumed[at])}); err != nil {
 			return err
 		}
 	}
@@ -1008,7 +1085,7 @@ func (s *Server) addProposal(ctx context.Context, q *db.Queries, d db.Debate, u 
 		_, err = answerQuestion(ctx, q, u, p.TargetID.UUID, st.ID)
 		return st, link, err
 	}
-	link, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID)
+	link, err = linkClaim(ctx, q, d, snap, st, g.claim, g.side(), u.ID, uuid.NullUUID{})
 	return st, link, err
 }
 

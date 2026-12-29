@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The camps of a debate: two of them at a time, what sets them all apart, what each granted over time,
+	// The camps of a debate: what it goes into, two of them at a time, what sets them all apart, what each granted over time,
 	// and the place that nobody holds.
 	import { commands, launch, watchConnectors } from '$lib/agents.svelte';
 	import { api, errorMessage } from '$lib/api';
@@ -10,6 +10,7 @@
 	import { colours } from '$lib/theses';
 	import type { Exchange, Thesis } from '$lib/types';
 	import AgentCommand from './AgentCommand.svelte';
+	import DugPoints from './DugPoints.svelte';
 	import IssueArguments from './IssueArguments.svelte';
 
 	let { exchange: x, theses, onchange }: { exchange: Exchange; theses: Thesis[]; onchange: () => void } = $props();
@@ -80,6 +81,7 @@
 </script>
 
 <div class="camps">
+	<DugPoints exchange={x} {colour} />
 	<section aria-labelledby="camps-h">
 		<h2 id="camps-h">{t('camps.title')}</h2>
 		<p class="dim">{t('camps.hint')}</p>

@@ -7,6 +7,9 @@
 	import { keepDraft } from '$lib/draft';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t } from '$lib/i18n.svelte';
+	import { base, languageName, listedLanguage } from '$lib/languages';
+	import LanguageField from '$lib/components/LanguageField.svelte';
+	import LanguageFilter from '$lib/components/LanguageFilter.svelte';
 	import AnswerFields from '$lib/components/AnswerFields.svelte';
 	import SimilarDebates from '$lib/components/SimilarDebates.svelte';
 	import TextWorkshop from '$lib/components/TextWorkshop.svelte';
@@ -25,24 +28,32 @@
 	let answers = $state<string[]>([]);
 	let themes = $state<Theme[]>([]);
 	let defining = $state(true);
+	let written = $state<string>(i18n.locale);
 	let kind = $state<'INQUIRY' | 'DELIBERATION'>('DELIBERATION');
 
 	/** The only one listed, from the address. */
 	const theme = $derived(THEMES.find((x) => x === page.url.searchParams.get('theme')) ?? null);
+	const language = $derived(listedLanguage(page.url));
+	let elsewhere = $state(false);
+	/** The address of this list with another theme, or in another language. */
+	const at = (x: Theme | null, lang = page.url.searchParams.get('lang')) =>
+		`/?${new URLSearchParams({ ...(x && { theme: x }), ...(lang && { lang }) })}`.replace(/\?$/, '');
 	let known = $state<{ theme: Theme; debates: number }[]>([]);
 	let next = $state<string>();
 	$effect(() => {
-		const only = theme;
+		const [only, spoken] = [theme, language];
 		let current = true;
 		loaded = false;
-		api.listDebates(only)
+		api.listDebates(only, spoken)
 			.then((r) => current && ((debates = r.items), (next = r.next_cursor)))
 			.catch((e) => current && (error = errorMessage(e)))
 			.finally(() => current && (loaded = true));
 		return () => (current = false);
 	});
 	$effect(() => {
-		api.themes().then((r) => (known = r)).catch(() => {});
+		let current = true;
+		api.themes(language).then((r) => current && (known = r)).catch(() => {});
+		return () => (current = false);
 	});
 	// On a phone the themes are on one line that slides: the one listed is kept in view.
 	let row = $state<HTMLElement | null>(null);
@@ -52,10 +63,10 @@
 		if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
 	});
 	async function more() {
-		const only = theme;
+		const [only, spoken] = [theme, language];
 		try {
-			const r = await api.listDebates(only, next);
-			if (only !== theme) return;
+			const r = await api.listDebates(only, spoken, next);
+			if (only !== theme || spoken !== language) return;
 			debates.push(...r.items);
 			next = r.next_cursor;
 		} catch (e) {
@@ -88,7 +99,7 @@
 		e.preventDefault();
 		try {
 			const [gid, vis] = where === 'public' ? [undefined, undefined] : where.split(':');
-			const d = await api.createDebate({ title, question, kind, language: i18n.locale, answers: answers.filter((a) => a.trim()), themes, participants, defining,
+			const d = await api.createDebate({ title, question, kind, language: written, answers: answers.filter((a) => a.trim()), themes, participants, defining,
 				group_id: gid, visibility: vis as 'PUBLIC' | 'PRIVATE' | undefined });
 			keepDraft(firstText);
 			goto(`/debates/${d.id}${firstText && !defining ? '?tab=discussion&write=1' : defining ? '?tab=concepts' : ''}`);
@@ -113,6 +124,7 @@
 			<form class="card stack" aria-label={t('home.start')} onsubmit={create}>
 				<div><label for="t">{t('common.title')}</label><input id="t" bind:this={titleInput} bind:value={title} required minlength="3" maxlength="200" /></div>
 				<div><label for="q">{t('home.question')}</label><textarea id="q" bind:value={question} required minlength="3"></textarea></div>
+				<LanguageField bind:value={written} {question} />
 				<SimilarDebates {question} />
 				<fieldset>
 					<legend>{t('answers.title')}</legend>
@@ -146,11 +158,12 @@
 			</form>
 		</div>
 
+		<div class="filter"><LanguageFilter bind:elsewhere /></div>
 		{#if known.length}
 			<nav class="themes" bind:this={row} aria-label={t('themes.title')} data-sveltekit-noscroll data-sveltekit-keepfocus>
-				<a href="/" aria-current={theme ? undefined : 'true'}>{t('themes.all')}</a>
+				<a href={at(null)} aria-current={theme ? undefined : 'true'}>{t('themes.all')}</a>
 				{#each byName(known.map((x) => x.theme)) as x (x)}
-					<a href={`/?theme=${x}`} aria-current={theme === x ? 'true' : undefined}>{themeName(x)} <span>{known.find((k) => k.theme === x)!.debates}</span></a>
+					<a href={at(x)} aria-current={theme === x ? 'true' : undefined}>{themeName(x)} <span>{known.find((k) => k.theme === x)!.debates}</span></a>
 				{/each}
 			</nav>
 		{/if}
@@ -160,7 +173,8 @@
 		{:else if open.length}
 			{@render cards(open)}
 		{:else if !concluded.length}
-			<p class="muted">{t(theme ? 'themes.none' : 'home.none')}</p>
+			<p class="muted">{t(theme ? 'themes.none' : elsewhere && language === i18n.locale ? 'lang.none' : 'home.none')}
+				{#if elsewhere}{' '}<a href={at(theme, 'all')} data-sveltekit-noscroll>{t('lang.seeAll')}</a>{/if}</p>
 		{/if}
 	</section>
 	{#if loaded && concluded.length}
@@ -177,8 +191,9 @@
 		{#each list as d (d.id)}
 			{@const synthesis = d.concluded_at && `/debates/${d.id}/synthesis`}
 			<li>
-				<a class="question" href={synthesis || `/debates/${d.id}`}>{d.question}</a>
+				<a class="question" lang={d.language} href={synthesis || `/debates/${d.id}`}>{d.question}</a>
 				{#if d.themes.length}<p>{byName(d.themes).map(themeName).join(' · ')}</p>{/if}
+				{#if base(d.language) !== i18n.locale}<span class="badge" lang={d.language}>{languageName(d.language)}</span>{/if}
 				{#if d.group_name}<span class="badge group" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? '🔒 ' : ''}{d.group_name}</span>{/if}
 				{#if d.settings.participants === 'MODELS'}<span class="badge">{t('participants.among')}</span>{/if}
 				{#if synthesis}<a class="open" href={synthesis}>{t('synthesis.dated', { date: day(d.concluded_at!) })}<span class="visually-hidden"> : {d.question}</span></a>
@@ -195,6 +210,7 @@
 	h2 { margin: 0; font-size: 1.6rem; scroll-margin-top: 90px; }
 	.start { font-size: 1.06rem; font-weight: 700; min-height: 48px; padding: 0 20px; border: 2px solid var(--ink); background: transparent; }
 	.home > .start { align-self: center; }
+	.filter:not(:empty) { margin-bottom: 14px; }
 	.themes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 	.themes a { display: inline-flex; gap: 6px; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--surface); color: var(--ink); text-decoration: none; }
 	.themes a:hover { text-decoration: underline; text-underline-offset: 3px; }

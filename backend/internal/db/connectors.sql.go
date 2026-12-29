@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -47,7 +48,7 @@ func (q *Queries) CountRuns(ctx context.Context, connector uuid.UUID) (CountRuns
 }
 
 const eraseConnectorsByUser = `-- name: EraseConnectorsByUser :exec
-UPDATE llm_connector SET name = '', revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1
+UPDATE llm_connector SET name = '', models = NULL, revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1
 `
 
 func (q *Queries) EraseConnectorsByUser(ctx context.Context, userID uuid.UUID) error {
@@ -168,7 +169,7 @@ func (q *Queries) KeepRun(ctx context.Context, arg KeepRunParams) error {
 const linkConnector = `-- name: LinkConnector :one
 INSERT INTO llm_connector (id, user_id, name, key_hash) VALUES ($1, $2, $3, $4)
 ON CONFLICT (key_hash) DO UPDATE SET name = EXCLUDED.name WHERE llm_connector.user_id = EXCLUDED.user_id AND llm_connector.revoked_at IS NULL
-RETURNING id, user_id, name, key_hash, created_at, last_seen_at, revoked_at
+RETURNING id, user_id, name, key_hash, created_at, last_seen_at, revoked_at, models
 `
 
 type LinkConnectorParams struct {
@@ -195,12 +196,13 @@ func (q *Queries) LinkConnector(ctx context.Context, arg LinkConnectorParams) (L
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.RevokedAt,
+		&i.Models,
 	)
 	return i, err
 }
 
 const listConnectors = `-- name: ListConnectors :many
-SELECT c.id, c.user_id, c.name, c.key_hash, c.created_at, c.last_seen_at, c.revoked_at, COALESCE(c.last_seen_at > now() - interval '15 seconds', false)::bool AS open
+SELECT c.id, c.user_id, c.name, c.key_hash, c.created_at, c.last_seen_at, c.revoked_at, c.models, COALESCE(c.last_seen_at > now() - interval '15 seconds', false)::bool AS open
 FROM llm_connector c WHERE c.user_id = $1 AND c.revoked_at IS NULL
 ORDER BY open DESC, c.created_at DESC
 `
@@ -228,6 +230,7 @@ func (q *Queries) ListConnectors(ctx context.Context, userID uuid.UUID) ([]ListC
 			&i.LlmConnector.CreatedAt,
 			&i.LlmConnector.LastSeenAt,
 			&i.LlmConnector.RevokedAt,
+			&i.LlmConnector.Models,
 			&i.Open,
 		); err != nil {
 			return nil, err
@@ -250,6 +253,20 @@ WHERE id IN (SELECT x.key_id FROM llm_exchange x WHERE x.connector_id = $1::uuid
 // The secrets that a connector was given for what goes on open nothing any more.
 func (q *Queries) LockOutConnector(ctx context.Context, connector uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockOutConnector, connector)
+	return err
+}
+
+const offerModels = `-- name: OfferModels :exec
+UPDATE llm_connector SET models = $2 WHERE id = $1
+`
+
+type OfferModelsParams struct {
+	ID     uuid.UUID       `json:"id"`
+	Models json.RawMessage `json:"models"`
+}
+
+func (q *Queries) OfferModels(ctx context.Context, arg OfferModelsParams) error {
+	_, err := q.db.Exec(ctx, offerModels, arg.ID, arg.Models)
 	return err
 }
 
@@ -277,7 +294,7 @@ const takeRun = `-- name: TakeRun :one
 UPDATE llm_exchange SET run_state = 'RUNNING' WHERE id = (
   SELECT x.id FROM llm_exchange x WHERE x.connector_id = $1::uuid AND x.run_state = 'ASKED' AND x.ended_at IS NULL
   ORDER BY x.run_asked_at LIMIT 1 FOR UPDATE SKIP LOCKED)
-RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before
+RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before, digs
 `
 
 // The next exchange that a connector is asked to run, which is then its own.
@@ -304,6 +321,7 @@ func (q *Queries) TakeRun(ctx context.Context, connector uuid.UUID) (LlmExchange
 		&i.Halted,
 		&i.OpensQuestions,
 		&i.CheckedBefore,
+		&i.Digs,
 	)
 	return i, err
 }
@@ -328,7 +346,7 @@ func (q *Queries) UnlinkConnector(ctx context.Context, arg UnlinkConnectorParams
 const useConnector = `-- name: UseConnector :one
 UPDATE llm_connector c SET last_seen_at = now() FROM app_user u
 WHERE c.key_hash = $1 AND c.revoked_at IS NULL AND u.id = c.user_id
-RETURNING c.id, c.user_id, c.name, c.key_hash, c.created_at, c.last_seen_at, c.revoked_at, u.id, u.handle, u.oidc_subject, u.role, u.moderation_status, u.settings, u.created_at, u.deleted_at
+RETURNING c.id, c.user_id, c.name, c.key_hash, c.created_at, c.last_seen_at, c.revoked_at, c.models, u.id, u.handle, u.oidc_subject, u.role, u.moderation_status, u.settings, u.created_at, u.deleted_at
 `
 
 type UseConnectorRow struct {
@@ -348,6 +366,7 @@ func (q *Queries) UseConnector(ctx context.Context, keyHash string) (UseConnecto
 		&i.LlmConnector.CreatedAt,
 		&i.LlmConnector.LastSeenAt,
 		&i.LlmConnector.RevokedAt,
+		&i.LlmConnector.Models,
 		&i.AppUser.ID,
 		&i.AppUser.Handle,
 		&i.AppUser.OidcSubject,

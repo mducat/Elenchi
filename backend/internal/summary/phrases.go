@@ -10,7 +10,7 @@ type phrases struct {
 	someone     string
 	placeholder string // a statement without text
 
-	titleClaims, titleOtherClaims, titleAgreed, titleDisputed, titleMissing string
+	titleClaims, titleOtherClaims, titleAgreed, titleDisputed, titleLimits, titleMissing string
 
 	argues, because, and, comma            string
 	awaitsReview, stands, fails, undecided string
@@ -22,6 +22,7 @@ type phrases struct {
 	theArgumentFor                      string
 	questionsReasoning, disputesPremise string
 	contradicts                         string
+	doubts, limits, limitsReasoning     string
 	objectionAwaitsReview, thisIs       string
 	openQuestionAbout, answerTo         string
 	openQuestionOn, inSupportOf         string
@@ -50,7 +51,7 @@ func pl(n int, one, other string) string {
 var english = phrases{
 	open: "“", close: "”", colon: ": ", someone: "Someone", placeholder: "(statement)",
 
-	titleClaims: "Main claims", titleOtherClaims: "Other claims", titleAgreed: "Common ground", titleDisputed: "Where it is disputed", titleMissing: "What is missing",
+	titleClaims: "Main claims", titleOtherClaims: "Other claims", titleAgreed: "Common ground", titleDisputed: "Where it is disputed", titleLimits: "Limits to keep in mind", titleMissing: "What is missing",
 
 	argues: " argues that ", because: ", because ", and: " and ", comma: ", ",
 	awaitsReview: ". This argument still awaits review.",
@@ -71,6 +72,9 @@ var english = phrases{
 	questionsReasoning:    " questions the reasoning that leads to ",
 	disputesPremise:       " disputes the premise ",
 	contradicts:           " contradicts ",
+	doubts:                " doubts that it is shown that ",
+	limits:                " adds a nuance, which does not bring it down, to ",
+	limitsReasoning:       " adds a nuance to the reasoning that leads to ",
 	objectionAwaitsReview: ". This objection awaits review.",
 	thisIs:                ". This is %s.",
 	openQuestionAbout:     "Open question about ",
@@ -101,7 +105,7 @@ var english = phrases{
 	noneArgued: "None of them has a reviewed argument yet.",
 }
 
-// French counts follow French plural rules: 0 and 1 take the singular.
+// French and Portuguese counts: 0 and 1 take the singular.
 func plFR(n int, one, other string) string {
 	if n <= 1 {
 		return fmt.Sprintf(one, n)
@@ -112,7 +116,7 @@ func plFR(n int, one, other string) string {
 var french = phrases{
 	open: "« ", close: " »", colon: " : ", someone: "Quelqu’un", placeholder: "(énoncé)",
 
-	titleClaims: "Thèses principales", titleOtherClaims: "Autres thèses", titleAgreed: "Points d’accord", titleDisputed: "Points de désaccord", titleMissing: "Ce qui manque",
+	titleClaims: "Thèses principales", titleOtherClaims: "Autres thèses", titleAgreed: "Points d’accord", titleDisputed: "Points de désaccord", titleLimits: "Limites à garder en tête", titleMissing: "Ce qui manque",
 
 	argues: " soutient que ", because: ", car ", and: " et ", comma: ", ",
 	awaitsReview: ". Cet argument attend encore d’être relu.",
@@ -133,6 +137,9 @@ var french = phrases{
 	questionsReasoning:    " remet en cause le raisonnement qui mène à ",
 	disputesPremise:       " conteste la prémisse ",
 	contradicts:           " contredit ",
+	doubts:                " doute de ",
+	limits:                " apporte une nuance, qui ne le fait pas tomber, à ",
+	limitsReasoning:       " apporte une nuance au raisonnement qui mène à ",
 	objectionAwaitsReview: ". Cette objection attend d’être relue.",
 	thisIs:                ". Il s’agit %s.",
 	openQuestionAbout:     "Question ouverte sur ",
@@ -167,9 +174,11 @@ var french = phrases{
 	noneArgued: "Aucune n’a encore d’argument relu.",
 }
 
+var wordings = map[string]phrases{"en": english, "fr": french, "es": spanish, "de": german, "it": italian, "pt": portuguese}
+
 func phrasesFor(lang string) phrases {
-	if lang == "fr" {
-		return french
+	if p, ok := wordings[lang]; ok {
+		return p
 	}
 	return english
 }

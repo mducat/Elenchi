@@ -19,7 +19,8 @@ import (
 
 var (
 	ErrAddress     = errors.New("not the address of a page")
-	ErrUnreachable = errors.New("no public page answers at this address") // the same for an internal address, which is not told apart
+	ErrUnreachable = errors.New("no public page answers at this address")      // the same for an internal address, which is not told apart
+	ErrGone        = errors.New("the site says that this page does not exist") // comes with ErrUnreachable
 	ErrKind        = errors.New("neither a page nor a PDF file")
 	ErrTooBig      = errors.New("the page is too long")
 )
@@ -105,6 +106,9 @@ func (c *Copier) Copy(ctx context.Context, at string) (Page, error) {
 		return Page{}, fmt.Errorf("%w: %v", ErrUnreachable, err)
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone {
+		return Page{}, fmt.Errorf("%w: %w", ErrUnreachable, ErrGone)
+	}
 	if res.StatusCode != http.StatusOK {
 		return Page{}, fmt.Errorf("%w: status %d", ErrUnreachable, res.StatusCode)
 	}

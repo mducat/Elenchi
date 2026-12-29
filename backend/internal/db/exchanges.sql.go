@@ -45,6 +45,31 @@ func (q *Queries) AddCamp(ctx context.Context, arg AddCampParams) error {
 	return err
 }
 
+const addCrux = `-- name: AddCrux :exec
+INSERT INTO llm_crux (exchange_id, debate_id, camp, turn, shown, then_says) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING
+`
+
+type AddCruxParams struct {
+	ExchangeID uuid.UUID `json:"exchange_id"`
+	DebateID   uuid.UUID `json:"debate_id"`
+	Camp       string    `json:"camp"`
+	Turn       int32     `json:"turn"`
+	Shown      string    `json:"shown"`
+	ThenSays   string    `json:"then_says"`
+}
+
+func (q *Queries) AddCrux(ctx context.Context, arg AddCruxParams) error {
+	_, err := q.db.Exec(ctx, addCrux,
+		arg.ExchangeID,
+		arg.DebateID,
+		arg.Camp,
+		arg.Turn,
+		arg.Shown,
+		arg.ThenSays,
+	)
+	return err
+}
+
 const addIssue = `-- name: AddIssue :exec
 INSERT INTO llm_issue (id, exchange_id, debate_id, number, text, turn) VALUES ($1, $2, $3, $4, $5, $6)
 `
@@ -85,15 +110,16 @@ func (q *Queries) AddIssueClaim(ctx context.Context, arg AddIssueClaimParams) er
 }
 
 const addStance = `-- name: AddStance :exec
-INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO llm_stance (issue_id, camp, turn, holds, reason, proposes) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type AddStanceParams struct {
-	IssueID uuid.UUID   `json:"issue_id"`
-	Camp    string      `json:"camp"`
-	Turn    int32       `json:"turn"`
-	Holds   bool        `json:"holds"`
-	Reason  pgtype.Text `json:"reason"`
+	IssueID  uuid.UUID   `json:"issue_id"`
+	Camp     string      `json:"camp"`
+	Turn     int32       `json:"turn"`
+	Holds    bool        `json:"holds"`
+	Reason   pgtype.Text `json:"reason"`
+	Proposes pgtype.Text `json:"proposes"`
 }
 
 func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
@@ -103,6 +129,7 @@ func (q *Queries) AddStance(ctx context.Context, arg AddStanceParams) error {
 		arg.Turn,
 		arg.Holds,
 		arg.Reason,
+		arg.Proposes,
 	)
 	return err
 }
@@ -208,7 +235,7 @@ func (q *Queries) CountWrittenSinceTurn(ctx context.Context, arg CountWrittenSin
 }
 
 const createExchange = `-- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions, digs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before, digs
 `
 
 type CreateExchangeParams struct {
@@ -219,6 +246,7 @@ type CreateExchangeParams struct {
 	MaxTurns       int32         `json:"max_turns"`
 	Camps          bool          `json:"camps"`
 	OpensQuestions bool          `json:"opens_questions"`
+	Digs           bool          `json:"digs"`
 }
 
 func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) (LlmExchange, error) {
@@ -230,6 +258,7 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		arg.MaxTurns,
 		arg.Camps,
 		arg.OpensQuestions,
+		arg.Digs,
 	)
 	var i LlmExchange
 	err := row.Scan(
@@ -252,8 +281,30 @@ func (q *Queries) CreateExchange(ctx context.Context, arg CreateExchangeParams) 
 		&i.Halted,
 		&i.OpensQuestions,
 		&i.CheckedBefore,
+		&i.Digs,
 	)
 	return i, err
+}
+
+const digIssue = `-- name: DigIssue :exec
+UPDATE llm_issue SET kind = $2, question = $3, word = $4, left_out = NULL WHERE id = $1
+`
+
+type DigIssueParams struct {
+	ID       uuid.UUID   `json:"id"`
+	Kind     pgtype.Text `json:"kind"`
+	Question pgtype.Text `json:"question"`
+	Word     pgtype.Text `json:"word"`
+}
+
+func (q *Queries) DigIssue(ctx context.Context, arg DigIssueParams) error {
+	_, err := q.db.Exec(ctx, digIssue,
+		arg.ID,
+		arg.Kind,
+		arg.Question,
+		arg.Word,
+	)
+	return err
 }
 
 const dropProposedCamp = `-- name: DropProposedCamp :exec
@@ -289,7 +340,7 @@ func (q *Queries) EndExchange(ctx context.Context, arg EndExchangeParams) (int64
 }
 
 const eraseStanceReasonsByAuthor = `-- name: EraseStanceReasonsByAuthor :exec
-UPDATE llm_stance s SET reason = NULL FROM llm_issue i, llm_turn t
+UPDATE llm_stance s SET reason = NULL, proposes = NULL FROM llm_issue i, llm_turn t
 WHERE i.id = s.issue_id AND t.exchange_id = i.exchange_id AND t.camp = s.camp AND t.number = s.turn AND t.author_id = $1::uuid
 `
 
@@ -308,7 +359,7 @@ func (q *Queries) EraseTurnNotesByAuthor(ctx context.Context, author uuid.UUID) 
 }
 
 const exchangeOfKey = `-- name: ExchangeOfKey :one
-SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before FROM llm_exchange WHERE key_id = $1
+SELECT id, debate_id, key_id, statement_id, max_turns, created_at, ended_at, end_reason, camps, closed_by, kept_turn, kept_by, updates_after, connector_id, run_state, run_asked_at, halted, opens_questions, checked_before, digs FROM llm_exchange WHERE key_id = $1
 `
 
 func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchange, error) {
@@ -334,6 +385,7 @@ func (q *Queries) ExchangeOfKey(ctx context.Context, keyID uuid.UUID) (LlmExchan
 		&i.Halted,
 		&i.OpensQuestions,
 		&i.CheckedBefore,
+		&i.Digs,
 	)
 	return i, err
 }
@@ -360,6 +412,50 @@ func (q *Queries) ExtendExchange(ctx context.Context, arg ExtendExchangeParams) 
 		arg.KeptTurn,
 		arg.KeptBy,
 	)
+	return err
+}
+
+const grantedSince = `-- name: GrantedSince :one
+SELECT (EXISTS (SELECT 1 FROM llm_turn t WHERE t.exchange_id = $1 AND t.role = $2::text AND t.camp IS NOT DISTINCT FROM $3::text
+    AND $4::uuid = ANY(t.granted) AND t.created_at > $5::timestamptz)
+  OR EXISTS (SELECT 1 FROM thesis_step s JOIN llm_exchange x ON x.id = $1 AND x.debate_id = s.debate_id
+    JOIN llm_proposal p ON p.key_id = x.key_id AND p.statement_id = s.statement_id AND p.role = $2::text AND p.camp IS NOT DISTINCT FROM $3::text
+    WHERE s.statement_id = $4::uuid AND s.granted IS NOT NULL AND s.created_at > $5::timestamptz))::bool
+`
+
+type GrantedSinceParams struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	Role       string             `json:"role"`
+	Camp       pgtype.Text        `json:"camp"`
+	Claim      uuid.UUID          `json:"claim"`
+	Since      pgtype.Timestamptz `json:"since"`
+}
+
+// Whether a side granted a claim since then, or something in a step of a thesis of its own, known by its first version.
+func (q *Queries) GrantedSince(ctx context.Context, arg GrantedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, grantedSince,
+		arg.ExchangeID,
+		arg.Role,
+		arg.Camp,
+		arg.Claim,
+		arg.Since,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const leaveIssueOut = `-- name: LeaveIssueOut :exec
+UPDATE llm_issue SET left_out = $2 WHERE id = $1 AND kind IS NULL
+`
+
+type LeaveIssueOutParams struct {
+	ID      uuid.UUID   `json:"id"`
+	LeftOut pgtype.Text `json:"left_out"`
+}
+
+func (q *Queries) LeaveIssueOut(ctx context.Context, arg LeaveIssueOutParams) error {
+	_, err := q.db.Exec(ctx, leaveIssueOut, arg.ID, arg.LeftOut)
 	return err
 }
 
@@ -395,6 +491,65 @@ func (q *Queries) LeaveSeatsByUser(ctx context.Context, userID uuid.UUID) ([]uui
 			return nil, err
 		}
 		items = append(items, debate_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAdmissions = `-- name: ListAdmissions :many
+SELECT c.id AS conflict_id, a.said::uuid AS said, a.created_at,
+  EXISTS (SELECT 1 FROM llm_turn w WHERE w.exchange_id = a.exchange_id AND w.number >= a.number AND w.role = a.role
+    AND w.camp IS NOT DISTINCT FROM a.camp AND w.answer_id IS NOT NULL)::bool AS met,
+  EXISTS (SELECT 1 FROM statement v WHERE v.canonical_id = a.answer AND v.created_at > a.created_at)::bool AS outdated,
+  ARRAY(SELECT r.id FROM conflict r JOIN statement s ON s.id = r.source_statement_id JOIN statement o ON o.id = r.target_statement_id
+    WHERE r.debate_id = a.debate_id AND o.canonical_id = a.claim AND EXISTS (SELECT 1 FROM llm_proposal p
+      WHERE p.key_id = a.key_id AND p.statement_id = s.canonical_id AND p.role = a.role AND p.camp IS NOT DISTINCT FROM a.camp))::uuid[] AS replies
+FROM (
+  SELECT t.exchange_id, t.debate_id, t.number, t.role, t.camp, t.created_at, x.key_id, g.claim, t.granted_as[g.n] AS said,
+    CASE WHEN t.role = 'FOR' THEN x.statement_id ELSE m.statement_id END AS answer
+  FROM llm_turn t JOIN llm_exchange x ON x.id = t.exchange_id
+    LEFT JOIN llm_camp m ON m.exchange_id = t.exchange_id AND m.name = t.camp
+    CROSS JOIN LATERAL unnest(t.granted) WITH ORDINALITY AS g(claim, n)
+  WHERE t.debate_id = $1) a
+JOIN conflict c ON c.debate_id = a.debate_id AND c.created_at <= a.created_at
+JOIN statement f ON f.id = c.source_statement_id AND f.canonical_id = a.claim
+JOIN statement o ON o.id = c.target_statement_id AND o.canonical_id = a.answer
+ORDER BY a.created_at, c.id
+`
+
+type ListAdmissionsRow struct {
+	ConflictID uuid.UUID          `json:"conflict_id"`
+	Said       uuid.UUID          `json:"said"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	Met        bool               `json:"met"`
+	Outdated   bool               `json:"outdated"`
+	Replies    []uuid.UUID        `json:"replies"`
+}
+
+// The objections to the answer of a side that this side granted, the oldest first: which version of the objection it was, whether
+// the answer was worded again since, by the side itself or otherwise, and what the side had replied to the objection.
+func (q *Queries) ListAdmissions(ctx context.Context, debateID uuid.UUID) ([]ListAdmissionsRow, error) {
+	rows, err := q.db.Query(ctx, listAdmissions, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdmissionsRow{}
+	for rows.Next() {
+		var i ListAdmissionsRow
+		if err := rows.Scan(
+			&i.ConflictID,
+			&i.Said,
+			&i.CreatedAt,
+			&i.Met,
+			&i.Outdated,
+			&i.Replies,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -477,8 +632,40 @@ func (q *Queries) ListDebateCamps(ctx context.Context, debateID uuid.UUID) ([]Ll
 	return items, nil
 }
 
+const listDebateCruxes = `-- name: ListDebateCruxes :many
+SELECT exchange_id, debate_id, camp, turn, shown, then_says, issue_id FROM llm_crux WHERE debate_id = $1 ORDER BY exchange_id, turn
+`
+
+func (q *Queries) ListDebateCruxes(ctx context.Context, debateID uuid.UUID) ([]LlmCrux, error) {
+	rows, err := q.db.Query(ctx, listDebateCruxes, debateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LlmCrux{}
+	for rows.Next() {
+		var i LlmCrux
+		if err := rows.Scan(
+			&i.ExchangeID,
+			&i.DebateID,
+			&i.Camp,
+			&i.Turn,
+			&i.Shown,
+			&i.ThenSays,
+			&i.IssueID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDebateIssues = `-- name: ListDebateIssues :many
-SELECT id, exchange_id, debate_id, number, text, turn FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT id, exchange_id, debate_id, number, text, turn, kind, question, word, left_out, verdict, finding, source_url, source_title, outcome, outcome_text, missing FROM llm_issue WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateIssues(ctx context.Context, debateID uuid.UUID) ([]LlmIssue, error) {
@@ -497,6 +684,17 @@ func (q *Queries) ListDebateIssues(ctx context.Context, debateID uuid.UUID) ([]L
 			&i.Number,
 			&i.Text,
 			&i.Turn,
+			&i.Kind,
+			&i.Question,
+			&i.Word,
+			&i.LeftOut,
+			&i.Verdict,
+			&i.Finding,
+			&i.SourceUrl,
+			&i.SourceTitle,
+			&i.Outcome,
+			&i.OutcomeText,
+			&i.Missing,
 		); err != nil {
 			return nil, err
 		}
@@ -547,7 +745,7 @@ func (q *Queries) ListDebateSeats(ctx context.Context, debateID uuid.UUID) ([]Li
 }
 
 const listDebateStances = `-- name: ListDebateStances :many
-SELECT s.issue_id, s.camp, s.turn, s.holds, s.reason FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp
+SELECT s.issue_id, s.camp, s.turn, s.holds, s.reason, s.proposes FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp
 `
 
 func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]LlmStance, error) {
@@ -565,6 +763,7 @@ func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]
 			&i.Turn,
 			&i.Holds,
 			&i.Reason,
+			&i.Proposes,
 		); err != nil {
 			return nil, err
 		}
@@ -577,7 +776,7 @@ func (q *Queries) ListDebateStances(ctx context.Context, debateID uuid.UUID) ([]
 }
 
 const listDebateTurns = `-- name: ListDebateTurns :many
-SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as, asks, not_opened, author_id FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
+SELECT exchange_id, debate_id, number, role, written, note, created_at, defining, directions, granted, camp, granted_as, asks, not_opened, author_id, answer_id FROM llm_turn WHERE debate_id = $1 ORDER BY exchange_id, number
 `
 
 func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]LlmTurn, error) {
@@ -605,6 +804,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 			&i.Asks,
 			&i.NotOpened,
 			&i.AuthorID,
+			&i.AnswerID,
 		); err != nil {
 			return nil, err
 		}
@@ -617,7 +817,7 @@ func (q *Queries) ListDebateTurns(ctx context.Context, debateID uuid.UUID) ([]Ll
 }
 
 const listExchanges = `-- name: ListExchanges :many
-SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, x.closed_by, x.kept_turn, x.kept_by, x.updates_after, x.connector_id, x.run_state, x.run_asked_at, x.halted, x.opens_questions, x.checked_before, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at, c.name AS connector,
+SELECT x.id, x.debate_id, x.key_id, x.statement_id, x.max_turns, x.created_at, x.ended_at, x.end_reason, x.camps, x.closed_by, x.kept_turn, x.kept_by, x.updates_after, x.connector_id, x.run_state, x.run_asked_at, x.halted, x.opens_questions, x.checked_before, x.digs, k.model, u.id AS user_id, u.handle, u.deleted_at AS owner_deleted_at, c.name AS connector,
        COALESCE(c.revoked_at IS NULL AND c.last_seen_at > now() - interval '15 seconds', false)::bool AS connector_open
 FROM llm_exchange x JOIN llm_key k ON k.id = x.key_id JOIN app_user u ON u.id = k.user_id LEFT JOIN llm_connector c ON c.id = x.connector_id
 WHERE x.debate_id = $1
@@ -664,6 +864,7 @@ func (q *Queries) ListExchanges(ctx context.Context, debateID uuid.UUID) ([]List
 			&i.LlmExchange.Halted,
 			&i.LlmExchange.OpensQuestions,
 			&i.LlmExchange.CheckedBefore,
+			&i.LlmExchange.Digs,
 			&i.Model,
 			&i.UserID,
 			&i.Handle,
@@ -782,6 +983,50 @@ func (q *Queries) SetExchangeAnswer(ctx context.Context, arg SetExchangeAnswerPa
 	return err
 }
 
+const setIssueFinding = `-- name: SetIssueFinding :exec
+UPDATE llm_issue SET verdict = $2, finding = $3, source_url = $4, source_title = $5 WHERE id = $1
+`
+
+type SetIssueFindingParams struct {
+	ID          uuid.UUID   `json:"id"`
+	Verdict     pgtype.Text `json:"verdict"`
+	Finding     pgtype.Text `json:"finding"`
+	SourceUrl   pgtype.Text `json:"source_url"`
+	SourceTitle pgtype.Text `json:"source_title"`
+}
+
+func (q *Queries) SetIssueFinding(ctx context.Context, arg SetIssueFindingParams) error {
+	_, err := q.db.Exec(ctx, setIssueFinding,
+		arg.ID,
+		arg.Verdict,
+		arg.Finding,
+		arg.SourceUrl,
+		arg.SourceTitle,
+	)
+	return err
+}
+
+const setIssueOutcome = `-- name: SetIssueOutcome :exec
+UPDATE llm_issue SET outcome = $2, outcome_text = $3, missing = $4 WHERE id = $1
+`
+
+type SetIssueOutcomeParams struct {
+	ID          uuid.UUID   `json:"id"`
+	Outcome     pgtype.Text `json:"outcome"`
+	OutcomeText pgtype.Text `json:"outcome_text"`
+	Missing     pgtype.Text `json:"missing"`
+}
+
+func (q *Queries) SetIssueOutcome(ctx context.Context, arg SetIssueOutcomeParams) error {
+	_, err := q.db.Exec(ctx, setIssueOutcome,
+		arg.ID,
+		arg.Outcome,
+		arg.OutcomeText,
+		arg.Missing,
+	)
+	return err
+}
+
 const stopDebateExchanges = `-- name: StopDebateExchanges :exec
 UPDATE llm_exchange x SET ended_at = now(), end_reason = 'STOPPED' WHERE x.ended_at IS NULL AND (x.debate_id = $1
   OR x.id IN (SELECT q.exchange_id FROM sub_question q WHERE q.debate_id = $1)
@@ -824,5 +1069,35 @@ func (q *Queries) TakeSeat(ctx context.Context, arg TakeSeatParams) error {
 		arg.UserID,
 		arg.Side,
 	)
+	return err
+}
+
+const tieCrux = `-- name: TieCrux :exec
+UPDATE llm_crux SET issue_id = $3 WHERE exchange_id = $1 AND camp = $2
+`
+
+type TieCruxParams struct {
+	ExchangeID uuid.UUID     `json:"exchange_id"`
+	Camp       string        `json:"camp"`
+	IssueID    uuid.NullUUID `json:"issue_id"`
+}
+
+func (q *Queries) TieCrux(ctx context.Context, arg TieCruxParams) error {
+	_, err := q.db.Exec(ctx, tieCrux, arg.ExchangeID, arg.Camp, arg.IssueID)
+	return err
+}
+
+const wordAnswerInTurn = `-- name: WordAnswerInTurn :exec
+UPDATE llm_turn SET answer_id = $3 WHERE exchange_id = $1 AND number = $2
+`
+
+type WordAnswerInTurnParams struct {
+	ExchangeID uuid.UUID     `json:"exchange_id"`
+	Number     int32         `json:"number"`
+	AnswerID   uuid.NullUUID `json:"answer_id"`
+}
+
+func (q *Queries) WordAnswerInTurn(ctx context.Context, arg WordAnswerInTurnParams) error {
+	_, err := q.db.Exec(ctx, wordAnswerInTurn, arg.ExchangeID, arg.Number, arg.AnswerID)
 	return err
 }

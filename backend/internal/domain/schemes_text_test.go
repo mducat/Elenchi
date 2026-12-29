@@ -3,18 +3,22 @@ package domain
 import (
 	"strings"
 	"testing"
+
+	"elenchi/internal/i18n"
 )
 
-// Every catalog scheme and question has a French wording, so a catalog change
+// Every catalog scheme and question is worded in each language of the site, so a catalog change
 // cannot silently ship half-translated.
-func TestFrenchCatalogComplete(t *testing.T) {
-	for id, sc := range Catalog {
-		if _, ok := schemesFR[id]; !ok {
-			t.Errorf("scheme %s has no French name", id)
-		}
-		for _, q := range sc.Questions {
-			if _, ok := questionsFR[q.ID]; !ok {
-				t.Errorf("question %s has no French prompt", q.ID)
+func TestCatalogCompleteInEachLanguage(t *testing.T) {
+	for _, lang := range i18n.Supported[1:] {
+		for id, sc := range Catalog {
+			if schemeTexts[lang][id].Name == "" || schemeTexts[lang][id].Description == "" {
+				t.Errorf("scheme %s has no name in %s", id, lang)
+			}
+			for _, q := range sc.Questions {
+				if questionTexts[lang][q.ID] == "" {
+					t.Errorf("question %s has no prompt in %s", q.ID, lang)
+				}
 			}
 		}
 	}
@@ -34,10 +38,13 @@ func TestFrenchCatalogComplete(t *testing.T) {
 	}
 	for _, sc := range Catalog {
 		for _, q := range sc.Questions {
-			for _, p := range []string{q.Prompt, questionsFR[q.ID]} {
-				for _, letter := range []string{" E ", " A ", " B ", " E'", " D "} {
-					if strings.Contains(" "+p+" ", letter) {
-						t.Errorf("question %s still uses a placeholder letter: %q", q.ID, p)
+			for lang, texts := range questionTexts {
+				for _, p := range []string{q.Prompt, texts[q.ID]} {
+					for _, letter := range []string{" E ", " A ", " B ", " E'", " D "} {
+						// A sentence can start with the article "A" in Portuguese, and with "E" in Italian and Portuguese.
+						if strings.Contains(p+" ", letter) {
+							t.Errorf("question %s still uses a placeholder letter in %s: %q", q.ID, lang, p)
+						}
 					}
 				}
 			}

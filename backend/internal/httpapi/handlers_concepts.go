@@ -740,7 +740,7 @@ func (s *Server) LinkClaimToMeaning(ctx context.Context, req api.LinkClaimToMean
 		if req.Body.As == api.ASIMPLICATION {
 			out, err = implies(ctx, q, d, snap, m.claim, claim, u.ID)
 		} else {
-			out, err = linkClaim(ctx, q, d, snap, claim, m.claim, api.Side(req.Body.As), u.ID)
+			out, err = linkClaim(ctx, q, d, snap, claim, m.claim, api.Side(req.Body.As), u.ID, uuid.NullUUID{})
 		}
 		if err != nil {
 			return err

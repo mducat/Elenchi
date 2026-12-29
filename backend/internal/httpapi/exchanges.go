@@ -63,17 +63,20 @@ func sidesOf(x db.LlmExchange, camps []db.LlmCamp) []side {
 // nextTurn tells who speaks after some turns, and whether that turn is the last. The moderator
 // speaks first, to give directions. In a debate that defines its concepts first, so do the sides, and these
 // turns count like the others. Once the moderator closed the exchange, each side has a last word before the
-// summary, and so do they in the last round that fits.
-func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool) api.LLMNextTurn {
+// summary, and so do they in the last round that fits. When the exchange `digs`, the moderator also speaks after the first
+// round in which they argued, to choose what they go into: see dig.go.
+func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed, digs bool) api.LLMNextTurn {
 	next := api.LLMNextTurn{Number: len(turns) + 1, Role: api.RoleModerator, Phase: api.PhaseArgue}
 	since, at, argued := 0, 0, 0 // the moderator spoke, and whose turn it is among the sides, and how often they argued
+	fresh := 0                   // how often they did since then
 	for _, t := range turns {
 		if since++; api.LLMRole(t.Role) == api.RoleModerator {
-			since, at = 0, 0
+			since, at, fresh = 0, 0, 0
 		} else {
 			at = slices.Index(sides, sideOf(t)) + 1
 			if !t.Defining {
 				argued++
+				fresh++
 			}
 		}
 	}
@@ -90,6 +93,7 @@ func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool
 	case len(turns) == 0:
 	case closed && since >= n:
 		next.Last = true
+	case digs && !closed && !defining && round && digTurn(argued, fresh, n, left) && !silent(turns, n):
 	case !closed && round && since >= roundsPerSummary*n:
 		next.Last = ends(since, left) || silent(turns, n)
 	case !closed && round && (ends(since, left) || silent(turns, n)):
@@ -111,7 +115,7 @@ func nextTurn(turns []db.LlmTurn, sides []side, limit int, defining, closed bool
 // turnAfter is the turn in progress of an exchange. A camp that joined during it does not take it from who writes it,
 // and has yet to speak: that turn ends nothing.
 func turnAfter(x db.LlmExchange, turns []db.LlmTurn, sides []side, defining bool) api.LLMNextTurn {
-	next := nextTurn(turns, sides, int(x.MaxTurns), defining, x.ClosedBy.Valid)
+	next := nextTurn(turns, sides, int(x.MaxTurns), defining, x.ClosedBy.Valid, x.Digs)
 	if !keptTurn(x, next.Number) {
 		return next
 	}
@@ -259,20 +263,22 @@ func (t *turn) camp() pgtype.Text {
 	return pg.TextPtr(t.next.Camp)
 }
 
+var roleNames = map[string]i18n.Words{
+	"FOR":       {i18n.EN: "for", i18n.FR: "pour", i18n.ES: "a favor", i18n.DE: "dafür", i18n.IT: "a favore", i18n.PT: "a favor"},
+	"AGAINST":   {i18n.EN: "against", i18n.FR: "contre", i18n.ES: "en contra", i18n.DE: "dagegen", i18n.IT: "contro", i18n.PT: "contra"},
+	"MODERATOR": {i18n.EN: "moderator", i18n.FR: "modérateur", i18n.ES: "moderador", i18n.DE: "Moderator", i18n.IT: "moderatore", i18n.PT: "moderador"},
+}
+
 // inRole names a model with the part it played, in the language of the reader, or the camp it spoke for.
 func inRole(ctx context.Context, model, role, camp string) string {
 	if camp != "" {
 		return model + " (" + camp + ")"
 	}
-	names := map[string][2]string{"FOR": {"for", "pour"}, "AGAINST": {"against", "contre"}, "MODERATOR": {"moderator", "modérateur"}}
-	name, ok := names[role]
+	name, ok := roleNames[role]
 	if !ok || model == "" {
 		return model
 	}
-	if i18n.FromContext(ctx) == i18n.FR {
-		return model + " (" + name[1] + ")"
-	}
-	return model + " (" + name[0] + ")"
+	return model + " (" + name.For(ctx) + ")"
 }
 
 // An ask is what the moderator expects from one side, as it is stored.
@@ -358,6 +364,11 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	if err != nil {
 		return nil, err
 	}
+	cruxes, err := cruxesOf(ctx, q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	looked := lookedUp(issues)
 	snap, err := store.LoadSnapshot(ctx, q, d.ID)
 	if err != nil {
 		return nil, err
@@ -397,8 +408,8 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 	for _, r := range rows {
 		x := r.LlmExchange
 		v := api.LLMExchange{Id: x.ID, DebateId: d.ID, Model: r.Model, Answer: claimRef(snap.StatementByID(), answerOf(x, snap)), MaxTurns: int(x.MaxTurns),
-			OpensQuestions: &x.OpensQuestions, Private: &private, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
-			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked), Situation: facts, SituationMissing: missing}
+			Digs: &x.Digs, Cruxes: append([]api.LLMCrux{}, cruxes[x.ID]...), OpensQuestions: &x.OpensQuestions, Private: &private, Turns: []api.LLMTurn{}, Seats: []api.LLMSeat{}, BetweenCamps: x.Camps, Camps: []api.LLMCamp{}, Issues: append([]api.LLMIssue{}, issues[x.ID]...), CreatedAt: ts(x.CreatedAt), EndedAt: pg.TimePtr(x.EndedAt),
+			Checks: append([]api.FactCheck{}, checks[x.ID]...), CheckedBefore: int(x.CheckedBefore), MayCheck: mayCheck(d, checked+looked), Situation: facts, SituationMissing: missing}
 		if x.UpdatesAfter.Valid {
 			after := int(x.UpdatesAfter.Int32)
 			v.UpdatesAfter = &after
@@ -469,7 +480,16 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 				return nil, err
 			}
 			next.Person = next.Person && v.Aside == nil
+			if digging(x, his, next, len(sidesOf(x, theirs))) {
+				yes := true
+				v.Digging = &yes
+			}
 			v.CanDefend = mayRun && !d.ConcludedAt.Valid && modelsOnly(d) && v.Led == nil // agents answer what a moderator asks by itself
+		}
+		if len(out) == 0 && x.Camps { // the latest
+			if err := setCalculation(ctx, q, d, x, his, sidesOf(x, theirs), held, &v); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, v)
 	}
@@ -553,7 +573,7 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 			return err
 		}
 		opens := req.Body.OpensQuestions != nil && *req.Body.OpensQuestions && !d.ParentID.Valid
-		x, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens})
+		x, err := q.CreateExchange(ctx, db.CreateExchangeParams{ID: uuid.New(), DebateID: d.ID, KeyID: k.ID, StatementID: answer, MaxTurns: int32(req.Body.MaxTurns), Camps: between, OpensQuestions: opens, Digs: between && !d.ParentID.Valid})
 		if err != nil {
 			return err
 		}
@@ -644,7 +664,12 @@ func (s *Server) myExchange(ctx context.Context) (api.LLMExchange, error) {
 		return api.LLMExchange{}, err
 	}
 	at := slices.IndexFunc(all, func(v api.LLMExchange) bool { return v.Id == x.ID })
-	return all[at], s.withSubQuestions(ctx, d, &all[at])
+	mine := all[at]
+	if err := s.withSubQuestions(ctx, d, &mine); err != nil {
+		return mine, err
+	}
+	err = s.withPrediction(ctx, d, x, &mine)
+	return mine, err
 }
 
 func (s *Server) GetMyExchange(ctx context.Context, _ api.GetMyExchangeRequestObject) (api.GetMyExchangeResponseObject, error) {
@@ -743,9 +768,66 @@ func relateAnswers(ctx context.Context, q *db.Queries, d db.Debate, exchange uui
 	return nil
 }
 
+// wordAnswer words again the answer of the side whose turn ends, when this side admitted an objection that contradicts it, or something
+// else that the answer has to agree with: the objections to it then stay as they are.
+func wordAnswer(ctx context.Context, q *db.Queries, d db.Debate, t *turn, text string, agrees *uuid.UUID, actor uuid.UUID) error {
+	snap, err := store.LoadSnapshot(ctx, q, d.ID)
+	if err != nil {
+		return err
+	}
+	answer := t.answer(snap)
+	find := argumentation.Finder(snap)
+	refused := errUnprocessable("nothing_admitted", "a side words its answer again once it granted an objection that contradicts it, or something that it says in answer_for")
+	if answer == "" {
+		return refused
+	}
+	was, err := q.GetStatement(ctx, uuid.MustParse(answer))
+	if err != nil {
+		return err
+	}
+	reason := ""
+	if !slices.ContainsFunc(snap.Conflicts, func(c snapshot.Conflict) bool {
+		return c.Admitted && !c.Answered && find(c.TargetStatementID) == answer
+	}) {
+		if agrees == nil {
+			return refused
+		}
+		held, ok := snap.StatementByID()[find(agrees.String())]
+		if !ok {
+			return refused
+		}
+		if granted, err := q.GrantedSince(ctx, db.GrantedSinceParams{ExchangeID: t.exchange.ID, Role: string(t.next.Role), Camp: t.camp(),
+			Claim: uuid.MustParse(held.CanonicalID), Since: was.CreatedAt}); err != nil {
+			return err
+		} else if !granted {
+			return refused
+		}
+		reason = i18n.Words{
+			i18n.EN: "To agree with what its side granted: ", i18n.FR: "Pour s’accorder avec ce que son camp a admis\u00a0: ",
+			i18n.ES: "Para concordar con lo que su lado ha concedido: ", i18n.DE: "Um zu dem zu passen, was seine Seite zugestanden hat: ",
+			i18n.IT: "Per accordarsi con ciò che la sua parte ha concesso: ", i18n.PT: "Para concordar com o que o seu lado concedeu: ",
+		}.In(i18n.Parse(d.Language)) + held.Text
+	}
+	text = strings.Join(strings.Fields(text), " ")
+	old := snap.StatementByID()[answer]
+	if len([]rune(text)) < minProposal || text == old.Text {
+		return errUnprocessable("same_words", "say in one sentence what the answer is from now on")
+	}
+	if same, err := claimWorded(ctx, q, snap, d, text); err != nil {
+		return err
+	} else if same != "" && same != answer {
+		return errConflict("already_there", "another claim of the debate already says it")
+	}
+	now, err := revise(ctx, q, was, actor, reason, func(p *db.CreateStatementParams) { p.Text = text })
+	if err != nil {
+		return err
+	}
+	return q.WordAnswerInTurn(ctx, db.WordAnswerInTurnParams{ExchangeID: t.exchange.ID, Number: int32(t.next.Number), AnswerID: pg.UUID(now.ID)})
+}
+
 func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key db.LlmKey, x api.LLMExchange, t *turn, b api.EndTurnJSONRequestBody, by uuid.NullUUID) error {
 	moderates := t.next.Role == api.RoleModerator
-	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) // it did not know of the camp that joined
+	note, done := pgtype.Text{}, moderates && b.Done != nil && *b.Done && !keptTurn(t.exchange, t.next.Number) && x.Digging == nil // it did not know of the camp that joined, or nobody went into what it chooses
 	if (moderates || t.exchange.UpdatesAfter.Valid) && b.Note != nil {
 		note = pg.Text(strings.TrimSpace(*b.Note))
 	}
@@ -756,6 +838,11 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 	}
 	if moderates && t.next.Last && b.Exclusions != nil {
 		if err := relateAnswers(ctx, q, d, t.exchange.ID, *b.Exclusions); err != nil {
+			return err
+		}
+	}
+	if b.ObjectionTypes != nil && len(*b.ObjectionTypes) > 0 {
+		if err := s.sayTypes(ctx, q, d, t, *b.ObjectionTypes, by); err != nil {
 			return err
 		}
 	}
@@ -814,6 +901,9 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 			}
 		}
 	}
+	if err := predictInTurn(ctx, q, d, key, x, b); err != nil {
+		return err
+	}
 	if moderates && b.Wordings != nil {
 		snap, err := store.LoadSnapshot(ctx, q, d.ID)
 		if err != nil {
@@ -848,6 +938,9 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 				return err
 			}
 		}
+		if err := digInTurn(ctx, q, d, x, t, b); err != nil {
+			return err
+		}
 	}
 	notOpened := pgtype.Text{}
 	if x.MayOpen != nil && *x.MayOpen && b.Opens == nil && b.NotOpened != nil {
@@ -858,6 +951,11 @@ func (s *Server) recordTurn(ctx context.Context, q *db.Queries, d db.Debate, key
 	if err := q.AddTurn(ctx, db.AddTurnParams{ExchangeID: over.ExchangeID, DebateID: over.DebateID, Number: over.Number,
 		Role: over.Role, Written: over.Written, Note: over.Note, Defining: over.Defining, Directions: directions, Granted: granted, Camp: over.Camp, GrantedAs: grantedAs, Asks: asks, AuthorID: by, NotOpened: notOpened}); err != nil {
 		return err
+	}
+	if !moderates && b.Answer != nil {
+		if err := wordAnswer(ctx, q, d, t, *b.Answer, b.AnswerFor, key.UserID); err != nil {
+			return err
+		}
 	}
 	if over.Defining && defined(append(t.turns, over), len(t.sides), int(t.exchange.MaxTurns)) {
 		if _, err := startArguing(ctx, q, d, key.UserID); err != nil {

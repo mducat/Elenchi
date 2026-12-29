@@ -1,5 +1,5 @@
 -- name: CreateExchange :one
-INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
+INSERT INTO llm_exchange (id, debate_id, key_id, statement_id, max_turns, camps, opens_questions, digs) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
 
 -- name: ListExchanges :many
 -- Those of a debate, the latest first, with who answers for them.
@@ -47,7 +47,7 @@ DELETE FROM llm_seat WHERE user_id = $1 RETURNING debate_id;
 UPDATE llm_turn SET note = NULL WHERE author_id = sqlc.arg('author')::uuid;
 
 -- name: EraseStanceReasonsByAuthor :exec
-UPDATE llm_stance s SET reason = NULL FROM llm_issue i, llm_turn t
+UPDATE llm_stance s SET reason = NULL, proposes = NULL FROM llm_issue i, llm_turn t
 WHERE i.id = s.issue_id AND t.exchange_id = i.exchange_id AND t.camp = s.camp AND t.number = s.turn AND t.author_id = sqlc.arg('author')::uuid;
 
 -- name: ListSidesOfClaims :many
@@ -106,7 +106,7 @@ INSERT INTO llm_issue (id, exchange_id, debate_id, number, text, turn) VALUES ($
 SELECT s.* FROM llm_stance s JOIN llm_issue i ON i.id = s.issue_id WHERE i.debate_id = $1 ORDER BY s.turn, s.camp;
 
 -- name: AddStance :exec
-INSERT INTO llm_stance (issue_id, camp, turn, holds, reason) VALUES ($1, $2, $3, $4, $5);
+INSERT INTO llm_stance (issue_id, camp, turn, holds, reason, proposes) VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: ListIssueClaims :many
 SELECT c.issue_id, c.statement_id FROM llm_issue_claim c JOIN llm_issue i ON i.id = c.issue_id JOIN statement s ON s.id = c.statement_id
@@ -126,3 +126,57 @@ SET exclusive = EXCLUDED.exclusive, reason = EXCLUDED.reason, exchange_id = EXCL
 SELECT r.first_id, r.second_id, r.exclusive, r.reason, k.model FROM answer_relation r
 JOIN llm_exchange x ON x.id = r.exchange_id JOIN llm_key k ON k.id = x.key_id
 WHERE r.debate_id = $1 ORDER BY r.created_at, r.first_id, r.second_id;
+
+-- name: DigIssue :exec
+UPDATE llm_issue SET kind = $2, question = $3, word = $4, left_out = NULL WHERE id = $1;
+
+-- name: LeaveIssueOut :exec
+UPDATE llm_issue SET left_out = $2 WHERE id = $1 AND kind IS NULL;
+
+-- name: SetIssueFinding :exec
+UPDATE llm_issue SET verdict = $2, finding = $3, source_url = $4, source_title = $5 WHERE id = $1;
+
+-- name: SetIssueOutcome :exec
+UPDATE llm_issue SET outcome = $2, outcome_text = $3, missing = $4 WHERE id = $1;
+
+-- name: ListDebateCruxes :many
+SELECT * FROM llm_crux WHERE debate_id = $1 ORDER BY exchange_id, turn;
+
+-- name: AddCrux :exec
+INSERT INTO llm_crux (exchange_id, debate_id, camp, turn, shown, then_says) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING;
+
+-- name: TieCrux :exec
+UPDATE llm_crux SET issue_id = $3 WHERE exchange_id = $1 AND camp = $2;
+
+-- name: WordAnswerInTurn :exec
+UPDATE llm_turn SET answer_id = $3 WHERE exchange_id = $1 AND number = $2;
+
+-- name: ListAdmissions :many
+-- The objections to the answer of a side that this side granted, the oldest first: which version of the objection it was, whether
+-- the answer was worded again since, by the side itself or otherwise, and what the side had replied to the objection.
+SELECT c.id AS conflict_id, a.said::uuid AS said, a.created_at,
+  EXISTS (SELECT 1 FROM llm_turn w WHERE w.exchange_id = a.exchange_id AND w.number >= a.number AND w.role = a.role
+    AND w.camp IS NOT DISTINCT FROM a.camp AND w.answer_id IS NOT NULL)::bool AS met,
+  EXISTS (SELECT 1 FROM statement v WHERE v.canonical_id = a.answer AND v.created_at > a.created_at)::bool AS outdated,
+  ARRAY(SELECT r.id FROM conflict r JOIN statement s ON s.id = r.source_statement_id JOIN statement o ON o.id = r.target_statement_id
+    WHERE r.debate_id = a.debate_id AND o.canonical_id = a.claim AND EXISTS (SELECT 1 FROM llm_proposal p
+      WHERE p.key_id = a.key_id AND p.statement_id = s.canonical_id AND p.role = a.role AND p.camp IS NOT DISTINCT FROM a.camp))::uuid[] AS replies
+FROM (
+  SELECT t.exchange_id, t.debate_id, t.number, t.role, t.camp, t.created_at, x.key_id, g.claim, t.granted_as[g.n] AS said,
+    CASE WHEN t.role = 'FOR' THEN x.statement_id ELSE m.statement_id END AS answer
+  FROM llm_turn t JOIN llm_exchange x ON x.id = t.exchange_id
+    LEFT JOIN llm_camp m ON m.exchange_id = t.exchange_id AND m.name = t.camp
+    CROSS JOIN LATERAL unnest(t.granted) WITH ORDINALITY AS g(claim, n)
+  WHERE t.debate_id = $1) a
+JOIN conflict c ON c.debate_id = a.debate_id AND c.created_at <= a.created_at
+JOIN statement f ON f.id = c.source_statement_id AND f.canonical_id = a.claim
+JOIN statement o ON o.id = c.target_statement_id AND o.canonical_id = a.answer
+ORDER BY a.created_at, c.id;
+
+-- name: GrantedSince :one
+-- Whether a side granted a claim since then, or something in a step of a thesis of its own, known by its first version.
+SELECT (EXISTS (SELECT 1 FROM llm_turn t WHERE t.exchange_id = $1 AND t.role = sqlc.arg('role')::text AND t.camp IS NOT DISTINCT FROM sqlc.narg('camp')::text
+    AND sqlc.arg('claim')::uuid = ANY(t.granted) AND t.created_at > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM thesis_step s JOIN llm_exchange x ON x.id = $1 AND x.debate_id = s.debate_id
+    JOIN llm_proposal p ON p.key_id = x.key_id AND p.statement_id = s.statement_id AND p.role = sqlc.arg('role')::text AND p.camp IS NOT DISTINCT FROM sqlc.narg('camp')::text
+    WHERE s.statement_id = sqlc.arg('claim')::uuid AND s.granted IS NOT NULL AND s.created_at > sqlc.arg('since')::timestamptz))::bool;

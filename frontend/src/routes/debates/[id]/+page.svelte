@@ -5,18 +5,22 @@
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
-	import type { ArgumentHint, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateDocument, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
+	import { opensOnPoints } from '$lib/points';
+	import type { ArgumentHint, DebatePoints, DebateCalculation, DebatePredictions, CriticalQuestion, Debate, DebateAnswers, DebateConcepts, DebateDocument, DebateWordings, Feed, Graph, ResearchTask, Standing, LlmProposal, ClaimElsewhere, Exchange as Agents, SubQuestions as SubQuestionList, ResolutionView, Thesis } from '$lib/types';
 	import { readDebate } from '$lib/argumentTree';
 	import Camps from '$lib/components/Camps.svelte';
 	import ThesisThreads from '$lib/components/ThesisThreads.svelte';
 	import ArgumentSteps from '$lib/components/ArgumentSteps.svelte';
 	import Concepts from '$lib/components/Concepts.svelte';
 	import Documents from '$lib/components/Documents.svelte';
+	import CalcCard from '$lib/components/CalcCard.svelte';
+	import PredictionsCard from '$lib/components/PredictionsCard.svelte';
 	import DebateSummary from '$lib/components/DebateSummary.svelte';
 	import Discussion from '$lib/components/Discussion.svelte';
 	import ArgumentBuilder from '$lib/components/ArgumentBuilder.svelte';
 	import QuestionWordings from '$lib/components/QuestionWordings.svelte';
 	import WordingProposals from '$lib/components/WordingProposals.svelte';
+	import Points from '$lib/components/Points.svelte';
 	import QuestionTitle from '$lib/components/QuestionTitle.svelte';
 	import ReviewQueue from '$lib/components/ReviewQueue.svelte';
 	import CriticalQuestions from '$lib/components/CriticalQuestions.svelte';
@@ -25,6 +29,7 @@
 	import Exchange from '$lib/components/Exchange.svelte';
 	import Resolution from '$lib/components/Resolution.svelte';
 	import CompareWith from '$lib/components/CompareWith.svelte';
+	import FactNews from '$lib/components/FactNews.svelte';
 	import FactChecks from '$lib/components/FactChecks.svelte';
 	import Situation from '$lib/components/Situation.svelte';
 	import LargerDebate from '$lib/components/LargerDebate.svelte';
@@ -40,10 +45,13 @@
 	import { closedBy, readOnlyWhen, writer } from '$lib/writing.svelte';
 
 	const id = $derived(page.params.id as string);
-	const TABS = ['overview', 'concepts', 'arguments', 'documents', 'discussion', 'questions', 'review', 'analysis'] as const;
+	const TABS = ['points', 'overview', 'concepts', 'arguments', 'documents', 'discussion', 'questions', 'review', 'analysis'] as const;
 	type Tab = (typeof TABS)[number];
 
-	const tabOf = (url?: URL) => TABS.find((x) => x === url?.searchParams.get('tab')) ?? 'overview';
+	let points = $state.raw<DebatePoints | null>(null);
+	// A debate opens on what one can choose between. Before there is any, while agents speak, and once it is concluded, on its overview.
+	let first = $state<Tab>('overview');
+	const tabOf = (url?: URL) => TABS.find((x) => x === url?.searchParams.get('tab')) ?? first;
 	let tab = $state<Tab>(tabOf(page.url));
 	// A link of this page to another of its tabs changes the address only, like going back from it.
 	afterNavigate(({ to }) => {
@@ -57,7 +65,7 @@
 	let debate = $state<Debate | null>(null);
 	const closed = $derived(closedBy(debate));
 	const defining = $derived(!!debate?.settings.defining && !debate.concluded_at);
-	readOnlyWhen(() => closed, () => defining);
+	readOnlyWhen(() => closed, () => defining, () => debate?.language);
 	let feed = $state<Feed | null>(null);
 	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false, total_arguments: 0 });
 	let standing = $state<Standing | null>(null); // what holds for now
@@ -70,6 +78,8 @@
 	let proposed = $state<LlmProposal[]>([]); // by language models
 	let exchanges = $state<Agents[]>([]); // between agents, the latest first
 	let subs = $state<SubQuestionList | null>(null);
+	let calculation = $state.raw<DebateCalculation | null>(null);
+	let predictions = $state.raw<DebatePredictions | null>(null);
 	let wayOut = $state<ResolutionView | null>(null); // that agents look for, or found
 	const camps = $derived(exchanges.find((x) => x.camps.some((c) => c.joined)));
 	/** What the theses are for or against: the answers, the ones that camps defend first. */
@@ -91,13 +101,28 @@
 	let building = $state(false);
 	let error = $state('');
 
+	let arrived = ''; // the debate whose first tab is chosen
+	/** Tells that the reader came, which gives them what is new. */
+	const arrive = (debate: string) => (session.handle ? api.visit(debate).catch(() => {}) : Promise.resolve());
+	/** What a choice or a message on a point changes there. The rest follows, as for everybody. */
+	async function rereadPoints() {
+		points = await api.points(id);
+	}
 	async function refresh() {
 		try {
 			let latest: Feed;
-			[debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs, wayOut] = await Promise.all([
-				api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
-				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null), api.resolution(id).catch(() => null)
+			let seen: DebatePoints | null;
+			const of = id;
+			[seen, debate, latest, graph, questions, tasks, standing, answers, proposed, concepts, wordings, theses, exchanges, subs, wayOut, calculation, predictions] = await Promise.all([
+				(arrived === of ? Promise.resolve() : arrive(of)).then(() => api.points(of)).catch(() => null), api.getDebate(id), api.feed(id), api.graph(id), api.criticalQuestions(id), api.tasks(id),
+				api.standing(id).catch(() => null), api.answers(id).catch(() => null), api.llmProposals(id).catch(() => []), api.concepts(id).catch(() => null), api.wordings(id).catch(() => null), api.theses(id).catch(() => []), api.exchanges(id).catch(() => []), api.subQuestions(id).catch(() => null), api.resolution(id).catch(() => null), api.calculation(id).catch(() => null), api.predictions(id).catch(() => null)
 			]);
+			points = seen;
+			if (arrived !== of) {
+				arrived = of;
+				first = !debate.concluded_at && !debate.settings.defining && !exchanges.some((x) => !x.ended_at) && opensOnPoints(seen?.points) ? 'points' : 'overview';
+				tab = tabOf(page.url);
+			}
 			// The older posts that were asked for stay.
 			const from = latest.items.at(-1)?.contribution;
 			const older = feed?.items.filter((i) => from && i.contribution.debate_id === id && i.contribution.created_at < from.created_at) ?? [];
@@ -105,7 +130,6 @@
 			version++;
 			documents = debate.visibility === 'PRIVATE' && debate.my_group_role ? await api.documents(id).catch(() => null) : null;
 			// It reads other debates: the page does not wait for it.
-			const of = id;
 			api.links(of).then((l) => of === id && (links = l), () => {});
 			api.hints(of).then((l) => of === id && (hints = l), () => {});
 		} catch (e) {
@@ -203,7 +227,7 @@
 		posts: feed?.items.length ?? 0
 	});
 	const counts: Record<Tab, number> = $derived({
-		overview: 0, concepts: concepts?.concepts.length ?? 0, arguments: stats.args, documents: documents?.length ?? 0, discussion: stats.posts, questions: stats.open, review: stats.review, analysis: 0
+		points: 0, overview: 0, concepts: concepts?.concepts.length ?? 0, arguments: stats.args, documents: documents?.length ?? 0, discussion: stats.posts, questions: stats.open, review: stats.review, analysis: 0
 	});
 	const count = (key: MessageKey, n: number) => t(key, { n });
 </script>
@@ -227,11 +251,12 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if debate}
-	<header class="head">
+	<header class="head" class:brief={tab === 'points'}>
 		{#if debate.parent}<a class="crumb" href="/debates/{debate.parent.id}">{t('subs.back', { x: debate.parent.title })}</a>
 		{:else}<a class="crumb" href="/">{t('debate.all')}</a>{/if}
-		<QuestionTitle question={debate.question} />
+		<QuestionTitle question={debate.question} language={debate.language} />
 		{#if wordings}<QuestionWordings {debate} {wordings} {concepts} bind:writing={rewording} onchange={refresh} />{/if}
+		{#if tab !== 'points'}
 		<div class="under">
 			<p class="summary">
 				{#if debate.concluded_at}<strong class="whole">{t('conclude.since', { date: day(debate.concluded_at) })}</strong>{' · '}{/if}{#if debate.title !== debate.question}{debate.title}{' · '}{/if}
@@ -264,6 +289,7 @@
 			</div>
 		</div>
 		<DebateThemes {debate} onchange={(d) => (debate = d)} />
+		{/if}
 	</header>
 
 	<div class="tabs" role="tablist" aria-label={t('debate.sections')} bind:this={tabs}>
@@ -317,12 +343,15 @@
 				{#if concepts?.can_start_arguing}<button class:primary={concepts.concepts.some((c) => c.meanings.length)} onclick={startArguing}>{t('concepts.next')}</button>{/if}
 			</div>
 		{/if}
-		{#if closed === 'models'}<p class="notice closed">{t(exchanges.some((x) => x.seats.length || x.turns.some((n) => n.person)) ? 'participants.closedBut' : 'participants.closed')}</p>{/if}
-		{#if tab === 'overview'}
+		{#if closed === 'models' && tab !== 'points'}<p class="notice closed">{t(exchanges.some((x) => x.seats.length || x.turns.some((n) => n.person)) ? 'participants.closedBut' : 'participants.closed')}</p>{/if}
+		{#if tab === 'points'}
+			{#if points}{#key id}<Points {debate} {points} {closed} {defining} camps={camps?.camps.filter((c) => c.joined).map((c) => c.name) ?? []} onchange={rereadPoints} />{/key}{/if}
+		{:else if tab === 'overview'}
+			{#if exchanges.some((x) => x.situation.length || x.checks.length)}<FactNews debateId={id} {version} />{/if}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
 				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />
-					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
+					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} calculates={debate.settings.calculation} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
 					<Situation debateId={id} exchange={exchanges[0]} contestable={exchanges.some((x) => x.can_contest)} larger={!!debate.parent} onchange={refresh} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
@@ -332,6 +361,8 @@
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
 			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
+			{#if calculation?.shared}<CalcCard debateId={id} calculation={{ ...calculation, shared: calculation.shared }} />{/if}
+			{#if predictions?.predictions.length}<PredictionsCard debateId={id} predictions={predictions.predictions} />{/if}
 			{#if concepts && !concepts.concepts.length && concepts.suggested.length && !closed}{@render words(concepts)}{/if}
 			{#if !debate.concluded_at && stats.args + stats.objections}
 				<div class="card synthesis">
@@ -372,7 +403,7 @@
 			{#if feed}
 				{#key id}
 					<Discussion debateId={id} {feed} answers={answers?.answers.map((a) => ({ id: a.statement_id, text: a.text })) ?? []}
-						bind:writing={composing} onchange={refresh} onolder={older} />
+						group={debate.visibility === 'PRIVATE' ? (debate.group_name ?? t('groups.group')) : undefined} bind:writing={composing} onchange={refresh} onolder={older} />
 				{/key}
 			{/if}
 
@@ -398,6 +429,9 @@
 
 <style>
 	.head { display: grid; gap: 18px; padding-top: 4px; }
+	.brief { gap: 6px; }
+	.brief :global(h1) { font-size: clamp(1.15rem, 2.4vw, 1.5rem); line-height: 1.3; letter-spacing: -.01em; }
+	.brief + .tabs { margin: 10px 0 18px; }
 	.asks { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
 	.asks p { flex: 1 1 20rem; margin: 0; overflow-wrap: anywhere; }
 	.asks strong { display: block; }

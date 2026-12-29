@@ -109,7 +109,11 @@ func TestCopy(t *testing.T) {
 		t.Errorf("an image: %v", err)
 	}
 	kind, status = "text/html", 404
-	if _, err := copyIt(); !errors.Is(err, ErrUnreachable) {
+	if _, err := copyIt(); !errors.Is(err, ErrUnreachable) || !errors.Is(err, ErrGone) {
 		t.Errorf("missing: %v", err)
+	}
+	status = 503
+	if _, err := copyIt(); !errors.Is(err, ErrUnreachable) || errors.Is(err, ErrGone) {
+		t.Errorf("out of order: %v", err)
 	}
 }

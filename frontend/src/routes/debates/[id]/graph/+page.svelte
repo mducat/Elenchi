@@ -6,6 +6,7 @@
 	import { inOrder, isObjection, lookOf, looksOf, readDebate, saidIn, typeOf, type Point } from '$lib/argumentTree';
 	import DebateMap from '$lib/components/DebateMap.svelte';
 	import GraphQuickAdd from '$lib/components/GraphQuickAdd.svelte';
+	import ObjectionTag from '$lib/components/ObjectionTag.svelte';
 	import PointDot from '$lib/components/PointDot.svelte';
 	import { joined } from '$lib/camps';
 	import ThesisLanes from '$lib/components/ThesisLanes.svelte';
@@ -21,7 +22,7 @@
 	const id = $derived(page.params.id as string);
 
 	let debate = $state<Debate | null>(null);
-	readOnlyWhen(() => closedBy(debate));
+	readOnlyWhen(() => closedBy(debate), undefined, () => debate?.language);
 	interface Loaded { graph: Graph; standing: Standing | null; concepts: Concept[]; theses: Thesis[]; camps: string[] }
 	let shown = $state.raw<Loaded | null>(null);
 	let error = $state('');
@@ -327,6 +328,7 @@
 				<p class="state">
 					{#if p.pending}{t('map.awaitingReview')}{:else if p.argument?.toCheck || p.objection?.toCheck}{t('map.toCheck')}{:else if MARK[statuses[p.id]]}<span class={statuses[p.id]}>{t(MARK[statuses[p.id]])}</span>{/if}
 				</p>
+				{#if p.objection?.type}<p><ObjectionTag type={p.objection.type} effect reply={!!p.parent && isObjection(p.parent)} /></p>{/if}
 				{#if p.objection?.reason}<p>{t('steps.why', { x: p.objection.reason })}</p>{/if}
 				{#if p.question}<p>{t('steps.answers')} : {p.question}</p>{/if}
 				{#if together.length}

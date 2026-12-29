@@ -34,6 +34,10 @@ func debateSettings(d db.Debate) api.DebateSettings {
 		looks := *out.FactChecks > 0
 		out.StartingFacts = &looks
 	}
+	if out.Calculation == nil {
+		yes := true
+		out.Calculation = &yes
+	}
 	return out
 }
 

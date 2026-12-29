@@ -43,6 +43,8 @@ export interface DebateSettings {
 	fact_checks: number;
 	/** Among models only: where things stand is looked up online before the first turn. */
 	starting_facts: boolean;
+	/** Between camps of models: they put the question in figures, when it can be. */
+	calculation: boolean;
 }
 /** How the question of a debate was worded, oldest first, and what is proposed for it or for an answer. */
 export interface DebateWordings {
@@ -96,7 +98,15 @@ export interface Contribution {
 	extraction_consent: boolean; extraction_job_id?: UUID; created_at: string; redacted: boolean; reply_to?: RepliedTo;
 	/** By its author; what it said before is in its versions. */
 	edited_at?: string; withdrawn_at?: string;
+	/** What its author chose to show, and what they showed when they wrote it if it was another. */
+	author_side?: ShownSide; author_side_then?: ShownSide;
 }
+export type Stance = 'FOR' | 'AGAINST' | 'UNDECIDED';
+/** `answer`: in the words that they chose. */
+export interface ShownSide { stance: Stance; answer?: ClaimRef; since: string }
+export interface SideChoice { stance: Stance; statement_id?: UUID }
+/** `reworded`: what the answer says now. `gone`: it is no longer in the debate, and nobody sees the side. */
+export interface MySide { side?: ShownSide; reworded?: string; gone?: boolean }
 /** What a post said, and since when. */
 export interface ContributionVersion { text: string; language: string; since: string }
 export interface ClaimRef { id: UUID; text: string }
@@ -203,6 +213,18 @@ export interface FactCheck {
 	/** `side`: FOR, AGAINST or a camp. A person otherwise. */
 	answers: { side?: string; by?: string; accepts: boolean; text: string }[]; created_at: string;
 }
+/** One look at a page that a fact comes from, by the server or by a person. `missing`: the figures that it gives no more. */
+export interface PageReading {
+	id: UUID; outcome: 'SAME' | 'THERE' | 'MISSING' | 'UNVERIFIABLE' | 'UPDATED' | 'CONTRADICTED' | 'RETRACTED'; trouble?: 'GONE' | 'SILENT' | 'UNREADABLE' | 'NOT_FOUND';
+	missing: string[]; value?: string; passage?: string; finding?: string; url: string; source?: string; by_person: boolean; by?: string; read_at: string;
+}
+/** A fact found online that a debate rests on, and what became of its page. `change`: what is new; `to_review`: nobody decided since. */
+export interface PageWatch {
+	id: UUID; kind: 'STARTING_FACT' | 'CHECK' | 'PREDICTION'; text: string; found?: string; url: string; source?: string; reading: boolean; readings: PageReading[];
+	change?: PageReading; to_review: boolean; claims: { id: UUID; text: string; why: 'CHECKED' | 'FIGURES' | 'AGENT' | 'PERSON' }[]; sentences: string[];
+	due?: { on: string; why: string; past: boolean }; rulings: { id: UUID; holds: boolean; note?: string; by?: string; at: string }[];
+}
+export interface PageWatches { facts: PageWatch[]; may_read: boolean; may_find: boolean; followed_by?: string }
 /** Agents that debate in turn, run by scripts/agents.py: for and against an answer, or several camps. */
 export type LlmRole = 'FOR' | 'AGAINST' | 'MODERATOR' | 'CAMP';
 export interface Exchange {
@@ -219,11 +241,23 @@ export interface Exchange {
 	/** Those that did not join are proposed by the moderator. `text`: the answer that a camp defends. */
 	camps: { number: number; name: string; answer?: ClaimRef; text: string; why?: string; joined: boolean; after_turn: number; reopens: boolean }[];
 	/** What sets the camps apart. `stances`: every one that they took, in order. `claims`: what was said on it, as whoever wrote it said; none in the first debates. */
-	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string }[]; claims: UUID[] }[];
+	issues: { id: UUID; text: string; turn: number; stances: { camp: string; turn: number; holds: boolean; reason?: string; /** What it would do or say on it, as one sentence. */ proposes?: string }[]; claims: UUID[];
+		/** Of one that the exchange goes into: what kind of disagreement it is, the same point as a short question, and of a WORD the one with several senses. */
+		kind?: 'FACT' | 'WORD' | 'FUTURE' | 'VALUE'; question?: string; word?: string;
+		/** Why it does not go into it. */
+		left_out?: string;
+		/** Of a FACT: what was found online. */
+		verdict?: (typeof FACT_VERDICTS)[number]; finding?: string; url?: string; source?: string;
+		/** What it came to in the summary. `missing`: what one would have to know to go further. */
+		outcome?: 'SETTLED' | 'NARROWED' | 'OPEN' | 'CHOICE'; outcome_text?: string; missing?: string }[];
+	/** What would change the mind of each camp, said at its first turn. `issue`: the one on which it turns. */
+	cruxes: { camp: string; turn: number; shown: string; then: string; issue?: UUID }[];
 	/** The real cases that were looked up online. `can_contest`: the reader may say that one is wrong. */
 	checks: FactCheck[]; can_contest: boolean;
 	/** Where things stood before the debate, looked up online: a sub-question has those of the larger debate. No `situation_missing`: it was not looked up. */
 	situation: StartingFact[]; situation_missing?: string[]; may_situate?: boolean;
+	/** What its agents do now about the calculation of the debate, before the next turn; without a camp, the one that takes no side. `not_calculated`: why it wrote none. */
+	calculation_step?: { step: 'SHARED' | 'SOURCE' | 'VERSION' | 'CRITIQUE' | 'REPLY' | 'UPDATE' | 'READING'; camp?: string }; calculated?: boolean; not_calculated?: string;
 	/** The turn of the summary that was brought up to date with the sub-questions: the sides speak after it, then the moderator. */
 	updates_after?: number;
 	/** The sub-question that the moderator opened, which it waits for. `led`: it is the exchange of such a one, and runs with the main debate. */
@@ -233,14 +267,14 @@ export interface Exchange {
 /** What a person needs to speak for the side they hold. `side` and `by`: FOR, AGAINST or the name of a camp. */
 export interface PersonTurn {
 	number: number; side: string; answer?: ClaimRef; asks: { to: string; claim?: ClaimRef; text: string }[];
-	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef; concept?: string }[];
+	objections: { id: UUID; claim: ClaimRef; by: string; thesis: ClaimRef; concept?: string; objection_type?: ObjectionType }[];
 	/** `worn`: it was answered enough, and can only be granted. */
 	others: { claim: ClaimRef; by: string; concept?: string; reply?: ClaimRef; worn: boolean }[];
 	mine: ClaimRef[];
 	/** Said by this side, contradicted by a page, and not answered yet. */
 	checks: FactCheck[];
 }
-export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string }; issues?: UUID[] }
+export interface TurnMessage { kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'MEANING'; target?: UUID; concept?: string; text: string; step?: { thesis?: string; granted?: string }; issues?: UUID[]; objection_type?: ObjectionType }
 /** The debates that were opened from a debate between agents, and those that its moderator proposes. */
 export interface SubQuestions {
 	/** `counted`: the summary of the first debate took it up. */
@@ -251,7 +285,7 @@ export interface SubQuestions {
 	can_open: boolean; can_update: boolean; update_turns?: number;
 }
 /** An objection to a thesis. `thesis`: the one it comes from, by its step `step`, or when it started. */
-export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean }
+export interface ThesisObjection { id: UUID; claim: ClaimRef; thesis: UUID; step?: number; model?: string; person: boolean; objection_type?: ObjectionType }
 /** What rules notice in an argument, for the reader to check: it argues from a real case, named by `words`. */
 export interface ArgumentHint { argument: UUID; premises: UUID[]; conclusion: UUID; kind: 'EXAMPLE'; words: string }
 /** It now holds under a condition, or admits a limit, as these words show. */
@@ -260,7 +294,7 @@ export interface ThesisShift { kind: 'CONDITION' | 'CONCESSION'; words: string }
 export interface Thesis {
 	id: UUID; text: string; first: string; model?: string; person: boolean; about: { claim: ClaimRef; side: 'FOR' | 'AGAINST'; /** What that claim takes for granted. */ assumed?: boolean }[];
 	/** `text`: what the thesis says from there on. `shifts`: how it moved from its last wording, read by rules. */
-	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
+	steps: { objection: ThesisObjection; words: ClaimRef; text: string; person: boolean; /** What the reply does to the objection. */ reply_type?: ObjectionType; granted?: string; shifts?: ThesisShift[]; created_at: string }[];
 	/** Those that wait for an answer. */
 	objections: ThesisObjection[]; created_at: string;
 }
@@ -317,7 +351,9 @@ export interface Resolution {
 /** `turns`: what one would take, at most. */
 export interface ResolutionView { found?: Resolution; waiting?: Resolution; can_start: boolean; turns: number }
 /** A program that stays open on the computer of the reader, to run agents from the site (scripts/connector.py). */
-export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string }
+/** A model that a connector can speak with. `limit`: the tokens after which an exchange stops. */
+export interface LlmOffer { name: string; paid: boolean; searches: boolean; limit?: number }
+export interface LlmConnector { id: UUID; name: string; open: boolean; created_at: string; last_seen_at?: string; models?: LlmOffer[] }
 export interface LlmKey { id: UUID; model: string; created_at: string; last_used_at?: string }
 export interface VocabularyLabel { id: UUID; text: string; shared: boolean; added_by?: string }
 export interface VocabularyTerm {
@@ -410,9 +446,15 @@ export interface GraphNode {
 	question?: number;
 }
 /** `former`: what the target said then, if it was reworded since. `scheme`: the type of a premise that has its own. The rest is about objections: who made it, and why. */
+/** What an objection does: its target has to be given up, is not shown, or can be held with it. None: nobody said. */
+export type ObjectionType = 'CONTRADICTION' | 'DOUBT' | 'LIMIT';
+/** `TARGET`, who wrote what it aims at, disputes the type until an `ARBITER` decides. `side`: that of an agent. */
+export interface ObjectionTypeSaid { said_by: 'AUTHOR' | 'TARGET' | 'ARBITER'; type: ObjectionType; reason?: string; side?: string; by?: string; created_at: string }
 export interface GraphEdge {
 	id: string; source: string; target: string; type: string; status?: string; scheme?: string; assumed?: boolean; former?: string;
 	created_by?: UUID; rationale?: string; reviews?: Review[];
+	/** Of an objection: what it does, and what was said of that, oldest first. */
+	objection_type?: ObjectionType; types?: ObjectionTypeSaid[];
 }
 /** Two claims that the rules read as the same. `of` would stand for both. */
 export interface LikelyRepeat { claim: ClaimRef; of: ClaimRef; reasons: string[] }
@@ -454,7 +496,7 @@ export interface Capabilities {
 }
 export interface User { id: UUID; handle: string; role: string; created_at: string; capabilities?: Capabilities; settings?: UserSettings }
 
-export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'MODERATION';
+export type NotificationType = 'OBJECTION' | 'QUESTION_ANSWERED' | 'ANSWER_ASSESSED' | 'PROPOSAL_VALIDATED' | 'PROPOSAL_REJECTED' | 'BREAKDOWN_READY' | 'REPLY' | 'RESEARCH_ENDED' | 'DEBATE_CONCLUDED' | 'DEBATE_REOPENED' | 'QUESTION_REWORDED' | 'WORDING_PROPOSED' | 'CLAIM_REPEATS' | 'YOUR_TURN' | 'FACT_CHANGED' | 'FACT_DUE' | 'PREDICTION_DUE' | 'MODERATION';
 export interface Notification {
 	id: UUID; type: NotificationType; debate_id?: UUID; subject_type: string; subject_id: UUID;
 	statement_id?: UUID; text?: string; actor_handle?: string; created_at: string; read: boolean;
@@ -482,10 +524,10 @@ export interface CrucialQuestion {
 }
 
 export interface SummarySegment { text: string; ref?: { id: string; type: 'STATEMENT' | 'INFERENCE' | 'CRITICAL_QUESTION' | 'CONFLICT' } }
-export interface SummaryItem { tone: 'neutral' | 'stands' | 'fails' | 'undecided' | 'agreed' | 'disputed' | 'pending' | 'missing'; segments: SummarySegment[] }
+export interface SummaryItem { tone: 'neutral' | 'stands' | 'fails' | 'undecided' | 'agreed' | 'disputed' | 'limit' | 'pending' | 'missing'; segments: SummarySegment[] }
 export interface DebateSummary {
 	question: string; headline: SummarySegment[];
-	sections: { key: 'claims' | 'agreed' | 'disputed' | 'missing'; title: string; items: SummaryItem[]; more: number }[];
+	sections: { key: 'claims' | 'agreed' | 'disputed' | 'limits' | 'missing'; title: string; items: SummaryItem[]; more: number }[];
 	counts: Record<string, number>; semantics: string; snapshot_hash: string; engine_version: string; generated_at: string; caveat: string;
 }
 
@@ -522,7 +564,7 @@ export interface IntegritySignal {
 export interface Standing { statuses: Record<UUID, string>; main_claims: UUID[]; answers?: boolean }
 
 /** An argument for an answer, or an objection to it. A pending one waits for a review and does not count yet. */
-export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; state: 'HOLDS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED' }
+export interface AnswerMove { id: UUID; claims: { id: UUID; text: string }[]; author?: string; /** `LIMITS`: an objection that leaves its target standing, with a limit. */ state: 'HOLDS' | 'LIMITS' | 'UNDECIDED' | 'PENDING' | 'DEFEATED'; objection_type?: ObjectionType; /** By the side whose answer it contradicts. */ admitted?: boolean }
 /** A possible answer to the question of a debate. Unargued: no reviewed argument yet, nor an objection that holds. */
 export interface DebateAnswer {
 	statement_id: UUID; text: string; kind: StatementKind; author?: string; standing: 'UNARGUED' | 'ACCEPTED' | 'REJECTED' | 'UNDECIDED';
@@ -536,12 +578,49 @@ export interface DebateAnswers { answers: DebateAnswer[]; unlinked: UnlinkedClai
 /** A claim that an answer rests on, or the answer. `status`: whether it stands. */
 export interface SupportClaim { id: UUID; text: string; status: 'ACCEPTED' | 'REJECTED' | 'UNDECIDED' }
 /** A reviewed link. The premises of one argument share its id. `UNDERCUT`: disputes the reasoning that starts from the claim. */
-export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean }
+export interface SupportLink { id: UUID; kind: 'REASON' | 'OBJECTION' | 'UNDERCUT'; from: UUID; to: UUID; /** The argument takes it for granted. */ assumed?: boolean; /** It leaves its target standing, with a limit. */ limits?: boolean; objection_type?: ObjectionType; /** By the side whose answer it contradicts. */ admitted?: boolean }
 /** What an answer rests on, itself first. `pivots`: the claims, alone or by two, that change its fate if refuted; `searched`: every group up to that size was tried. */
 export interface AnswerSupport { statement_id: UUID; standing: AnswerStanding; claims: SupportClaim[]; links: SupportLink[]; pivots: UUID[][]; searched: number }
 /** What a moderator said of two answers: whether they can both be right. Nothing checks it. */
 export interface AnswerRelation { first: UUID; second: UUID; exclusive: boolean; reason: string; model: string }
 export interface DebateSupport { answers: AnswerSupport[]; relations: AnswerRelation[]; checks: FactCheck[]; open_questions: number; awaiting_review: number }
+
+/** A claim said for a view, or against it. `plain`: the same as a short question. */
+export interface PointSaying { id: UUID; text: string; plain?: string; author?: string; llm?: string; camp?: string; /** By the reader. */ accepted: boolean }
+/** One of the views that a point opposes. `text`: what it proposes; without it, `answer` is what its camp defends in the whole debate. `stand`: whether it holds the claim of the point. */
+export interface PointView { key: string; stand?: boolean; text?: string; reason?: string; camps: string[]; author?: string; answer?: string; for: PointSaying[]; against: PointSaying[] }
+/** What a message does: a reason for a view, an objection to a claim or a limit to it, or nothing of that. */
+export interface PointPlace { view?: string; answers?: UUID; limits?: boolean }
+export interface PointPost { id: UUID; author: string; mine: boolean; text: string; created_at: string; place: PointPlace; /** It added a view. */ adds: boolean; claim?: PointSaying; answered?: ClaimRef }
+/** `claim`: what the camps agree with or not, when `text` asks a question about it, whose yes can be their no. */
+export interface Point { id: UUID; kind: 'ISSUE' | 'QUESTION' | 'CLAIM'; text: string; claim?: string; settled: boolean; result?: string; /** The view that the reader takes: nobody else knows. */ choice?: string; views: PointView[]; posts: PointPost[] }
+/** What others did since the reader last came. */
+export interface PointNews {
+	since: string; replies: { to: ClaimRef; saying: PointSaying; objects: boolean; point?: UUID }[]; moved: { camp: string; point: UUID; text: string; before?: string; after: string }[];
+	settled: ClaimRef[]; views: { point: UUID; text: string; author?: string }[]; others: number;
+}
+/** `more`: how many other open points are left out. */
+export interface DebatePoints { points: Point[]; more: number; news?: PointNews }
+export interface InOrder { id: UUID; kind: 'POST' | 'CLAIM'; author?: string; llm?: string; camp?: string; text: string; mine: boolean; created_at: string; answers?: string }
+
+/** What becomes of an answer with what the reader said. DOUBTFUL: an objection is still open. UNSUPPORTED: they refuse its reasons. */
+export type OwnFate = 'FOLLOWS' | 'FOLLOWS_WITH_LIMITS' | 'DOUBTFUL' | 'SET_ASIDE' | 'UNSUPPORTED' | 'OPEN';
+/** What the reader answered in a debate, for them only. No `agrees`: they do not know. */
+export interface OwnChoices {
+	lean?: UUID; claims: { id: UUID; agrees?: boolean }[]; objections: { id: UUID; effect: 'FELLS' | 'LIMITS' | 'UNSURE' }[];
+	pairs: { first: UUID; second: UUID; together: boolean }[];
+}
+/** `reasoning`: it objects to what is drawn from `to`. No `effect`: they have not said it. */
+export interface OwnMove { id: UUID; claims: UUID[]; to: UUID; reasoning?: boolean; state: 'AGREED' | 'REFUSED' | 'OPEN'; effect?: OwnChoices['objections'][number]['effect'] }
+export interface OwnAnswer { statement_id: UUID; fate: OwnFate; reasons: OwnMove[]; objections: OwnMove[] }
+export interface OwnView {
+	/** `plain`: the same in short words, that an agent wrote. Who wrote a claim is told once the reader answered about it. */
+	choices: OwnChoices; claims: { id: UUID; text: string; plain?: string; author?: string; llm?: string }[];
+	answers: OwnAnswer[]; replies: OwnMove[]; weigh?: OwnMove; next?: { claim: UUID; reply_to?: UUID };
+	hinges: { claim: UUID; answer: UUID; fate: OwnFate }[]; exclusive: AnswerRelation[]; checks: FactCheck[];
+	/** Worded again since they answered. */
+	asked_again: ClaimRef[];
+}
 
 /** What people take a word to mean: a claim, with what is said of it and what follows from it. */
 export interface ConceptMeaning {
@@ -595,7 +674,7 @@ export type AnswerStanding = DebateAnswer['standing'];
 export interface SynthesisPoint { claim: UUID; threads?: SynthesisThread[]; elsewhere?: boolean }
 /** One thing said of a claim. A reply answers a question asked about the reasoning, and a conceded question grants its point. */
 export interface SynthesisThread {
-	kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'CONCEDED'; id: UUID; state: AnswerMove['state'];
+	kind: 'REASON' | 'OBJECTION' | 'REPLY' | 'CONCEDED'; id: UUID; state: AnswerMove['state']; objection_type?: ObjectionType;
 	nature?: 'EMPIRICAL' | 'INFERENTIAL' | 'AXIOLOGICAL' | 'DEFINITIONAL'; points?: SynthesisPoint[];
 	/** What is said of how an argument concludes. */
 	reasoning?: SynthesisThread[];
@@ -633,3 +712,58 @@ export interface IdeaPage extends IdeaRef {
 	agreed: { claim: IdeaClaim; debates: UUID[]; by: { debate_id: UUID; camp?: string; role?: IdeaClaim['role'] }[] }[];
 	can_define: boolean; can_close: boolean;
 }
+
+/** The calculation that a debate argues about (lib/calc.ts). */
+export type CalcKind = 'decision' | 'sourced' | 'estimated' | 'assumed';
+export interface CalcValue { id: string; name: string; unit: string; kind: CalcKind; value: number; low?: number; high?: number; url?: string; quote?: string; note?: string; /** Looked up online, where no page gave it. */ sought?: boolean }
+export interface CalcLine { id: string; name: string; unit: string; formula: string; note?: string }
+/** `start` and `change` are formulas. */
+export interface CalcStock { id: string; name: string; unit: string; start: string; change: string; note?: string }
+export interface CalcModel {
+	years: [number, number];
+	outcome: { id: string; name: string; unit: string; year: number; goal: number; goal_direction: 'at_least' | 'at_most'; why?: string };
+	values: CalcValue[]; lines: CalcLine[]; stocks: CalcStock[]; left_out: string[];
+}
+export interface CalcChange extends Partial<Omit<CalcValue, 'id'>> {
+	op: 'set' | 'add' | 'remove'; part?: 'value' | 'line' | 'stock'; id: string; why?: string; formula?: string; start?: string; change?: string;
+}
+export interface CalcVersion {
+	id: UUID; name: string; answer: string; /** Before the critiques, if it was worded again since. */ first_answer?: string; reading?: string; left_out: string[]; changes: CalcChange[]; /** Before any critique. */ first_changes: CalcChange[];
+	/** What was corrected for everybody, where it keeps its own; `why` once its author said so. */ behind: { id: string; why?: string }[];
+	author?: string; model?: string; created_at: string; can_delete: boolean; can_reply: boolean;
+}
+export type CalcVerdict = 'ACCEPT' | 'PARTLY' | 'REFUSE';
+export interface CalcCritique {
+	id: UUID; /** What all share, without it. */ version_id?: UUID; kind: 'VALUE' | 'OMISSION' | 'CALCULATION'; target?: string; text: string; changes: CalcChange[];
+	/** The outcome when it was written, without its changes and with them. */ was?: number; would?: number; url?: string; quote?: string;
+	/** The camp that speaks. */ speaker?: string; author?: string; model?: string; created_at: string; can_delete: boolean; can_reply: boolean;
+	reply?: { verdict: CalcVerdict; text?: string; changes: CalcChange[]; /** What it agrees to could not be made: the results do not count it. */ not_applied?: boolean; author?: string; model?: string; created_at: string };
+}
+export interface DebateCalculation {
+	shared?: CalcModel; first?: CalcModel; author?: string; model?: string; created_at?: string;
+	can_write: boolean; can_add: boolean; can_criticize: boolean; can_delete: boolean; versions: CalcVersion[]; critiques: CalcCritique[];
+}
+export interface NewCalcCritique { version_id?: UUID; kind: CalcCritique['kind']; target?: string; text: string; changes?: CalcChange[]; url?: string }
+
+/** What the sides of a debate expect to see by some date (lib/predictions.ts). */
+export type ForecastVerdict = 'HELD' | 'MISSED' | 'TOO_CLOSE' | 'AMBIGUOUS';
+export type PredictionNeed = 'PAGE' | 'LATER_DATE' | 'FORECAST' | 'DISAGREEMENT' | 'REPLIES' | 'NEW_FORECASTS';
+export type PredictionOutcome = 'READ' | 'VOID' | 'NOT_FOUND';
+export interface PredictionReading { label?: string; value: number }
+export interface NewPrediction { past: boolean; measure: string; unit: string; margin: number; start?: string; url?: string; backup_url?: string; due: string; void_if: string }
+export interface NewForecast { side: string; low?: number; high?: number; why: string; said_on?: string; said_url?: string }
+export interface Forecast extends Omit<NewForecast, 'why'> {
+	id: UUID; why?: string; /** Written before the measure changed. */ stale: boolean; verdict?: ForecastVerdict; afterwards?: string; author?: string; model?: string; written_at: string;
+	can_change: boolean; can_explain: boolean;
+}
+export interface PredictionObjection {
+	id: UUID; /** To how the figure was read, or else to the measure. */ to_result: boolean; text: string; author?: string; model?: string; created_at: string;
+	replied?: boolean; reply?: string; replier?: string; can_reply: boolean;
+}
+export interface Prediction extends NewPrediction {
+	id: UUID; author?: string; model?: string; created_at: string; sealed_at?: string; needs: PredictionNeed[]; separates: boolean; forecasts: Forecast[]; objections: PredictionObjection[];
+	result?: { outcome: PredictionOutcome; readings: PredictionReading[]; url?: string; note?: string; reader?: string; model?: string; read_at: string; contestable_until: string; settled_at?: string; settled_why?: string; settler?: string };
+	can_change: boolean; can_forecast: boolean; can_object: boolean; can_seal: boolean; can_read: boolean; can_settle: boolean;
+	opens_page: boolean; can_open_page: boolean; page?: { read_at: string; url: string; passage?: string; trouble?: 'GONE' | 'SILENT' | 'UNREADABLE' };
+}
+export interface DebatePredictions { can_add: boolean; sides: string[]; predictions: Prediction[] }

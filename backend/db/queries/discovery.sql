@@ -15,6 +15,7 @@ JOIN statement s ON s.id = ss.statement_id
 JOIN LATERAL (SELECT d.* FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id AND source_shown_in(ss.group_id, d.id)
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+                AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = ss.created_by
 WHERE ss.created_at >= sqlc.arg('since') AND ss.role <> 'CONTEXT' AND src.correction_status <> 'RETRACTED'
@@ -45,6 +46,7 @@ LEFT JOIN app_user u ON u.id = q.answered_by
 WHERE q.status = 'ANSWERED' AND q.updated_at >= sqlc.arg('since')
   AND NOT argument_withdrawn(i.id)
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+  AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (c.id, q.answer_statement_id))
 ORDER BY q.updated_at DESC
 LIMIT sqlc.arg('max_results');
@@ -70,6 +72,7 @@ WHERE k.review_status = 'VALIDATED' AND COALESCE(k.reviewed_at, k.created_at) >=
   AND NOT claim_withdrawn(t.id) AND NOT claim_withdrawn(src.id)
   AND NOT argument_withdrawn(k.source_inference_id) AND NOT argument_withdrawn(k.target_inference_id)
   AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+  AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (t.id, src.id))
   AND (k.target_inference_id IS NOT NULL
        OR EXISTS (SELECT 1 FROM inference_premise p JOIN inference j ON j.id = p.inference_id
@@ -88,6 +91,7 @@ FROM statement s
 JOIN LATERAL (SELECT d.* FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id
                 AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
+                AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = s.created_by
 WHERE s.created_at >= sqlc.arg('since') AND (s.supersedes IS NOT NULL OR s.kind = 'DEF')

@@ -1,16 +1,19 @@
 import { noteBuild, session } from './session.svelte';
-import { i18n, tOr } from './i18n.svelte';
+import { i18n, t, tOr } from './i18n.svelte';
 import { track } from './pending';
 import type {
 	ArgumentHint,
 	AcceptedInDebate, AnalysisPreview,
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
-	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebateSupport, NotificationList, ModerationReportView, ModerationAction,
+	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebatePoints, DebateSupport, InOrder, PointPlace, DebateCalculation, CalcModel, CalcChange, CalcVerdict, NewCalcCritique, NotificationList, ModerationReportView, ModerationAction,
 	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
-	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition
+	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition, ObjectionType
 } from './types';
-import type { DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
+import type { OwnChoices, OwnView, DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
+import type { MySide, SideChoice } from './types';
+import type { PageReading, PageWatches } from './types';
+import type { DebatePredictions, NewForecast, NewPrediction, PredictionOutcome, PredictionReading } from './types';
 import type { Theme } from './themes';
 
 const BASE = '/api/v1';
@@ -58,13 +61,15 @@ async function download(path: string): Promise<Blob> {
 }
 
 export const api = {
-	listDebates: (theme?: Theme | null, cursor?: string) =>
-		request<{ items: Debate[]; next_cursor?: string }>('GET', `/debates?${new URLSearchParams({ ...(theme && { theme }), ...(cursor && { cursor }) })}`),
+	listDebates: (theme?: Theme | null, language?: string, cursor?: string) =>
+		request<{ items: Debate[]; next_cursor?: string }>('GET', `/debates?${new URLSearchParams({ ...(theme && { theme }), ...(language && { language }), ...(cursor && { cursor }) })}`),
 	/** Those of the debates that the reader sees, most first. */
 	setDebateSettings: (id: string, s: DebateSettings) => request<Debate>('PUT', `/debates/${id}/settings`, s),
 	setMySettings: (s: UserSettings) => request<User>('PUT', '/users/me/settings', s),
-	themes: () => request<{ theme: Theme; debates: number }[]>('GET', '/themes'),
-	setThemes: (id: string, themes: Theme[]) => request<Debate>('PUT', `/debates/${id}/themes`, { themes }),
+	themes: (language?: string) => request<{ theme: Theme; debates: number }[]>('GET', `/themes${language ? `?language=${language}` : ''}`),
+	/** Those of the debates that the reader sees, most first. */
+	languages: () => request<{ language: string; debates: number }[]>('GET', '/languages'),
+	setThemes: (id: string, themes: Theme[], language?: string) => request<Debate>('PUT', `/debates/${id}/themes`, { themes, language }),
 	createDebate: (b: { title: string; question: string; kind: string; language?: string; answers?: string[]; themes?: Theme[]; participants?: Participants; defining?: boolean; group_id?: string; visibility?: 'PUBLIC' | 'PRIVATE' }) =>
 		request<Debate>('POST', '/debates', b),
 	previewAnalysis: (text: string, language: string) => request<AnalysisPreview>('POST', '/analysis/preview', { text, language }, false),
@@ -91,6 +96,34 @@ export const api = {
 	/** What each answer rests on, supposing some claims refuted. */
 	support: (debateId: string, refuted: string[] = []) =>
 		request<DebateSupport>('GET', `/debates/${debateId}/support${refuted.length ? `?${refuted.map((x) => `refuted=${x}`).join('&')}` : ''}`),
+	/** The calculation that the debate argues about, its versions and what was said of them. Every change gives it again. */
+	calculation: (debateId: string) => request<DebateCalculation>('GET', `/debates/${debateId}/calculation`),
+	setCalculation: (debateId: string, model: CalcModel) => request<DebateCalculation>('POST', `/debates/${debateId}/calculation`, model),
+	removeCalculation: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/calculation`),
+	addCalcVersion: (debateId: string, b: { name: string; answer: string; changes: CalcChange[] }) =>
+		request<DebateCalculation>('POST', `/debates/${debateId}/calculation/versions`, b),
+	removeCalcVersion: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/calculation/versions/${id}`),
+	criticizeCalc: (debateId: string, b: NewCalcCritique) => request<DebateCalculation>('POST', `/debates/${debateId}/calculation/critiques`, b),
+	removeCalcCritique: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/calculation/critiques/${id}`),
+	replyToCalcCritique: (debateId: string, id: string, b: { verdict: CalcVerdict; text: string; changes: CalcChange[] }) =>
+		request<DebateCalculation>('POST', `/debates/${debateId}/calculation/critiques/${id}/reply`, b),
+	/** What the sides expect to see by some date. Every change gives them all again, except what takes something away. */
+	predictions: (debateId: string) => request<DebatePredictions>('GET', `/debates/${debateId}/predictions`),
+	addPrediction: (debateId: string, b: NewPrediction) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions`, b),
+	changePrediction: (debateId: string, id: string, b: NewPrediction) => request<DebatePredictions>('PUT', `/debates/${debateId}/predictions/${id}`, b),
+	removePrediction: (debateId: string, id: string) => request<void>('DELETE', `/debates/${debateId}/predictions/${id}`),
+	setForecast: (debateId: string, id: string, b: NewForecast) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/forecasts`, b),
+	removeForecast: (debateId: string, id: string, forecast: string) => request<void>('DELETE', `/debates/${debateId}/predictions/${id}/forecasts/${forecast}`),
+	explainForecast: (debateId: string, id: string, forecast: string, text: string) =>
+		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/forecasts/${forecast}/afterwards`, { text }),
+	objectToPrediction: (debateId: string, id: string, text: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/objections`, { text }),
+	replyToPredictionObjection: (debateId: string, id: string, objection: string, text: string) =>
+		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/objections/${objection}/reply`, { text }),
+	sealPrediction: (debateId: string, id: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/seal`),
+	openPredictionPage: (debateId: string, id: string, on: boolean) => request<DebatePredictions>('PUT', `/debates/${debateId}/predictions/${id}/page`, { on }),
+	setPredictionResult: (debateId: string, id: string, b: { outcome: PredictionOutcome; readings?: PredictionReading[]; url?: string; note?: string }) =>
+		request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/result`, b),
+	settlePrediction: (debateId: string, id: string, why: string) => request<DebatePredictions>('POST', `/debates/${debateId}/predictions/${id}/settlement`, { why }),
 	addAnswer: (debateId: string, b: { text: string } | { statement_id: string }) => request<{ statement_id: string }>('POST', `/debates/${debateId}/answers`, b),
 	removeAnswer: (debateId: string, statementId: string) => request<void>('DELETE', `/debates/${debateId}/answers/${statementId}`),
 	/** Published as an argument or an objection that someone else reviews. */
@@ -140,8 +173,8 @@ export const api = {
 		if (o.max) p.set('max_changes', String(o.max));
 		return request<WhatIf>('GET', `/debates/${debateId}/what-if?${p}`);
 	},
-	discover: (order: 'value' | 'recent' = 'value', kind?: DiscoveryKind, limit = 40) =>
-		request<DiscoveryItem[]>('GET', `/discover?order=${order}&limit=${limit}${kind ? `&kind=${kind}` : ''}`),
+	discover: (order: 'value' | 'recent' = 'value', kind?: DiscoveryKind, limit = 40, language?: string) =>
+		request<DiscoveryItem[]>('GET', `/discover?order=${order}&limit=${limit}${kind ? `&kind=${kind}` : ''}${language ? `&language=${language}` : ''}`),
 	userProfile: (handle: string) => request<UserProfile>('GET', `/users/${encodeURIComponent(handle)}/profile`),
 	integritySignals: (days = 14) => request<IntegritySignal[]>('GET', `/moderation/signals?days=${days}`),
 	dismissSignal: (key: string, reason: string) => request<void>('POST', `/moderation/signals/${encodeURIComponent(key)}/dismiss`, { reason }),
@@ -198,6 +231,12 @@ export const api = {
 	/** All of it is published, or nothing: the error tells which message was refused. */
 	endPersonTurn: (id: string, exchange: string, b: { number: number; messages: TurnMessage[]; granted: string[]; stances: { issue: string; holds: boolean; reason?: string }[]; facts: { check: string; accepts: boolean; text: string }[]; note?: string; leave: boolean }) =>
 		request<Exchange>('POST', `/debates/${id}/exchanges/${exchange}/turn`, b),
+	watches: (id: string) => request<PageWatches>('GET', `/debates/${id}/watches`),
+	readPagesAgain: (id: string) => request<PageWatches>('POST', `/debates/${id}/watches/readings`),
+	addPageReading: (id: string, fact: string, r: { outcome: PageReading['outcome']; finding: string; url: string }) => request<PageWatches>('POST', `/debates/${id}/watches/${fact}/readings`, r),
+	setFactUse: (id: string, fact: string, claim: string, used: boolean) => request<PageWatches>('PUT', `/debates/${id}/watches/${fact}/claims/${claim}`, { used }),
+	ruleOnFact: (id: string, fact: string, holds: boolean, note: string) => request<PageWatches>('POST', `/debates/${id}/watches/${fact}/rulings`, { holds, note }),
+	followPages: (id: string, monthly: boolean) => request<PageWatches>('PUT', `/debates/${id}/watches/plan`, { monthly }),
 	contestStartingFact: (id: string, fact: string, text: string) => request<void>('POST', `/debates/${id}/situation/${fact}/contest`, { text }),
 	contestCheck: (id: string, check: string, text: string) => request<void>('POST', `/debates/${id}/checks/${check}/contest`, { text }),
 	stopExchange: (id: string, exchange: string) => request<void>('POST', `/debates/${id}/exchanges/${exchange}/stop`),
@@ -271,9 +310,11 @@ export const api = {
 	/** A refusal says why. */
 	reviewInference: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Inference>('POST', `/inferences/${id}/review`, { decision, reason }),
 	setPremiseScheme: (inference: string, statement: string, scheme: string) => request<void>('POST', `/inferences/${inference}/premises/${statement}`, { scheme }),
-	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string }) =>
+	createConflict: (b: { debate_id: string; kind: ConflictKind; source_statement_id?: string; source_inference_id?: string; target_statement_id?: string; target_inference_id?: string; rationale?: string; critical_question_id?: string; objection_type?: ObjectionType }) =>
 		request<Conflict>('POST', '/conflicts', b),
 	reviewConflict: (id: string, decision: 'VALIDATE' | 'REJECT', reason?: string) => request<Conflict>('POST', `/conflicts/${id}/review`, { decision, reason }),
+	/** What an objection does. `reason`: needed from anybody but its author. */
+	sayObjectionType: (id: string, type: ObjectionType, reason?: string) => request<void>('POST', `/conflicts/${id}/type`, { type, reason }),
 	/** For the author of a refused argument or objection: asks for somebody else's opinion. */
 	contestReview: (kind: 'inferences' | 'conflicts', id: string, text: string) => request<void>('POST', `/${kind}/${id}/appeal`, { text }),
 	/** For its author: takes a post, a claim, an argument or an objection out of the debate. */
@@ -286,6 +327,25 @@ export const api = {
 	unaccept: (kind: 'statements' | 'inferences', id: string) => request<void>('DELETE', `/${kind}/${id}/acceptance`),
 	/** What the caller accepts in a debate, as a whole. */
 	position: (debateId: string) => request<Position>('GET', `/debates/${debateId}/position`),
+	/** Where the caller stands in a debate, from what they answered about its points: nobody else can read it. */
+	ownView: (debateId: string) => request<OwnView>('GET', `/debates/${debateId}/own-view`),
+	setOwnView: (debateId: string, c: OwnChoices) => request<OwnView>('PUT', `/debates/${debateId}/own-view`, c),
+	eraseOwnView: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/own-view`),
+	/** The side that the caller shows on their posts in a debate. */
+	mySide: (debateId: string) => request<MySide>('GET', `/debates/${debateId}/side`),
+	setMySide: (debateId: string, c: SideChoice) => request<MySide>('PUT', `/debates/${debateId}/side`, c),
+	hideMySide: (debateId: string) => request<void>('DELETE', `/debates/${debateId}/side`),
+	/** The debate point by point, with the views that each opposes and what is new for the caller. */
+	points: (debateId: string) => request<DebatePoints>('GET', `/debates/${debateId}/points`),
+	inOrder: (debateId: string) => request<InOrder[]>('GET', `/debates/${debateId}/in-order`),
+	/** The caller comes to a debate, or has read what was new. Nobody else knows. */
+	visit: (debateId: string, read = false) => request<void>('PUT', `/debates/${debateId}/visit`, { read }),
+	chooseView: (debateId: string, point: string, view?: string) => request<void>('PUT', `/debates/${debateId}/points/${point}/choice`, { view }),
+	addView: (debateId: string, point: string, text: string, reason?: string) =>
+		request<{ contribution_id: string; view: string }>('POST', `/debates/${debateId}/points/${point}/views`, { text, reason: reason || undefined }),
+	postOnPoint: (debateId: string, point: string, text: string, place: PointPlace) =>
+		request<{ contribution_id: string }>('POST', `/debates/${debateId}/points/${point}/posts`, { text, place }),
+	placePost: (contribution: string, place: PointPlace) => request<void>('PUT', `/contributions/${contribution}/place`, place),
 	/** The groups that people show in a debate, against what the caller accepts. */
 	shownSets: (debateId: string) => request<ShownSet[]>('GET', `/debates/${debateId}/shown-sets`),
 	/** Holding together both sides of an objection. */
@@ -344,7 +404,7 @@ export async function waitForJob(id: string, onUpdate?: (j: Job) => void, timeou
 export function errorMessage(e: unknown): string {
 	if (e instanceof HttpError) {
 		const code = e.body?.code ?? String(e.status);
-		return tOr(`err.${code}`, `${code}: ${e.body?.message ?? ''}`, { message: e.body?.message ?? '' });
+		return tOr(`err.${code}`, t('err.other', { message: e.body?.message || code }), { message: e.body?.message ?? '' });
 	}
 	return e instanceof Error ? e.message : String(e);
 }

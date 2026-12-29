@@ -13,7 +13,7 @@ export function handle(prefix: string): string {
 }
 
 /** A page acting as `who`, in `locale`, with first-visit hints dismissed. */
-export async function pageAs(browser: Browser, who: string | null, locale: 'en' | 'fr' = 'en'): Promise<Page> {
+export async function pageAs(browser: Browser, who: string | null, locale: 'en' | 'fr' | 'es' | 'de' | 'it' | 'pt' = 'en'): Promise<Page> {
 	const ctx = await browser.newContext();
 	await ctx.addInitScript(([h, l]) => {
 		// First load only: later reloads keep what the test changed.
@@ -51,3 +51,32 @@ export async function runAgents(command: string, program: string) {
 	chmodSync(claude, 0o755);
 	return (await promisify(execFile)('python3', [...command.split(' ').slice(1), '--claude', claude], { cwd: '..' })).stdout;
 }
+
+// Stands for Claude Code: it reads the instructions of each role, and answers like a model would.
+export const CLAUDE = `#!/usr/bin/env python3
+import json, re, sys
+asked = sys.stdin.read()
+thesis = re.search(r"(c\\d+) \\[[^\\]]*the answer argued about", asked)
+said = lambda text, *more: {"messages": [{"action": "open", "text": text}, {"action": "support", "target": "c999", "text": "Nowhere"}, *more]}
+if "is too long" in asked: out = {"texts": ["L’air du centre serait plus sain"]}
+elif "debate that starts" in asked: out = {"answer": "Il faut fermer le centre aux voitures", "note": "Qui perd, qui gagne ?", "directions": ["La santé", "Les commerces"]}
+elif "what its words mean" in asked:
+    known = re.search(r"(c\\d+) \\[[^\\]]*a definition of", asked)
+    out = {"messages": [{"action": "define", "concept": "Centre", "text": "Un centre est un lieu où l’on se rencontre" if not known else "Un centre est un lieu où l’on travaille"}]
+           + ([{"action": "object", "target": known[1], "text": "On se rencontre aussi en banlieue"}] if known else [])}
+elif "ends now" in asked:
+    c = {t: i for i, t in re.findall(r"(c\\d+) \\[[^\\]]*\\]: (.*)", asked)}
+    air, shops = c["Les jours sans vent sont les plus pollués"], c["Les commerces perdraient des clients"]
+    out = {"conclusion": "Tout dépend des commerces.", "agreed": [{"text": "Le centre compte pour tous.", "by": [air, shops]}, {"text": "La voiture est finie.", "by": [air]}],
+           "disputed": [{"point": "Les commerces y perdent.", "why": "Personne n’a de chiffre."}], "feasible": ["Le péage, selon les deux."], "unanswered": [air, shops, thesis[1]]}
+elif "You are FOR" in asked and "chasse déjà" in asked and "Les jours sans vent" not in asked:
+    wind = re.search(r"(c\\d+) \\[contre[^\\]]*\\]: Le vent chasse", asked)
+    out = {"messages": [{"action": "advance", "target": wind[1], "text": "Les jours sans vent sont les plus pollués", "now": "L’air du centre serait plus sain les jours sans vent", "granted": "Le vent chasse une part de la pollution"}],
+           "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
+elif "You are FOR" in asked: out = said("L’air du centre serait plus sain, " * 10) if "plus sain" not in asked else {"messages": [], "granted": re.findall(r"(c\\d+) \\[contre, never contested\\]: Les commerces", asked)}
+elif "You are AGAINST" in asked: out = said("Les commerces perdraient des clients", {"action": "reply", "target": "q1", "text": "Le vent compte plus que les voitures"},
+    {"action": "object", "target": (re.search(r"(c\\d+) \\[pour[^\\]]*\\]: L’air", asked) or ["", "c999"])[1], "text": "Le vent chasse déjà la pollution"},
+    *({"action": "object", "target": thesis[1], "text": f"Objection {i}", "gives": "case" if i == 2 else None} for i in range(3))) if "perdraient" not in asked and re.search("- La santé|- Les livraisons", asked) else {"messages": []}
+else: out = {"note": "Parlez des livraisons.", "directions": ["Les livraisons"], "asks": [{"to": "AGAINST", "about": None, "text": "Dites qui livrera les commerces"}, {"to": "Personne", "text": "Rien"}], "answer": "Il faut un péage urbain", "done": False}
+print(json.dumps({"result": "Voici :\\n" + json.dumps(out), "is_error": False, "usage": {"output_tokens": 10}}))
+`;

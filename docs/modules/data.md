@@ -59,6 +59,23 @@ order by `cmd/migrate`. The API refuses to start while any are pending.
 | `0061` | Which claims bear on each issue between camps, as whoever wrote them said |
 | `0062` | The pages of the web copied into a private debate, with the address of each |
 | `0064` | Where things stand on the question of a debate between agents, looked up online before its first turn: facts with their page, what was not found, and why some are contested |
+| `0066` | The calculation that a debate argues about, its versions as lists of changes, and the critiques with what came of them |
+| `0067` | What the agents of an exchange between camps did about the calculation of their debate, step by step |
+| `0068` | What each side of a debate expects a published figure to be by some date, the objections to how it is counted, and what came of it |
+| `0069` | The pages that the facts of a debate come from, and what each said when it was read again |
+| `0070` | What somebody answered to find where they stand in a debate, which nobody else reads |
+| `0071` | What becomes of a fact found online: the claims said to use it or not, the day when it can change, what somebody decided, and who follows a debate |
+| `0072` | What each objection does (a contradiction, a doubt or a limit), as said by its author, disputed by whoever wrote the target and decided by a third party. The last word of the author or of the third party counts. None for older objections |
+| `0073` | What each camp says its answer is once the critiques of the calculation are over, beside what it answered before |
+| `0074` | Who asked that the page of a prediction be opened on its date, and when it was |
+| `0075` | The claims of a debate said in short and plain words by an agent, one text for a version, to ask readers whether they agree with them |
+| `0076` | Whether a correction that a model agreed to could not be made in the calculation, so that its results do not count it |
+| `0077` | What a debate between camps goes into: what would change the mind of each camp, which issues the moderator chose and what kind of disagreement each is, what was found online about a fact, what each came to, and why the others were left out. Exchanges from before go on without it |
+| `0078` | The side that somebody shows on their posts in a debate, one row for each change. Taking it back deletes them all, and no event records it |
+| `0079` | The messages written on a point of a debate and what each does there, the view that a person takes on a point, and when they last came. The last two are for them alone |
+| `0081` | What each version of a calculation has in its own way and that was corrected since for everybody, with the reason of its author if they gave one |
+| `0082` | The models that a connector says its computer has, never their keys. None for a connector from before |
+| `0084` | The step where the values without a source that weigh the most on a calculation are looked up online |
 
 SQL queries live in `backend/db/queries`; `sqlc` generates `internal/db` from them (do not
 edit). `internal/store` adds transactions and snapshot loading.
@@ -66,7 +83,8 @@ edit). `internal/store` adds transactions and snapshot loading.
 ## Jobs and updates
 
 - `queue`: jobs are leased with `SKIP LOCKED`, retried with backoff, then marked `DEAD`.
-  Enqueue inside the transaction that creates the work. Kinds: `extraction`, `evaluation`.
+  Enqueue inside the transaction that creates the work. Kinds: `extraction`, `evaluation`,
+  and `reading`, which opens one page that a debate cites or where a prediction is read (`internal/recheck`).
 - `events`: append-only log, protected by a trigger. Identifiers and enums only, no text.
 - `live`: triggers announce debate changes, and the API relays them to browsers.
 - `store/graphproj.go`: optional AGE copy of the graph, off by default and rebuildable.

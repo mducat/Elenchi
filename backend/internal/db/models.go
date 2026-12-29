@@ -1196,6 +1196,65 @@ type AppUser struct {
 	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type Calculation struct {
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Content   json.RawMessage    `json:"content"`
+	First     json.RawMessage    `json:"first"`
+	AuthorID  uuid.UUID          `json:"author_id"`
+	Model     pgtype.Text        `json:"model"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type CalculationCritique struct {
+	ID           uuid.UUID          `json:"id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	VersionID    uuid.NullUUID      `json:"version_id"`
+	Kind         string             `json:"kind"`
+	Target       pgtype.Text        `json:"target"`
+	Text         string             `json:"text"`
+	Changes      json.RawMessage    `json:"changes"`
+	Was          pgtype.Float8      `json:"was"`
+	Would        pgtype.Float8      `json:"would"`
+	Url          pgtype.Text        `json:"url"`
+	Quote        pgtype.Text        `json:"quote"`
+	Speaker      pgtype.Text        `json:"speaker"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Verdict      pgtype.Text        `json:"verdict"`
+	Reply        pgtype.Text        `json:"reply"`
+	ReplyChanges json.RawMessage    `json:"reply_changes"`
+	RepliedBy    uuid.NullUUID      `json:"replied_by"`
+	ReplyModel   pgtype.Text        `json:"reply_model"`
+	RepliedAt    pgtype.Timestamptz `json:"replied_at"`
+	NotApplied   bool               `json:"not_applied"`
+}
+
+type CalculationStep struct {
+	ExchangeID uuid.UUID          `json:"exchange_id"`
+	DebateID   uuid.UUID          `json:"debate_id"`
+	Step       string             `json:"step"`
+	Camp       string             `json:"camp"`
+	Note       pgtype.Text        `json:"note"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
+type CalculationVersion struct {
+	ID           uuid.UUID          `json:"id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	Name         string             `json:"name"`
+	Answer       string             `json:"answer"`
+	Reading      pgtype.Text        `json:"reading"`
+	LeftOut      json.RawMessage    `json:"left_out"`
+	Changes      json.RawMessage    `json:"changes"`
+	FirstChanges json.RawMessage    `json:"first_changes"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	FirstAnswer  pgtype.Text        `json:"first_answer"`
+	Behind       json.RawMessage    `json:"behind"`
+}
+
 type ClaimLink struct {
 	A         uuid.UUID          `json:"a"`
 	B         uuid.UUID          `json:"b"`
@@ -1409,6 +1468,13 @@ type DebateStatement struct {
 	AddedAt     pgtype.Timestamptz `json:"added_at"`
 }
 
+type DebateVisit struct {
+	UserID   uuid.UUID          `json:"user_id"`
+	DebateID uuid.UUID          `json:"debate_id"`
+	Since    pgtype.Timestamptz `json:"since"`
+	SeenAt   pgtype.Timestamptz `json:"seen_at"`
+}
+
 type DeductionReview struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	Key         string             `json:"key"`
@@ -1547,6 +1613,25 @@ type FactCheckAnswer struct {
 	AuthorID  uuid.NullUUID      `json:"author_id"`
 }
 
+type FactRuling struct {
+	ID        uuid.UUID          `json:"id"`
+	WatchID   uuid.UUID          `json:"watch_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Holds     bool               `json:"holds"`
+	Note      pgtype.Text        `json:"note"`
+	ByID      uuid.UUID          `json:"by_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type FactUse struct {
+	WatchID     uuid.UUID          `json:"watch_id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	StatementID uuid.UUID          `json:"statement_id"`
+	Used        bool               `json:"used"`
+	ByID        uuid.NullUUID      `json:"by_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type GraphProjection struct {
 	DebateID    uuid.UUID          `json:"debate_id"`
 	ContentHash string             `json:"content_hash"`
@@ -1670,6 +1755,17 @@ type LlmConnector struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	LastSeenAt pgtype.Timestamptz `json:"last_seen_at"`
 	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+	Models     json.RawMessage    `json:"models"`
+}
+
+type LlmCrux struct {
+	ExchangeID uuid.UUID     `json:"exchange_id"`
+	DebateID   uuid.UUID     `json:"debate_id"`
+	Camp       string        `json:"camp"`
+	Turn       int32         `json:"turn"`
+	Shown      string        `json:"shown"`
+	ThenSays   string        `json:"then_says"`
+	IssueID    uuid.NullUUID `json:"issue_id"`
 }
 
 type LlmExchange struct {
@@ -1692,15 +1788,27 @@ type LlmExchange struct {
 	Halted         pgtype.Text        `json:"halted"`
 	OpensQuestions bool               `json:"opens_questions"`
 	CheckedBefore  int32              `json:"checked_before"`
+	Digs           bool               `json:"digs"`
 }
 
 type LlmIssue struct {
-	ID         uuid.UUID `json:"id"`
-	ExchangeID uuid.UUID `json:"exchange_id"`
-	DebateID   uuid.UUID `json:"debate_id"`
-	Number     int32     `json:"number"`
-	Text       string    `json:"text"`
-	Turn       int32     `json:"turn"`
+	ID          uuid.UUID   `json:"id"`
+	ExchangeID  uuid.UUID   `json:"exchange_id"`
+	DebateID    uuid.UUID   `json:"debate_id"`
+	Number      int32       `json:"number"`
+	Text        string      `json:"text"`
+	Turn        int32       `json:"turn"`
+	Kind        pgtype.Text `json:"kind"`
+	Question    pgtype.Text `json:"question"`
+	Word        pgtype.Text `json:"word"`
+	LeftOut     pgtype.Text `json:"left_out"`
+	Verdict     pgtype.Text `json:"verdict"`
+	Finding     pgtype.Text `json:"finding"`
+	SourceUrl   pgtype.Text `json:"source_url"`
+	SourceTitle pgtype.Text `json:"source_title"`
+	Outcome     pgtype.Text `json:"outcome"`
+	OutcomeText pgtype.Text `json:"outcome_text"`
+	Missing     pgtype.Text `json:"missing"`
 }
 
 type LlmIssueClaim struct {
@@ -1750,11 +1858,12 @@ type LlmSeat struct {
 }
 
 type LlmStance struct {
-	IssueID uuid.UUID   `json:"issue_id"`
-	Camp    string      `json:"camp"`
-	Turn    int32       `json:"turn"`
-	Holds   bool        `json:"holds"`
-	Reason  pgtype.Text `json:"reason"`
+	IssueID  uuid.UUID   `json:"issue_id"`
+	Camp     string      `json:"camp"`
+	Turn     int32       `json:"turn"`
+	Holds    bool        `json:"holds"`
+	Reason   pgtype.Text `json:"reason"`
+	Proposes pgtype.Text `json:"proposes"`
 }
 
 type LlmTurn struct {
@@ -1773,6 +1882,7 @@ type LlmTurn struct {
 	Asks       json.RawMessage    `json:"asks"`
 	NotOpened  pgtype.Text        `json:"not_opened"`
 	AuthorID   uuid.NullUUID      `json:"author_id"`
+	AnswerID   uuid.NullUUID      `json:"answer_id"`
 }
 
 type ModerationAction struct {
@@ -1826,6 +1936,17 @@ type Notification struct {
 	ReadAt      pgtype.Timestamptz `json:"read_at"`
 }
 
+type ObjectionType struct {
+	ID         uuid.UUID          `json:"id"`
+	ConflictID uuid.UUID          `json:"conflict_id"`
+	SaidBy     string             `json:"said_by"`
+	Type       string             `json:"type"`
+	Reason     pgtype.Text        `json:"reason"`
+	Side       pgtype.Text        `json:"side"`
+	CreatedBy  uuid.NullUUID      `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+}
+
 type Occurrence struct {
 	ID             uuid.UUID          `json:"id"`
 	ContributionID uuid.UUID          `json:"contribution_id"`
@@ -1835,6 +1956,139 @@ type Occurrence struct {
 	Quote          string             `json:"quote"`
 	CreatedBy      uuid.NullUUID      `json:"created_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
+type OwnView struct {
+	UserID    uuid.UUID          `json:"user_id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Choices   json.RawMessage    `json:"choices"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+type PagePlan struct {
+	DebateID  uuid.UUID          `json:"debate_id"`
+	ByID      uuid.UUID          `json:"by_id"`
+	NextAt    pgtype.Timestamptz `json:"next_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type PageReading struct {
+	ID          uuid.UUID          `json:"id"`
+	WatchID     uuid.UUID          `json:"watch_id"`
+	Outcome     string             `json:"outcome"`
+	Trouble     pgtype.Text        `json:"trouble"`
+	Figures     []string           `json:"figures"`
+	Missing     []string           `json:"missing"`
+	Value       pgtype.Text        `json:"value"`
+	Passage     pgtype.Text        `json:"passage"`
+	Finding     pgtype.Text        `json:"finding"`
+	Url         string             `json:"url"`
+	SourceTitle pgtype.Text        `json:"source_title"`
+	ByID        uuid.NullUUID      `json:"by_id"`
+	ByPerson    bool               `json:"by_person"`
+	ReadAt      pgtype.Timestamptz `json:"read_at"`
+}
+
+type PageWatch struct {
+	ID        uuid.UUID          `json:"id"`
+	DebateID  uuid.UUID          `json:"debate_id"`
+	Kind      string             `json:"kind"`
+	Measure   string             `json:"measure"`
+	Url       string             `json:"url"`
+	SpareUrl  pgtype.Text        `json:"spare_url"`
+	NotBefore pgtype.Date        `json:"not_before"`
+	AskedAt   pgtype.Timestamptz `json:"asked_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	DueOn     pgtype.Date        `json:"due_on"`
+	DueTold   pgtype.Timestamptz `json:"due_told"`
+}
+
+type PlainQuestion struct {
+	StatementID uuid.UUID          `json:"statement_id"`
+	Text        string             `json:"text"`
+	ExchangeID  uuid.UUID          `json:"exchange_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
+type PointChoice struct {
+	UserID   uuid.UUID          `json:"user_id"`
+	DebateID uuid.UUID          `json:"debate_id"`
+	PointID  uuid.UUID          `json:"point_id"`
+	View     string             `json:"view"`
+	ChosenAt pgtype.Timestamptz `json:"chosen_at"`
+}
+
+type PointPost struct {
+	ContributionID uuid.UUID     `json:"contribution_id"`
+	DebateID       uuid.UUID     `json:"debate_id"`
+	PointID        uuid.UUID     `json:"point_id"`
+	StatementID    uuid.NullUUID `json:"statement_id"`
+	Adds           bool          `json:"adds"`
+	View           pgtype.Text   `json:"view"`
+	Answers        uuid.NullUUID `json:"answers"`
+	Limits         bool          `json:"limits"`
+}
+
+type Prediction struct {
+	ID          uuid.UUID          `json:"id"`
+	DebateID    uuid.UUID          `json:"debate_id"`
+	Past        bool               `json:"past"`
+	Measure     string             `json:"measure"`
+	Unit        string             `json:"unit"`
+	Margin      float64            `json:"margin"`
+	Start       pgtype.Text        `json:"start"`
+	Url         pgtype.Text        `json:"url"`
+	BackupUrl   pgtype.Text        `json:"backup_url"`
+	Due         pgtype.Date        `json:"due"`
+	VoidIf      string             `json:"void_if"`
+	AuthorID    uuid.UUID          `json:"author_id"`
+	Model       pgtype.Text        `json:"model"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ChangedAt   pgtype.Timestamptz `json:"changed_at"`
+	SealedAt    pgtype.Timestamptz `json:"sealed_at"`
+	Outcome     pgtype.Text        `json:"outcome"`
+	Readings    json.RawMessage    `json:"readings"`
+	ResultUrl   pgtype.Text        `json:"result_url"`
+	ResultNote  pgtype.Text        `json:"result_note"`
+	ResultBy    uuid.NullUUID      `json:"result_by"`
+	ResultModel pgtype.Text        `json:"result_model"`
+	ResultAt    pgtype.Timestamptz `json:"result_at"`
+	SettledBy   uuid.NullUUID      `json:"settled_by"`
+	SettledWhy  pgtype.Text        `json:"settled_why"`
+	SettledAt   pgtype.Timestamptz `json:"settled_at"`
+	OpenFor     uuid.NullUUID      `json:"open_for"`
+	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
+}
+
+type PredictionForecast struct {
+	ID           uuid.UUID          `json:"id"`
+	PredictionID uuid.UUID          `json:"prediction_id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	Side         string             `json:"side"`
+	Low          pgtype.Float8      `json:"low"`
+	High         pgtype.Float8      `json:"high"`
+	Why          pgtype.Text        `json:"why"`
+	SaidOn       pgtype.Date        `json:"said_on"`
+	SaidUrl      pgtype.Text        `json:"said_url"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	WrittenAt    pgtype.Timestamptz `json:"written_at"`
+	Afterwards   pgtype.Text        `json:"afterwards"`
+}
+
+type PredictionObjection struct {
+	ID           uuid.UUID          `json:"id"`
+	PredictionID uuid.UUID          `json:"prediction_id"`
+	DebateID     uuid.UUID          `json:"debate_id"`
+	ToResult     bool               `json:"to_result"`
+	Text         string             `json:"text"`
+	AuthorID     uuid.UUID          `json:"author_id"`
+	Model        pgtype.Text        `json:"model"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Reply        pgtype.Text        `json:"reply"`
+	RepliedBy    uuid.NullUUID      `json:"replied_by"`
+	ReplyModel   pgtype.Text        `json:"reply_model"`
+	RepliedAt    pgtype.Timestamptz `json:"replied_at"`
 }
 
 type QuestionWording struct {
@@ -1906,6 +2160,15 @@ type Review struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	Reply       pgtype.Text        `json:"reply"`
 	OutdatedAt  pgtype.Timestamptz `json:"outdated_at"`
+}
+
+type ShownSide struct {
+	ID       int64              `json:"id"`
+	DebateID uuid.UUID          `json:"debate_id"`
+	UserID   uuid.UUID          `json:"user_id"`
+	Stance   string             `json:"stance"`
+	AnswerID uuid.NullUUID      `json:"answer_id"`
+	Since    pgtype.Timestamptz `json:"since"`
 }
 
 type Situation struct {

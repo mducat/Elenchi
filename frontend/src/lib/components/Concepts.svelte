@@ -60,7 +60,7 @@
 	const likely = (c: Concept) => all.likely_clashes.filter((k) => k.concept_id === c.id);
 	const textOf = (c: Concept, id?: string) => c.meanings.find((m) => m.statement_id === id)?.text ?? '';
 	const clashes = (c: Concept) => all.clashes.filter((k) => k.concept_id === c.id);
-	const NOTE = { HOLDS: '', UNDECIDED: 'mark.undecided', PENDING: 'map.awaitingReview', DEFEATED: 'mark.fails' } as const;
+	const NOTE = { HOLDS: '', LIMITS: 'mark.limits', UNDECIDED: 'mark.undecided', PENDING: 'map.awaitingReview', DEFEATED: 'mark.fails' } as const;
 </script>
 
 {#snippet sides(c: Concept, k: ConceptClash)}

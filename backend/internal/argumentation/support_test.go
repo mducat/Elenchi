@@ -22,10 +22,10 @@ func TestSupports(t *testing.T) {
 	s := cityCentre()
 	want := Support{ID: "close", Standing: "ACCEPTED",
 		Links: []SupportLink{ // neither the argument that waits for a review nor the rejected one
-			{"i-health", LinkReason, "health", "close", false},
-			{"c-shops", LinkObjection, "shops", "close", false},
-			{"i-air", LinkReason, "air", "health", false},
-			{"c-survey", LinkObjection, "survey", "shops", false},
+			{"i-health", LinkReason, "health", "close", false, false, "", false},
+			{"c-shops", LinkObjection, "shops", "close", false, false, "", false},
+			{"i-air", LinkReason, "air", "health", false, false, "", false},
+			{"c-survey", LinkObjection, "survey", "shops", false, false, "", false},
 		},
 		Status:   map[string]string{"close": "ACCEPTED", "health": "ACCEPTED", "air": "ACCEPTED", "shops": "REJECTED", "survey": "ACCEPTED"},
 		Pivots:   [][]string{{"health"}, {"air"}, {"survey"}},
@@ -84,7 +84,7 @@ func TestSupportUndercut(t *testing.T) {
 	if got.Standing != "REJECTED" || got.Status["health"] != "ACCEPTED" || !reflect.DeepEqual(got.Pivots, [][]string{{"buses"}}) {
 		t.Errorf("the reasoning is objected to, not the claim: %+v", got)
 	}
-	if want := (SupportLink{"c-buses", LinkUndercut, "buses", "health", false}); !slices.Contains(got.Links, want) {
+	if want := (SupportLink{"c-buses", LinkUndercut, "buses", "health", false, false, "", false}); !slices.Contains(got.Links, want) {
 		t.Errorf("links = %+v", got.Links)
 	}
 	if got = supportOf(t, s, 0, "buses"); got.Standing != "ACCEPTED" || len(got.Pivots) != 3 { // air as well
@@ -117,7 +117,7 @@ func TestSupportAssumed(t *testing.T) {
 		}
 	}
 	got := supportOf(t, s, 0)
-	if want := []SupportLink{{"i-health", LinkReason, "health", "close", false}, {"i-health", LinkReason, "buses", "close", true}}; !reflect.DeepEqual(got.Links[:2], want) {
+	if want := []SupportLink{{"i-health", LinkReason, "health", "close", false, false, "", false}, {"i-health", LinkReason, "buses", "close", true, false, "", false}}; !reflect.DeepEqual(got.Links[:2], want) {
 		t.Errorf("links = %+v", got.Links)
 	}
 	if want := [][]string{{"health"}, {"buses"}, {"air"}}; !reflect.DeepEqual(got.Pivots, want) {

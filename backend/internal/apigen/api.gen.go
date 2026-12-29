@@ -17,6 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"elenchi/internal/calc"
+
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
@@ -49,6 +51,39 @@ const (
 // Defines values for ArgumentHintKind.
 const (
 	EXAMPLE ArgumentHintKind = "EXAMPLE"
+)
+
+// Defines values for CalculationCritiqueKind.
+const (
+	CritiqueOfCalculation CalculationCritiqueKind = "CALCULATION"
+	CritiqueOfOmission    CalculationCritiqueKind = "OMISSION"
+	CritiqueOfValue       CalculationCritiqueKind = "VALUE"
+)
+
+// Defines values for CalculationStepKind.
+const (
+	StepCritique CalculationStepKind = "CRITIQUE"
+	StepReading  CalculationStepKind = "READING"
+	StepReply    CalculationStepKind = "REPLY"
+	StepShared   CalculationStepKind = "SHARED"
+	StepSource   CalculationStepKind = "SOURCE"
+	StepUpdate   CalculationStepKind = "UPDATE"
+	StepVersion  CalculationStepKind = "VERSION"
+)
+
+// Defines values for CalculationValueKind.
+const (
+	CalculationAssumed   CalculationValueKind = "assumed"
+	CalculationDecision  CalculationValueKind = "decision"
+	CalculationEstimated CalculationValueKind = "estimated"
+	CalculationSourced   CalculationValueKind = "sourced"
+)
+
+// Defines values for CalculationVerdict.
+const (
+	CritiqueAccepted       CalculationVerdict = "ACCEPT"
+	CritiquePartlyAccepted CalculationVerdict = "PARTLY"
+	CritiqueRefused        CalculationVerdict = "REFUSE"
 )
 
 // Defines values for CapabilitiesModerateScope.
@@ -132,6 +167,16 @@ const (
 	PUBLIC  DebateCreateVisibility = "PUBLIC"
 )
 
+// Defines values for DebateLanguage.
+const (
+	De DebateLanguage = "de"
+	En DebateLanguage = "en"
+	Es DebateLanguage = "es"
+	Fr DebateLanguage = "fr"
+	It DebateLanguage = "it"
+	Pt DebateLanguage = "pt"
+)
+
 // Defines values for DebateSettingsRepeats.
 const (
 	ONE   DebateSettingsRepeats = "ONE"
@@ -188,12 +233,28 @@ const (
 	EvaluationStatusPENDING  EvaluationStatus = "PENDING"
 )
 
+// Defines values for FactUseWhy.
+const (
+	AGENT   FactUseWhy = "AGENT"
+	CHECKED FactUseWhy = "CHECKED"
+	FIGURES FactUseWhy = "FIGURES"
+	PERSON  FactUseWhy = "PERSON"
+)
+
 // Defines values for FactVerdict.
 const (
 	FactConfirmed    FactVerdict = "CONFIRMED"
 	FactContradicted FactVerdict = "CONTRADICTED"
 	FactNotFound     FactVerdict = "NOT_FOUND"
 	FactPartly       FactVerdict = "PARTLY"
+)
+
+// Defines values for ForecastVerdict.
+const (
+	ForecastAmbiguous ForecastVerdict = "AMBIGUOUS"
+	ForecastHeld      ForecastVerdict = "HELD"
+	ForecastMissed    ForecastVerdict = "MISSED"
+	ForecastTooClose  ForecastVerdict = "TOO_CLOSE"
 )
 
 // Defines values for GranularityLayer.
@@ -247,6 +308,12 @@ const (
 	IdeaDebateRunning   IdeaDebateState = "RUNNING"
 )
 
+// Defines values for InOrderKind.
+const (
+	InOrderCLAIM InOrderKind = "CLAIM"
+	InOrderPOST  InOrderKind = "POST"
+)
+
 // Defines values for IntegritySignalKind.
 const (
 	ACCOUNTSCREATEDTOGETHER IntegritySignalKind = "ACCOUNTS_CREATED_TOGETHER"
@@ -288,6 +355,22 @@ const (
 	LLMGapKindQUESTION    LLMGapKind = "QUESTION"
 	LLMGapKindREASON      LLMGapKind = "REASON"
 	LLMGapKindREPLY       LLMGapKind = "REPLY"
+)
+
+// Defines values for LLMIssueKind.
+const (
+	IssueFact   LLMIssueKind = "FACT"
+	IssueFuture LLMIssueKind = "FUTURE"
+	IssueValue  LLMIssueKind = "VALUE"
+	IssueWord   LLMIssueKind = "WORD"
+)
+
+// Defines values for LLMIssueOutcome.
+const (
+	IssueChoice   LLMIssueOutcome = "CHOICE"
+	IssueNarrowed LLMIssueOutcome = "NARROWED"
+	IssueOpen     LLMIssueOutcome = "OPEN"
+	IssueSettled  LLMIssueOutcome = "SETTLED"
 )
 
 // Defines values for LLMNextTurnPhase.
@@ -356,6 +439,7 @@ const (
 const (
 	MoveStateDEFEATED  MoveState = "DEFEATED"
 	MoveStateHOLDS     MoveState = "HOLDS"
+	MoveStateLIMITS    MoveState = "LIMITS"
 	MoveStatePENDING   MoveState = "PENDING"
 	MoveStateUNDECIDED MoveState = "UNDECIDED"
 )
@@ -367,8 +451,11 @@ const (
 	NotificationTypeCLAIMREPEATS      NotificationType = "CLAIM_REPEATS"
 	NotificationTypeDEBATECONCLUDED   NotificationType = "DEBATE_CONCLUDED"
 	NotificationTypeDEBATEREOPENED    NotificationType = "DEBATE_REOPENED"
+	NotificationTypeFACTCHANGED       NotificationType = "FACT_CHANGED"
+	NotificationTypeFACTDUE           NotificationType = "FACT_DUE"
 	NotificationTypeMODERATION        NotificationType = "MODERATION"
 	NotificationTypeOBJECTION         NotificationType = "OBJECTION"
+	NotificationTypePREDICTIONDUE     NotificationType = "PREDICTION_DUE"
 	NotificationTypePROPOSALREJECTED  NotificationType = "PROPOSAL_REJECTED"
 	NotificationTypePROPOSALVALIDATED NotificationType = "PROPOSAL_VALIDATED"
 	NotificationTypeQUESTIONANSWERED  NotificationType = "QUESTION_ANSWERED"
@@ -379,11 +466,114 @@ const (
 	NotificationTypeYOURTURN          NotificationType = "YOUR_TURN"
 )
 
+// Defines values for ObjectionType.
+const (
+	ObjectionCONTRADICTION ObjectionType = "CONTRADICTION"
+	ObjectionDOUBT         ObjectionType = "DOUBT"
+	ObjectionLIMIT         ObjectionType = "LIMIT"
+)
+
+// Defines values for ObjectionTypeSaidSaidBy.
+const (
+	SaidByARBITER ObjectionTypeSaidSaidBy = "ARBITER"
+	SaidByAUTHOR  ObjectionTypeSaidSaidBy = "AUTHOR"
+	SaidByTARGET  ObjectionTypeSaidSaidBy = "TARGET"
+)
+
+// Defines values for OwnEffect.
+const (
+	OWNFELLS  OwnEffect = "FELLS"
+	OWNLIMITS OwnEffect = "LIMITS"
+	OWNUNSURE OwnEffect = "UNSURE"
+)
+
+// Defines values for OwnFate.
+const (
+	OWNDOUBTFUL          OwnFate = "DOUBTFUL"
+	OWNFOLLOWS           OwnFate = "FOLLOWS"
+	OWNFOLLOWSWITHLIMITS OwnFate = "FOLLOWS_WITH_LIMITS"
+	OWNOPEN              OwnFate = "OPEN"
+	OWNSETASIDE          OwnFate = "SET_ASIDE"
+	OWNUNSUPPORTED       OwnFate = "UNSUPPORTED"
+)
+
+// Defines values for OwnMoveState.
+const (
+	OWNSTATEAGREED  OwnMoveState = "AGREED"
+	OWNSTATEOPEN    OwnMoveState = "OPEN"
+	OWNSTATEREFUSED OwnMoveState = "REFUSED"
+)
+
+// Defines values for PageReadingTrouble.
+const (
+	PageReadingTroubleGONE       PageReadingTrouble = "GONE"
+	PageReadingTroubleNOTFOUND   PageReadingTrouble = "NOT_FOUND"
+	PageReadingTroubleSILENT     PageReadingTrouble = "SILENT"
+	PageReadingTroubleUNREADABLE PageReadingTrouble = "UNREADABLE"
+)
+
+// Defines values for PageReadingCreateOutcome.
+const (
+	PageReadingCreateOutcomeCONTRADICTED PageReadingCreateOutcome = "CONTRADICTED"
+	PageReadingCreateOutcomeRETRACTED    PageReadingCreateOutcome = "RETRACTED"
+	PageReadingCreateOutcomeSAME         PageReadingCreateOutcome = "SAME"
+	PageReadingCreateOutcomeUPDATED      PageReadingCreateOutcome = "UPDATED"
+)
+
+// Defines values for PageReadingOutcome.
+const (
+	PageReadingOutcomeCONTRADICTED PageReadingOutcome = "CONTRADICTED"
+	PageReadingOutcomeMISSING      PageReadingOutcome = "MISSING"
+	PageReadingOutcomeRETRACTED    PageReadingOutcome = "RETRACTED"
+	PageReadingOutcomeSAME         PageReadingOutcome = "SAME"
+	PageReadingOutcomeTHERE        PageReadingOutcome = "THERE"
+	PageReadingOutcomeUNVERIFIABLE PageReadingOutcome = "UNVERIFIABLE"
+	PageReadingOutcomeUPDATED      PageReadingOutcome = "UPDATED"
+)
+
+// Defines values for PageWatchKind.
+const (
+	CHECK        PageWatchKind = "CHECK"
+	PREDICTION   PageWatchKind = "PREDICTION"
+	STARTINGFACT PageWatchKind = "STARTING_FACT"
+)
+
 // Defines values for Participants.
 const (
 	BOTH   Participants = "BOTH"
 	MODELS Participants = "MODELS"
 	PEOPLE Participants = "PEOPLE"
+)
+
+// Defines values for PointKind.
+const (
+	PointCLAIM    PointKind = "CLAIM"
+	PointISSUE    PointKind = "ISSUE"
+	PointQUESTION PointKind = "QUESTION"
+)
+
+// Defines values for PredictionNeed.
+const (
+	NeedsDisagreement PredictionNeed = "DISAGREEMENT"
+	NeedsForecast     PredictionNeed = "FORECAST"
+	NeedsLaterDate    PredictionNeed = "LATER_DATE"
+	NeedsNewForecasts PredictionNeed = "NEW_FORECASTS"
+	NeedsPage         PredictionNeed = "PAGE"
+	NeedsReplies      PredictionNeed = "REPLIES"
+)
+
+// Defines values for PredictionOutcome.
+const (
+	FigureNotFound PredictionOutcome = "NOT_FOUND"
+	FigureRead     PredictionOutcome = "READ"
+	PredictionVoid PredictionOutcome = "VOID"
+)
+
+// Defines values for PredictionPageTrouble.
+const (
+	PredictionPageTroubleGONE       PredictionPageTrouble = "GONE"
+	PredictionPageTroubleSILENT     PredictionPageTrouble = "SILENT"
+	PredictionPageTroubleUNREADABLE PredictionPageTrouble = "UNREADABLE"
 )
 
 // Defines values for QuestionKind.
@@ -525,6 +715,13 @@ const (
 	TESTIMONY             SourceCreateSourceType = "TESTIMONY"
 )
 
+// Defines values for Stance.
+const (
+	StanceAGAINST   Stance = "AGAINST"
+	StanceFOR       Stance = "FOR"
+	StanceUNDECIDED Stance = "UNDECIDED"
+)
+
 // Defines values for StartingFactKind.
 const (
 	StartCost     StartingFactKind = "COST"
@@ -581,6 +778,7 @@ const (
 	SummaryItemToneAgreed    SummaryItemTone = "agreed"
 	SummaryItemToneDisputed  SummaryItemTone = "disputed"
 	SummaryItemToneFails     SummaryItemTone = "fails"
+	SummaryItemToneLimit     SummaryItemTone = "limit"
 	SummaryItemToneMissing   SummaryItemTone = "missing"
 	SummaryItemToneNeutral   SummaryItemTone = "neutral"
 	SummaryItemTonePending   SummaryItemTone = "pending"
@@ -601,6 +799,7 @@ const (
 	SummarySectionKeyAgreed   SummarySectionKey = "agreed"
 	SummarySectionKeyClaims   SummarySectionKey = "claims"
 	SummarySectionKeyDisputed SummarySectionKey = "disputed"
+	SummarySectionKeyLimits   SummarySectionKey = "limits"
 	SummarySectionKeyMissing  SummarySectionKey = "missing"
 )
 
@@ -1022,13 +1221,19 @@ type AnswerClaimCreate struct {
 
 // AnswerMove defines model for AnswerMove.
 type AnswerMove struct {
-	Author *string    `json:"author,omitempty"`
-	Claims []ClaimRef `json:"claims"`
+	// Admitted The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again
+	Admitted *bool      `json:"admitted,omitempty"`
+	Author   *string    `json:"author,omitempty"`
+	Claims   []ClaimRef `json:"claims"`
 
 	// Id The argument (reasons) or the objection
 	Id openapi_types.UUID `json:"id"`
 
-	// State PENDING awaits review and does not count yet
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
+
+	// State PENDING awaits review and does not count yet. LIMITS is an objection that leaves its target standing, with a limit
 	State MoveState `json:"state"`
 }
 
@@ -1136,6 +1341,138 @@ type BreakdownReview struct {
 
 	// Unlinks Arguments and objections that the post makes already, to withdraw
 	Unlinks *[]openapi_types.UUID `json:"unlinks,omitempty"`
+}
+
+// CalculationBehind defines model for CalculationBehind.
+type CalculationBehind struct {
+	// Id A value, a line or a stock that was corrected for everybody, where the version keeps its own
+	Id string `json:"id"`
+
+	// Why Why it does, if its author said so. Without it, the result does not compare with the others
+	Why *string `json:"why,omitempty"`
+}
+
+// CalculationChange Only the fields that it gives change. One that sets a value outside of its range widens the range
+type CalculationChange = calc.Change
+
+// CalculationConclusion defines model for CalculationConclusion.
+type CalculationConclusion struct {
+	Answer  string `json:"answer"`
+	Reading string `json:"reading"`
+}
+
+// CalculationCritique defines model for CalculationCritique.
+type CalculationCritique struct {
+	Author    *string                 `json:"author,omitempty"`
+	CanDelete bool                    `json:"can_delete"`
+	CanReply  bool                    `json:"can_reply"`
+	Changes   []CalculationChange     `json:"changes"`
+	CreatedAt time.Time               `json:"created_at"`
+	Id        openapi_types.UUID      `json:"id"`
+	Kind      CalculationCritiqueKind `json:"kind"`
+	Model     *string                 `json:"model,omitempty"`
+	Quote     *string                 `json:"quote,omitempty"`
+	Reply     *CalculationReply       `json:"reply,omitempty"`
+
+	// Speaker The camp that speaks, if one does
+	Speaker   *string             `json:"speaker,omitempty"`
+	Target    *string             `json:"target,omitempty"`
+	Text      string              `json:"text"`
+	Url       *string             `json:"url,omitempty"`
+	VersionId *openapi_types.UUID `json:"version_id,omitempty"`
+
+	// Was The outcome when it was written, before its changes and after them; neither when it gives none
+	Was   *float64 `json:"was,omitempty"`
+	Would *float64 `json:"would,omitempty"`
+}
+
+// CalculationCritiqueKind defines model for CalculationCritiqueKind.
+type CalculationCritiqueKind string
+
+// CalculationModel defines model for CalculationModel.
+type CalculationModel = calc.Model
+
+// CalculationReply defines model for CalculationReply.
+type CalculationReply struct {
+	Author    *string             `json:"author,omitempty"`
+	Changes   []CalculationChange `json:"changes"`
+	CreatedAt time.Time           `json:"created_at"`
+	Model     *string             `json:"model,omitempty"`
+
+	// NotApplied What it agrees to could not be written as a change: the results do not count it, and it can be answered again
+	NotApplied *bool `json:"not_applied,omitempty"`
+
+	// Text None once its author erased it
+	Text    *string            `json:"text,omitempty"`
+	Verdict CalculationVerdict `json:"verdict"`
+}
+
+// CalculationReplyInput defines model for CalculationReplyInput.
+type CalculationReplyInput struct {
+	// Changes What is changed after it, none when it is refused
+	Changes *[]CalculationChange `json:"changes,omitempty"`
+
+	// NotApplied From agents only: the correction that they agreed to could not be written, so nothing is changed
+	NotApplied *bool `json:"not_applied,omitempty"`
+
+	// Text Needed unless it is accepted
+	Text    string             `json:"text"`
+	Verdict CalculationVerdict `json:"verdict"`
+}
+
+// CalculationStep What its agents do now about the calculation, before the next turn
+type CalculationStep struct {
+	// Camp None for the agent that takes no side
+	Camp *string `json:"camp,omitempty"`
+
+	// Step With SOURCE, the values that weigh the most and have no source are looked up online, before the camps start from them: `update` changes one. With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+	Step CalculationStepKind `json:"step"`
+}
+
+// CalculationStepKind With SOURCE, the values that weigh the most and have no source are looked up online, before the camps start from them: `update` changes one. With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+type CalculationStepKind string
+
+// CalculationUpdate What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest
+type CalculationUpdate struct {
+	Changes *[]CalculationChange `json:"changes,omitempty"`
+	Keeps   *[]struct {
+		Id  string `json:"id"`
+		Why string `json:"why"`
+	} `json:"keeps,omitempty"`
+}
+
+// CalculationValueKind A choice, read on a page (with its address and a quote), worked out from such figures, or supposed
+type CalculationValueKind string
+
+// CalculationVerdict defines model for CalculationVerdict.
+type CalculationVerdict string
+
+// CalculationVersion defines model for CalculationVersion.
+type CalculationVersion struct {
+	Answer string `json:"answer"`
+
+	// Author None once they left
+	Author    *string             `json:"author,omitempty"`
+	Behind    []CalculationBehind `json:"behind"`
+	CanDelete bool                `json:"can_delete"`
+
+	// CanReply The caller may reply to its critiques
+	CanReply  bool                `json:"can_reply"`
+	Changes   []CalculationChange `json:"changes"`
+	CreatedAt time.Time           `json:"created_at"`
+
+	// FirstAnswer Before the critiques, if its author worded it again since
+	FirstAnswer *string `json:"first_answer,omitempty"`
+
+	// FirstChanges As it was written, before any critique
+	FirstChanges []CalculationChange `json:"first_changes"`
+	Id           openapi_types.UUID  `json:"id"`
+	LeftOut      []string            `json:"left_out"`
+
+	// Model The language model that wrote it, if one did
+	Model   *string `json:"model,omitempty"`
+	Name    string  `json:"name"`
+	Reading *string `json:"reading,omitempty"`
 }
 
 // CampAnswer defines model for CampAnswer.
@@ -1458,11 +1795,15 @@ type ConflictCreate struct {
 	CriticalQuestionId *openapi_types.UUID `json:"critical_question_id,omitempty"`
 	DebateId           openapi_types.UUID  `json:"debate_id"`
 	Kind               ConflictKind        `json:"kind"`
-	Rationale          *string             `json:"rationale,omitempty"`
-	SourceInferenceId  *openapi_types.UUID `json:"source_inference_id,omitempty"`
-	SourceStatementId  *openapi_types.UUID `json:"source_statement_id,omitempty"`
-	TargetInferenceId  *openapi_types.UUID `json:"target_inference_id,omitempty"`
-	TargetStatementId  *openapi_types.UUID `json:"target_statement_id,omitempty"`
+
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType     *ObjectionType      `json:"objection_type,omitempty"`
+	Rationale         *string             `json:"rationale,omitempty"`
+	SourceInferenceId *openapi_types.UUID `json:"source_inference_id,omitempty"`
+	SourceStatementId *openapi_types.UUID `json:"source_statement_id,omitempty"`
+	TargetInferenceId *openapi_types.UUID `json:"target_inference_id,omitempty"`
+	TargetStatementId *openapi_types.UUID `json:"target_statement_id,omitempty"`
 }
 
 // ConflictKind defines model for ConflictKind.
@@ -1472,8 +1813,14 @@ type ConflictKind string
 type Contribution struct {
 	AuthorHandle *string            `json:"author_handle,omitempty"`
 	AuthorId     openapi_types.UUID `json:"author_id"`
-	CreatedAt    time.Time          `json:"created_at"`
-	DebateId     openapi_types.UUID `json:"debate_id"`
+
+	// AuthorSide The side that its author chose to show in the debate
+	AuthorSide *ShownSide `json:"author_side,omitempty"`
+
+	// AuthorSideThen The side that they showed when they wrote it, if it was another
+	AuthorSideThen *ShownSide         `json:"author_side_then,omitempty"`
+	CreatedAt      time.Time          `json:"created_at"`
+	DebateId       openapi_types.UUID `json:"debate_id"`
 
 	// EditedAt Its author changed it since
 	EditedAt          *time.Time          `json:"edited_at,omitempty"`
@@ -1677,6 +2024,27 @@ type DebateAnswers struct {
 	Unlinked []UnlinkedClaim `json:"unlinked"`
 }
 
+// DebateCalculation defines model for DebateCalculation.
+type DebateCalculation struct {
+	Author *string `json:"author,omitempty"`
+
+	// CanAdd The caller may add a version
+	CanAdd       bool `json:"can_add"`
+	CanCriticize bool `json:"can_criticize"`
+	CanDelete    bool `json:"can_delete"`
+
+	// CanWrite The caller may give the debate a calculation, or replace the one it has
+	CanWrite  bool                  `json:"can_write"`
+	CreatedAt *time.Time            `json:"created_at,omitempty"`
+	Critiques []CalculationCritique `json:"critiques"`
+	First     *CalculationModel     `json:"first,omitempty"`
+
+	// Model The language model that wrote it, if one did
+	Model    *string              `json:"model,omitempty"`
+	Shared   *CalculationModel    `json:"shared,omitempty"`
+	Versions []CalculationVersion `json:"versions"`
+}
+
 // DebateConcepts defines model for DebateConcepts.
 type DebateConcepts struct {
 	// CanStartArguing The debate is at its first step and the caller can end it
@@ -1705,7 +2073,7 @@ type DebateCreate struct {
 	// GroupId Create the debate inside one of your groups
 	GroupId  *openapi_types.UUID `json:"group_id,omitempty"`
 	Kind     QuestionKind        `json:"kind"`
-	Language *string             `json:"language,omitempty"`
+	Language *DebateLanguage     `json:"language,omitempty"`
 
 	// Participants Who takes part in a debate. BOTH, the default: people write, and add what language models propose
 	// or not. PEOPLE: models do not see it. MODELS: they alone write, and what they write is published
@@ -1723,10 +2091,34 @@ type DebateCreate struct {
 // DebateCreateVisibility PRIVATE debates are seen by the group's members only (requires group_id)
 type DebateCreateVisibility string
 
+// DebateLanguage What a debate can be opened in: the languages of the site
+type DebateLanguage string
+
 // DebateList defines model for DebateList.
 type DebateList struct {
 	Items      []Debate `json:"items"`
 	NextCursor *string  `json:"next_cursor,omitempty"`
+}
+
+// DebatePoints defines model for DebatePoints.
+type DebatePoints struct {
+	// More How many other open points are left out
+	More int `json:"more"`
+
+	// News What others did since the former visit of the caller
+	News *PointNews `json:"news,omitempty"`
+
+	// Points Three open ones at most, with those where the caller took a view or wrote, then those settled
+	Points []Point `json:"points"`
+}
+
+// DebatePredictions defines model for DebatePredictions.
+type DebatePredictions struct {
+	CanAdd      bool         `json:"can_add"`
+	Predictions []Prediction `json:"predictions"`
+
+	// Sides The camps of the debate, for whom to forecast
+	Sides []string `json:"sides"`
 }
 
 // DebateRef defines model for DebateRef.
@@ -1745,6 +2137,10 @@ type DebateRef struct {
 
 // DebateSettings defines model for DebateSettings.
 type DebateSettings struct {
+	// Calculation In a debate between camps of models, the agents write a calculation when the question suits one: one that takes no side
+	// writes what all share, each camp what it changes there, then they criticise each other's. Yes by default.
+	Calculation *bool `json:"calculation,omitempty"`
+
 	// Conclude Who may conclude the debate. RUNNERS by default.
 	Conclude WhoMay `json:"conclude"`
 
@@ -2206,6 +2602,38 @@ type FactCheckReply struct {
 	Text    string             `json:"text"`
 }
 
+// FactDue The first day after it was found that a fact names, when it can change
+type FactDue struct {
+	On   openapi_types.Date `json:"on"`
+	Past bool               `json:"past"`
+
+	// Why The words that name it
+	Why string `json:"why"`
+}
+
+// FactRuling defines model for FactRuling.
+type FactRuling struct {
+	At time.Time `json:"at"`
+
+	// By The person, unless their account was deleted
+	By    *string            `json:"by,omitempty"`
+	Holds bool               `json:"holds"`
+	Id    openapi_types.UUID `json:"id"`
+	Note  *string            `json:"note,omitempty"`
+}
+
+// FactUse A claim that uses a fact
+type FactUse struct {
+	Id   openapi_types.UUID `json:"id"`
+	Text string             `json:"text"`
+
+	// Why CHECKED: the fact was checked for it. FIGURES: it gives the same figures. AGENT, PERSON: who wrote it, or somebody, said so
+	Why FactUseWhy `json:"why"`
+}
+
+// FactUseWhy CHECKED: the fact was checked for it. FIGURES: it gives the same figures. AGENT, PERSON: who wrote it, or somebody, said so
+type FactUseWhy string
+
 // FactVerdict What a page says of it. PARTLY: it shows one part, and nothing settles another. NOT_FOUND: none that was opened settles it, which says nothing against it
 type FactVerdict string
 
@@ -2242,6 +2670,34 @@ type FeedItem struct {
 	Signals []string `json:"signals"`
 }
 
+// Forecast defines model for Forecast.
+type Forecast struct {
+	Afterwards *string             `json:"afterwards,omitempty"`
+	Author     *string             `json:"author,omitempty"`
+	CanChange  bool                `json:"can_change"`
+	CanExplain bool                `json:"can_explain"`
+	High       *float64            `json:"high,omitempty"`
+	Id         openapi_types.UUID  `json:"id"`
+	Low        *float64            `json:"low,omitempty"`
+	Model      *string             `json:"model,omitempty"`
+	SaidOn     *openapi_types.Date `json:"said_on,omitempty"`
+	SaidUrl    *string             `json:"said_url,omitempty"`
+	Side       string              `json:"side"`
+
+	// Stale Written before the measure changed
+	Stale bool `json:"stale"`
+
+	// Verdict Ambiguous when the ways to count disagree
+	Verdict *ForecastVerdict `json:"verdict,omitempty"`
+
+	// Why None once its author erased it
+	Why       *string   `json:"why,omitempty"`
+	WrittenAt time.Time `json:"written_at"`
+}
+
+// ForecastVerdict Ambiguous when the ways to count disagree
+type ForecastVerdict string
+
 // GranularityLayer defines model for GranularityLayer.
 type GranularityLayer string
 
@@ -2270,6 +2726,10 @@ type GraphEdge struct {
 	Former *string `json:"former,omitempty"`
 	Id     string  `json:"id"`
 
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
+
 	// Rationale Why it is an objection, in the words of its author (objections only)
 	Rationale *string `json:"rationale,omitempty"`
 
@@ -2282,6 +2742,9 @@ type GraphEdge struct {
 	Status *string       `json:"status,omitempty"`
 	Target string        `json:"target"`
 	Type   GraphEdgeType `json:"type"`
+
+	// Types What was said of its type, oldest first (objections only). TARGET disputes it until ARBITER decides
+	Types *[]ObjectionTypeSaid `json:"types,omitempty"`
 }
 
 // GraphEdgeType defines model for GraphEdge.Type.
@@ -2565,6 +3028,25 @@ type Implication struct {
 	Reviewed bool `json:"reviewed"`
 }
 
+// InOrder defines model for InOrder.
+type InOrder struct {
+	// Answers The start of what it answers
+	Answers   *string            `json:"answers,omitempty"`
+	Author    *string            `json:"author,omitempty"`
+	Camp      *string            `json:"camp,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Kind A message of somebody or a claim of an agent
+	Kind InOrderKind `json:"kind"`
+	Llm  *string     `json:"llm,omitempty"`
+	Mine bool        `json:"mine"`
+	Text string      `json:"text"`
+}
+
+// InOrderKind A message of somebody or a claim of an agent
+type InOrderKind string
+
 // Inference defines model for Inference.
 type Inference struct {
 	AssistantTrace *map[string]interface{} `json:"assistant_trace,omitempty"`
@@ -2617,6 +3099,21 @@ type IntegritySignalItem struct {
 
 	// Type contribution, statement, conflict, inference, source or user
 	Type string `json:"type"`
+}
+
+// IssueFindingCreate defines model for IssueFindingCreate.
+type IssueFindingCreate struct {
+	Finding string             `json:"finding"`
+	Issue   openapi_types.UUID `json:"issue"`
+
+	// Source What that page is
+	Source *string `json:"source,omitempty"`
+
+	// Url The page that settles it, needed unless NOT_FOUND
+	Url *string `json:"url,omitempty"`
+
+	// Verdict What a page says of it. PARTLY: it shows one part, and nothing settles another. NOT_FOUND: none that was opened settles it, which says nothing against it
+	Verdict FactVerdict `json:"verdict"`
 }
 
 // Job defines model for Job.
@@ -2759,8 +3256,31 @@ type LLMConnector struct {
 	CreatedAt  time.Time          `json:"created_at"`
 	Id         openapi_types.UUID `json:"id"`
 	LastSeenAt *time.Time         `json:"last_seen_at,omitempty"`
-	Name       string             `json:"name"`
-	Open       bool               `json:"open"`
+
+	// Models What its agents can speak with. Absent from a connector that does not say it, which has Claude Code
+	Models *[]LLMOffer `json:"models,omitempty"`
+	Name   string      `json:"name"`
+	Open   bool        `json:"open"`
+}
+
+// LLMCrux defines model for LLMCrux.
+type LLMCrux struct {
+	Camp string `json:"camp"`
+
+	// Issue The issue on which it turns, as the moderator says
+	Issue *openapi_types.UUID `json:"issue,omitempty"`
+	Shown string              `json:"shown"`
+	Then  string              `json:"then"`
+	Turn  int                 `json:"turn"`
+}
+
+// LLMCruxCreate defines model for LLMCruxCreate.
+type LLMCruxCreate struct {
+	// Shown What would change its mind, if it was shown
+	Shown string `json:"shown"`
+
+	// Then What it would say instead
+	Then string `json:"then"`
 }
 
 // LLMDebate defines model for LLMDebate.
@@ -2775,6 +3295,9 @@ type LLMDebate struct {
 
 	// Defining The debate is at its first step: only what bears on its concepts can be written
 	Defining bool `json:"defining"`
+
+	// Falls The possible answers that do not hold as things stand, none when it is left out
+	Falls *[]LLMFall `json:"falls,omitempty"`
 
 	// FormerQuestions How the question was worded before, oldest first
 	FormerQuestions []string           `json:"former_questions"`
@@ -2827,6 +3350,25 @@ type LLMDebateList struct {
 	NextCursor *string         `json:"next_cursor,omitempty"`
 }
 
+// LLMDigCreate defines model for LLMDigCreate.
+type LLMDigCreate struct {
+	// Camps Those that said that they would change their mind on it, one way or the other
+	Camps []string `json:"camps"`
+
+	// Issue The words of the issue
+	Issue string `json:"issue"`
+
+	// Kind What kind of disagreement it is. FACT: a page can show who is right. WORD: they take a word in different senses.
+	// FUTURE: nobody can know yet. VALUE: they put different things first, which no fact settles.
+	Kind LLMIssueKind `json:"kind"`
+
+	// Question The same point, as a short question for readers
+	Question string `json:"question"`
+
+	// Word Needed for WORD: the word that they take in different senses
+	Word *string `json:"word,omitempty"`
+}
+
 // LLMExchange defines model for LLMExchange.
 type LLMExchange struct {
 	Answer *ClaimRef `json:"answer,omitempty"`
@@ -2839,8 +3381,14 @@ type LLMExchange struct {
 	BetweenCamps bool      `json:"between_camps"`
 
 	// By Who started it
-	By    *string   `json:"by,omitempty"`
-	Camps []LLMCamp `json:"camps"`
+	By *string `json:"by,omitempty"`
+
+	// Calculated The debate has a calculation
+	Calculated *bool `json:"calculated,omitempty"`
+
+	// CalculationStep What its agents do now about the calculation, before the next turn
+	CalculationStep *CalculationStep `json:"calculation_step,omitempty"`
+	Camps           []LLMCamp        `json:"camps"`
 
 	// CanContest The caller may say that a check, or a fact that the debate starts from, is wrong
 	CanContest bool `json:"can_contest"`
@@ -2861,9 +3409,18 @@ type LLMExchange struct {
 	CheckedBefore int `json:"checked_before"`
 
 	// Checks The real cases it cites that were checked online, the first ones first
-	Checks    []FactCheck        `json:"checks"`
-	CreatedAt time.Time          `json:"created_at"`
-	DebateId  openapi_types.UUID `json:"debate_id"`
+	Checks    []FactCheck `json:"checks"`
+	CreatedAt time.Time   `json:"created_at"`
+
+	// Cruxes What would change the mind of each camp, as it said at first
+	Cruxes   []LLMCrux          `json:"cruxes"`
+	DebateId openapi_types.UUID `json:"debate_id"`
+
+	// Digging For its agents: the moderator chooses these issues in this turn
+	Digging *bool `json:"digging,omitempty"`
+
+	// Digs Between camps: each says first what would change its mind, then the moderator chooses the few issues to go into
+	Digs *bool `json:"digs,omitempty"`
 
 	// EndReason None while it goes on. DONE: the moderator closed it, or nobody had anything to add
 	EndReason *LLMExchangeEndReason `json:"end_reason,omitempty"`
@@ -2886,6 +3443,9 @@ type LLMExchange struct {
 	// MayOpen For its agents: the moderator may open a sub-question in this turn
 	MayOpen *bool `json:"may_open,omitempty"`
 
+	// MayPredict For its agents: the moderator may name a figure on which the sides expect different things
+	MayPredict *bool `json:"may_predict,omitempty"`
+
 	// MaySituate For its agents: this is to be looked up now, before the first turn
 	MaySituate *bool  `json:"may_situate,omitempty"`
 	Model      string `json:"model"`
@@ -2894,11 +3454,15 @@ type LLMExchange struct {
 	MoreTurns *int         `json:"more_turns,omitempty"`
 	Next      *LLMNextTurn `json:"next,omitempty"`
 
+	// NotCalculated Why the agent that takes no side wrote no calculation, if it says so
+	NotCalculated *string `json:"not_calculated,omitempty"`
+
 	// OpensQuestions Its moderator may open one sub-question by itself
 	OpensQuestions *bool `json:"opens_questions,omitempty"`
 
 	// Parent For the agents of a sub-question: the debate that it comes from
-	Parent *LLMParent `json:"parent,omitempty"`
+	Parent     *LLMParent  `json:"parent,omitempty"`
+	Prediction *Prediction `json:"prediction,omitempty"`
 
 	// Private The debate is private: nothing in it is looked up online, and its agents may read some of its documents
 	Private *bool `json:"private,omitempty"`
@@ -2925,6 +3489,14 @@ type LLMExchange struct {
 
 // LLMExchangeEndReason None while it goes on. DONE: the moderator closed it, or nobody had anything to add
 type LLMExchangeEndReason string
+
+// LLMFall defines model for LLMFall.
+type LLMFall struct {
+	Answer openapi_types.UUID `json:"answer"`
+
+	// By The claims whose objections bring it down and that nothing holds off: those made to it or, without any, to the reasons that it no longer has
+	By []openapi_types.UUID `json:"by"`
+}
 
 // LLMGap defines model for LLMGap.
 type LLMGap struct {
@@ -2976,15 +3548,42 @@ type LLMGrantedBy struct {
 // LLMIssue defines model for LLMIssue.
 type LLMIssue struct {
 	// Claims The claims that bear on it, as whoever wrote them said, oldest first. None for those written before that was asked
-	Claims []openapi_types.UUID `json:"claims"`
-	Id     openapi_types.UUID   `json:"id"`
+	Claims  []openapi_types.UUID `json:"claims"`
+	Finding *string              `json:"finding,omitempty"`
+	Id      openapi_types.UUID   `json:"id"`
+
+	// Kind None unless the exchange goes into it
+	Kind *LLMIssueKind `json:"kind,omitempty"`
+
+	// LeftOut Why the exchange does not go into it
+	LeftOut *string `json:"left_out,omitempty"`
+
+	// Missing What one would have to know to go further
+	Missing *string `json:"missing,omitempty"`
+
+	// Outcome CHOICE: the camps put different things first, and it is for the reader to choose
+	Outcome *LLMIssueOutcome `json:"outcome,omitempty"`
+
+	// OutcomeText What it came to, once it was summed up
+	OutcomeText *string `json:"outcome_text,omitempty"`
+
+	// Question With kind: the same point, as a short question
+	Question *string `json:"question,omitempty"`
+	Source   *string `json:"source,omitempty"`
 
 	// Stances Every one that the camps took, in order. The last one of a camp is where it stands
 	Stances []LLMStance `json:"stances"`
 	Text    string      `json:"text"`
 
 	// Turn When the moderator raised it
-	Turn int `json:"turn"`
+	Turn int     `json:"turn"`
+	Url  *string `json:"url,omitempty"`
+
+	// Verdict Of a FACT that was looked up online: what a page says of the claim in `text`
+	Verdict *FactVerdict `json:"verdict,omitempty"`
+
+	// Word Of a WORD: the one that they take in different senses
+	Word *string `json:"word,omitempty"`
 }
 
 // LLMIssueClaims defines model for LLMIssueClaims.
@@ -2996,12 +3595,26 @@ type LLMIssueClaims struct {
 	Issue string `json:"issue"`
 }
 
+// LLMIssueKind What kind of disagreement it is. FACT: a page can show who is right. WORD: they take a word in different senses.
+// FUTURE: nobody can know yet. VALUE: they put different things first, which no fact settles.
+type LLMIssueKind string
+
+// LLMIssueOutcome CHOICE: the camps put different things first, and it is for the reader to choose
+type LLMIssueOutcome string
+
 // LLMKey defines model for LLMKey.
 type LLMKey struct {
 	CreatedAt  time.Time          `json:"created_at"`
 	Id         openapi_types.UUID `json:"id"`
 	LastUsedAt *time.Time         `json:"last_used_at,omitempty"`
 	Model      string             `json:"model"`
+}
+
+// LLMLeftOutCreate defines model for LLMLeftOutCreate.
+type LLMLeftOutCreate struct {
+	// Issue The words of the issue
+	Issue string `json:"issue"`
+	Why   string `json:"why"`
 }
 
 // LLMNextTurn defines model for LLMNextTurn.
@@ -3043,7 +3656,52 @@ type LLMObjection struct {
 	FromArgument    *openapi_types.UUID `json:"from_argument,omitempty"`
 	FromClaim       *openapi_types.UUID `json:"from_claim,omitempty"`
 	Id              openapi_types.UUID  `json:"id"`
-	Reviewed        bool                `json:"reviewed"`
+
+	// Limit What whoever wrote the target recognises as a limit, while nobody decided whether the objection is only that
+	Limit *string `json:"limit,omitempty"`
+
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
+	Reviewed      bool           `json:"reviewed"`
+
+	// TypeDecided Somebody else than the two parties decided its type, which its target can no longer dispute
+	TypeDecided *bool `json:"type_decided,omitempty"`
+}
+
+// LLMObjectionTypeCreate defines model for LLMObjectionTypeCreate.
+type LLMObjectionTypeCreate struct {
+	Objection openapi_types.UUID `json:"objection"`
+	Reason    string             `json:"reason"`
+
+	// Type What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	Type ObjectionType `json:"type"`
+}
+
+// LLMOffer A model that a connector can speak with. Its key, if it has one, stays on the computer of the connector.
+type LLMOffer struct {
+	// Limit Tokens after which an exchange stops and waits to be asked again
+	Limit *int   `json:"limit,omitempty"`
+	Name  string `json:"name"`
+
+	// Paid Whoever provides it bills what it uses
+	Paid bool `json:"paid"`
+
+	// Searches It can look things up online. Without it, a debate starts without its facts and nothing is checked
+	Searches bool `json:"searches"`
+}
+
+// LLMOutcomeCreate defines model for LLMOutcomeCreate.
+type LLMOutcomeCreate struct {
+	Issue openapi_types.UUID `json:"issue"`
+
+	// Missing What one would have to know to go further
+	Missing *string `json:"missing,omitempty"`
+
+	// Outcome CHOICE: the camps put different things first, and it is for the reader to choose
+	Outcome LLMIssueOutcome `json:"outcome"`
+	Text    string          `json:"text"`
 }
 
 // LLMParent For the agents of a sub-question: the debate that it comes from
@@ -3097,6 +3755,9 @@ type LLMProposalCreate struct {
 	// Concept The concept to add with this meaning (MEANING without a target)
 	Concept *string `json:"concept,omitempty"`
 
+	// Facts In a debate of models, the facts that the debate starts from that this claim rests on. 400 unknown_fact for any other
+	Facts *[]openapi_types.UUID `json:"facts,omitempty"`
+
 	// Issues In an exchange between camps, the issues that this claim bears on
 	Issues *[]openapi_types.UUID `json:"issues,omitempty"`
 
@@ -3108,6 +3769,10 @@ type LLMProposalCreate struct {
 
 	// Note For the person who decides: how sure this is, what to check
 	Note *string `json:"note,omitempty"`
+
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
 
 	// Quotes In a private debate, what the claim draws from documents. Refused with 422 not_in_document if it is not there word for word
 	Quotes *[]AgentQuote `json:"quotes,omitempty"`
@@ -3182,17 +3847,23 @@ type LLMSeat struct {
 
 // LLMStance defines model for LLMStance.
 type LLMStance struct {
-	Camp   string  `json:"camp"`
-	Holds  bool    `json:"holds"`
-	Reason *string `json:"reason,omitempty"`
-	Turn   int     `json:"turn"`
+	Camp  string `json:"camp"`
+	Holds bool   `json:"holds"`
+
+	// Proposes What the camp would do or say on this issue
+	Proposes *string `json:"proposes,omitempty"`
+	Reason   *string `json:"reason,omitempty"`
+	Turn     int     `json:"turn"`
 }
 
 // LLMStanceCreate defines model for LLMStanceCreate.
 type LLMStanceCreate struct {
-	Holds  bool               `json:"holds"`
-	Issue  openapi_types.UUID `json:"issue"`
-	Reason *string            `json:"reason,omitempty"`
+	Holds bool               `json:"holds"`
+	Issue openapi_types.UUID `json:"issue"`
+
+	// Proposes What the camp would do or say on this issue, as one sentence that stands on its own: that it contests it does not tell. Kept, with the reason, until it says otherwise or changes its mind
+	Proposes *string `json:"proposes,omitempty"`
+	Reason   *string `json:"reason,omitempty"`
 }
 
 // LLMStep defines model for LLMStep.
@@ -3268,6 +3939,14 @@ type LLMTurn struct {
 
 	// Written Claims published
 	Written int `json:"written"`
+}
+
+// LanguageCount defines model for LanguageCount.
+type LanguageCount struct {
+	Debates int `json:"debates"`
+
+	// Language Like `fr`, without a region
+	Language string `json:"language"`
 }
 
 // LikelyRepeat defines model for LikelyRepeat.
@@ -3353,8 +4032,104 @@ type ModerationReportView struct {
 	TargetType string `json:"target_type"`
 }
 
-// MoveState PENDING awaits review and does not count yet
+// MoveState PENDING awaits review and does not count yet. LIMITS is an objection that leaves its target standing, with a limit
 type MoveState string
+
+// MySide defines model for MySide.
+type MySide struct {
+	// Gone They chose one, whose answer is no longer in the debate: nobody sees it
+	Gone *bool `json:"gone,omitempty"`
+
+	// Reworded What the answer says now, if it was worded again since
+	Reworded *string    `json:"reworded,omitempty"`
+	Side     *ShownSide `json:"side,omitempty"`
+}
+
+// NewCalculationCritique defines model for NewCalculationCritique.
+type NewCalculationCritique struct {
+	// Changes What it would put instead, when it can tell
+	Changes *[]CalculationChange    `json:"changes,omitempty"`
+	Kind    CalculationCritiqueKind `json:"kind"`
+	Quote   *string                 `json:"quote,omitempty"`
+
+	// Target The id of a value, a line or a stock; only an omission can go without
+	Target *string `json:"target,omitempty"`
+	Text   string  `json:"text"`
+	Url    *string `json:"url,omitempty"`
+
+	// VersionId The calculation that all share without it
+	VersionId *openapi_types.UUID `json:"version_id,omitempty"`
+}
+
+// NewCalculationVersion defines model for NewCalculationVersion.
+type NewCalculationVersion struct {
+	Answer  string              `json:"answer"`
+	Changes []CalculationChange `json:"changes"`
+	LeftOut *[]string           `json:"left_out,omitempty"`
+	Name    string              `json:"name"`
+
+	// Reading What its author concludes from it, also against them
+	Reading *string `json:"reading,omitempty"`
+}
+
+// NewForecast defines model for NewForecast.
+type NewForecast struct {
+	// High And this at most
+	High *float64 `json:"high,omitempty"`
+
+	// Low The figure is this at least; one of both is needed
+	Low *float64 `json:"low,omitempty"`
+
+	// SaidOn For a prediction about the past: when it was published, and where
+	SaidOn  *openapi_types.Date `json:"said_on,omitempty"`
+	SaidUrl *string             `json:"said_url,omitempty"`
+
+	// Side A camp, or whoever made it
+	Side string `json:"side"`
+	Why  string `json:"why"`
+}
+
+// NewPrediction defines model for NewPrediction.
+type NewPrediction struct {
+	BackupUrl *string `json:"backup_url,omitempty"`
+
+	// Due When the figure can be read
+	Due openapi_types.Date `json:"due"`
+
+	// Margin This close to a threshold, nothing is decided
+	Margin float64 `json:"margin"`
+
+	// Measure What is counted, where and between which dates
+	Measure string `json:"measure"`
+
+	// Past Its date is over: every forecast gives the day and the page where it was published. Never changes
+	Past bool `json:"past"`
+
+	// Start Where the figure stands
+	Start *string `json:"start,omitempty"`
+	Unit  string  `json:"unit"`
+
+	// Url The page that will give the figure, needed to seal it
+	Url *string `json:"url,omitempty"`
+
+	// VoidIf What would make it pointless, said beforehand
+	VoidIf string `json:"void_if"`
+}
+
+// NewPredictionResult defines model for NewPredictionResult.
+type NewPredictionResult struct {
+	// Note The words of the page, or what happened, which is needed without a figure
+	Note *string `json:"note,omitempty"`
+
+	// Outcome The figure was read, what would make the prediction pointless happened, or no page gives the figure any more
+	Outcome PredictionOutcome `json:"outcome"`
+
+	// Readings One, or one for each way to count, only when the figure was read
+	Readings *[]PredictionReading `json:"readings,omitempty"`
+
+	// Url Needed with a figure
+	Url *string `json:"url,omitempty"`
+}
 
 // Notification defines model for Notification.
 type Notification struct {
@@ -3392,6 +4167,43 @@ type NotificationList struct {
 	Unread int            `json:"unread"`
 }
 
+// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+type ObjectionType string
+
+// ObjectionTypeCreate defines model for ObjectionTypeCreate.
+type ObjectionTypeCreate struct {
+	// Reason Needed from anybody but the author of the objection, 10 characters at least
+	Reason *string `json:"reason,omitempty"`
+
+	// Type What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	Type ObjectionType `json:"type"`
+}
+
+// ObjectionTypeSaid What somebody said that an objection does
+type ObjectionTypeSaid struct {
+	// By Handle of the person
+	By        *string   `json:"by,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Reason The limit that TARGET recognises, or why ARBITER decided so
+	Reason *string `json:"reason,omitempty"`
+
+	// SaidBy Whoever objects, whoever wrote the target, or a third party who decides between them
+	SaidBy ObjectionTypeSaidSaidBy `json:"said_by"`
+
+	// Side In an exchange between agents: a role, or the name of a camp
+	Side *string `json:"side,omitempty"`
+
+	// Type What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	Type ObjectionType `json:"type"`
+}
+
+// ObjectionTypeSaidSaidBy Whoever objects, whoever wrote the target, or a third party who decides between them
+type ObjectionTypeSaidSaidBy string
+
 // Occurrence defines model for Occurrence.
 type Occurrence struct {
 	ContributionId openapi_types.UUID `json:"contribution_id"`
@@ -3421,6 +4233,248 @@ type Opposition struct {
 	Reconciled bool `json:"reconciled"`
 }
 
+// OwnAnswer defines model for OwnAnswer.
+type OwnAnswer struct {
+	// Fate What becomes of an answer. DOUBTFUL has a reason that they agree with and an objection still open; UNSUPPORTED has only reasons that they refuse
+	Fate        OwnFate            `json:"fate"`
+	Objections  []OwnMove          `json:"objections"`
+	Reasons     []OwnMove          `json:"reasons"`
+	StatementId openapi_types.UUID `json:"statement_id"`
+}
+
+// OwnChoices defines model for OwnChoices.
+type OwnChoices struct {
+	// Claims In the order in which they were asked
+	Claims []OwnClaimChoice `json:"claims"`
+
+	// Lean The answer they leaned towards before the first question
+	Lean *openapi_types.UUID `json:"lean,omitempty"`
+
+	// Objections What the objections that they agree with do to what they bear on, for them
+	Objections []OwnObjectionChoice `json:"objections"`
+
+	// Pairs Whether two answers that a moderator said exclude each other can go together, for them
+	Pairs []OwnPairChoice `json:"pairs"`
+}
+
+// OwnClaim defines model for OwnClaim.
+type OwnClaim struct {
+	// Author Who wrote it, once the caller answered about it
+	Author *string            `json:"author,omitempty"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Llm The model that wrote it, and for which side, once the caller answered about it
+	Llm *string `json:"llm,omitempty"`
+
+	// Plain The same in short and plain words, that an agent wrote to ask about it
+	Plain *string `json:"plain,omitempty"`
+	Text  string  `json:"text"`
+}
+
+// OwnClaimChoice defines model for OwnClaimChoice.
+type OwnClaimChoice struct {
+	// Agrees Left out when they do not know
+	Agrees *bool              `json:"agrees,omitempty"`
+	Id     openapi_types.UUID `json:"id"`
+}
+
+// OwnEffect defines model for OwnEffect.
+type OwnEffect string
+
+// OwnFate What becomes of an answer. DOUBTFUL has a reason that they agree with and an objection still open; UNSUPPORTED has only reasons that they refuse
+type OwnFate string
+
+// OwnHinge defines model for OwnHinge.
+type OwnHinge struct {
+	Answer openapi_types.UUID `json:"answer"`
+	Claim  openapi_types.UUID `json:"claim"`
+
+	// Fate What becomes of an answer. DOUBTFUL has a reason that they agree with and an objection still open; UNSUPPORTED has only reasons that they refuse
+	Fate OwnFate `json:"fate"`
+}
+
+// OwnMove defines model for OwnMove.
+type OwnMove struct {
+	Claims []openapi_types.UUID `json:"claims"`
+	Effect *OwnEffect           `json:"effect,omitempty"`
+
+	// Id The argument or the objection
+	Id openapi_types.UUID `json:"id"`
+
+	// Reasoning It objects to the reasoning that starts from `to`, not to the claim
+	Reasoning *bool        `json:"reasoning,omitempty"`
+	State     OwnMoveState `json:"state"`
+
+	// To The claim it bears on
+	To openapi_types.UUID `json:"to"`
+}
+
+// OwnMoveState defines model for OwnMove.State.
+type OwnMoveState string
+
+// OwnObjectionChoice defines model for OwnObjectionChoice.
+type OwnObjectionChoice struct {
+	Effect OwnEffect          `json:"effect"`
+	Id     openapi_types.UUID `json:"id"`
+}
+
+// OwnPairChoice defines model for OwnPairChoice.
+type OwnPairChoice struct {
+	First    openapi_types.UUID `json:"first"`
+	Second   openapi_types.UUID `json:"second"`
+	Together bool               `json:"together"`
+}
+
+// OwnQuestion defines model for OwnQuestion.
+type OwnQuestion struct {
+	Claim openapi_types.UUID `json:"claim"`
+
+	// ReplyTo The claim that they agree with and that it answers
+	ReplyTo *openapi_types.UUID `json:"reply_to,omitempty"`
+}
+
+// OwnView defines model for OwnView.
+type OwnView struct {
+	Answers []OwnAnswer `json:"answers"`
+
+	// AskedAgain Those that were worded again since the caller answered
+	AskedAgain []ClaimRef `json:"asked_again"`
+
+	// Checks What was found online about these claims
+	Checks  []FactCheck `json:"checks"`
+	Choices OwnChoices  `json:"choices"`
+
+	// Claims Every claim named below
+	Claims []OwnClaim `json:"claims"`
+
+	// Exclusive The answers that a moderator said exclude each other
+	Exclusive []AnswerRelation `json:"exclusive"`
+
+	// Hinges The claims about which another answer, alone, would change what becomes of an answer
+	Hinges []OwnHinge `json:"hinges"`
+
+	// Next The claim to ask about. None when nothing more would change the result
+	Next *OwnQuestion `json:"next,omitempty"`
+
+	// Replies The objections to the claims that the answers rest on
+	Replies []OwnMove `json:"replies"`
+
+	// Weigh To ask first. An objection that they agree with, and whose effect they have not said
+	Weigh *OwnMove `json:"weigh,omitempty"`
+}
+
+// OwnViewExport defines model for OwnViewExport.
+type OwnViewExport struct {
+	Choices  OwnChoices         `json:"choices"`
+	DebateId openapi_types.UUID `json:"debate_id"`
+}
+
+// PageReading defines model for PageReading.
+type PageReading struct {
+	// By The person, unless their account was deleted
+	By *string `json:"by,omitempty"`
+
+	// ByPerson Read by somebody, not by the server
+	ByPerson bool `json:"by_person"`
+
+	// Finding What a person says of it
+	Finding *string            `json:"finding,omitempty"`
+	Id      openapi_types.UUID `json:"id"`
+
+	// Missing The figures that are gone, as in 3.1M, 88% or 16/12
+	Missing []string `json:"missing"`
+
+	// Outcome SAME: the page still gives the figures. THERE: the page is there, and there was no figure to look for. MISSING: the page no
+	// longer gives some of them. UNVERIFIABLE: nothing can be said, which never means that the fact is wrong. RETRACTED: the
+	// publication was withdrawn. Only a person says UPDATED or CONTRADICTED.
+	Outcome PageReadingOutcome `json:"outcome"`
+
+	// Passage The words of the page around the figures
+	Passage *string   `json:"passage,omitempty"`
+	ReadAt  time.Time `json:"read_at"`
+	Source  *string   `json:"source,omitempty"`
+
+	// Trouble Why nothing can be said. GONE: the page does not exist any more. SILENT: the site does not answer, or refuses. UNREADABLE: its text cannot be read. NOT_FOUND: the figures were not found, and never had been
+	Trouble *PageReadingTrouble `json:"trouble,omitempty"`
+	Url     string              `json:"url"`
+
+	// Value What was read, with its unit
+	Value *string `json:"value,omitempty"`
+}
+
+// PageReadingTrouble Why nothing can be said. GONE: the page does not exist any more. SILENT: the site does not answer, or refuses. UNREADABLE: its text cannot be read. NOT_FOUND: the figures were not found, and never had been
+type PageReadingTrouble string
+
+// PageReadingCreate defines model for PageReadingCreate.
+type PageReadingCreate struct {
+	Finding string                   `json:"finding"`
+	Outcome PageReadingCreateOutcome `json:"outcome"`
+	Source  *string                  `json:"source,omitempty"`
+	Url     string                   `json:"url"`
+	Value   *string                  `json:"value,omitempty"`
+}
+
+// PageReadingCreateOutcome defines model for PageReadingCreate.Outcome.
+type PageReadingCreateOutcome string
+
+// PageReadingOutcome SAME: the page still gives the figures. THERE: the page is there, and there was no figure to look for. MISSING: the page no
+// longer gives some of them. UNVERIFIABLE: nothing can be said, which never means that the fact is wrong. RETRACTED: the
+// publication was withdrawn. Only a person says UPDATED or CONTRADICTED.
+type PageReadingOutcome string
+
+// PageWatch defines model for PageWatch.
+type PageWatch struct {
+	Change *PageReading `json:"change,omitempty"`
+	Claims []FactUse    `json:"claims"`
+
+	// Due The first day after it was found that a fact names, when it can change
+	Due *FactDue `json:"due,omitempty"`
+
+	// Found What the page said then, when a claim was checked against it
+	Found *string `json:"found,omitempty"`
+
+	// Id That of the starting fact, the check or the prediction
+	Id   openapi_types.UUID `json:"id"`
+	Kind PageWatchKind      `json:"kind"`
+
+	// Reading It is about to be read
+	Reading bool `json:"reading"`
+
+	// Readings The latest first
+	Readings []PageReading `json:"readings"`
+
+	// Rulings The latest first
+	Rulings []FactRuling `json:"rulings"`
+
+	// Sentences Those of what the agents concluded that give the same figures
+	Sentences []string `json:"sentences"`
+	Source    *string  `json:"source,omitempty"`
+
+	// Text What the page is cited for
+	Text string `json:"text"`
+
+	// ToReview It changed, and nobody decided what to make of it since
+	ToReview bool   `json:"to_review"`
+	Url      string `json:"url"`
+}
+
+// PageWatchKind defines model for PageWatch.Kind.
+type PageWatchKind string
+
+// PageWatches defines model for PageWatches.
+type PageWatches struct {
+	Facts []PageWatch `json:"facts"`
+
+	// FollowedBy Who has the pages read again every month, if somebody does
+	FollowedBy *string `json:"followed_by,omitempty"`
+
+	// MayFind The viewer can say what they found, which claims use a fact, and what they make of a change
+	MayFind bool `json:"may_find"`
+
+	// MayRead The viewer can have the pages read again
+	MayRead bool `json:"may_read"`
+}
+
 // Participants Who takes part in a debate. BOTH, the default: people write, and add what language models propose
 // or not. PEOPLE: models do not see it. MODELS: they alone write, and what they write is published
 // at once, with links that count without a review; people read, and whoever runs the debate can
@@ -3438,6 +4492,10 @@ type PersonObjection struct {
 
 	// Id The `target` of a REPLY
 	Id openapi_types.UUID `json:"id"`
+
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
 
 	// Thesis The thesis of this side that it aims at
 	Thesis ClaimRef `json:"thesis"`
@@ -3495,6 +4553,159 @@ type PlatformMetrics struct {
 	Queue []QueueMetrics `json:"queue"`
 }
 
+// Point defines model for Point.
+type Point struct {
+	// Choice The view that the caller takes, or `UNSURE`
+	Choice *string `json:"choice,omitempty"`
+
+	// Claim The claim that the camps agree with or not, when `text` asks a question about it: a yes to one can be a no to the other
+	Claim *string            `json:"claim,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
+	Kind  PointKind          `json:"kind"`
+	Posts []PointPost        `json:"posts"`
+
+	// Result What it came to
+	Result  *string `json:"result,omitempty"`
+	Settled bool    `json:"settled"`
+
+	// Text The question that it asks, or the claim disputed
+	Text  string      `json:"text"`
+	Views []PointView `json:"views"`
+}
+
+// PointChoiceExport defines model for PointChoiceExport.
+type PointChoiceExport struct {
+	ChosenAt time.Time          `json:"chosen_at"`
+	DebateId openapi_types.UUID `json:"debate_id"`
+	PointId  openapi_types.UUID `json:"point_id"`
+	View     string             `json:"view"`
+}
+
+// PointKind defines model for PointKind.
+type PointKind string
+
+// PointMoved defines model for PointMoved.
+type PointMoved struct {
+	After  string             `json:"after"`
+	Before *string            `json:"before,omitempty"`
+	Camp   string             `json:"camp"`
+	Point  openapi_types.UUID `json:"point"`
+	Text   string             `json:"text"`
+}
+
+// PointNews What others did since the former visit of the caller
+type PointNews struct {
+	// Moved The camps that changed their mind, or said more precisely what they hold
+	Moved []PointMoved `json:"moved"`
+
+	// Others How many messages and claims were written in all
+	Others int `json:"others"`
+
+	// Replies What answers a claim of the caller, latest first
+	Replies []PointReply `json:"replies"`
+
+	// Settled The points settled since
+	Settled []ClaimRef `json:"settled"`
+	Since   time.Time  `json:"since"`
+
+	// Views The views added to points
+	Views []PointViewAdded `json:"views"`
+}
+
+// PointPlace What a message does on its point. With neither a view nor an answer, it is a remark, which argues for nothing.
+type PointPlace struct {
+	// Answers It objects to this claim
+	Answers *openapi_types.UUID `json:"answers,omitempty"`
+
+	// Limits It only limits the claim that it answers
+	Limits *bool `json:"limits,omitempty"`
+
+	// View It is a reason for this view
+	View *string `json:"view,omitempty"`
+}
+
+// PointPost defines model for PointPost.
+type PointPost struct {
+	// Adds It added a view
+	Adds     bool      `json:"adds"`
+	Answered *ClaimRef `json:"answered,omitempty"`
+	Author   string    `json:"author"`
+
+	// Claim A claim said for a view, or against it
+	Claim     *PointSaying       `json:"claim,omitempty"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Mine      bool               `json:"mine"`
+
+	// Place What a message does on its point. With neither a view nor an answer, it is a remark, which argues for nothing.
+	Place PointPlace `json:"place"`
+	Text  string     `json:"text"`
+}
+
+// PointPosted defines model for PointPosted.
+type PointPosted struct {
+	ContributionId openapi_types.UUID `json:"contribution_id"`
+
+	// View The key of the view added
+	View *string `json:"view,omitempty"`
+}
+
+// PointReply defines model for PointReply.
+type PointReply struct {
+	Objects bool                `json:"objects"`
+	Point   *openapi_types.UUID `json:"point,omitempty"`
+
+	// Saying A claim said for a view, or against it
+	Saying PointSaying `json:"saying"`
+	To     ClaimRef    `json:"to"`
+}
+
+// PointSaying A claim said for a view, or against it
+type PointSaying struct {
+	// Accepted The caller accepts it
+	Accepted bool               `json:"accepted"`
+	Author   *string            `json:"author,omitempty"`
+	Camp     *string            `json:"camp,omitempty"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// Llm The model that wrote it
+	Llm *string `json:"llm,omitempty"`
+
+	// Plain The same as a short question, for the claims of agents that have one
+	Plain *string `json:"plain,omitempty"`
+	Text  string  `json:"text"`
+}
+
+// PointView defines model for PointView.
+type PointView struct {
+	Against []PointSaying `json:"against"`
+
+	// Answer What the camp defends in the whole debate, when it did not say what it proposes on this point
+	Answer *string `json:"answer,omitempty"`
+
+	// Author Who added it
+	Author *string `json:"author,omitempty"`
+
+	// Camps The camps that hold it
+	Camps  []string      `json:"camps"`
+	For    []PointSaying `json:"for"`
+	Key    string        `json:"key"`
+	Reason *string       `json:"reason,omitempty"`
+
+	// Stand Whether it agrees with the claim of the point. None for a view in words of its own that no camp holds
+	Stand *bool `json:"stand,omitempty"`
+
+	// Text What it proposes, in words that stand alone
+	Text *string `json:"text,omitempty"`
+}
+
+// PointViewAdded defines model for PointViewAdded.
+type PointViewAdded struct {
+	Author *string            `json:"author,omitempty"`
+	Point  openapi_types.UUID `json:"point"`
+	Text   string             `json:"text"`
+}
+
 // Position defines model for Position.
 type Position struct {
 	// Complete False when there are more groups than those given
@@ -3512,6 +4723,124 @@ type Position struct {
 
 	// StartingPoints The accepted claims that no accepted argument supports
 	StartingPoints []ClaimRef `json:"starting_points"`
+}
+
+// Prediction defines model for Prediction.
+type Prediction struct {
+	Author    *string `json:"author,omitempty"`
+	BackupUrl *string `json:"backup_url,omitempty"`
+
+	// CanChange The caller may reword it or take it away
+	CanChange   bool `json:"can_change"`
+	CanForecast bool `json:"can_forecast"`
+	CanObject   bool `json:"can_object"`
+
+	// CanOpenPage The caller may ask for it
+	CanOpenPage bool `json:"can_open_page"`
+
+	// CanRead The caller may give its result
+	CanRead bool `json:"can_read"`
+
+	// CanSeal The caller runs the debate; it also needs nothing more
+	CanSeal    bool                  `json:"can_seal"`
+	CanSettle  bool                  `json:"can_settle"`
+	CreatedAt  time.Time             `json:"created_at"`
+	Due        openapi_types.Date    `json:"due"`
+	Forecasts  []Forecast            `json:"forecasts"`
+	Id         openapi_types.UUID    `json:"id"`
+	Margin     float64               `json:"margin"`
+	Measure    string                `json:"measure"`
+	Model      *string               `json:"model,omitempty"`
+	Needs      []PredictionNeed      `json:"needs"`
+	Objections []PredictionObjection `json:"objections"`
+
+	// OpensPage Somebody asked that its page be opened when its date comes, and it is not done yet
+	OpensPage bool `json:"opens_page"`
+
+	// Page What the server found on the page of a prediction, the last time that it opened it
+	Page     *PredictionPage   `json:"page,omitempty"`
+	Past     bool              `json:"past"`
+	Result   *PredictionResult `json:"result,omitempty"`
+	SealedAt *time.Time        `json:"sealed_at,omitempty"`
+
+	// Separates Two of its forecasts cannot both hold
+	Separates bool    `json:"separates"`
+	Start     *string `json:"start,omitempty"`
+	Unit      string  `json:"unit"`
+	Url       *string `json:"url,omitempty"`
+	VoidIf    string  `json:"void_if"`
+}
+
+// PredictionNeed What is missing before it can be sealed. DISAGREEMENT: two sides whose forecasts cannot both hold. NEW_FORECASTS: some were written before the measure changed
+type PredictionNeed string
+
+// PredictionObjection defines model for PredictionObjection.
+type PredictionObjection struct {
+	Author    *string            `json:"author,omitempty"`
+	CanReply  bool               `json:"can_reply"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Model     *string            `json:"model,omitempty"`
+	Replied   *bool              `json:"replied,omitempty"`
+	Replier   *string            `json:"replier,omitempty"`
+
+	// Reply None once its author erased it
+	Reply *string `json:"reply,omitempty"`
+	Text  string  `json:"text"`
+
+	// ToResult To how the figure was read, or else to the measure
+	ToResult bool `json:"to_result"`
+}
+
+// PredictionOutcome The figure was read, what would make the prediction pointless happened, or no page gives the figure any more
+type PredictionOutcome string
+
+// PredictionPage What the server found on the page of a prediction, the last time that it opened it
+type PredictionPage struct {
+	// Passage The passage that has a figure and the most words of the measure, if one has half of them. Its figure may not be the one awaited.
+	Passage *string   `json:"passage,omitempty"`
+	ReadAt  time.Time `json:"read_at"`
+
+	// Trouble Why nothing can be said, as for the pages of the facts
+	Trouble *PredictionPageTrouble `json:"trouble,omitempty"`
+	Url     string                 `json:"url"`
+}
+
+// PredictionPageTrouble Why nothing can be said, as for the pages of the facts
+type PredictionPageTrouble string
+
+// PredictionReading defines model for PredictionReading.
+type PredictionReading struct {
+	// Label What was counted, when the measure can be counted in several ways
+	Label *string `json:"label,omitempty"`
+	Value float64 `json:"value"`
+}
+
+// PredictionResult defines model for PredictionResult.
+type PredictionResult struct {
+	ContestableUntil time.Time `json:"contestable_until"`
+	Model            *string   `json:"model,omitempty"`
+	Note             *string   `json:"note,omitempty"`
+
+	// Outcome The figure was read, what would make the prediction pointless happened, or no page gives the figure any more
+	Outcome    PredictionOutcome   `json:"outcome"`
+	ReadAt     time.Time           `json:"read_at"`
+	Reader     *string             `json:"reader,omitempty"`
+	Readings   []PredictionReading `json:"readings"`
+	SettledAt  *time.Time          `json:"settled_at,omitempty"`
+	SettledWhy *string             `json:"settled_why,omitempty"`
+	Settler    *string             `json:"settler,omitempty"`
+	Url        *string             `json:"url,omitempty"`
+}
+
+// PredictionSettlement defines model for PredictionSettlement.
+type PredictionSettlement struct {
+	Why *string `json:"why,omitempty"`
+}
+
+// PredictionWords defines model for PredictionWords.
+type PredictionWords struct {
+	Text string `json:"text"`
 }
 
 // ProfileActivity defines model for ProfileActivity.
@@ -4091,8 +5420,32 @@ type ShownSet struct {
 	Own bool `json:"own"`
 }
 
+// ShownSide defines model for ShownSide.
+type ShownSide struct {
+	// Answer For or against which answer of the debate, in the words that they chose
+	Answer *ClaimRef `json:"answer,omitempty"`
+	Since  time.Time `json:"since"`
+	Stance Stance    `json:"stance"`
+}
+
+// ShownSideExport defines model for ShownSideExport.
+type ShownSideExport struct {
+	Answer   *string            `json:"answer,omitempty"`
+	DebateId openapi_types.UUID `json:"debate_id"`
+	Since    time.Time          `json:"since"`
+	Stance   Stance             `json:"stance"`
+}
+
 // Side defines model for Side.
 type Side string
+
+// SideChoice defines model for SideChoice.
+type SideChoice struct {
+	Stance Stance `json:"stance"`
+
+	// StatementId An answer of the debate, unless undecided
+	StatementId *openapi_types.UUID `json:"statement_id,omitempty"`
+}
 
 // SimilarStatement defines model for SimilarStatement.
 type SimilarStatement struct {
@@ -4190,6 +5543,9 @@ type SourcedFact struct {
 	Text string `json:"text"`
 	Url  string `json:"url"`
 }
+
+// Stance defines model for Stance.
+type Stance string
 
 // Standing defines model for Standing.
 type Standing struct {
@@ -4482,6 +5838,9 @@ type SupportClaimStatus string
 
 // SupportLink defines model for SupportLink.
 type SupportLink struct {
+	// Admitted The side whose answer it contradicts admitted this objection: only somebody else can still hold it off, until the answer is worded again
+	Admitted *bool `json:"admitted,omitempty"`
+
 	// Assumed The argument takes it for granted (REASON only)
 	Assumed *bool              `json:"assumed,omitempty"`
 	From    openapi_types.UUID `json:"from"`
@@ -4490,8 +5849,15 @@ type SupportLink struct {
 	Id openapi_types.UUID `json:"id"`
 
 	// Kind UNDERCUT objects to the reasoning that starts from the claim, not to the claim
-	Kind SupportLinkKind    `json:"kind"`
-	To   openapi_types.UUID `json:"to"`
+	Kind SupportLinkKind `json:"kind"`
+
+	// Limits The objection leaves its target standing, with a limit: it says no more, or what replies to it only limits it
+	Limits *bool `json:"limits,omitempty"`
+
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType     `json:"objection_type,omitempty"`
+	To            openapi_types.UUID `json:"to"`
 }
 
 // SupportLinkKind UNDERCUT objects to the reasoning that starts from the claim, not to the claim
@@ -4599,13 +5965,17 @@ type SynthesisThread struct {
 	// Nature What an objection is about: facts, reasoning, values or the meaning of words
 	Nature *SynthesisThreadNature `json:"nature,omitempty"`
 
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
+
 	// Points The claims it is made of
 	Points *[]SynthesisPoint `json:"points,omitempty"`
 
 	// Reasoning What is said of how an argument concludes
 	Reasoning *[]SynthesisThread `json:"reasoning,omitempty"`
 
-	// State PENDING awaits review and does not count yet
+	// State PENDING awaits review and does not count yet. LIMITS is an objection that leaves its target standing, with a limit
 	State MoveState `json:"state"`
 }
 
@@ -4641,6 +6011,10 @@ type ThesisObjection struct {
 	Id    openapi_types.UUID `json:"id"`
 	Model *string            `json:"model,omitempty"`
 
+	// ObjectionType What an objection does, if somebody said so. CONTRADICTION: if it is right, its target has to be given up. DOUBT: its target is not
+	// shown. LIMIT: its target can be held with it, so that it does not bring it down. One without a type counts as a contradiction.
+	ObjectionType *ObjectionType `json:"objection_type,omitempty"`
+
 	// Person A person made it
 	Person bool `json:"person"`
 
@@ -4674,6 +6048,9 @@ type ThesisStep struct {
 	// Person A person took it
 	Person bool `json:"person"`
 
+	// ReplyType What the reply does to the objection
+	ReplyType *ObjectionType `json:"reply_type,omitempty"`
+
 	// Shifts How the thesis moved from its last wording, by the words that show it. A reading to check, in a French debate only; none when the words do not tell
 	Shifts *[]ThesisShift `json:"shifts,omitempty"`
 
@@ -4702,6 +6079,14 @@ type ThesisThread struct {
 	Person bool         `json:"person"`
 	Steps  []ThesisStep `json:"steps"`
 	Text   string       `json:"text"`
+}
+
+// ToSayPlainly defines model for ToSayPlainly.
+type ToSayPlainly struct {
+	Id        openapi_types.UUID `json:"id"`
+	ObjectsTo *ClaimRef          `json:"objects_to,omitempty"`
+	Supports  *ClaimRef          `json:"supports,omitempty"`
+	Text      string             `json:"text"`
 }
 
 // TrustIndicator What the attached sources say about the statement, as a subjective-logic opinion
@@ -4738,6 +6123,13 @@ type TrustIndicator struct {
 // TrustIndicatorLabel defines model for TrustIndicator.Label.
 type TrustIndicatorLabel string
 
+// TurnForecast defines model for TurnForecast.
+type TurnForecast struct {
+	High *float64 `json:"high,omitempty"`
+	Low  *float64 `json:"low,omitempty"`
+	Why  string   `json:"why"`
+}
+
 // UnlinkedClaim defines model for UnlinkedClaim.
 type UnlinkedClaim struct {
 	Author      *string            `json:"author,omitempty"`
@@ -4771,9 +6163,21 @@ type UserExport struct {
 	Events        []map[string]interface{} `json:"events"`
 	ExportedAt    time.Time                `json:"exported_at"`
 
+	// OwnViews What they answered to find where they stand in debates, which nobody else can read
+	OwnViews []OwnViewExport `json:"own_views"`
+
+	// PointChoices The views they take on the points of debates, which nobody else can read
+	PointChoices []PointChoiceExport `json:"point_choices"`
+
+	// ShownSides The sides that they show in debates, and those they showed before
+	ShownSides []ShownSideExport `json:"shown_sides"`
+
 	// Texts The rest of what they wrote
 	Texts []WrittenText `json:"texts"`
 	User  User          `json:"user"`
+
+	// Visits When they last came to debates, which nobody else can read
+	Visits []VisitExport `json:"visits"`
 }
 
 // UserProfile defines model for UserProfile.
@@ -4858,6 +6262,12 @@ type VerdictCounts struct {
 	DoesNotSettle int `json:"does_not_settle"`
 	Partly        int `json:"partly"`
 	Settles       int `json:"settles"`
+}
+
+// VisitExport defines model for VisitExport.
+type VisitExport struct {
+	DebateId openapi_types.UUID `json:"debate_id"`
+	SeenAt   time.Time          `json:"seen_at"`
 }
 
 // VocabularyCreate defines model for VocabularyCreate.
@@ -5053,12 +6463,31 @@ type WordingProposal struct {
 	Text   string  `json:"text"`
 }
 
+// WorkedCalculation defines model for WorkedCalculation.
+type WorkedCalculation struct {
+	Calculation DebateCalculation `json:"calculation"`
+
+	// Worked What each comes to: first what all share, then the versions. One that can no longer be worked out is left out
+	Worked []struct {
+		// AtStart What the outcome is in the first year
+		AtStart float64 `json:"at_start"`
+
+		// Idle The values that the outcome does not depend on
+		Idle      []string            `json:"idle"`
+		Result    float64             `json:"result"`
+		VersionId *openapi_types.UUID `json:"version_id,omitempty"`
+
+		// Weights What the outcome comes to at the low and at the high of each value, those that change it most first
+		Weights []calc.Weight `json:"weights"`
+	} `json:"worked"`
+}
+
 // WrittenText defines model for WrittenText.
 type WrittenText struct {
 	// About The claim, the post, the objection, the argument or objection reviewed, the research, the debate, or the idea
 	About openapi_types.UUID `json:"about"`
 
-	// Kind CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition)
+	// Kind CLAIM, FORMER_TEXT (a post before it was edited), OBJECTION or REVIEW (their reasons), REPLY (to a refusal), RESEARCH (what to look for), OUTCOME (what it came to), REOPENING (why a debate was reopened), WORDING (of the question of a debate, or proposed for it or for an answer), GRANTED (to an objection, in a step of a thesis), NOTE and STANCE (on a point at stake), for a side of an exchange between agents, FACT (about a fact that was checked), IDEA (its definition), CALCULATION (that a debate shares, a version of it, a critique or a reply to one), PREDICTION (what is measured, a forecast, an objection, a reply or a result)
 	Kind string `json:"kind"`
 	Text string `json:"text"`
 
@@ -5090,11 +6519,17 @@ type IdeaId = openapi_types.UUID
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// InLanguage defines model for InLanguage.
+type InLanguage = string
+
 // InferenceId defines model for InferenceId.
 type InferenceId = openapi_types.UUID
 
 // Limit defines model for Limit.
 type Limit = int
+
+// PointId defines model for PointId.
+type PointId = openapi_types.UUID
 
 // RepeatId defines model for RepeatId.
 type RepeatId = openapi_types.UUID
@@ -5107,6 +6542,12 @@ type SetId = openapi_types.UUID
 
 // StatementId defines model for StatementId.
 type StatementId = openapi_types.UUID
+
+// Calculation defines model for Calculation.
+type Calculation = DebateCalculation
+
+// Predictions defines model for Predictions.
+type Predictions = DebatePredictions
 
 // SetUserRoleJSONBody defines parameters for SetUserRole.
 type SetUserRoleJSONBody struct {
@@ -5168,6 +6609,9 @@ type ListDebatesParams struct {
 
 	// Theme Only the debates that have this theme
 	Theme *Theme `form:"theme,omitempty" json:"theme,omitempty"`
+
+	// Language Only the debates in this language, like `fr`
+	Language *InLanguage `form:"language,omitempty" json:"language,omitempty"`
 }
 
 // CreateDebateParams defines parameters for CreateDebate.
@@ -5184,6 +6628,30 @@ type AddDebateAnswerParams struct {
 
 // LinkClaimToAnswerParams defines parameters for LinkClaimToAnswer.
 type LinkClaimToAnswerParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SetCalculationParams defines parameters for SetCalculation.
+type SetCalculationParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// CriticizeCalculationParams defines parameters for CriticizeCalculation.
+type CriticizeCalculationParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ReplyToCalculationCritiqueParams defines parameters for ReplyToCalculationCritique.
+type ReplyToCalculationCritiqueParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// AddCalculationVersionParams defines parameters for AddCalculationVersion.
+type AddCalculationVersionParams struct {
 	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
@@ -5396,6 +6864,81 @@ type ReviewLLMProposalParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ChoosePointViewJSONBody defines parameters for ChoosePointView.
+type ChoosePointViewJSONBody struct {
+	// View The key of the view, or `UNSURE`. Left out to take none any more
+	View *string `json:"view,omitempty"`
+}
+
+// PostOnPointJSONBody defines parameters for PostOnPoint.
+type PostOnPointJSONBody struct {
+	// Place What a message does on its point. With neither a view nor an answer, it is a remark, which argues for nothing.
+	Place PointPlace `json:"place"`
+	Text  string     `json:"text"`
+}
+
+// AddPointViewJSONBody defines parameters for AddPointView.
+type AddPointViewJSONBody struct {
+	// Reason Why
+	Reason *string `json:"reason,omitempty"`
+
+	// Text What they propose
+	Text string `json:"text"`
+}
+
+// AddPredictionParams defines parameters for AddPrediction.
+type AddPredictionParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SetForecastParams defines parameters for SetForecast.
+type SetForecastParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ExplainForecastParams defines parameters for ExplainForecast.
+type ExplainForecastParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ObjectToPredictionParams defines parameters for ObjectToPrediction.
+type ObjectToPredictionParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ReplyToPredictionObjectionParams defines parameters for ReplyToPredictionObjection.
+type ReplyToPredictionObjectionParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// OpenPredictionPageJSONBody defines parameters for OpenPredictionPage.
+type OpenPredictionPageJSONBody struct {
+	On bool `json:"on"`
+}
+
+// SetPredictionResultParams defines parameters for SetPredictionResult.
+type SetPredictionResultParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SealPredictionParams defines parameters for SealPrediction.
+type SealPredictionParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// SettlePredictionParams defines parameters for SettlePrediction.
+type SettlePredictionParams struct {
+	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // ReopenDebateJSONBody defines parameters for ReopenDebate.
 type ReopenDebateJSONBody struct {
 	// Reason What is new (at least 10 characters)
@@ -5461,13 +7004,37 @@ type GetDebateSynthesisParams struct {
 
 // SetDebateThemesJSONBody defines parameters for SetDebateThemes.
 type SetDebateThemesJSONBody struct {
-	Themes Themes `json:"themes"`
+	// Language Unchanged if left out
+	Language *DebateLanguage `json:"language,omitempty"`
+	Themes   Themes          `json:"themes"`
+}
+
+// VisitDebateJSONBody defines parameters for VisitDebate.
+type VisitDebateJSONBody struct {
+	// Read They read what is new
+	Read *bool `json:"read,omitempty"`
 }
 
 // AddVocabularyParams defines parameters for AddVocabulary.
 type AddVocabularyParams struct {
 	// IdempotencyKey Replaying the same key returns the stored response (§10.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// FollowPagesJSONBody defines parameters for FollowPages.
+type FollowPagesJSONBody struct {
+	Monthly bool `json:"monthly"`
+}
+
+// SetFactUseJSONBody defines parameters for SetFactUse.
+type SetFactUseJSONBody struct {
+	Used bool `json:"used"`
+}
+
+// RuleOnFactJSONBody defines parameters for RuleOnFact.
+type RuleOnFactJSONBody struct {
+	Holds bool    `json:"holds"`
+	Note  *string `json:"note,omitempty"`
 }
 
 // GetWhatIfParams defines parameters for GetWhatIf.
@@ -5507,6 +7074,9 @@ type GetDiscoveryFeedParams struct {
 	Order *GetDiscoveryFeedParamsOrder `form:"order,omitempty" json:"order,omitempty"`
 	Kind  *DiscoveryKind               `form:"kind,omitempty" json:"kind,omitempty"`
 	Limit *int                         `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Language Only the debates in this language, like `fr`
+	Language *InLanguage `form:"language,omitempty" json:"language,omitempty"`
 }
 
 // GetDiscoveryFeedParamsOrder defines parameters for GetDiscoveryFeed.
@@ -5575,6 +7145,9 @@ type UseConnectorJSONBody struct {
 		Reason   *string            `json:"reason,omitempty"`
 	} `json:"failed,omitempty"`
 
+	// Models What its agents can speak with, when it opens and when that changes
+	Models *[]LLMOffer `json:"models,omitempty"`
+
 	// Opened It just opened: what waited for it, or was running, does not go on by itself
 	Opened *bool `json:"opened,omitempty"`
 
@@ -5613,11 +7186,48 @@ type ReadForAgentJSONBody struct {
 	Words *string `json:"words,omitempty"`
 }
 
+// WriteMyCalculationJSONBody defines parameters for WriteMyCalculation.
+type WriteMyCalculationJSONBody struct {
+	Camp       *string                 `json:"camp,omitempty"`
+	Conclusion *CalculationConclusion  `json:"conclusion,omitempty"`
+	Critique   *NewCalculationCritique `json:"critique,omitempty"`
+
+	// CritiqueId The one that is answered
+	CritiqueId *openapi_types.UUID `json:"critique_id,omitempty"`
+	Done       *bool               `json:"done,omitempty"`
+
+	// Note With done: why there is nothing
+	Note   *string                `json:"note,omitempty"`
+	Reply  *CalculationReplyInput `json:"reply,omitempty"`
+	Shared *CalculationModel      `json:"shared,omitempty"`
+
+	// Step With SOURCE, the values that weigh the most and have no source are looked up online, before the camps start from them: `update` changes one. With UPDATE, a camp takes up in its version what was corrected for everybody. With READING, a camp says what its answer is and what the calculation shows for it, once the critiques are over
+	Step  CalculationStepKind `json:"step"`
+	Trial *bool               `json:"trial,omitempty"`
+
+	// Update What a version takes up of the corrections that were made for everybody, and why it keeps its own for the rest
+	Update  *CalculationUpdate     `json:"update,omitempty"`
+	Version *NewCalculationVersion `json:"version,omitempty"`
+}
+
 // AddFactChecksJSONBody defines parameters for AddFactChecks.
 type AddFactChecksJSONBody struct {
 	// Before The turn in progress
 	Before int               `json:"before"`
 	Checks []FactCheckCreate `json:"checks"`
+}
+
+// AddFindingsJSONBody defines parameters for AddFindings.
+type AddFindingsJSONBody struct {
+	// Before The turn in progress
+	Before   int                  `json:"before"`
+	Findings []IssueFindingCreate `json:"findings"`
+}
+
+// SayPlainlyJSONBody defines parameters for SayPlainly.
+type SayPlainlyJSONBody = []struct {
+	Claim openapi_types.UUID `json:"claim"`
+	Text  string             `json:"text"`
 }
 
 // AddSituationJSONBody defines parameters for AddSituation.
@@ -5630,6 +7240,12 @@ type AddSituationJSONBody struct {
 
 // EndTurnJSONBody defines parameters for EndTurn.
 type EndTurnJSONBody struct {
+	// Answer FOR and CAMP only: what the answer of this side says from now on, once it granted, in this turn or before, an objection that contradicts it. The objection is then answered
+	Answer *string `json:"answer,omitempty"`
+
+	// AnswerFor With `answer`, when no objection that contradicts it was granted: a claim that this side granted, or a thesis of its own that granted something in a step, since the answer was last worded, and that the answer did not agree with any more. The objections to the answer stay
+	AnswerFor *openapi_types.UUID `json:"answer_for,omitempty"`
+
 	// Asks MODERATOR only: what it expects from one side in particular, before anything else
 	Asks *[]LLMAskCreate `json:"asks,omitempty"`
 
@@ -5637,6 +7253,10 @@ type EndTurnJSONBody struct {
 	// Later, one that is missing, because nobody holds a position that the debate leaves open: a person
 	// has it join or not. Three at most wait; one with the name of another that waits replaces it.
 	Camps *[]LLMCampCreate `json:"camps,omitempty"`
+	Crux  *LLMCruxCreate   `json:"crux,omitempty"`
+
+	// Digs MODERATOR only, when `digging` is set: the issues that the exchange goes into from now on, those of `issues` included
+	Digs *[]LLMDigCreate `json:"digs,omitempty"`
 
 	// Directions MODERATOR only: the directions that are worth exploring, instead of those it gave before
 	Directions *[]string `json:"directions,omitempty"`
@@ -5656,7 +7276,8 @@ type EndTurnJSONBody struct {
 	Exclusions *[]LLMAnswerRelation `json:"exclusions,omitempty"`
 
 	// Facts FOR, AGAINST and CAMP only: what this side makes of facts that were checked. It answers each once
-	Facts *[]FactCheckReply `json:"facts,omitempty"`
+	Facts    *[]FactCheckReply `json:"facts,omitempty"`
+	Forecast *TurnForecast     `json:"forecast,omitempty"`
 
 	// Granted FOR, AGAINST and CAMP only: claims of the others that this one holds too, instead of objecting to them, or that a step worded to its satisfaction
 	Granted *[]openapi_types.UUID `json:"granted,omitempty"`
@@ -5667,6 +7288,9 @@ type EndTurnJSONBody struct {
 	// Issues MODERATOR only, in an exchange between camps: claims that set them apart, added to those there are, eight in all. Its last turn can still add those that the debate brought out
 	Issues *[]string `json:"issues,omitempty"`
 
+	// LeftOut MODERATOR only, when `digging` is set: why it does not go into some of the others
+	LeftOut *[]LLMLeftOutCreate `json:"left_out,omitempty"`
+
 	// NotOpened MODERATOR only, when `may_open` says so and it opens none: why, for the readers
 	NotOpened *string `json:"not_opened,omitempty"`
 
@@ -5676,8 +7300,16 @@ type EndTurnJSONBody struct {
 	// Number The turn that ends, so that sending this twice ends one turn
 	Number int `json:"number"`
 
+	// ObjectionTypes From a side: the objections to its own claims that it holds to be only a LIMIT, which it recognises in `reason`.
+	// From the MODERATOR: its decision on those that a side disputes so.
+	ObjectionTypes *[]LLMObjectionTypeCreate `json:"objection_types,omitempty"`
+
 	// Opens MODERATOR only, when `may_open` says so: the sub-question that it opens. The exchange waits for it
 	Opens *SubQuestionCreate `json:"opens,omitempty"`
+
+	// Outcomes MODERATOR only, in its last turn: what the issues that the exchange went into came to
+	Outcomes   *[]LLMOutcomeCreate `json:"outcomes,omitempty"`
+	Prediction *NewPrediction      `json:"prediction,omitempty"`
 
 	// Questions MODERATOR only, in its last turn: questions that deserve a debate of their own. A person opens
 	// them or not, and three at most wait. Left out in a debate that is itself a sub-question.
@@ -5760,6 +7392,12 @@ type CreateTaskParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// ListThemesParams defines parameters for ListThemes.
+type ListThemesParams struct {
+	// Language Only the debates in this language, like `fr`
+	Language *InLanguage `form:"language,omitempty" json:"language,omitempty"`
+}
+
 // NameClaimsJSONBody defines parameters for NameClaims.
 type NameClaimsJSONBody struct {
 	Claims   []openapi_types.UUID `json:"claims"`
@@ -5829,11 +7467,17 @@ type AppealConflictJSONRequestBody = ReviewAppeal
 // ReviewConflictJSONRequestBody defines body for ReviewConflict for application/json ContentType.
 type ReviewConflictJSONRequestBody = ReviewDecision
 
+// SayObjectionTypeJSONRequestBody defines body for SayObjectionType for application/json ContentType.
+type SayObjectionTypeJSONRequestBody = ObjectionTypeCreate
+
 // EditContributionJSONRequestBody defines body for EditContribution for application/json ContentType.
 type EditContributionJSONRequestBody = ContributionEdit
 
 // PublishBreakdownJSONRequestBody defines body for PublishBreakdown for application/json ContentType.
 type PublishBreakdownJSONRequestBody = BreakdownReview
+
+// PlaceContributionJSONRequestBody defines body for PlaceContribution for application/json ContentType.
+type PlaceContributionJSONRequestBody = PointPlace
 
 // AnswerCriticalQuestionJSONRequestBody defines body for AnswerCriticalQuestion for application/json ContentType.
 type AnswerCriticalQuestionJSONRequestBody = CriticalQuestionAnswer
@@ -5849,6 +7493,18 @@ type AddDebateAnswerJSONRequestBody = DebateAnswerCreate
 
 // LinkClaimToAnswerJSONRequestBody defines body for LinkClaimToAnswer for application/json ContentType.
 type LinkClaimToAnswerJSONRequestBody = AnswerClaimCreate
+
+// SetCalculationJSONRequestBody defines body for SetCalculation for application/json ContentType.
+type SetCalculationJSONRequestBody = CalculationModel
+
+// CriticizeCalculationJSONRequestBody defines body for CriticizeCalculation for application/json ContentType.
+type CriticizeCalculationJSONRequestBody = NewCalculationCritique
+
+// ReplyToCalculationCritiqueJSONRequestBody defines body for ReplyToCalculationCritique for application/json ContentType.
+type ReplyToCalculationCritiqueJSONRequestBody = CalculationReplyInput
+
+// AddCalculationVersionJSONRequestBody defines body for AddCalculationVersion for application/json ContentType.
+type AddCalculationVersionJSONRequestBody = NewCalculationVersion
 
 // ContestFactCheckJSONRequestBody defines body for ContestFactCheck for application/json ContentType.
 type ContestFactCheckJSONRequestBody ContestFactCheckJSONBody
@@ -5904,6 +7560,45 @@ type CreateInferenceJSONRequestBody = InferenceCreate
 // ReviewLLMProposalJSONRequestBody defines body for ReviewLLMProposal for application/json ContentType.
 type ReviewLLMProposalJSONRequestBody ReviewLLMProposalJSONBody
 
+// SetOwnViewJSONRequestBody defines body for SetOwnView for application/json ContentType.
+type SetOwnViewJSONRequestBody = OwnChoices
+
+// ChoosePointViewJSONRequestBody defines body for ChoosePointView for application/json ContentType.
+type ChoosePointViewJSONRequestBody ChoosePointViewJSONBody
+
+// PostOnPointJSONRequestBody defines body for PostOnPoint for application/json ContentType.
+type PostOnPointJSONRequestBody PostOnPointJSONBody
+
+// AddPointViewJSONRequestBody defines body for AddPointView for application/json ContentType.
+type AddPointViewJSONRequestBody AddPointViewJSONBody
+
+// AddPredictionJSONRequestBody defines body for AddPrediction for application/json ContentType.
+type AddPredictionJSONRequestBody = NewPrediction
+
+// ChangePredictionJSONRequestBody defines body for ChangePrediction for application/json ContentType.
+type ChangePredictionJSONRequestBody = NewPrediction
+
+// SetForecastJSONRequestBody defines body for SetForecast for application/json ContentType.
+type SetForecastJSONRequestBody = NewForecast
+
+// ExplainForecastJSONRequestBody defines body for ExplainForecast for application/json ContentType.
+type ExplainForecastJSONRequestBody = PredictionWords
+
+// ObjectToPredictionJSONRequestBody defines body for ObjectToPrediction for application/json ContentType.
+type ObjectToPredictionJSONRequestBody = PredictionWords
+
+// ReplyToPredictionObjectionJSONRequestBody defines body for ReplyToPredictionObjection for application/json ContentType.
+type ReplyToPredictionObjectionJSONRequestBody = PredictionWords
+
+// OpenPredictionPageJSONRequestBody defines body for OpenPredictionPage for application/json ContentType.
+type OpenPredictionPageJSONRequestBody OpenPredictionPageJSONBody
+
+// SetPredictionResultJSONRequestBody defines body for SetPredictionResult for application/json ContentType.
+type SetPredictionResultJSONRequestBody = NewPredictionResult
+
+// SettlePredictionJSONRequestBody defines body for SettlePrediction for application/json ContentType.
+type SettlePredictionJSONRequestBody = PredictionSettlement
+
 // ReopenDebateJSONRequestBody defines body for ReopenDebate for application/json ContentType.
 type ReopenDebateJSONRequestBody ReopenDebateJSONBody
 
@@ -5922,6 +7617,9 @@ type EndPersonResolutionTurnJSONRequestBody = ResolutionTurn
 // SetDebateSettingsJSONRequestBody defines body for SetDebateSettings for application/json ContentType.
 type SetDebateSettingsJSONRequestBody = DebateSettings
 
+// SetMySideJSONRequestBody defines body for SetMySide for application/json ContentType.
+type SetMySideJSONRequestBody = SideChoice
+
 // ContestStartingFactJSONRequestBody defines body for ContestStartingFact for application/json ContentType.
 type ContestStartingFactJSONRequestBody ContestStartingFactJSONBody
 
@@ -5934,8 +7632,23 @@ type OpenSubQuestionJSONRequestBody OpenSubQuestionJSONBody
 // SetDebateThemesJSONRequestBody defines body for SetDebateThemes for application/json ContentType.
 type SetDebateThemesJSONRequestBody SetDebateThemesJSONBody
 
+// VisitDebateJSONRequestBody defines body for VisitDebate for application/json ContentType.
+type VisitDebateJSONRequestBody VisitDebateJSONBody
+
 // AddVocabularyJSONRequestBody defines body for AddVocabulary for application/json ContentType.
 type AddVocabularyJSONRequestBody = VocabularyCreate
+
+// FollowPagesJSONRequestBody defines body for FollowPages for application/json ContentType.
+type FollowPagesJSONRequestBody FollowPagesJSONBody
+
+// SetFactUseJSONRequestBody defines body for SetFactUse for application/json ContentType.
+type SetFactUseJSONRequestBody SetFactUseJSONBody
+
+// AddPageReadingJSONRequestBody defines body for AddPageReading for application/json ContentType.
+type AddPageReadingJSONRequestBody = PageReadingCreate
+
+// RuleOnFactJSONRequestBody defines body for RuleOnFact for application/json ContentType.
+type RuleOnFactJSONRequestBody RuleOnFactJSONBody
 
 // RewordDebateJSONRequestBody defines body for RewordDebate for application/json ContentType.
 type RewordDebateJSONRequestBody RewordDebateJSONBody
@@ -5988,8 +7701,17 @@ type CalculateForAgentJSONRequestBody CalculateForAgentJSONBody
 // ReadForAgentJSONRequestBody defines body for ReadForAgent for application/json ContentType.
 type ReadForAgentJSONRequestBody ReadForAgentJSONBody
 
+// WriteMyCalculationJSONRequestBody defines body for WriteMyCalculation for application/json ContentType.
+type WriteMyCalculationJSONRequestBody WriteMyCalculationJSONBody
+
 // AddFactChecksJSONRequestBody defines body for AddFactChecks for application/json ContentType.
 type AddFactChecksJSONRequestBody AddFactChecksJSONBody
+
+// AddFindingsJSONRequestBody defines body for AddFindings for application/json ContentType.
+type AddFindingsJSONRequestBody AddFindingsJSONBody
+
+// SayPlainlyJSONRequestBody defines body for SayPlainly for application/json ContentType.
+type SayPlainlyJSONRequestBody = SayPlainlyJSONBody
 
 // AddSituationJSONRequestBody defines body for AddSituation for application/json ContentType.
 type AddSituationJSONRequestBody AddSituationJSONBody
@@ -6087,6 +7809,9 @@ type ServerInterface interface {
 	// (POST /conflicts/{conflictId}/review)
 	ReviewConflict(w http.ResponseWriter, r *http.Request, conflictId ConflictId)
 
+	// (POST /conflicts/{conflictId}/type)
+	SayObjectionType(w http.ResponseWriter, r *http.Request, conflictId ConflictId)
+
 	// (DELETE /conflicts/{conflictId}/withdrawal)
 	PutBackConflict(w http.ResponseWriter, r *http.Request, conflictId ConflictId)
 
@@ -6101,6 +7826,9 @@ type ServerInterface interface {
 	// Publish what was read in a post, as its author leaves it
 	// (POST /contributions/{contributionId}/breakdown)
 	PublishBreakdown(w http.ResponseWriter, r *http.Request, contributionId ContributionId, params PublishBreakdownParams)
+
+	// (PUT /contributions/{contributionId}/place)
+	PlaceContribution(w http.ResponseWriter, r *http.Request, contributionId ContributionId)
 
 	// (GET /contributions/{contributionId}/suggestions)
 	ListSuggestions(w http.ResponseWriter, r *http.Request, contributionId ContributionId)
@@ -6146,6 +7874,30 @@ type ServerInterface interface {
 
 	// (GET /debates/{debateId}/argument-hints)
 	ListArgumentHints(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (DELETE /debates/{debateId}/calculation)
+	DeleteCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (GET /debates/{debateId}/calculation)
+	GetCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (POST /debates/{debateId}/calculation)
+	SetCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId, params SetCalculationParams)
+
+	// (POST /debates/{debateId}/calculation/critiques)
+	CriticizeCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId, params CriticizeCalculationParams)
+
+	// (DELETE /debates/{debateId}/calculation/critiques/{critiqueId})
+	DeleteCalculationCritique(w http.ResponseWriter, r *http.Request, debateId DebateId, critiqueId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/calculation/critiques/{critiqueId}/reply)
+	ReplyToCalculationCritique(w http.ResponseWriter, r *http.Request, debateId DebateId, critiqueId openapi_types.UUID, params ReplyToCalculationCritiqueParams)
+
+	// (POST /debates/{debateId}/calculation/versions)
+	AddCalculationVersion(w http.ResponseWriter, r *http.Request, debateId DebateId, params AddCalculationVersionParams)
+
+	// (DELETE /debates/{debateId}/calculation/versions/{versionId})
+	DeleteCalculationVersion(w http.ResponseWriter, r *http.Request, debateId DebateId, versionId openapi_types.UUID)
 
 	// (POST /debates/{debateId}/checks/{checkId}/contest)
 	ContestFactCheck(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, checkId openapi_types.UUID)
@@ -6267,6 +8019,9 @@ type ServerInterface interface {
 	// (POST /debates/{debateId}/import/claimreview)
 	ImportClaimReview(w http.ResponseWriter, r *http.Request, debateId DebateId, params ImportClaimReviewParams)
 
+	// (GET /debates/{debateId}/in-order)
+	GetInOrder(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
 	// (POST /debates/{debateId}/inferences)
 	CreateInference(w http.ResponseWriter, r *http.Request, debateId DebateId, params CreateInferenceParams)
 
@@ -6279,8 +8034,68 @@ type ServerInterface interface {
 	// (POST /debates/{debateId}/llm-proposals/{proposalId}/review)
 	ReviewLLMProposal(w http.ResponseWriter, r *http.Request, debateId DebateId, proposalId openapi_types.UUID, params ReviewLLMProposalParams)
 
+	// (DELETE /debates/{debateId}/own-view)
+	DeleteOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (GET /debates/{debateId}/own-view)
+	GetOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (PUT /debates/{debateId}/own-view)
+	SetOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (GET /debates/{debateId}/points)
+	GetPoints(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (PUT /debates/{debateId}/points/{pointId}/choice)
+	ChoosePointView(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId)
+
+	// (POST /debates/{debateId}/points/{pointId}/posts)
+	PostOnPoint(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId)
+
+	// (POST /debates/{debateId}/points/{pointId}/views)
+	AddPointView(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId)
+
 	// (GET /debates/{debateId}/position)
 	GetPosition(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (GET /debates/{debateId}/predictions)
+	GetPredictions(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (POST /debates/{debateId}/predictions)
+	AddPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, params AddPredictionParams)
+
+	// (DELETE /debates/{debateId}/predictions/{predictionId})
+	DeletePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID)
+
+	// (PUT /debates/{debateId}/predictions/{predictionId})
+	ChangePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/forecasts)
+	SetForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SetForecastParams)
+
+	// (DELETE /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId})
+	DeleteForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, forecastId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}/afterwards)
+	ExplainForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, forecastId openapi_types.UUID, params ExplainForecastParams)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/objections)
+	ObjectToPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params ObjectToPredictionParams)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/objections/{objectionId}/reply)
+	ReplyToPredictionObjection(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, objectionId openapi_types.UUID, params ReplyToPredictionObjectionParams)
+
+	// (PUT /debates/{debateId}/predictions/{predictionId}/page)
+	OpenPredictionPage(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/result)
+	SetPredictionResult(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SetPredictionResultParams)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/seal)
+	SealPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SealPredictionParams)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/settlement)
+	SettlePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SettlePredictionParams)
 
 	// (POST /debates/{debateId}/reopening)
 	ReopenDebate(w http.ResponseWriter, r *http.Request, debateId DebateId)
@@ -6321,6 +8136,15 @@ type ServerInterface interface {
 	// (GET /debates/{debateId}/shown-sets)
 	ListShownSets(w http.ResponseWriter, r *http.Request, debateId DebateId)
 
+	// (DELETE /debates/{debateId}/side)
+	DeleteMySide(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (GET /debates/{debateId}/side)
+	GetMySide(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
+	// (PUT /debates/{debateId}/side)
+	SetMySide(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
 	// (POST /debates/{debateId}/situation/{factId}/contest)
 	ContestStartingFact(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, factId openapi_types.UUID)
 
@@ -6360,6 +8184,9 @@ type ServerInterface interface {
 	// (GET /debates/{debateId}/theses)
 	ListTheses(w http.ResponseWriter, r *http.Request, debateId DebateId)
 
+	// (PUT /debates/{debateId}/visit)
+	VisitDebate(w http.ResponseWriter, r *http.Request, debateId DebateId)
+
 	// (GET /debates/{debateId}/vocabulary)
 	ListVocabulary(w http.ResponseWriter, r *http.Request, debateId DebateId)
 
@@ -6368,6 +8195,24 @@ type ServerInterface interface {
 
 	// (DELETE /debates/{debateId}/vocabulary/{labelId})
 	DeleteVocabulary(w http.ResponseWriter, r *http.Request, debateId DebateId, labelId openapi_types.UUID)
+
+	// (GET /debates/{debateId}/watches)
+	ListPageWatches(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID)
+
+	// (PUT /debates/{debateId}/watches/plan)
+	FollowPages(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/watches/readings)
+	ReadPagesAgain(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID)
+
+	// (PUT /debates/{debateId}/watches/{watchId}/claims/{statementId})
+	SetFactUse(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID, statementId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/watches/{watchId}/readings)
+	AddPageReading(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID)
+
+	// (POST /debates/{debateId}/watches/{watchId}/rulings)
+	RuleOnFact(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID)
 
 	// (GET /debates/{debateId}/what-if)
 	GetWhatIf(w http.ResponseWriter, r *http.Request, debateId DebateId, params GetWhatIfParams)
@@ -6462,6 +8307,9 @@ type ServerInterface interface {
 	// (GET /jobs/{jobId})
 	GetJob(w http.ResponseWriter, r *http.Request, jobId openapi_types.UUID)
 
+	// (GET /languages)
+	ListLanguages(w http.ResponseWriter, r *http.Request)
+
 	// (GET /llm/comparison)
 	GetMyComparison(w http.ResponseWriter, r *http.Request)
 
@@ -6498,8 +8346,23 @@ type ServerInterface interface {
 	// (POST /llm/exchange/aside)
 	TakeAside(w http.ResponseWriter, r *http.Request)
 
+	// (GET /llm/exchange/calculation)
+	ReadMyCalculation(w http.ResponseWriter, r *http.Request)
+
+	// (POST /llm/exchange/calculation)
+	WriteMyCalculation(w http.ResponseWriter, r *http.Request)
+
 	// (POST /llm/exchange/checks)
 	AddFactChecks(w http.ResponseWriter, r *http.Request)
+
+	// (POST /llm/exchange/findings)
+	AddFindings(w http.ResponseWriter, r *http.Request)
+
+	// (GET /llm/exchange/plain-questions)
+	ListToSayPlainly(w http.ResponseWriter, r *http.Request)
+
+	// (POST /llm/exchange/plain-questions)
+	SayPlainly(w http.ResponseWriter, r *http.Request)
 
 	// (POST /llm/exchange/situation)
 	AddSituation(w http.ResponseWriter, r *http.Request)
@@ -6595,7 +8458,7 @@ type ServerInterface interface {
 	EndTask(w http.ResponseWriter, r *http.Request, taskId openapi_types.UUID)
 
 	// (GET /themes)
-	ListThemes(w http.ResponseWriter, r *http.Request)
+	ListThemes(w http.ResponseWriter, r *http.Request, params ListThemesParams)
 
 	// (DELETE /users/me)
 	DeleteMe(w http.ResponseWriter, r *http.Request)
@@ -6728,6 +8591,11 @@ func (_ Unimplemented) ReviewConflict(w http.ResponseWriter, r *http.Request, co
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (POST /conflicts/{conflictId}/type)
+func (_ Unimplemented) SayObjectionType(w http.ResponseWriter, r *http.Request, conflictId ConflictId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (DELETE /conflicts/{conflictId}/withdrawal)
 func (_ Unimplemented) PutBackConflict(w http.ResponseWriter, r *http.Request, conflictId ConflictId) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -6752,6 +8620,11 @@ func (_ Unimplemented) EditContribution(w http.ResponseWriter, r *http.Request, 
 // Publish what was read in a post, as its author leaves it
 // (POST /contributions/{contributionId}/breakdown)
 func (_ Unimplemented) PublishBreakdown(w http.ResponseWriter, r *http.Request, contributionId ContributionId, params PublishBreakdownParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /contributions/{contributionId}/place)
+func (_ Unimplemented) PlaceContribution(w http.ResponseWriter, r *http.Request, contributionId ContributionId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6828,6 +8701,46 @@ func (_ Unimplemented) StartArguing(w http.ResponseWriter, r *http.Request, deba
 
 // (GET /debates/{debateId}/argument-hints)
 func (_ Unimplemented) ListArgumentHints(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /debates/{debateId}/calculation)
+func (_ Unimplemented) DeleteCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /debates/{debateId}/calculation)
+func (_ Unimplemented) GetCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/calculation)
+func (_ Unimplemented) SetCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId, params SetCalculationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/calculation/critiques)
+func (_ Unimplemented) CriticizeCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId, params CriticizeCalculationParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /debates/{debateId}/calculation/critiques/{critiqueId})
+func (_ Unimplemented) DeleteCalculationCritique(w http.ResponseWriter, r *http.Request, debateId DebateId, critiqueId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/calculation/critiques/{critiqueId}/reply)
+func (_ Unimplemented) ReplyToCalculationCritique(w http.ResponseWriter, r *http.Request, debateId DebateId, critiqueId openapi_types.UUID, params ReplyToCalculationCritiqueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/calculation/versions)
+func (_ Unimplemented) AddCalculationVersion(w http.ResponseWriter, r *http.Request, debateId DebateId, params AddCalculationVersionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /debates/{debateId}/calculation/versions/{versionId})
+func (_ Unimplemented) DeleteCalculationVersion(w http.ResponseWriter, r *http.Request, debateId DebateId, versionId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7031,6 +8944,11 @@ func (_ Unimplemented) ImportClaimReview(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /debates/{debateId}/in-order)
+func (_ Unimplemented) GetInOrder(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /debates/{debateId}/inferences)
 func (_ Unimplemented) CreateInference(w http.ResponseWriter, r *http.Request, debateId DebateId, params CreateInferenceParams) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7051,8 +8969,108 @@ func (_ Unimplemented) ReviewLLMProposal(w http.ResponseWriter, r *http.Request,
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (DELETE /debates/{debateId}/own-view)
+func (_ Unimplemented) DeleteOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /debates/{debateId}/own-view)
+func (_ Unimplemented) GetOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/own-view)
+func (_ Unimplemented) SetOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /debates/{debateId}/points)
+func (_ Unimplemented) GetPoints(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/points/{pointId}/choice)
+func (_ Unimplemented) ChoosePointView(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/points/{pointId}/posts)
+func (_ Unimplemented) PostOnPoint(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/points/{pointId}/views)
+func (_ Unimplemented) AddPointView(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /debates/{debateId}/position)
 func (_ Unimplemented) GetPosition(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /debates/{debateId}/predictions)
+func (_ Unimplemented) GetPredictions(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions)
+func (_ Unimplemented) AddPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, params AddPredictionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /debates/{debateId}/predictions/{predictionId})
+func (_ Unimplemented) DeletePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/predictions/{predictionId})
+func (_ Unimplemented) ChangePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/forecasts)
+func (_ Unimplemented) SetForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SetForecastParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (DELETE /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId})
+func (_ Unimplemented) DeleteForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, forecastId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}/afterwards)
+func (_ Unimplemented) ExplainForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, forecastId openapi_types.UUID, params ExplainForecastParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/objections)
+func (_ Unimplemented) ObjectToPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params ObjectToPredictionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/objections/{objectionId}/reply)
+func (_ Unimplemented) ReplyToPredictionObjection(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, objectionId openapi_types.UUID, params ReplyToPredictionObjectionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/predictions/{predictionId}/page)
+func (_ Unimplemented) OpenPredictionPage(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/result)
+func (_ Unimplemented) SetPredictionResult(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SetPredictionResultParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/seal)
+func (_ Unimplemented) SealPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SealPredictionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/predictions/{predictionId}/settlement)
+func (_ Unimplemented) SettlePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SettlePredictionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7121,6 +9139,21 @@ func (_ Unimplemented) ListShownSets(w http.ResponseWriter, r *http.Request, deb
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (DELETE /debates/{debateId}/side)
+func (_ Unimplemented) DeleteMySide(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /debates/{debateId}/side)
+func (_ Unimplemented) GetMySide(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/side)
+func (_ Unimplemented) SetMySide(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /debates/{debateId}/situation/{factId}/contest)
 func (_ Unimplemented) ContestStartingFact(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, factId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7186,6 +9219,11 @@ func (_ Unimplemented) ListTheses(w http.ResponseWriter, r *http.Request, debate
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (PUT /debates/{debateId}/visit)
+func (_ Unimplemented) VisitDebate(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /debates/{debateId}/vocabulary)
 func (_ Unimplemented) ListVocabulary(w http.ResponseWriter, r *http.Request, debateId DebateId) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7198,6 +9236,36 @@ func (_ Unimplemented) AddVocabulary(w http.ResponseWriter, r *http.Request, deb
 
 // (DELETE /debates/{debateId}/vocabulary/{labelId})
 func (_ Unimplemented) DeleteVocabulary(w http.ResponseWriter, r *http.Request, debateId DebateId, labelId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /debates/{debateId}/watches)
+func (_ Unimplemented) ListPageWatches(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/watches/plan)
+func (_ Unimplemented) FollowPages(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/watches/readings)
+func (_ Unimplemented) ReadPagesAgain(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (PUT /debates/{debateId}/watches/{watchId}/claims/{statementId})
+func (_ Unimplemented) SetFactUse(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID, statementId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/watches/{watchId}/readings)
+func (_ Unimplemented) AddPageReading(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /debates/{debateId}/watches/{watchId}/rulings)
+func (_ Unimplemented) RuleOnFact(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7356,6 +9424,11 @@ func (_ Unimplemented) GetJob(w http.ResponseWriter, r *http.Request, jobId open
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /languages)
+func (_ Unimplemented) ListLanguages(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (GET /llm/comparison)
 func (_ Unimplemented) GetMyComparison(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -7416,8 +9489,33 @@ func (_ Unimplemented) TakeAside(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// (GET /llm/exchange/calculation)
+func (_ Unimplemented) ReadMyCalculation(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /llm/exchange/calculation)
+func (_ Unimplemented) WriteMyCalculation(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // (POST /llm/exchange/checks)
 func (_ Unimplemented) AddFactChecks(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /llm/exchange/findings)
+func (_ Unimplemented) AddFindings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (GET /llm/exchange/plain-questions)
+func (_ Unimplemented) ListToSayPlainly(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// (POST /llm/exchange/plain-questions)
+func (_ Unimplemented) SayPlainly(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7577,7 +9675,7 @@ func (_ Unimplemented) EndTask(w http.ResponseWriter, r *http.Request, taskId op
 }
 
 // (GET /themes)
-func (_ Unimplemented) ListThemes(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) ListThemes(w http.ResponseWriter, r *http.Request, params ListThemesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7947,6 +10045,31 @@ func (siw *ServerInterfaceWrapper) ReviewConflict(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SayObjectionType operation middleware
+func (siw *ServerInterfaceWrapper) SayObjectionType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "conflictId" -------------
+	var conflictId ConflictId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conflictId", chi.URLParam(r, "conflictId"), &conflictId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conflictId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SayObjectionType(w, r, conflictId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PutBackConflict operation middleware
 func (siw *ServerInterfaceWrapper) PutBackConflict(w http.ResponseWriter, r *http.Request) {
 
@@ -8087,6 +10210,31 @@ func (siw *ServerInterfaceWrapper) PublishBreakdown(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PublishBreakdown(w, r, contributionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PlaceContribution operation middleware
+func (siw *ServerInterfaceWrapper) PlaceContribution(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "contributionId" -------------
+	var contributionId ContributionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "contributionId", chi.URLParam(r, "contributionId"), &contributionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "contributionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PlaceContribution(w, r, contributionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8323,6 +10471,14 @@ func (siw *ServerInterfaceWrapper) ListDebates(w http.ResponseWriter, r *http.Re
 	err = runtime.BindQueryParameter("form", true, false, "theme", r.URL.Query(), &params.Theme)
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "theme", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "language" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "language", r.URL.Query(), &params.Language)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
 		return
 	}
 
@@ -8609,6 +10765,329 @@ func (siw *ServerInterfaceWrapper) ListArgumentHints(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListArgumentHints(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCalculation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCalculation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCalculation(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCalculation operation middleware
+func (siw *ServerInterfaceWrapper) GetCalculation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCalculation(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetCalculation operation middleware
+func (siw *ServerInterfaceWrapper) SetCalculation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetCalculationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetCalculation(w, r, debateId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CriticizeCalculation operation middleware
+func (siw *ServerInterfaceWrapper) CriticizeCalculation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CriticizeCalculationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CriticizeCalculation(w, r, debateId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCalculationCritique operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCalculationCritique(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "critiqueId" -------------
+	var critiqueId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "critiqueId", chi.URLParam(r, "critiqueId"), &critiqueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "critiqueId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCalculationCritique(w, r, debateId, critiqueId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplyToCalculationCritique operation middleware
+func (siw *ServerInterfaceWrapper) ReplyToCalculationCritique(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "critiqueId" -------------
+	var critiqueId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "critiqueId", chi.URLParam(r, "critiqueId"), &critiqueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "critiqueId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReplyToCalculationCritiqueParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplyToCalculationCritique(w, r, debateId, critiqueId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddCalculationVersion operation middleware
+func (siw *ServerInterfaceWrapper) AddCalculationVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddCalculationVersionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddCalculationVersion(w, r, debateId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteCalculationVersion operation middleware
+func (siw *ServerInterfaceWrapper) DeleteCalculationVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", chi.URLParam(r, "versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteCalculationVersion(w, r, debateId, versionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10091,6 +12570,31 @@ func (siw *ServerInterfaceWrapper) ImportClaimReview(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetInOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetInOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInOrder(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateInference operation middleware
 func (siw *ServerInterfaceWrapper) CreateInference(w http.ResponseWriter, r *http.Request) {
 
@@ -10248,6 +12752,208 @@ func (siw *ServerInterfaceWrapper) ReviewLLMProposal(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteOwnView operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOwnView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOwnView(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOwnView operation middleware
+func (siw *ServerInterfaceWrapper) GetOwnView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOwnView(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetOwnView operation middleware
+func (siw *ServerInterfaceWrapper) SetOwnView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOwnView(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPoints operation middleware
+func (siw *ServerInterfaceWrapper) GetPoints(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPoints(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChoosePointView operation middleware
+func (siw *ServerInterfaceWrapper) ChoosePointView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pointId" -------------
+	var pointId PointId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pointId", chi.URLParam(r, "pointId"), &pointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pointId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChoosePointView(w, r, debateId, pointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostOnPoint operation middleware
+func (siw *ServerInterfaceWrapper) PostOnPoint(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pointId" -------------
+	var pointId PointId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pointId", chi.URLParam(r, "pointId"), &pointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pointId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostOnPoint(w, r, debateId, pointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddPointView operation middleware
+func (siw *ServerInterfaceWrapper) AddPointView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pointId" -------------
+	var pointId PointId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pointId", chi.URLParam(r, "pointId"), &pointId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pointId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPointView(w, r, debateId, pointId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPosition operation middleware
 func (siw *ServerInterfaceWrapper) GetPosition(w http.ResponseWriter, r *http.Request) {
 
@@ -10264,6 +12970,649 @@ func (siw *ServerInterfaceWrapper) GetPosition(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetPosition(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPredictions operation middleware
+func (siw *ServerInterfaceWrapper) GetPredictions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPredictions(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddPrediction operation middleware
+func (siw *ServerInterfaceWrapper) AddPrediction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddPredictionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPrediction(w, r, debateId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeletePrediction operation middleware
+func (siw *ServerInterfaceWrapper) DeletePrediction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeletePrediction(w, r, debateId, predictionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangePrediction operation middleware
+func (siw *ServerInterfaceWrapper) ChangePrediction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangePrediction(w, r, debateId, predictionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetForecast operation middleware
+func (siw *ServerInterfaceWrapper) SetForecast(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetForecastParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetForecast(w, r, debateId, predictionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteForecast operation middleware
+func (siw *ServerInterfaceWrapper) DeleteForecast(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "forecastId" -------------
+	var forecastId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "forecastId", chi.URLParam(r, "forecastId"), &forecastId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "forecastId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteForecast(w, r, debateId, predictionId, forecastId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExplainForecast operation middleware
+func (siw *ServerInterfaceWrapper) ExplainForecast(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "forecastId" -------------
+	var forecastId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "forecastId", chi.URLParam(r, "forecastId"), &forecastId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "forecastId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExplainForecastParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExplainForecast(w, r, debateId, predictionId, forecastId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ObjectToPrediction operation middleware
+func (siw *ServerInterfaceWrapper) ObjectToPrediction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ObjectToPredictionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ObjectToPrediction(w, r, debateId, predictionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplyToPredictionObjection operation middleware
+func (siw *ServerInterfaceWrapper) ReplyToPredictionObjection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "objectionId" -------------
+	var objectionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "objectionId", chi.URLParam(r, "objectionId"), &objectionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "objectionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReplyToPredictionObjectionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplyToPredictionObjection(w, r, debateId, predictionId, objectionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenPredictionPage operation middleware
+func (siw *ServerInterfaceWrapper) OpenPredictionPage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenPredictionPage(w, r, debateId, predictionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetPredictionResult operation middleware
+func (siw *ServerInterfaceWrapper) SetPredictionResult(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetPredictionResultParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetPredictionResult(w, r, debateId, predictionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SealPrediction operation middleware
+func (siw *ServerInterfaceWrapper) SealPrediction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SealPredictionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SealPrediction(w, r, debateId, predictionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettlePrediction operation middleware
+func (siw *ServerInterfaceWrapper) SettlePrediction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "predictionId" -------------
+	var predictionId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "predictionId", chi.URLParam(r, "predictionId"), &predictionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "predictionId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettlePredictionParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettlePrediction(w, r, debateId, predictionId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10676,6 +14025,81 @@ func (siw *ServerInterfaceWrapper) ListShownSets(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteMySide operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMySide(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMySide(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMySide operation middleware
+func (siw *ServerInterfaceWrapper) GetMySide(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMySide(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetMySide operation middleware
+func (siw *ServerInterfaceWrapper) SetMySide(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetMySide(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ContestStartingFact operation middleware
 func (siw *ServerInterfaceWrapper) ContestStartingFact(w http.ResponseWriter, r *http.Request) {
 
@@ -11076,6 +14500,31 @@ func (siw *ServerInterfaceWrapper) ListTheses(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// VisitDebate operation middleware
+func (siw *ServerInterfaceWrapper) VisitDebate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId DebateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VisitDebate(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListVocabulary operation middleware
 func (siw *ServerInterfaceWrapper) ListVocabulary(w http.ResponseWriter, r *http.Request) {
 
@@ -11175,6 +14624,192 @@ func (siw *ServerInterfaceWrapper) DeleteVocabulary(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteVocabulary(w, r, debateId, labelId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPageWatches operation middleware
+func (siw *ServerInterfaceWrapper) ListPageWatches(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPageWatches(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FollowPages operation middleware
+func (siw *ServerInterfaceWrapper) FollowPages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FollowPages(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReadPagesAgain operation middleware
+func (siw *ServerInterfaceWrapper) ReadPagesAgain(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadPagesAgain(w, r, debateId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetFactUse operation middleware
+func (siw *ServerInterfaceWrapper) SetFactUse(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "watchId" -------------
+	var watchId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "watchId", chi.URLParam(r, "watchId"), &watchId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "watchId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "statementId" -------------
+	var statementId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "statementId", chi.URLParam(r, "statementId"), &statementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "statementId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetFactUse(w, r, debateId, watchId, statementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddPageReading operation middleware
+func (siw *ServerInterfaceWrapper) AddPageReading(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "watchId" -------------
+	var watchId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "watchId", chi.URLParam(r, "watchId"), &watchId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "watchId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddPageReading(w, r, debateId, watchId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RuleOnFact operation middleware
+func (siw *ServerInterfaceWrapper) RuleOnFact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "debateId" -------------
+	var debateId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "debateId", chi.URLParam(r, "debateId"), &debateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "debateId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "watchId" -------------
+	var watchId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "watchId", chi.URLParam(r, "watchId"), &watchId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "watchId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RuleOnFact(w, r, debateId, watchId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11388,6 +15023,14 @@ func (siw *ServerInterfaceWrapper) GetDiscoveryFeed(w http.ResponseWriter, r *ht
 	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "language" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "language", r.URL.Query(), &params.Language)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
 		return
 	}
 
@@ -12063,6 +15706,20 @@ func (siw *ServerInterfaceWrapper) GetJob(w http.ResponseWriter, r *http.Request
 	handler.ServeHTTP(w, r)
 }
 
+// ListLanguages operation middleware
+func (siw *ServerInterfaceWrapper) ListLanguages(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLanguages(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyComparison operation middleware
 func (siw *ServerInterfaceWrapper) GetMyComparison(w http.ResponseWriter, r *http.Request) {
 
@@ -12274,11 +15931,81 @@ func (siw *ServerInterfaceWrapper) TakeAside(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ReadMyCalculation operation middleware
+func (siw *ServerInterfaceWrapper) ReadMyCalculation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReadMyCalculation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WriteMyCalculation operation middleware
+func (siw *ServerInterfaceWrapper) WriteMyCalculation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WriteMyCalculation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AddFactChecks operation middleware
 func (siw *ServerInterfaceWrapper) AddFactChecks(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AddFactChecks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddFindings operation middleware
+func (siw *ServerInterfaceWrapper) AddFindings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddFindings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListToSayPlainly operation middleware
+func (siw *ServerInterfaceWrapper) ListToSayPlainly(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListToSayPlainly(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SayPlainly operation middleware
+func (siw *ServerInterfaceWrapper) SayPlainly(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SayPlainly(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13071,8 +16798,21 @@ func (siw *ServerInterfaceWrapper) EndTask(w http.ResponseWriter, r *http.Reques
 // ListThemes operation middleware
 func (siw *ServerInterfaceWrapper) ListThemes(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListThemesParams
+
+	// ------------- Optional query parameter "language" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "language", r.URL.Query(), &params.Language)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "language", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListThemes(w, r)
+		siw.Handler.ListThemes(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13650,6 +17390,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/conflicts/{conflictId}/review", wrapper.ReviewConflict)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/conflicts/{conflictId}/type", wrapper.SayObjectionType)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/conflicts/{conflictId}/withdrawal", wrapper.PutBackConflict)
 	})
 	r.Group(func(r chi.Router) {
@@ -13663,6 +17406,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/contributions/{contributionId}/breakdown", wrapper.PublishBreakdown)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/contributions/{contributionId}/place", wrapper.PlaceContribution)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/contributions/{contributionId}/suggestions", wrapper.ListSuggestions)
@@ -13708,6 +17454,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/debates/{debateId}/argument-hints", wrapper.ListArgumentHints)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/calculation", wrapper.DeleteCalculation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/calculation", wrapper.GetCalculation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/calculation", wrapper.SetCalculation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/calculation/critiques", wrapper.CriticizeCalculation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/calculation/critiques/{critiqueId}", wrapper.DeleteCalculationCritique)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/calculation/critiques/{critiqueId}/reply", wrapper.ReplyToCalculationCritique)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/calculation/versions", wrapper.AddCalculationVersion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/calculation/versions/{versionId}", wrapper.DeleteCalculationVersion)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/debates/{debateId}/checks/{checkId}/contest", wrapper.ContestFactCheck)
@@ -13830,6 +17600,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/debates/{debateId}/import/claimreview", wrapper.ImportClaimReview)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/in-order", wrapper.GetInOrder)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/debates/{debateId}/inferences", wrapper.CreateInference)
 	})
 	r.Group(func(r chi.Router) {
@@ -13842,7 +17615,67 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/debates/{debateId}/llm-proposals/{proposalId}/review", wrapper.ReviewLLMProposal)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/own-view", wrapper.DeleteOwnView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/own-view", wrapper.GetOwnView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/own-view", wrapper.SetOwnView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/points", wrapper.GetPoints)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/points/{pointId}/choice", wrapper.ChoosePointView)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/points/{pointId}/posts", wrapper.PostOnPoint)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/points/{pointId}/views", wrapper.AddPointView)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/debates/{debateId}/position", wrapper.GetPosition)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/predictions", wrapper.GetPredictions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions", wrapper.AddPrediction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}", wrapper.DeletePrediction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}", wrapper.ChangePrediction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/forecasts", wrapper.SetForecast)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}", wrapper.DeleteForecast)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}/afterwards", wrapper.ExplainForecast)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/objections", wrapper.ObjectToPrediction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/objections/{objectionId}/reply", wrapper.ReplyToPredictionObjection)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/page", wrapper.OpenPredictionPage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/result", wrapper.SetPredictionResult)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/seal", wrapper.SealPrediction)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/predictions/{predictionId}/settlement", wrapper.SettlePrediction)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/debates/{debateId}/reopening", wrapper.ReopenDebate)
@@ -13884,6 +17717,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/debates/{debateId}/shown-sets", wrapper.ListShownSets)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/debates/{debateId}/side", wrapper.DeleteMySide)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/side", wrapper.GetMySide)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/side", wrapper.SetMySide)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/debates/{debateId}/situation/{factId}/contest", wrapper.ContestStartingFact)
 	})
 	r.Group(func(r chi.Router) {
@@ -13923,6 +17765,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/debates/{debateId}/theses", wrapper.ListTheses)
 	})
 	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/visit", wrapper.VisitDebate)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/debates/{debateId}/vocabulary", wrapper.ListVocabulary)
 	})
 	r.Group(func(r chi.Router) {
@@ -13930,6 +17775,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/debates/{debateId}/vocabulary/{labelId}", wrapper.DeleteVocabulary)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/debates/{debateId}/watches", wrapper.ListPageWatches)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/watches/plan", wrapper.FollowPages)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/watches/readings", wrapper.ReadPagesAgain)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/debates/{debateId}/watches/{watchId}/claims/{statementId}", wrapper.SetFactUse)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/watches/{watchId}/readings", wrapper.AddPageReading)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/debates/{debateId}/watches/{watchId}/rulings", wrapper.RuleOnFact)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/debates/{debateId}/what-if", wrapper.GetWhatIf)
@@ -14025,6 +17888,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/jobs/{jobId}", wrapper.GetJob)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/languages", wrapper.ListLanguages)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/llm/comparison", wrapper.GetMyComparison)
 	})
 	r.Group(func(r chi.Router) {
@@ -14061,7 +17927,22 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/llm/exchange/aside", wrapper.TakeAside)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/llm/exchange/calculation", wrapper.ReadMyCalculation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/llm/exchange/calculation", wrapper.WriteMyCalculation)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/llm/exchange/checks", wrapper.AddFactChecks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/llm/exchange/findings", wrapper.AddFindings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/llm/exchange/plain-questions", wrapper.ListToSayPlainly)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/llm/exchange/plain-questions", wrapper.SayPlainly)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/llm/exchange/situation", wrapper.AddSituation)
@@ -14229,7 +18110,11 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	return r
 }
 
+type CalculationJSONResponse DebateCalculation
+
 type ErrorJSONResponse Error
+
+type PredictionsJSONResponse DebatePredictions
 
 type GetPlatformMetricsRequestObject struct {
 }
@@ -14585,6 +18470,35 @@ func (response ReviewConflictdefaultJSONResponse) VisitReviewConflictResponse(w 
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type SayObjectionTypeRequestObject struct {
+	ConflictId ConflictId `json:"conflictId"`
+	Body       *SayObjectionTypeJSONRequestBody
+}
+
+type SayObjectionTypeResponseObject interface {
+	VisitSayObjectionTypeResponse(w http.ResponseWriter) error
+}
+
+type SayObjectionType204Response struct {
+}
+
+func (response SayObjectionType204Response) VisitSayObjectionTypeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SayObjectionTypedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SayObjectionTypedefaultJSONResponse) VisitSayObjectionTypeResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type PutBackConflictRequestObject struct {
 	ConflictId ConflictId `json:"conflictId"`
 }
@@ -14725,6 +18639,35 @@ type PublishBreakdowndefaultJSONResponse struct {
 }
 
 func (response PublishBreakdowndefaultJSONResponse) VisitPublishBreakdownResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type PlaceContributionRequestObject struct {
+	ContributionId ContributionId `json:"contributionId"`
+	Body           *PlaceContributionJSONRequestBody
+}
+
+type PlaceContributionResponseObject interface {
+	VisitPlaceContributionResponse(w http.ResponseWriter) error
+}
+
+type PlaceContribution204Response struct {
+}
+
+func (response PlaceContribution204Response) VisitPlaceContributionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PlaceContributiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PlaceContributiondefaultJSONResponse) VisitPlaceContributionResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(response.StatusCode)
 
@@ -15156,6 +19099,246 @@ type ListArgumentHintsdefaultJSONResponse struct {
 }
 
 func (response ListArgumentHintsdefaultJSONResponse) VisitListArgumentHintsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type DeleteCalculationRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type DeleteCalculationResponseObject interface {
+	VisitDeleteCalculationResponse(w http.ResponseWriter) error
+}
+
+type DeleteCalculation204Response struct {
+}
+
+func (response DeleteCalculation204Response) VisitDeleteCalculationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCalculationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteCalculationdefaultJSONResponse) VisitDeleteCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type GetCalculationRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type GetCalculationResponseObject interface {
+	VisitGetCalculationResponse(w http.ResponseWriter) error
+}
+
+type GetCalculation200JSONResponse struct{ CalculationJSONResponse }
+
+func (response GetCalculation200JSONResponse) VisitGetCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetCalculationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetCalculationdefaultJSONResponse) VisitGetCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SetCalculationRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Params   SetCalculationParams
+	Body     *SetCalculationJSONRequestBody
+}
+
+type SetCalculationResponseObject interface {
+	VisitSetCalculationResponse(w http.ResponseWriter) error
+}
+
+type SetCalculation200JSONResponse struct{ CalculationJSONResponse }
+
+func (response SetCalculation200JSONResponse) VisitSetCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetCalculationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetCalculationdefaultJSONResponse) VisitSetCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type CriticizeCalculationRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Params   CriticizeCalculationParams
+	Body     *CriticizeCalculationJSONRequestBody
+}
+
+type CriticizeCalculationResponseObject interface {
+	VisitCriticizeCalculationResponse(w http.ResponseWriter) error
+}
+
+type CriticizeCalculation200JSONResponse struct{ CalculationJSONResponse }
+
+func (response CriticizeCalculation200JSONResponse) VisitCriticizeCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CriticizeCalculationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response CriticizeCalculationdefaultJSONResponse) VisitCriticizeCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type DeleteCalculationCritiqueRequestObject struct {
+	DebateId   DebateId           `json:"debateId"`
+	CritiqueId openapi_types.UUID `json:"critiqueId"`
+}
+
+type DeleteCalculationCritiqueResponseObject interface {
+	VisitDeleteCalculationCritiqueResponse(w http.ResponseWriter) error
+}
+
+type DeleteCalculationCritique204Response struct {
+}
+
+func (response DeleteCalculationCritique204Response) VisitDeleteCalculationCritiqueResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCalculationCritiquedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteCalculationCritiquedefaultJSONResponse) VisitDeleteCalculationCritiqueResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ReplyToCalculationCritiqueRequestObject struct {
+	DebateId   DebateId           `json:"debateId"`
+	CritiqueId openapi_types.UUID `json:"critiqueId"`
+	Params     ReplyToCalculationCritiqueParams
+	Body       *ReplyToCalculationCritiqueJSONRequestBody
+}
+
+type ReplyToCalculationCritiqueResponseObject interface {
+	VisitReplyToCalculationCritiqueResponse(w http.ResponseWriter) error
+}
+
+type ReplyToCalculationCritique200JSONResponse struct{ CalculationJSONResponse }
+
+func (response ReplyToCalculationCritique200JSONResponse) VisitReplyToCalculationCritiqueResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReplyToCalculationCritiquedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReplyToCalculationCritiquedefaultJSONResponse) VisitReplyToCalculationCritiqueResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type AddCalculationVersionRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Params   AddCalculationVersionParams
+	Body     *AddCalculationVersionJSONRequestBody
+}
+
+type AddCalculationVersionResponseObject interface {
+	VisitAddCalculationVersionResponse(w http.ResponseWriter) error
+}
+
+type AddCalculationVersion200JSONResponse struct{ CalculationJSONResponse }
+
+func (response AddCalculationVersion200JSONResponse) VisitAddCalculationVersionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddCalculationVersiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddCalculationVersiondefaultJSONResponse) VisitAddCalculationVersionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type DeleteCalculationVersionRequestObject struct {
+	DebateId  DebateId           `json:"debateId"`
+	VersionId openapi_types.UUID `json:"versionId"`
+}
+
+type DeleteCalculationVersionResponseObject interface {
+	VisitDeleteCalculationVersionResponse(w http.ResponseWriter) error
+}
+
+type DeleteCalculationVersion204Response struct {
+}
+
+func (response DeleteCalculationVersion204Response) VisitDeleteCalculationVersionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteCalculationVersiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteCalculationVersiondefaultJSONResponse) VisitDeleteCalculationVersionResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(response.StatusCode)
 
@@ -16401,6 +20584,35 @@ func (response ImportClaimReviewdefaultJSONResponse) VisitImportClaimReviewRespo
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type GetInOrderRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type GetInOrderResponseObject interface {
+	VisitGetInOrderResponse(w http.ResponseWriter) error
+}
+
+type GetInOrder200JSONResponse []InOrder
+
+func (response GetInOrder200JSONResponse) VisitGetInOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetInOrderdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetInOrderdefaultJSONResponse) VisitGetInOrderResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type CreateInferenceRequestObject struct {
 	DebateId DebateId `json:"debateId"`
 	Params   CreateInferenceParams
@@ -16524,6 +20736,214 @@ func (response ReviewLLMProposaldefaultJSONResponse) VisitReviewLLMProposalRespo
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type DeleteOwnViewRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type DeleteOwnViewResponseObject interface {
+	VisitDeleteOwnViewResponse(w http.ResponseWriter) error
+}
+
+type DeleteOwnView204Response struct {
+}
+
+func (response DeleteOwnView204Response) VisitDeleteOwnViewResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOwnViewdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteOwnViewdefaultJSONResponse) VisitDeleteOwnViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type GetOwnViewRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type GetOwnViewResponseObject interface {
+	VisitGetOwnViewResponse(w http.ResponseWriter) error
+}
+
+type GetOwnView200JSONResponse OwnView
+
+func (response GetOwnView200JSONResponse) VisitGetOwnViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetOwnViewdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetOwnViewdefaultJSONResponse) VisitGetOwnViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SetOwnViewRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Body     *SetOwnViewJSONRequestBody
+}
+
+type SetOwnViewResponseObject interface {
+	VisitSetOwnViewResponse(w http.ResponseWriter) error
+}
+
+type SetOwnView200JSONResponse OwnView
+
+func (response SetOwnView200JSONResponse) VisitSetOwnViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetOwnViewdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetOwnViewdefaultJSONResponse) VisitSetOwnViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type GetPointsRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type GetPointsResponseObject interface {
+	VisitGetPointsResponse(w http.ResponseWriter) error
+}
+
+type GetPoints200JSONResponse DebatePoints
+
+func (response GetPoints200JSONResponse) VisitGetPointsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetPointsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetPointsdefaultJSONResponse) VisitGetPointsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ChoosePointViewRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	PointId  PointId  `json:"pointId"`
+	Body     *ChoosePointViewJSONRequestBody
+}
+
+type ChoosePointViewResponseObject interface {
+	VisitChoosePointViewResponse(w http.ResponseWriter) error
+}
+
+type ChoosePointView204Response struct {
+}
+
+func (response ChoosePointView204Response) VisitChoosePointViewResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ChoosePointViewdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ChoosePointViewdefaultJSONResponse) VisitChoosePointViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type PostOnPointRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	PointId  PointId  `json:"pointId"`
+	Body     *PostOnPointJSONRequestBody
+}
+
+type PostOnPointResponseObject interface {
+	VisitPostOnPointResponse(w http.ResponseWriter) error
+}
+
+type PostOnPoint201JSONResponse PointPosted
+
+func (response PostOnPoint201JSONResponse) VisitPostOnPointResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PostOnPointdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response PostOnPointdefaultJSONResponse) VisitPostOnPointResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type AddPointViewRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	PointId  PointId  `json:"pointId"`
+	Body     *AddPointViewJSONRequestBody
+}
+
+type AddPointViewResponseObject interface {
+	VisitAddPointViewResponse(w http.ResponseWriter) error
+}
+
+type AddPointView201JSONResponse PointPosted
+
+func (response AddPointView201JSONResponse) VisitAddPointViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddPointViewdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddPointViewdefaultJSONResponse) VisitAddPointViewResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type GetPositionRequestObject struct {
 	DebateId DebateId `json:"debateId"`
 }
@@ -16547,6 +20967,412 @@ type GetPositiondefaultJSONResponse struct {
 }
 
 func (response GetPositiondefaultJSONResponse) VisitGetPositionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type GetPredictionsRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type GetPredictionsResponseObject interface {
+	VisitGetPredictionsResponse(w http.ResponseWriter) error
+}
+
+type GetPredictions200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response GetPredictions200JSONResponse) VisitGetPredictionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetPredictionsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetPredictionsdefaultJSONResponse) VisitGetPredictionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type AddPredictionRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Params   AddPredictionParams
+	Body     *AddPredictionJSONRequestBody
+}
+
+type AddPredictionResponseObject interface {
+	VisitAddPredictionResponse(w http.ResponseWriter) error
+}
+
+type AddPrediction200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response AddPrediction200JSONResponse) VisitAddPredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddPredictiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddPredictiondefaultJSONResponse) VisitAddPredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type DeletePredictionRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+}
+
+type DeletePredictionResponseObject interface {
+	VisitDeletePredictionResponse(w http.ResponseWriter) error
+}
+
+type DeletePrediction204Response struct {
+}
+
+func (response DeletePrediction204Response) VisitDeletePredictionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeletePredictiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeletePredictiondefaultJSONResponse) VisitDeletePredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ChangePredictionRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Body         *ChangePredictionJSONRequestBody
+}
+
+type ChangePredictionResponseObject interface {
+	VisitChangePredictionResponse(w http.ResponseWriter) error
+}
+
+type ChangePrediction200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response ChangePrediction200JSONResponse) VisitChangePredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ChangePredictiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ChangePredictiondefaultJSONResponse) VisitChangePredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SetForecastRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Params       SetForecastParams
+	Body         *SetForecastJSONRequestBody
+}
+
+type SetForecastResponseObject interface {
+	VisitSetForecastResponse(w http.ResponseWriter) error
+}
+
+type SetForecast200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response SetForecast200JSONResponse) VisitSetForecastResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetForecastdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetForecastdefaultJSONResponse) VisitSetForecastResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type DeleteForecastRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	ForecastId   openapi_types.UUID `json:"forecastId"`
+}
+
+type DeleteForecastResponseObject interface {
+	VisitDeleteForecastResponse(w http.ResponseWriter) error
+}
+
+type DeleteForecast204Response struct {
+}
+
+func (response DeleteForecast204Response) VisitDeleteForecastResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteForecastdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteForecastdefaultJSONResponse) VisitDeleteForecastResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ExplainForecastRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	ForecastId   openapi_types.UUID `json:"forecastId"`
+	Params       ExplainForecastParams
+	Body         *ExplainForecastJSONRequestBody
+}
+
+type ExplainForecastResponseObject interface {
+	VisitExplainForecastResponse(w http.ResponseWriter) error
+}
+
+type ExplainForecast200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response ExplainForecast200JSONResponse) VisitExplainForecastResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ExplainForecastdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ExplainForecastdefaultJSONResponse) VisitExplainForecastResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ObjectToPredictionRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Params       ObjectToPredictionParams
+	Body         *ObjectToPredictionJSONRequestBody
+}
+
+type ObjectToPredictionResponseObject interface {
+	VisitObjectToPredictionResponse(w http.ResponseWriter) error
+}
+
+type ObjectToPrediction200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response ObjectToPrediction200JSONResponse) VisitObjectToPredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ObjectToPredictiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ObjectToPredictiondefaultJSONResponse) VisitObjectToPredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ReplyToPredictionObjectionRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	ObjectionId  openapi_types.UUID `json:"objectionId"`
+	Params       ReplyToPredictionObjectionParams
+	Body         *ReplyToPredictionObjectionJSONRequestBody
+}
+
+type ReplyToPredictionObjectionResponseObject interface {
+	VisitReplyToPredictionObjectionResponse(w http.ResponseWriter) error
+}
+
+type ReplyToPredictionObjection200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response ReplyToPredictionObjection200JSONResponse) VisitReplyToPredictionObjectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReplyToPredictionObjectiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReplyToPredictionObjectiondefaultJSONResponse) VisitReplyToPredictionObjectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type OpenPredictionPageRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Body         *OpenPredictionPageJSONRequestBody
+}
+
+type OpenPredictionPageResponseObject interface {
+	VisitOpenPredictionPageResponse(w http.ResponseWriter) error
+}
+
+type OpenPredictionPage200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response OpenPredictionPage200JSONResponse) VisitOpenPredictionPageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type OpenPredictionPagedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response OpenPredictionPagedefaultJSONResponse) VisitOpenPredictionPageResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SetPredictionResultRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Params       SetPredictionResultParams
+	Body         *SetPredictionResultJSONRequestBody
+}
+
+type SetPredictionResultResponseObject interface {
+	VisitSetPredictionResultResponse(w http.ResponseWriter) error
+}
+
+type SetPredictionResult200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response SetPredictionResult200JSONResponse) VisitSetPredictionResultResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetPredictionResultdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetPredictionResultdefaultJSONResponse) VisitSetPredictionResultResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SealPredictionRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Params       SealPredictionParams
+}
+
+type SealPredictionResponseObject interface {
+	VisitSealPredictionResponse(w http.ResponseWriter) error
+}
+
+type SealPrediction200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response SealPrediction200JSONResponse) VisitSealPredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SealPredictiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SealPredictiondefaultJSONResponse) VisitSealPredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SettlePredictionRequestObject struct {
+	DebateId     DebateId           `json:"debateId"`
+	PredictionId openapi_types.UUID `json:"predictionId"`
+	Params       SettlePredictionParams
+	Body         *SettlePredictionJSONRequestBody
+}
+
+type SettlePredictionResponseObject interface {
+	VisitSettlePredictionResponse(w http.ResponseWriter) error
+}
+
+type SettlePrediction200JSONResponse struct{ PredictionsJSONResponse }
+
+func (response SettlePrediction200JSONResponse) VisitSettlePredictionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SettlePredictiondefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SettlePredictiondefaultJSONResponse) VisitSettlePredictionResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(response.StatusCode)
 
@@ -16941,6 +21767,93 @@ func (response ListShownSetsdefaultJSONResponse) VisitListShownSetsResponse(w ht
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type DeleteMySideRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type DeleteMySideResponseObject interface {
+	VisitDeleteMySideResponse(w http.ResponseWriter) error
+}
+
+type DeleteMySide204Response struct {
+}
+
+func (response DeleteMySide204Response) VisitDeleteMySideResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMySidedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response DeleteMySidedefaultJSONResponse) VisitDeleteMySideResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type GetMySideRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+}
+
+type GetMySideResponseObject interface {
+	VisitGetMySideResponse(w http.ResponseWriter) error
+}
+
+type GetMySide200JSONResponse MySide
+
+func (response GetMySide200JSONResponse) VisitGetMySideResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetMySidedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response GetMySidedefaultJSONResponse) VisitGetMySideResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SetMySideRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Body     *SetMySideJSONRequestBody
+}
+
+type SetMySideResponseObject interface {
+	VisitSetMySideResponse(w http.ResponseWriter) error
+}
+
+type SetMySide200JSONResponse MySide
+
+func (response SetMySide200JSONResponse) VisitSetMySideResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetMySidedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetMySidedefaultJSONResponse) VisitSetMySideResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type ContestStartingFactRequestObject struct {
 	DebateId openapi_types.UUID `json:"debateId"`
 	FactId   openapi_types.UUID `json:"factId"`
@@ -17326,6 +22239,35 @@ func (response ListThesesdefaultJSONResponse) VisitListThesesResponse(w http.Res
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type VisitDebateRequestObject struct {
+	DebateId DebateId `json:"debateId"`
+	Body     *VisitDebateJSONRequestBody
+}
+
+type VisitDebateResponseObject interface {
+	VisitVisitDebateResponse(w http.ResponseWriter) error
+}
+
+type VisitDebate204Response struct {
+}
+
+func (response VisitDebate204Response) VisitVisitDebateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type VisitDebatedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response VisitDebatedefaultJSONResponse) VisitVisitDebateResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type ListVocabularyRequestObject struct {
 	DebateId DebateId `json:"debateId"`
 }
@@ -17409,6 +22351,188 @@ type DeleteVocabularydefaultJSONResponse struct {
 }
 
 func (response DeleteVocabularydefaultJSONResponse) VisitDeleteVocabularyResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ListPageWatchesRequestObject struct {
+	DebateId openapi_types.UUID `json:"debateId"`
+}
+
+type ListPageWatchesResponseObject interface {
+	VisitListPageWatchesResponse(w http.ResponseWriter) error
+}
+
+type ListPageWatches200JSONResponse PageWatches
+
+func (response ListPageWatches200JSONResponse) VisitListPageWatchesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListPageWatchesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListPageWatchesdefaultJSONResponse) VisitListPageWatchesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type FollowPagesRequestObject struct {
+	DebateId openapi_types.UUID `json:"debateId"`
+	Body     *FollowPagesJSONRequestBody
+}
+
+type FollowPagesResponseObject interface {
+	VisitFollowPagesResponse(w http.ResponseWriter) error
+}
+
+type FollowPages200JSONResponse PageWatches
+
+func (response FollowPages200JSONResponse) VisitFollowPagesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type FollowPagesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response FollowPagesdefaultJSONResponse) VisitFollowPagesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ReadPagesAgainRequestObject struct {
+	DebateId openapi_types.UUID `json:"debateId"`
+}
+
+type ReadPagesAgainResponseObject interface {
+	VisitReadPagesAgainResponse(w http.ResponseWriter) error
+}
+
+type ReadPagesAgain202JSONResponse PageWatches
+
+func (response ReadPagesAgain202JSONResponse) VisitReadPagesAgainResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReadPagesAgaindefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReadPagesAgaindefaultJSONResponse) VisitReadPagesAgainResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SetFactUseRequestObject struct {
+	DebateId    openapi_types.UUID `json:"debateId"`
+	WatchId     openapi_types.UUID `json:"watchId"`
+	StatementId openapi_types.UUID `json:"statementId"`
+	Body        *SetFactUseJSONRequestBody
+}
+
+type SetFactUseResponseObject interface {
+	VisitSetFactUseResponse(w http.ResponseWriter) error
+}
+
+type SetFactUse200JSONResponse PageWatches
+
+func (response SetFactUse200JSONResponse) VisitSetFactUseResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetFactUsedefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SetFactUsedefaultJSONResponse) VisitSetFactUseResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type AddPageReadingRequestObject struct {
+	DebateId openapi_types.UUID `json:"debateId"`
+	WatchId  openapi_types.UUID `json:"watchId"`
+	Body     *AddPageReadingJSONRequestBody
+}
+
+type AddPageReadingResponseObject interface {
+	VisitAddPageReadingResponse(w http.ResponseWriter) error
+}
+
+type AddPageReading201JSONResponse PageWatches
+
+func (response AddPageReading201JSONResponse) VisitAddPageReadingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddPageReadingdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddPageReadingdefaultJSONResponse) VisitAddPageReadingResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type RuleOnFactRequestObject struct {
+	DebateId openapi_types.UUID `json:"debateId"`
+	WatchId  openapi_types.UUID `json:"watchId"`
+	Body     *RuleOnFactJSONRequestBody
+}
+
+type RuleOnFactResponseObject interface {
+	VisitRuleOnFactResponse(w http.ResponseWriter) error
+}
+
+type RuleOnFact201JSONResponse PageWatches
+
+func (response RuleOnFact201JSONResponse) VisitRuleOnFactResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type RuleOnFactdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response RuleOnFactdefaultJSONResponse) VisitRuleOnFactResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(response.StatusCode)
 
@@ -18321,6 +23445,34 @@ func (response GetJobdefaultJSONResponse) VisitGetJobResponse(w http.ResponseWri
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type ListLanguagesRequestObject struct {
+}
+
+type ListLanguagesResponseObject interface {
+	VisitListLanguagesResponse(w http.ResponseWriter) error
+}
+
+type ListLanguages200JSONResponse []LanguageCount
+
+func (response ListLanguages200JSONResponse) VisitListLanguagesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListLanguagesdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListLanguagesdefaultJSONResponse) VisitListLanguagesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type GetMyComparisonRequestObject struct {
 }
 
@@ -18678,6 +23830,68 @@ func (response TakeAsidedefaultJSONResponse) VisitTakeAsideResponse(w http.Respo
 	return json.NewEncoder(w).Encode(response.Body)
 }
 
+type ReadMyCalculationRequestObject struct {
+}
+
+type ReadMyCalculationResponseObject interface {
+	VisitReadMyCalculationResponse(w http.ResponseWriter) error
+}
+
+type ReadMyCalculation200JSONResponse WorkedCalculation
+
+func (response ReadMyCalculation200JSONResponse) VisitReadMyCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReadMyCalculationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ReadMyCalculationdefaultJSONResponse) VisitReadMyCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type WriteMyCalculationRequestObject struct {
+	Body *WriteMyCalculationJSONRequestBody
+}
+
+type WriteMyCalculationResponseObject interface {
+	VisitWriteMyCalculationResponse(w http.ResponseWriter) error
+}
+
+type WriteMyCalculation200JSONResponse struct {
+	Exchange LLMExchange `json:"exchange"`
+
+	// Result What the outcome comes to with what was written, if anything was
+	Result *float64 `json:"result,omitempty"`
+}
+
+func (response WriteMyCalculation200JSONResponse) VisitWriteMyCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type WriteMyCalculationdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response WriteMyCalculationdefaultJSONResponse) VisitWriteMyCalculationResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
 type AddFactChecksRequestObject struct {
 	Body *AddFactChecksJSONRequestBody
 }
@@ -18701,6 +23915,91 @@ type AddFactChecksdefaultJSONResponse struct {
 }
 
 func (response AddFactChecksdefaultJSONResponse) VisitAddFactChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type AddFindingsRequestObject struct {
+	Body *AddFindingsJSONRequestBody
+}
+
+type AddFindingsResponseObject interface {
+	VisitAddFindingsResponse(w http.ResponseWriter) error
+}
+
+type AddFindings200JSONResponse LLMExchange
+
+func (response AddFindings200JSONResponse) VisitAddFindingsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AddFindingsdefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response AddFindingsdefaultJSONResponse) VisitAddFindingsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type ListToSayPlainlyRequestObject struct {
+}
+
+type ListToSayPlainlyResponseObject interface {
+	VisitListToSayPlainlyResponse(w http.ResponseWriter) error
+}
+
+type ListToSayPlainly200JSONResponse []ToSayPlainly
+
+func (response ListToSayPlainly200JSONResponse) VisitListToSayPlainlyResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListToSayPlainlydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response ListToSayPlainlydefaultJSONResponse) VisitListToSayPlainlyResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type SayPlainlyRequestObject struct {
+	Body *SayPlainlyJSONRequestBody
+}
+
+type SayPlainlyResponseObject interface {
+	VisitSayPlainlyResponse(w http.ResponseWriter) error
+}
+
+type SayPlainly204Response struct {
+}
+
+func (response SayPlainly204Response) VisitSayPlainlyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SayPlainlydefaultJSONResponse struct {
+	Body       Error
+	StatusCode int
+}
+
+func (response SayPlainlydefaultJSONResponse) VisitSayPlainlyResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(response.StatusCode)
 
@@ -19594,6 +24893,7 @@ func (response EndTaskdefaultJSONResponse) VisitEndTaskResponse(w http.ResponseW
 }
 
 type ListThemesRequestObject struct {
+	Params ListThemesParams
 }
 
 type ListThemesResponseObject interface {
@@ -20266,6 +25566,9 @@ type StrictServerInterface interface {
 	// (POST /conflicts/{conflictId}/review)
 	ReviewConflict(ctx context.Context, request ReviewConflictRequestObject) (ReviewConflictResponseObject, error)
 
+	// (POST /conflicts/{conflictId}/type)
+	SayObjectionType(ctx context.Context, request SayObjectionTypeRequestObject) (SayObjectionTypeResponseObject, error)
+
 	// (DELETE /conflicts/{conflictId}/withdrawal)
 	PutBackConflict(ctx context.Context, request PutBackConflictRequestObject) (PutBackConflictResponseObject, error)
 
@@ -20280,6 +25583,9 @@ type StrictServerInterface interface {
 	// Publish what was read in a post, as its author leaves it
 	// (POST /contributions/{contributionId}/breakdown)
 	PublishBreakdown(ctx context.Context, request PublishBreakdownRequestObject) (PublishBreakdownResponseObject, error)
+
+	// (PUT /contributions/{contributionId}/place)
+	PlaceContribution(ctx context.Context, request PlaceContributionRequestObject) (PlaceContributionResponseObject, error)
 
 	// (GET /contributions/{contributionId}/suggestions)
 	ListSuggestions(ctx context.Context, request ListSuggestionsRequestObject) (ListSuggestionsResponseObject, error)
@@ -20325,6 +25631,30 @@ type StrictServerInterface interface {
 
 	// (GET /debates/{debateId}/argument-hints)
 	ListArgumentHints(ctx context.Context, request ListArgumentHintsRequestObject) (ListArgumentHintsResponseObject, error)
+
+	// (DELETE /debates/{debateId}/calculation)
+	DeleteCalculation(ctx context.Context, request DeleteCalculationRequestObject) (DeleteCalculationResponseObject, error)
+
+	// (GET /debates/{debateId}/calculation)
+	GetCalculation(ctx context.Context, request GetCalculationRequestObject) (GetCalculationResponseObject, error)
+
+	// (POST /debates/{debateId}/calculation)
+	SetCalculation(ctx context.Context, request SetCalculationRequestObject) (SetCalculationResponseObject, error)
+
+	// (POST /debates/{debateId}/calculation/critiques)
+	CriticizeCalculation(ctx context.Context, request CriticizeCalculationRequestObject) (CriticizeCalculationResponseObject, error)
+
+	// (DELETE /debates/{debateId}/calculation/critiques/{critiqueId})
+	DeleteCalculationCritique(ctx context.Context, request DeleteCalculationCritiqueRequestObject) (DeleteCalculationCritiqueResponseObject, error)
+
+	// (POST /debates/{debateId}/calculation/critiques/{critiqueId}/reply)
+	ReplyToCalculationCritique(ctx context.Context, request ReplyToCalculationCritiqueRequestObject) (ReplyToCalculationCritiqueResponseObject, error)
+
+	// (POST /debates/{debateId}/calculation/versions)
+	AddCalculationVersion(ctx context.Context, request AddCalculationVersionRequestObject) (AddCalculationVersionResponseObject, error)
+
+	// (DELETE /debates/{debateId}/calculation/versions/{versionId})
+	DeleteCalculationVersion(ctx context.Context, request DeleteCalculationVersionRequestObject) (DeleteCalculationVersionResponseObject, error)
 
 	// (POST /debates/{debateId}/checks/{checkId}/contest)
 	ContestFactCheck(ctx context.Context, request ContestFactCheckRequestObject) (ContestFactCheckResponseObject, error)
@@ -20446,6 +25776,9 @@ type StrictServerInterface interface {
 	// (POST /debates/{debateId}/import/claimreview)
 	ImportClaimReview(ctx context.Context, request ImportClaimReviewRequestObject) (ImportClaimReviewResponseObject, error)
 
+	// (GET /debates/{debateId}/in-order)
+	GetInOrder(ctx context.Context, request GetInOrderRequestObject) (GetInOrderResponseObject, error)
+
 	// (POST /debates/{debateId}/inferences)
 	CreateInference(ctx context.Context, request CreateInferenceRequestObject) (CreateInferenceResponseObject, error)
 
@@ -20458,8 +25791,68 @@ type StrictServerInterface interface {
 	// (POST /debates/{debateId}/llm-proposals/{proposalId}/review)
 	ReviewLLMProposal(ctx context.Context, request ReviewLLMProposalRequestObject) (ReviewLLMProposalResponseObject, error)
 
+	// (DELETE /debates/{debateId}/own-view)
+	DeleteOwnView(ctx context.Context, request DeleteOwnViewRequestObject) (DeleteOwnViewResponseObject, error)
+
+	// (GET /debates/{debateId}/own-view)
+	GetOwnView(ctx context.Context, request GetOwnViewRequestObject) (GetOwnViewResponseObject, error)
+
+	// (PUT /debates/{debateId}/own-view)
+	SetOwnView(ctx context.Context, request SetOwnViewRequestObject) (SetOwnViewResponseObject, error)
+
+	// (GET /debates/{debateId}/points)
+	GetPoints(ctx context.Context, request GetPointsRequestObject) (GetPointsResponseObject, error)
+
+	// (PUT /debates/{debateId}/points/{pointId}/choice)
+	ChoosePointView(ctx context.Context, request ChoosePointViewRequestObject) (ChoosePointViewResponseObject, error)
+
+	// (POST /debates/{debateId}/points/{pointId}/posts)
+	PostOnPoint(ctx context.Context, request PostOnPointRequestObject) (PostOnPointResponseObject, error)
+
+	// (POST /debates/{debateId}/points/{pointId}/views)
+	AddPointView(ctx context.Context, request AddPointViewRequestObject) (AddPointViewResponseObject, error)
+
 	// (GET /debates/{debateId}/position)
 	GetPosition(ctx context.Context, request GetPositionRequestObject) (GetPositionResponseObject, error)
+
+	// (GET /debates/{debateId}/predictions)
+	GetPredictions(ctx context.Context, request GetPredictionsRequestObject) (GetPredictionsResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions)
+	AddPrediction(ctx context.Context, request AddPredictionRequestObject) (AddPredictionResponseObject, error)
+
+	// (DELETE /debates/{debateId}/predictions/{predictionId})
+	DeletePrediction(ctx context.Context, request DeletePredictionRequestObject) (DeletePredictionResponseObject, error)
+
+	// (PUT /debates/{debateId}/predictions/{predictionId})
+	ChangePrediction(ctx context.Context, request ChangePredictionRequestObject) (ChangePredictionResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/forecasts)
+	SetForecast(ctx context.Context, request SetForecastRequestObject) (SetForecastResponseObject, error)
+
+	// (DELETE /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId})
+	DeleteForecast(ctx context.Context, request DeleteForecastRequestObject) (DeleteForecastResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/forecasts/{forecastId}/afterwards)
+	ExplainForecast(ctx context.Context, request ExplainForecastRequestObject) (ExplainForecastResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/objections)
+	ObjectToPrediction(ctx context.Context, request ObjectToPredictionRequestObject) (ObjectToPredictionResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/objections/{objectionId}/reply)
+	ReplyToPredictionObjection(ctx context.Context, request ReplyToPredictionObjectionRequestObject) (ReplyToPredictionObjectionResponseObject, error)
+
+	// (PUT /debates/{debateId}/predictions/{predictionId}/page)
+	OpenPredictionPage(ctx context.Context, request OpenPredictionPageRequestObject) (OpenPredictionPageResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/result)
+	SetPredictionResult(ctx context.Context, request SetPredictionResultRequestObject) (SetPredictionResultResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/seal)
+	SealPrediction(ctx context.Context, request SealPredictionRequestObject) (SealPredictionResponseObject, error)
+
+	// (POST /debates/{debateId}/predictions/{predictionId}/settlement)
+	SettlePrediction(ctx context.Context, request SettlePredictionRequestObject) (SettlePredictionResponseObject, error)
 
 	// (POST /debates/{debateId}/reopening)
 	ReopenDebate(ctx context.Context, request ReopenDebateRequestObject) (ReopenDebateResponseObject, error)
@@ -20500,6 +25893,15 @@ type StrictServerInterface interface {
 	// (GET /debates/{debateId}/shown-sets)
 	ListShownSets(ctx context.Context, request ListShownSetsRequestObject) (ListShownSetsResponseObject, error)
 
+	// (DELETE /debates/{debateId}/side)
+	DeleteMySide(ctx context.Context, request DeleteMySideRequestObject) (DeleteMySideResponseObject, error)
+
+	// (GET /debates/{debateId}/side)
+	GetMySide(ctx context.Context, request GetMySideRequestObject) (GetMySideResponseObject, error)
+
+	// (PUT /debates/{debateId}/side)
+	SetMySide(ctx context.Context, request SetMySideRequestObject) (SetMySideResponseObject, error)
+
 	// (POST /debates/{debateId}/situation/{factId}/contest)
 	ContestStartingFact(ctx context.Context, request ContestStartingFactRequestObject) (ContestStartingFactResponseObject, error)
 
@@ -20539,6 +25941,9 @@ type StrictServerInterface interface {
 	// (GET /debates/{debateId}/theses)
 	ListTheses(ctx context.Context, request ListThesesRequestObject) (ListThesesResponseObject, error)
 
+	// (PUT /debates/{debateId}/visit)
+	VisitDebate(ctx context.Context, request VisitDebateRequestObject) (VisitDebateResponseObject, error)
+
 	// (GET /debates/{debateId}/vocabulary)
 	ListVocabulary(ctx context.Context, request ListVocabularyRequestObject) (ListVocabularyResponseObject, error)
 
@@ -20547,6 +25952,24 @@ type StrictServerInterface interface {
 
 	// (DELETE /debates/{debateId}/vocabulary/{labelId})
 	DeleteVocabulary(ctx context.Context, request DeleteVocabularyRequestObject) (DeleteVocabularyResponseObject, error)
+
+	// (GET /debates/{debateId}/watches)
+	ListPageWatches(ctx context.Context, request ListPageWatchesRequestObject) (ListPageWatchesResponseObject, error)
+
+	// (PUT /debates/{debateId}/watches/plan)
+	FollowPages(ctx context.Context, request FollowPagesRequestObject) (FollowPagesResponseObject, error)
+
+	// (POST /debates/{debateId}/watches/readings)
+	ReadPagesAgain(ctx context.Context, request ReadPagesAgainRequestObject) (ReadPagesAgainResponseObject, error)
+
+	// (PUT /debates/{debateId}/watches/{watchId}/claims/{statementId})
+	SetFactUse(ctx context.Context, request SetFactUseRequestObject) (SetFactUseResponseObject, error)
+
+	// (POST /debates/{debateId}/watches/{watchId}/readings)
+	AddPageReading(ctx context.Context, request AddPageReadingRequestObject) (AddPageReadingResponseObject, error)
+
+	// (POST /debates/{debateId}/watches/{watchId}/rulings)
+	RuleOnFact(ctx context.Context, request RuleOnFactRequestObject) (RuleOnFactResponseObject, error)
 
 	// (GET /debates/{debateId}/what-if)
 	GetWhatIf(ctx context.Context, request GetWhatIfRequestObject) (GetWhatIfResponseObject, error)
@@ -20641,6 +26064,9 @@ type StrictServerInterface interface {
 	// (GET /jobs/{jobId})
 	GetJob(ctx context.Context, request GetJobRequestObject) (GetJobResponseObject, error)
 
+	// (GET /languages)
+	ListLanguages(ctx context.Context, request ListLanguagesRequestObject) (ListLanguagesResponseObject, error)
+
 	// (GET /llm/comparison)
 	GetMyComparison(ctx context.Context, request GetMyComparisonRequestObject) (GetMyComparisonResponseObject, error)
 
@@ -20677,8 +26103,23 @@ type StrictServerInterface interface {
 	// (POST /llm/exchange/aside)
 	TakeAside(ctx context.Context, request TakeAsideRequestObject) (TakeAsideResponseObject, error)
 
+	// (GET /llm/exchange/calculation)
+	ReadMyCalculation(ctx context.Context, request ReadMyCalculationRequestObject) (ReadMyCalculationResponseObject, error)
+
+	// (POST /llm/exchange/calculation)
+	WriteMyCalculation(ctx context.Context, request WriteMyCalculationRequestObject) (WriteMyCalculationResponseObject, error)
+
 	// (POST /llm/exchange/checks)
 	AddFactChecks(ctx context.Context, request AddFactChecksRequestObject) (AddFactChecksResponseObject, error)
+
+	// (POST /llm/exchange/findings)
+	AddFindings(ctx context.Context, request AddFindingsRequestObject) (AddFindingsResponseObject, error)
+
+	// (GET /llm/exchange/plain-questions)
+	ListToSayPlainly(ctx context.Context, request ListToSayPlainlyRequestObject) (ListToSayPlainlyResponseObject, error)
+
+	// (POST /llm/exchange/plain-questions)
+	SayPlainly(ctx context.Context, request SayPlainlyRequestObject) (SayPlainlyResponseObject, error)
 
 	// (POST /llm/exchange/situation)
 	AddSituation(ctx context.Context, request AddSituationRequestObject) (AddSituationResponseObject, error)
@@ -21241,6 +26682,39 @@ func (sh *strictHandler) ReviewConflict(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// SayObjectionType operation middleware
+func (sh *strictHandler) SayObjectionType(w http.ResponseWriter, r *http.Request, conflictId ConflictId) {
+	var request SayObjectionTypeRequestObject
+
+	request.ConflictId = conflictId
+
+	var body SayObjectionTypeJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SayObjectionType(ctx, request.(SayObjectionTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SayObjectionType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SayObjectionTypeResponseObject); ok {
+		if err := validResponse.VisitSayObjectionTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PutBackConflict operation middleware
 func (sh *strictHandler) PutBackConflict(w http.ResponseWriter, r *http.Request, conflictId ConflictId) {
 	var request PutBackConflictRequestObject
@@ -21379,6 +26853,39 @@ func (sh *strictHandler) PublishBreakdown(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublishBreakdownResponseObject); ok {
 		if err := validResponse.VisitPublishBreakdownResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PlaceContribution operation middleware
+func (sh *strictHandler) PlaceContribution(w http.ResponseWriter, r *http.Request, contributionId ContributionId) {
+	var request PlaceContributionRequestObject
+
+	request.ContributionId = contributionId
+
+	var body PlaceContributionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PlaceContribution(ctx, request.(PlaceContributionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PlaceContribution")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PlaceContributionResponseObject); ok {
+		if err := validResponse.VisitPlaceContributionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -21810,6 +27317,249 @@ func (sh *strictHandler) ListArgumentHints(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListArgumentHintsResponseObject); ok {
 		if err := validResponse.VisitListArgumentHintsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCalculation operation middleware
+func (sh *strictHandler) DeleteCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request DeleteCalculationRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteCalculation(ctx, request.(DeleteCalculationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCalculation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCalculationResponseObject); ok {
+		if err := validResponse.VisitDeleteCalculationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCalculation operation middleware
+func (sh *strictHandler) GetCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request GetCalculationRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCalculation(ctx, request.(GetCalculationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCalculation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCalculationResponseObject); ok {
+		if err := validResponse.VisitGetCalculationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetCalculation operation middleware
+func (sh *strictHandler) SetCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId, params SetCalculationParams) {
+	var request SetCalculationRequestObject
+
+	request.DebateId = debateId
+	request.Params = params
+
+	var body SetCalculationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetCalculation(ctx, request.(SetCalculationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetCalculation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetCalculationResponseObject); ok {
+		if err := validResponse.VisitSetCalculationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CriticizeCalculation operation middleware
+func (sh *strictHandler) CriticizeCalculation(w http.ResponseWriter, r *http.Request, debateId DebateId, params CriticizeCalculationParams) {
+	var request CriticizeCalculationRequestObject
+
+	request.DebateId = debateId
+	request.Params = params
+
+	var body CriticizeCalculationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CriticizeCalculation(ctx, request.(CriticizeCalculationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CriticizeCalculation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CriticizeCalculationResponseObject); ok {
+		if err := validResponse.VisitCriticizeCalculationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCalculationCritique operation middleware
+func (sh *strictHandler) DeleteCalculationCritique(w http.ResponseWriter, r *http.Request, debateId DebateId, critiqueId openapi_types.UUID) {
+	var request DeleteCalculationCritiqueRequestObject
+
+	request.DebateId = debateId
+	request.CritiqueId = critiqueId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteCalculationCritique(ctx, request.(DeleteCalculationCritiqueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCalculationCritique")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCalculationCritiqueResponseObject); ok {
+		if err := validResponse.VisitDeleteCalculationCritiqueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplyToCalculationCritique operation middleware
+func (sh *strictHandler) ReplyToCalculationCritique(w http.ResponseWriter, r *http.Request, debateId DebateId, critiqueId openapi_types.UUID, params ReplyToCalculationCritiqueParams) {
+	var request ReplyToCalculationCritiqueRequestObject
+
+	request.DebateId = debateId
+	request.CritiqueId = critiqueId
+	request.Params = params
+
+	var body ReplyToCalculationCritiqueJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplyToCalculationCritique(ctx, request.(ReplyToCalculationCritiqueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplyToCalculationCritique")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplyToCalculationCritiqueResponseObject); ok {
+		if err := validResponse.VisitReplyToCalculationCritiqueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddCalculationVersion operation middleware
+func (sh *strictHandler) AddCalculationVersion(w http.ResponseWriter, r *http.Request, debateId DebateId, params AddCalculationVersionParams) {
+	var request AddCalculationVersionRequestObject
+
+	request.DebateId = debateId
+	request.Params = params
+
+	var body AddCalculationVersionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddCalculationVersion(ctx, request.(AddCalculationVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddCalculationVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddCalculationVersionResponseObject); ok {
+		if err := validResponse.VisitAddCalculationVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteCalculationVersion operation middleware
+func (sh *strictHandler) DeleteCalculationVersion(w http.ResponseWriter, r *http.Request, debateId DebateId, versionId openapi_types.UUID) {
+	var request DeleteCalculationVersionRequestObject
+
+	request.DebateId = debateId
+	request.VersionId = versionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteCalculationVersion(ctx, request.(DeleteCalculationVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteCalculationVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteCalculationVersionResponseObject); ok {
+		if err := validResponse.VisitDeleteCalculationVersionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -23007,6 +28757,32 @@ func (sh *strictHandler) ImportClaimReview(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// GetInOrder operation middleware
+func (sh *strictHandler) GetInOrder(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request GetInOrderRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInOrder(ctx, request.(GetInOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInOrderResponseObject); ok {
+		if err := validResponse.VisitGetInOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateInference operation middleware
 func (sh *strictHandler) CreateInference(w http.ResponseWriter, r *http.Request, debateId DebateId, params CreateInferenceParams) {
 	var request CreateInferenceRequestObject
@@ -23128,6 +28904,219 @@ func (sh *strictHandler) ReviewLLMProposal(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// DeleteOwnView operation middleware
+func (sh *strictHandler) DeleteOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request DeleteOwnViewRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOwnView(ctx, request.(DeleteOwnViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOwnView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOwnViewResponseObject); ok {
+		if err := validResponse.VisitDeleteOwnViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOwnView operation middleware
+func (sh *strictHandler) GetOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request GetOwnViewRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOwnView(ctx, request.(GetOwnViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOwnView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOwnViewResponseObject); ok {
+		if err := validResponse.VisitGetOwnViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetOwnView operation middleware
+func (sh *strictHandler) SetOwnView(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request SetOwnViewRequestObject
+
+	request.DebateId = debateId
+
+	var body SetOwnViewJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetOwnView(ctx, request.(SetOwnViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetOwnView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetOwnViewResponseObject); ok {
+		if err := validResponse.VisitSetOwnViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPoints operation middleware
+func (sh *strictHandler) GetPoints(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request GetPointsRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPoints(ctx, request.(GetPointsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPoints")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPointsResponseObject); ok {
+		if err := validResponse.VisitGetPointsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChoosePointView operation middleware
+func (sh *strictHandler) ChoosePointView(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId) {
+	var request ChoosePointViewRequestObject
+
+	request.DebateId = debateId
+	request.PointId = pointId
+
+	var body ChoosePointViewJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ChoosePointView(ctx, request.(ChoosePointViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChoosePointView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChoosePointViewResponseObject); ok {
+		if err := validResponse.VisitChoosePointViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostOnPoint operation middleware
+func (sh *strictHandler) PostOnPoint(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId) {
+	var request PostOnPointRequestObject
+
+	request.DebateId = debateId
+	request.PointId = pointId
+
+	var body PostOnPointJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostOnPoint(ctx, request.(PostOnPointRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostOnPoint")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostOnPointResponseObject); ok {
+		if err := validResponse.VisitPostOnPointResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddPointView operation middleware
+func (sh *strictHandler) AddPointView(w http.ResponseWriter, r *http.Request, debateId DebateId, pointId PointId) {
+	var request AddPointViewRequestObject
+
+	request.DebateId = debateId
+	request.PointId = pointId
+
+	var body AddPointViewJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddPointView(ctx, request.(AddPointViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddPointView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddPointViewResponseObject); ok {
+		if err := validResponse.VisitAddPointViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetPosition operation middleware
 func (sh *strictHandler) GetPosition(w http.ResponseWriter, r *http.Request, debateId DebateId) {
 	var request GetPositionRequestObject
@@ -23147,6 +29136,429 @@ func (sh *strictHandler) GetPosition(w http.ResponseWriter, r *http.Request, deb
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPositionResponseObject); ok {
 		if err := validResponse.VisitGetPositionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPredictions operation middleware
+func (sh *strictHandler) GetPredictions(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request GetPredictionsRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPredictions(ctx, request.(GetPredictionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPredictions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPredictionsResponseObject); ok {
+		if err := validResponse.VisitGetPredictionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddPrediction operation middleware
+func (sh *strictHandler) AddPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, params AddPredictionParams) {
+	var request AddPredictionRequestObject
+
+	request.DebateId = debateId
+	request.Params = params
+
+	var body AddPredictionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddPrediction(ctx, request.(AddPredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddPrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddPredictionResponseObject); ok {
+		if err := validResponse.VisitAddPredictionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeletePrediction operation middleware
+func (sh *strictHandler) DeletePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID) {
+	var request DeletePredictionRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeletePrediction(ctx, request.(DeletePredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeletePrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeletePredictionResponseObject); ok {
+		if err := validResponse.VisitDeletePredictionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangePrediction operation middleware
+func (sh *strictHandler) ChangePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID) {
+	var request ChangePredictionRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+
+	var body ChangePredictionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ChangePrediction(ctx, request.(ChangePredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangePrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangePredictionResponseObject); ok {
+		if err := validResponse.VisitChangePredictionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetForecast operation middleware
+func (sh *strictHandler) SetForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SetForecastParams) {
+	var request SetForecastRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.Params = params
+
+	var body SetForecastJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetForecast(ctx, request.(SetForecastRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetForecast")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetForecastResponseObject); ok {
+		if err := validResponse.VisitSetForecastResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteForecast operation middleware
+func (sh *strictHandler) DeleteForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, forecastId openapi_types.UUID) {
+	var request DeleteForecastRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.ForecastId = forecastId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteForecast(ctx, request.(DeleteForecastRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteForecast")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteForecastResponseObject); ok {
+		if err := validResponse.VisitDeleteForecastResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExplainForecast operation middleware
+func (sh *strictHandler) ExplainForecast(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, forecastId openapi_types.UUID, params ExplainForecastParams) {
+	var request ExplainForecastRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.ForecastId = forecastId
+	request.Params = params
+
+	var body ExplainForecastJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExplainForecast(ctx, request.(ExplainForecastRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExplainForecast")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExplainForecastResponseObject); ok {
+		if err := validResponse.VisitExplainForecastResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ObjectToPrediction operation middleware
+func (sh *strictHandler) ObjectToPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params ObjectToPredictionParams) {
+	var request ObjectToPredictionRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.Params = params
+
+	var body ObjectToPredictionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ObjectToPrediction(ctx, request.(ObjectToPredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ObjectToPrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ObjectToPredictionResponseObject); ok {
+		if err := validResponse.VisitObjectToPredictionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplyToPredictionObjection operation middleware
+func (sh *strictHandler) ReplyToPredictionObjection(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, objectionId openapi_types.UUID, params ReplyToPredictionObjectionParams) {
+	var request ReplyToPredictionObjectionRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.ObjectionId = objectionId
+	request.Params = params
+
+	var body ReplyToPredictionObjectionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplyToPredictionObjection(ctx, request.(ReplyToPredictionObjectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplyToPredictionObjection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplyToPredictionObjectionResponseObject); ok {
+		if err := validResponse.VisitReplyToPredictionObjectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenPredictionPage operation middleware
+func (sh *strictHandler) OpenPredictionPage(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID) {
+	var request OpenPredictionPageRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+
+	var body OpenPredictionPageJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.OpenPredictionPage(ctx, request.(OpenPredictionPageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenPredictionPage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenPredictionPageResponseObject); ok {
+		if err := validResponse.VisitOpenPredictionPageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetPredictionResult operation middleware
+func (sh *strictHandler) SetPredictionResult(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SetPredictionResultParams) {
+	var request SetPredictionResultRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.Params = params
+
+	var body SetPredictionResultJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetPredictionResult(ctx, request.(SetPredictionResultRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetPredictionResult")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetPredictionResultResponseObject); ok {
+		if err := validResponse.VisitSetPredictionResultResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SealPrediction operation middleware
+func (sh *strictHandler) SealPrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SealPredictionParams) {
+	var request SealPredictionRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SealPrediction(ctx, request.(SealPredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SealPrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SealPredictionResponseObject); ok {
+		if err := validResponse.VisitSealPredictionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettlePrediction operation middleware
+func (sh *strictHandler) SettlePrediction(w http.ResponseWriter, r *http.Request, debateId DebateId, predictionId openapi_types.UUID, params SettlePredictionParams) {
+	var request SettlePredictionRequestObject
+
+	request.DebateId = debateId
+	request.PredictionId = predictionId
+	request.Params = params
+
+	var body SettlePredictionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SettlePrediction(ctx, request.(SettlePredictionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettlePrediction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettlePredictionResponseObject); ok {
+		if err := validResponse.VisitSettlePredictionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -23541,6 +29953,91 @@ func (sh *strictHandler) ListShownSets(w http.ResponseWriter, r *http.Request, d
 	}
 }
 
+// DeleteMySide operation middleware
+func (sh *strictHandler) DeleteMySide(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request DeleteMySideRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMySide(ctx, request.(DeleteMySideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMySide")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMySideResponseObject); ok {
+		if err := validResponse.VisitDeleteMySideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMySide operation middleware
+func (sh *strictHandler) GetMySide(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request GetMySideRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMySide(ctx, request.(GetMySideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMySide")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMySideResponseObject); ok {
+		if err := validResponse.VisitGetMySideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetMySide operation middleware
+func (sh *strictHandler) SetMySide(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request SetMySideRequestObject
+
+	request.DebateId = debateId
+
+	var body SetMySideJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetMySide(ctx, request.(SetMySideRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetMySide")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetMySideResponseObject); ok {
+		if err := validResponse.VisitSetMySideResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ContestStartingFact operation middleware
 func (sh *strictHandler) ContestStartingFact(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, factId openapi_types.UUID) {
 	var request ContestStartingFactRequestObject
@@ -23913,6 +30410,39 @@ func (sh *strictHandler) ListTheses(w http.ResponseWriter, r *http.Request, deba
 	}
 }
 
+// VisitDebate operation middleware
+func (sh *strictHandler) VisitDebate(w http.ResponseWriter, r *http.Request, debateId DebateId) {
+	var request VisitDebateRequestObject
+
+	request.DebateId = debateId
+
+	var body VisitDebateJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VisitDebate(ctx, request.(VisitDebateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VisitDebate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VisitDebateResponseObject); ok {
+		if err := validResponse.VisitVisitDebateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListVocabulary operation middleware
 func (sh *strictHandler) ListVocabulary(w http.ResponseWriter, r *http.Request, debateId DebateId) {
 	var request ListVocabularyRequestObject
@@ -23993,6 +30523,194 @@ func (sh *strictHandler) DeleteVocabulary(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteVocabularyResponseObject); ok {
 		if err := validResponse.VisitDeleteVocabularyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPageWatches operation middleware
+func (sh *strictHandler) ListPageWatches(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID) {
+	var request ListPageWatchesRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPageWatches(ctx, request.(ListPageWatchesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPageWatches")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPageWatchesResponseObject); ok {
+		if err := validResponse.VisitListPageWatchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FollowPages operation middleware
+func (sh *strictHandler) FollowPages(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID) {
+	var request FollowPagesRequestObject
+
+	request.DebateId = debateId
+
+	var body FollowPagesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.FollowPages(ctx, request.(FollowPagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FollowPages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FollowPagesResponseObject); ok {
+		if err := validResponse.VisitFollowPagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReadPagesAgain operation middleware
+func (sh *strictHandler) ReadPagesAgain(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID) {
+	var request ReadPagesAgainRequestObject
+
+	request.DebateId = debateId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReadPagesAgain(ctx, request.(ReadPagesAgainRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadPagesAgain")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadPagesAgainResponseObject); ok {
+		if err := validResponse.VisitReadPagesAgainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetFactUse operation middleware
+func (sh *strictHandler) SetFactUse(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID, statementId openapi_types.UUID) {
+	var request SetFactUseRequestObject
+
+	request.DebateId = debateId
+	request.WatchId = watchId
+	request.StatementId = statementId
+
+	var body SetFactUseJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetFactUse(ctx, request.(SetFactUseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetFactUse")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetFactUseResponseObject); ok {
+		if err := validResponse.VisitSetFactUseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddPageReading operation middleware
+func (sh *strictHandler) AddPageReading(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID) {
+	var request AddPageReadingRequestObject
+
+	request.DebateId = debateId
+	request.WatchId = watchId
+
+	var body AddPageReadingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddPageReading(ctx, request.(AddPageReadingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddPageReading")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddPageReadingResponseObject); ok {
+		if err := validResponse.VisitAddPageReadingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RuleOnFact operation middleware
+func (sh *strictHandler) RuleOnFact(w http.ResponseWriter, r *http.Request, debateId openapi_types.UUID, watchId openapi_types.UUID) {
+	var request RuleOnFactRequestObject
+
+	request.DebateId = debateId
+	request.WatchId = watchId
+
+	var body RuleOnFactJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RuleOnFact(ctx, request.(RuleOnFactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RuleOnFact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RuleOnFactResponseObject); ok {
+		if err := validResponse.VisitRuleOnFactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -24887,6 +31605,30 @@ func (sh *strictHandler) GetJob(w http.ResponseWriter, r *http.Request, jobId op
 	}
 }
 
+// ListLanguages operation middleware
+func (sh *strictHandler) ListLanguages(w http.ResponseWriter, r *http.Request) {
+	var request ListLanguagesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListLanguages(ctx, request.(ListLanguagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLanguages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLanguagesResponseObject); ok {
+		if err := validResponse.VisitListLanguagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMyComparison operation middleware
 func (sh *strictHandler) GetMyComparison(w http.ResponseWriter, r *http.Request) {
 	var request GetMyComparisonRequestObject
@@ -25216,6 +31958,61 @@ func (sh *strictHandler) TakeAside(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ReadMyCalculation operation middleware
+func (sh *strictHandler) ReadMyCalculation(w http.ResponseWriter, r *http.Request) {
+	var request ReadMyCalculationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReadMyCalculation(ctx, request.(ReadMyCalculationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReadMyCalculation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReadMyCalculationResponseObject); ok {
+		if err := validResponse.VisitReadMyCalculationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WriteMyCalculation operation middleware
+func (sh *strictHandler) WriteMyCalculation(w http.ResponseWriter, r *http.Request) {
+	var request WriteMyCalculationRequestObject
+
+	var body WriteMyCalculationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.WriteMyCalculation(ctx, request.(WriteMyCalculationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WriteMyCalculation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WriteMyCalculationResponseObject); ok {
+		if err := validResponse.VisitWriteMyCalculationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AddFactChecks operation middleware
 func (sh *strictHandler) AddFactChecks(w http.ResponseWriter, r *http.Request) {
 	var request AddFactChecksRequestObject
@@ -25240,6 +32037,92 @@ func (sh *strictHandler) AddFactChecks(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddFactChecksResponseObject); ok {
 		if err := validResponse.VisitAddFactChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddFindings operation middleware
+func (sh *strictHandler) AddFindings(w http.ResponseWriter, r *http.Request) {
+	var request AddFindingsRequestObject
+
+	var body AddFindingsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddFindings(ctx, request.(AddFindingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddFindings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddFindingsResponseObject); ok {
+		if err := validResponse.VisitAddFindingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListToSayPlainly operation middleware
+func (sh *strictHandler) ListToSayPlainly(w http.ResponseWriter, r *http.Request) {
+	var request ListToSayPlainlyRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListToSayPlainly(ctx, request.(ListToSayPlainlyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListToSayPlainly")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListToSayPlainlyResponseObject); ok {
+		if err := validResponse.VisitListToSayPlainlyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SayPlainly operation middleware
+func (sh *strictHandler) SayPlainly(w http.ResponseWriter, r *http.Request) {
+	var request SayPlainlyRequestObject
+
+	var body SayPlainlyJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SayPlainly(ctx, request.(SayPlainlyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SayPlainly")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SayPlainlyResponseObject); ok {
+		if err := validResponse.VisitSayPlainlyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -26131,8 +33014,10 @@ func (sh *strictHandler) EndTask(w http.ResponseWriter, r *http.Request, taskId 
 }
 
 // ListThemes operation middleware
-func (sh *strictHandler) ListThemes(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) ListThemes(w http.ResponseWriter, r *http.Request, params ListThemesParams) {
 	var request ListThemesRequestObject
+
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
 		return sh.ssi.ListThemes(ctx, request.(ListThemesRequestObject))
@@ -26745,872 +33630,1125 @@ func (sh *strictHandler) GetVocabularyOrigin(w http.ResponseWriter, r *http.Requ
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
-	"HDj//Pmf//8BAEC6GnQITQQA",
+	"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",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

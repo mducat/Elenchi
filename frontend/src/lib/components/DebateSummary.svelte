@@ -11,6 +11,7 @@
 	import AddLine from './AddLine.svelte';
 	import ArgumentFigure from './ArgumentFigure.svelte';
 	import DebateAnswers from './DebateAnswers.svelte';
+	import ObjectionTag from './ObjectionTag.svelte';
 	import PointDot from './PointDot.svelte';
 	import RewordForm from './RewordForm.svelte';
 	import Skeleton from './Skeleton.svelte';
@@ -69,20 +70,22 @@
 		const status = answer?.standing ?? standing?.statuses[p.id] ?? '';
 		if (!TONE[status]) return null;
 		const holding = answer ? answer.objections.filter((m) => m.state === 'HOLDS').length
-			: p.children.filter((c) => isObjection(c) && standing?.statuses[c.id] === 'ACCEPTED').length;
+			: p.children.filter((c) => isObjection(c) && c.objection?.type !== 'LIMIT' && standing?.statuses[c.id] === 'ACCEPTED').length;
+		if (status === 'REJECTED' && answer?.objections.some((m) => m.admitted && m.state === 'HOLDS')) return { key: 'summary.admitted' as const, tone: status, n: holding };
 		return { key: status === 'REJECTED' && !holding ? ('summary.unsupported' as const) : TONE[status], tone: status, n: holding };
 	}
 	// Each side shows first what holds, then what waits for a review, then what was answered.
-	const STATES: AnswerMove['state'][] = ['HOLDS', 'UNDECIDED', 'PENDING', 'DEFEATED'];
-	const NOTE = { HOLDS: '', UNDECIDED: 'mark.undecided', PENDING: 'map.awaitingReview', DEFEATED: 'mark.fails' } as const;
+	const STATES: AnswerMove['state'][] = ['HOLDS', 'LIMITS', 'UNDECIDED', 'PENDING', 'DEFEATED'];
+	const NOTE = { HOLDS: '', LIMITS: 'mark.limits', UNDECIDED: 'mark.undecided', PENDING: 'map.awaitingReview', DEFEATED: 'mark.fails' } as const;
 	function sides(p: Point) {
 		const answer = listed.get(p.id);
 		const state = (c: Point) =>
 			(c.link === 'supports' ? answer?.reasons.find((m) => m.id === c.argument!.id) : answer?.objections.find((m) => m.claims[0].id === c.id))?.state ??
 			(c.pending ? 'PENDING' : 'HOLDS');
+		const admitted = (c: Point) => !!answer?.objections.find((m) => m.claims[0].id === c.id)?.admitted;
 		const side = (title: string, points: Point[], show: number, add?: { label: string; field: string; side: 'FOR' | 'AGAINST' }) => ({
 			title, show, add: answer && writer.arguing ? add : undefined,
-			points: points.map((c) => ({ c, state: state(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
+			points: points.map((c) => ({ c, state: state(c), admitted: isObjection(c) && admitted(c) })).sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state))
 		});
 		return [
 			side(t('summary.for'), p.children.filter((c) => c.link === 'supports'), 3, { label: t('answers.addReason'), field: t('answers.reasonText'), side: 'FOR' }),
@@ -157,7 +160,7 @@
 	<li>
 		<a class="point" href={href(id)} onclick={(e) => follow(e, id)}>
 			<PointDot type={p ? lookOf(p) : ''} square={!!p && isObjection(p)} read />
-			<span>{words}{#if note}{' '}<small>{note}</small>{/if}{#if context}<span class="context">{context}</span>{/if}</span>
+			<span>{words}{#if note}{' '}<small>{note}</small>{/if}{#if p?.objection?.type}{' '}<ObjectionTag type={p.objection.type} />{/if}{#if context}<span class="context">{context}</span>{/if}</span>
 		</a>
 	</li>
 {/snippet}
@@ -177,6 +180,7 @@
 			{#if listed.size}
 				<div class="title">
 					<h2>{t('answers.title')}</h2>
+					{#if answers?.answers.some((x) => x.standing !== 'UNARGUED')}<a class="quiet mine" href={`/debates/${debateId}/own-view`}>{t('own.title')}</a>{/if}
 					{#if writer.handle}<AddLine label={t('answers.propose')} field={t('answers.text')} maxlength={500} onadd={propose} />{/if}
 				</div>
 			{/if}
@@ -194,7 +198,7 @@
 									{#if more}<AddLine label={more.label} field={more.field} maxlength={1000} onadd={(text) => add(p.id, more.side, text)} />{/if}
 								</div>
 								<ul class="points">
-									{#each side.points.slice(0, side.show) as { c, state } (c.key)}{@render row(c, c.id, c.text, NOTE[state] && t(NOTE[state]))}{/each}
+									{#each side.points.slice(0, side.show) as { c, state, admitted } (c.key)}{@render row(c, c.id, c.text, admitted ? t(state === 'DEFEATED' ? 'mark.metAgain' : 'mark.admitted') : NOTE[state] && !(state === 'LIMITS' && c.objection?.type === 'LIMIT') ? t(NOTE[state] as 'mark.limits') : '')}{/each}
 								</ul>
 								{#if side.points.length > side.show}<a class="rest" href={href(p.id)} onclick={(e) => follow(e, p.id)}>{t('summary.more', { n: side.points.length - side.show })}</a>{/if}
 							{/if}
@@ -232,6 +236,19 @@
 							<ArgumentFigure claim={box(d.on)} from={[box(d.from)]} word={d.word} dashed />
 							<p class="muted">{d.note}</p>
 						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+
+		{#if section('limits')}
+			<div class="card">
+				<h3>{section('limits')!.title}</h3>
+				<p class="muted">{t('summary.limitsHint')}</p>
+				<ul class="points">
+					{#each section('limits')!.items.slice(0, 5) as it}
+						{@const [on, from] = quoted(it)}
+						{#if on && from}{@render row(points.get(from.ref!.id), from.ref!.id, text(from), '', t('summary.limitOf', { x: text(on) }))}{/if}
 					{/each}
 				</ul>
 			</div>
@@ -292,6 +309,7 @@
 
 	.title { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; }
 	.title h2 { margin: 0; }
+	.mine { margin-right: auto; }
 	.title :global(form) { margin: 0; padding: clamp(18px, 2.4vw, 28px); border-radius: 14px; background: var(--surface); }
 
 	.theses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; }

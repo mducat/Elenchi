@@ -1,0 +1,1214 @@
+{
+ "question": "Comment faire pour que chacun, en France, puisse avoir un médecin généraliste (médecin traitant) près de chez lui d'ici dix ans ?",
+ "model": {
+  "years": [
+   2026,
+   2040
+  ],
+  "outcome": {
+   "id": "sans_acces",
+   "name": "Adultes sans médecin traitant alors qu'ils en voudraient un, ou qui en ont un trop loin sans l'avoir choisi",
+   "unit": "millions",
+   "year": 2036,
+   "goal": 1,
+   "goal_direction": "at_most",
+   "why": "La question a deux moitiés : avoir un médecin traitant, et l'avoir près de chez soi. La mesure additionne les adultes à qui manque l'une ou l'autre, sans compter ceux qui n'en cherchent pas. « Chacun » voudrait dire zéro ; on retient 1 million, moins de 2 % des adultes, car il y a toujours des gens entre deux médecins (déménagement, retraite du médecin). Ce seuil est un choix."
+  },
+  "values": [
+   {
+    "id": "adultes_depart",
+    "name": "Adultes assurés, début 2026",
+    "unit": "millions",
+    "kind": "estimated",
+    "value": 55.0,
+    "low": 54.5,
+    "high": 55.5,
+    "note": "48,7 millions d'adultes avec médecin traitant, soit 88,5 % : 48,7 / 0,885 = 55,0.",
+    "url": "https://www.vie-publique.fr/en-bref/304839-medecins-traitants-comment-augmenter-leur-nombre",
+    "quote": "En 2025, 88,5% de la population adulte, soit 48,7 millions de personnes, disposaient d'un médecin traitant"
+   },
+   {
+    "id": "hausse_adultes",
+    "name": "Hausse annuelle du nombre d'adultes",
+    "unit": "part par an",
+    "kind": "assumed",
+    "value": 0.003,
+    "low": 0.001,
+    "high": 0.005,
+    "note": "Ordre de grandeur supposé, non vérifié dans une projection de l'Insee. Le vieillissement, qui alourdit la charge par patient, n'est pas compris."
+   },
+   {
+    "id": "medecins_depart",
+    "name": "Généralistes libéraux qui suivent vraiment des patients comme médecin traitant",
+    "unit": "médecins",
+    "kind": "sourced",
+    "value": 44630,
+    "low": 43500,
+    "high": 46000,
+    "note": "Lu dans le rapport de la Cour des comptes de septembre 2026. Le chiffre date de 2024-2025 ; on le prend pour début 2026.",
+    "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+    "quote": "44 630 médecins traitants généralistes libéraux, constituant le socle des médecins traitants"
+   },
+   {
+    "id": "patientele",
+    "name": "Patients adultes par médecin traitant libéral",
+    "unit": "patients",
+    "kind": "estimated",
+    "value": 1037,
+    "low": 1025,
+    "high": 1048,
+    "note": "Les libéraux assurent 95 % de la couverture : 48,7 millions x 0,95 / 44 630 = 1 037. L'Assurance maladie donne 1 033 fin 2025 ; la Cour écrit 1 130 pour 2024, ce qui ne colle pas avec ses propres totaux.",
+    "url": "https://lesgeneralistes-csmf.fr/download/221/cd-vendredi-12-juin-2026/27853/communique-cnamts-observatoire-de-lacces-aux-soins-11-06-2026.pdf",
+    "quote": "la patientèle moyenne médecin traitant demeure stable à 1 033 patients par praticien."
+   },
+   {
+    "id": "evolution_patientele",
+    "name": "Évolution annuelle du nombre de patients par médecin",
+    "unit": "part par an",
+    "kind": "assumed",
+    "value": 0,
+    "low": -0.01,
+    "high": 0.01,
+    "note": "Supposée nulle. Deux forces se compensent : les assistants médicaux (+19,5 % de patients en 4 ans, environ 15 % des médecins équipés selon la Cour) et la baisse du temps de travail avec le renouvellement des générations. Hausse forte de 2016 à 2024, stabilité depuis."
+   },
+   {
+    "id": "suivis_autrement",
+    "name": "Adultes suivis par un autre médecin traitant (salarié de centre de santé, autre)",
+    "unit": "millions",
+    "kind": "estimated",
+    "value": 2.44,
+    "low": 2.0,
+    "high": 2.9,
+    "note": "Le reste de la couverture : 48,7 x 5 %. Supposé constant.",
+    "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+    "quote": "Ces derniers contribuent à assurer 95 % de la couverture médecin traitant de la population"
+   },
+   {
+    "id": "installations",
+    "name": "Premières installations de généralistes en libéral par an",
+    "unit": "médecins par an",
+    "kind": "sourced",
+    "value": 2810,
+    "low": 2130,
+    "high": 2900,
+    "note": "Année 2025. Le bas de la fourchette est le chiffre de 2024 : on ne sait pas si le rebond durera.",
+    "url": "https://lesgeneralistes-csmf.fr/download/221/cd-vendredi-12-juin-2026/27853/communique-cnamts-observatoire-de-lacces-aux-soins-11-06-2026.pdf",
+    "quote": "2 810 médecins généralistes se sont installés pour la première fois en exercice libéral, contre 2 130 en 2024"
+   },
+   {
+    "id": "part_devient_traitant",
+    "name": "Part des installés qui deviennent vraiment médecin traitant",
+    "unit": "part",
+    "kind": "estimated",
+    "value": 0.84,
+    "low": 0.75,
+    "high": 0.9,
+    "note": "44 630 / 53 200 généralistes libéraux installés (Cour des comptes). On suppose que les nouveaux font comme l'ensemble."
+   },
+   {
+    "id": "creux_2027",
+    "name": "Part des installations perdue en 2027 à cause de la 4e année d'internat",
+    "unit": "part",
+    "kind": "assumed",
+    "value": 0.5,
+    "low": 0,
+    "high": 1,
+    "note": "Règle déjà votée : la formation s'allonge d'un an, donc une promotion arrive plus tard. Environ 3 000 docteurs juniors exercent depuis novembre 2026, mais ne sont pas encore médecins traitants. L'ampleur est supposée, car beaucoup s'installent plusieurs années après leur diplôme."
+   },
+   {
+    "id": "hausse_installations",
+    "name": "Hausse annuelle des installations à partir de 2030",
+    "unit": "part par an",
+    "kind": "estimated",
+    "value": 0.045,
+    "low": 0.01,
+    "high": 0.07,
+    "note": "Effet, déjà décidé, du plus grand nombre d'étudiants en médecine. Réglée pour que le nombre de médecins par habitant suive la projection de la Drees citée par la Cour : stable jusqu'en 2030, puis en hausse (densité de 135,5 en 2025 à 136,2 en 2030, 144,4 en 2035 et 156,9 en 2040). Cette projection vaut pour tous les généralistes, pas seulement les libéraux.",
+    "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+    "quote": "la densité en médecin généraliste pour 100 000 habitants, progresserait de 135,5 en 2025 à 136,2 en 2030"
+   },
+   {
+    "id": "departs",
+    "name": "Part des médecins traitants qui cessent chaque année",
+    "unit": "part par an",
+    "kind": "estimated",
+    "value": 0.045,
+    "low": 0.038,
+    "high": 0.052,
+    "note": "Aucune source ouverte ne donne ce chiffre. De 2016 à 2023, l'effectif est passé de 51 000 à 49 000, soit -285 par an ; avec environ 1 800 arrivées par an (2 130 x 0,84), il y a eu environ 2 075 départs, soit 4,2 %. Porté à 4,5 % pour retrouver la stabilité prévue par la Drees jusqu'en 2030.",
+    "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+    "quote": "le nombre de médecins généralistes libéraux médecins traitants est passé de 51 000 en 2016 à 49 000 en 2023"
+   },
+   {
+    "id": "part_adultes_zip",
+    "name": "Part des adultes qui vivent dans les zones les moins bien dotées",
+    "unit": "part",
+    "kind": "assumed",
+    "value": 0.3,
+    "low": 0.25,
+    "high": 0.35,
+    "note": "Zones d'intervention prioritaires (ZIP). L'Insee donnait 17 % en 2019 ; elles ont été élargies depuis. 30 % est un ordre de grandeur supposé, faute de source récente ouverte.",
+    "url": "https://www.insee.fr/fr/statistiques/4493549",
+    "quote": "les communes classées en ZIP (près de 9 000 communes, soit 17 % de la population)"
+   },
+   {
+    "id": "part_medecins_zip",
+    "name": "Part des médecins traitants qui exercent dans ces zones",
+    "unit": "part",
+    "kind": "assumed",
+    "value": 0.25,
+    "low": 0.22,
+    "high": 0.28,
+    "note": "En 2019 : 7 000 sur 65 300, soit 11 % des généralistes pour 17 % des habitants, avec 14 % de patients en plus chacun. Transposé aux zones élargies : environ 22 % des médecins, comptés 25 % car ils suivent plus de patients.",
+    "url": "https://www.insee.fr/fr/statistiques/4493549",
+    "quote": "Sur les 65 300 médecins généralistes libéraux en France métropolitaine en 2019, 7 000 exercent en ZIP."
+   },
+   {
+    "id": "part_installations_zip",
+    "name": "Part des installations faites dans ces zones",
+    "unit": "part",
+    "kind": "estimated",
+    "value": 0.317,
+    "low": 0.27,
+    "high": 0.36,
+    "note": "891 / 2 810 en 2025.",
+    "url": "https://lesgeneralistes-csmf.fr/download/221/cd-vendredi-12-juin-2026/27853/communique-cnamts-observatoire-de-lacces-aux-soins-11-06-2026.pdf",
+    "quote": "en 2025, 891 médecins généralistes s'y sont installés, soit près de 300 installations supplémentaires par rapport à 2024"
+   },
+   {
+    "id": "sans_demande",
+    "name": "Adultes sans médecin traitant qui n'en cherchent pas",
+    "unit": "millions",
+    "kind": "estimated",
+    "value": 1.0,
+    "low": 0.5,
+    "high": 2.5,
+    "note": "Personne ne les compte directement. Repère : 16 % des 6,3 millions n'en avaient déjà pas en 2015, soit 1 million. Certains ont pourtant cherché en vain ; d'autres, plus récents, n'en veulent pas.",
+    "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+    "quote": "16 % des patients sans médecin traitant en 2023 n'en disposaient déjà pas depuis 2015"
+   },
+   {
+    "id": "part_trop_loin",
+    "name": "Part des adultes suivis dont le médecin est trop loin sans que ce soit leur choix",
+    "unit": "part",
+    "kind": "assumed",
+    "value": 0.05,
+    "low": 0.02,
+    "high": 0.1,
+    "note": "L'Insee (étude ancienne, 2012) compte 16 % des consultations de généraliste à plus de 15 minutes du domicile, alors que tous ont une commune équipée à moins de 15 minutes. Beaucoup le choisissent (travail, habitude) : on suppose qu'un tiers environ le subit.",
+    "url": "https://www.insee.fr/fr/statistiques/1281420",
+    "quote": "respectivement 16 % et 21 % ont lieu dans une commune située à plus de 15 minutes"
+   }
+  ],
+  "lines": [
+   {
+    "id": "medecins_zip",
+    "name": "Médecins traitants, zones peu dotées",
+    "unit": "médecins",
+    "formula": "medecins_depart * part_medecins_zip * indice_zip"
+   },
+   {
+    "id": "medecins_ailleurs",
+    "name": "Médecins traitants, reste du pays",
+    "unit": "médecins",
+    "formula": "medecins_depart * (1 - part_medecins_zip) * indice_ailleurs"
+   },
+   {
+    "id": "adultes",
+    "name": "Adultes",
+    "unit": "millions",
+    "formula": "adultes_depart * (1 + hausse_adultes) ** (year - 2026)"
+   },
+   {
+    "id": "arrivees",
+    "name": "Nouveaux médecins traitants dans l'année",
+    "unit": "médecins",
+    "formula": "installations * part_devient_traitant * (1 + hausse_installations) ** max(0, year - 2029) * when(year == 2027, 1 - creux_2027, 1)"
+   },
+   {
+    "id": "patients_par_medecin",
+    "name": "Patients par médecin traitant",
+    "unit": "patients",
+    "formula": "patientele * (1 + evolution_patientele) ** (year - 2026)"
+   },
+   {
+    "id": "sans_zip",
+    "name": "Sans médecin traitant, zones peu dotées",
+    "unit": "millions",
+    "formula": "max(sans_demande * part_adultes_zip, (adultes - suivis_autrement) * part_adultes_zip - medecins_zip * patients_par_medecin / 1000000)"
+   },
+   {
+    "id": "sans_ailleurs",
+    "name": "Sans médecin traitant, reste du pays",
+    "unit": "millions",
+    "formula": "max(sans_demande * (1 - part_adultes_zip), (adultes - suivis_autrement) * (1 - part_adultes_zip) - medecins_ailleurs * patients_par_medecin / 1000000)"
+   },
+   {
+    "id": "sans_medecin",
+    "name": "Total sans médecin traitant (à comparer aux 6,3 millions réels)",
+    "unit": "millions",
+    "formula": "sans_zip + sans_ailleurs"
+   },
+   {
+    "id": "densite_zip",
+    "name": "Médecins traitants par million d'adultes, zones peu dotées",
+    "unit": "médecins",
+    "formula": "medecins_zip / (adultes * part_adultes_zip)"
+   },
+   {
+    "id": "trop_loin",
+    "name": "Suivis, mais trop loin sans l'avoir choisi",
+    "unit": "millions",
+    "formula": "part_trop_loin * ((adultes * part_adultes_zip - sans_zip) * delay(densite_zip, 100) / densite_zip + (adultes * (1 - part_adultes_zip) - sans_ailleurs) * delay(densite_ailleurs, 100) / densite_ailleurs)"
+   },
+   {
+    "id": "sans_acces",
+    "name": "Sans médecin traitant voulu, ou trop loin",
+    "unit": "millions",
+    "formula": "sans_medecin - sans_demande + trop_loin"
+   },
+   {
+    "id": "densite_ailleurs",
+    "name": "Médecins traitants par million d'adultes, reste du pays",
+    "unit": "médecins",
+    "formula": "medecins_ailleurs / (adultes * (1 - part_adultes_zip))"
+   }
+  ],
+  "stocks": [
+   {
+    "id": "indice_zip",
+    "name": "Effectif de médecins traitants, zones peu dotées (1 = début 2026)",
+    "unit": "indice",
+    "start": "1",
+    "change": "arrivees * part_installations_zip / (medecins_depart * part_medecins_zip) - departs * indice_zip"
+   },
+   {
+    "id": "indice_ailleurs",
+    "name": "Effectif de médecins traitants, reste du pays (1 = début 2026)",
+    "unit": "indice",
+    "start": "1",
+    "change": "arrivees * (1 - part_installations_zip) / (medecins_depart * (1 - part_medecins_zip)) - departs * indice_ailleurs"
+   }
+  ],
+  "left_out": [
+   "La charge par patient : le vieillissement et les maladies longues demandent plus de temps par personne.",
+   "Le délai pour obtenir un rendez-vous, et la qualité du suivi : avoir un médecin traitant ne garantit pas d'être vu vite.",
+   "Les docteurs juniors, les remplaçants, les infirmiers, les pharmaciens et la téléconsultation, qui soignent sans être médecin traitant.",
+   "Les coûts, pour l'État, l'Assurance maladie ou les médecins.",
+   "Les réactions en chaîne : une règle ou une aide peut changer l'envie de s'installer, de rester ou de choisir ce métier. Un camp qui compte dessus, ou qui la craint, doit l'écrire.",
+   "Les échanges entre zones : un surplus de places dans le reste du pays ne sert pas les zones peu dotées, et chaque zone est traitée comme un bloc, sans ses écarts internes.",
+   "Les enfants, dont le suivi n'est pas compté dans ces chiffres.",
+   "La proposition de loi sur la régulation des installations, votée en partie par chaque chambre mais pas promulguée d'après l'article de presse consulté : elle n'est pas dans la trajectoire."
+  ]
+ },
+ "versions": [
+  {
+   "name": "common",
+   "changes": [],
+   "series": [
+    7.7147555000000025,
+    7.520925309043361,
+    8.571248416554688,
+    8.35544291719389,
+    8.157694958197697,
+    7.866777510522023,
+    7.4819506461467755,
+    7.002286723223602,
+    6.426668658053404,
+    5.753787795460484,
+    4.982141381962815,
+    4.110029645318109,
+    3.5602583328462014,
+    3.108171236561943,
+    2.623454568266837
+   ]
+  },
+  {
+   "name": "repartition v0",
+   "changes": [
+    {
+     "op": "add",
+     "part": "value",
+     "id": "debut_regle",
+     "name": "Première année d'autorisation obligatoire",
+     "unit": "année",
+     "kind": "decision",
+     "value": 2028,
+     "note": "Le temps de voter la loi et de fixer les places zone par zone.",
+     "why": "L'installation d'un médecin traitant devient soumise à autorisation. La règle ne vise que les nouveaux : aucun médecin en place n'est déplacé."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "places_par_depart",
+     "name": "Nouveaux médecins traitants autorisés pour un départ, hors zones peu dotées",
+     "unit": "médecins par départ",
+     "kind": "decision",
+     "value": 1.2,
+     "note": "Un peu plus d'un pour un, car le reste du pays manque lui aussi de médecins. Dans les zones peu dotées, aucune limite.",
+     "why": "C'est le cœur de la réponse : au-delà de ce nombre, la place s'ouvre dans une zone peu dotée. Une règle stricte d'un pour un viderait trop le reste du pays."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_reportee",
+     "name": "Part des médecins refusés qui s'installent alors en zone peu dotée",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.6,
+     "low": 0.3,
+     "high": 0.85,
+     "note": "Supposé, sans mesure disponible. L'Essentiel du Sénat rapporte que, pour les infirmiers, la règle a freiné les zones trop dotées sans afflux équivalent ailleurs : une bonne part est donc perdue. Les autres (40 %) restent remplaçants, deviennent salariés ou changent de voie.",
+     "url": "https://www.senat.fr/lessentiel/ppl24-605.pdf",
+     "why": "Effet indésirable compté : un refus ne donne pas toujours un médecin là où il manque."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "perte_attrait",
+     "name": "Part de toutes les installations perdue parce que la règle décourage",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.03,
+     "low": 0,
+     "high": 0.1,
+     "note": "Supposé : des jeunes médecins préfèrent l'hôpital, le remplacement ou l'étranger. Aucune mesure trouvée pour la France.",
+     "why": "Effet indésirable compté : la contrainte peut éloigner du métier, même là où il n'y a pas de limite."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "traitant_avec_regle",
+     "name": "Part des installés qui deviennent médecin traitant, si l'autorisation l'exige",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.88,
+     "low": 0.84,
+     "high": 0.93,
+     "note": "0,84 dans le modèle commun. Gain supposé de 4 points : l'autorisation exige de suivre des patients comme médecin traitant, mais des exercices particuliers et des contournements demeurent. Le bas de la fourchette correspond à un effet nul.",
+     "why": "L'autorisation est donnée pour suivre des patients, pas seulement pour ouvrir un cabinet."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "arrivees",
+     "formula": "installations * when(year >= debut_regle, traitant_avec_regle * (1 - perte_attrait), part_devient_traitant) * (1 + hausse_installations) ** max(0, year - 2029) * when(year == 2027, 1 - creux_2027, 1)",
+     "name": "Médecins traitants prêts à s'installer dans l'année",
+     "why": "Ajoute les deux effets généraux de la règle : plus d'installés deviennent médecin traitant, mais certains renoncent. Les refus hors zones peu dotées sont comptés ensuite, dans les effectifs."
+    },
+    {
+     "op": "set",
+     "part": "stock",
+     "id": "indice_zip",
+     "change": "(arrivees * part_installations_zip + part_reportee * max(0, arrivees * (1 - part_installations_zip) - when(year >= debut_regle, places_par_depart * departs * indice_ailleurs * medecins_depart * (1 - part_medecins_zip), 1000000))) / (medecins_depart * part_medecins_zip) - departs * indice_zip",
+     "why": "Les zones peu dotées gardent leurs installations et reçoivent une partie des médecins refusés ailleurs."
+    },
+    {
+     "op": "set",
+     "part": "stock",
+     "id": "indice_ailleurs",
+     "change": "min(arrivees * (1 - part_installations_zip), when(year >= debut_regle, places_par_depart * departs * indice_ailleurs * medecins_depart * (1 - part_medecins_zip), 1000000)) / (medecins_depart * (1 - part_medecins_zip)) - departs * indice_ailleurs",
+     "why": "Hors zones peu dotées, les arrivées ne dépassent pas les places. Avant la règle, le plafond d'un million ne joue pas."
+    }
+   ],
+   "answer": "À partir de 2028, toute installation de médecin traitant est soumise à autorisation : libre dans les zones les moins bien dotées, limitée ailleurs à 12 arrivées pour 10 départs, et accordée à condition de suivre vraiment des patients comme médecin traitant. Les médecins déjà installés ne sont pas concernés.",
+   "reading": "Le but n'est pas atteint. En 2036, il reste 4,6 millions d'adultes sans accès, contre 4,7 millions sans rien changer et 1 million visé : le gain total est faible et plus petit que l'incertitude (si la règle décourageait 10 % des installations au lieu de 3 %, on finirait à 5,9 millions, pire que ne rien faire). Ce que la règle change vraiment, c'est le partage : dans les zones peu dotées, les adultes sans médecin traitant passent de 4,2 à 1,7 millions, contre 2,1 sans la règle. Le reste du pays le paie : 1,75 million sans médecin au lieu de 1,34. Le plafond seul n'améliore pas le total : on aurait 4,4 millions sans plafond, et 5,4 millions avec le plafond mais sans l'obligation de suivre des patients. Le petit gain total vient donc de cette obligation, dont l'effet est supposé. La raison est simple : répartir ne crée pas de médecins, et des refusés sont perdus. La répartition rend la pénurie plus juste ; pour l'effacer en dix ans, il faut aussi plus de médecins ou plus de patients suivis par médecin.",
+   "left_out": [
+    "Les écarts à l'intérieur des deux blocs. D'après le Sénat, « 75,7 % des Français vivent sur des territoires caractérisés par un accès aux soins médicaux insuffisant » : un vrai plafond viserait surtout les communes les mieux dotées, ce que le modèle ne sait pas montrer, et il ne pourrait pas libérer beaucoup de médecins.",
+    "La ruée possible en 2026-2027 pour s'installer avant la règle, et la vente de cabinets rendue plus chère ou plus rare.",
+    "Le risque que des médecins travaillent hors convention, avec des tarifs peu remboursés, ou partent plus tôt à la retraite.",
+    "La stabilité : un médecin installé là par défaut peut repartir au bout de quelques années.",
+    "Les consultations avancées (quelques jours par mois en zone peu dotée) : elles aident à être vu, mais ne donnent pas toujours un médecin traitant.",
+    "La concentration dans les grandes villes classées peu dotées, au détriment des campagnes, crainte exprimée par le Sénat.",
+    "Une revue internationale résumée par Maire-info juge que ces règles « semblent donc avoir un impact positif sur l'équité » de la répartition, sans garantir la fin des pénuries (https://www.maire-info.com/sante-publique/les-strategies-pays-ocde-pour-en-finir-avec-la-desertification-medicale-article-25913). Le modèle n'en tire aucun chiffre."
+   ],
+   "series": [
+    7.7147555000000025,
+    7.520925309043361,
+    8.571248416554688,
+    8.31570620662404,
+    8.080013139343134,
+    7.751074441021711,
+    7.328074191409826,
+    6.830932630232842,
+    6.264766595535692,
+    5.628484858012688,
+    4.920857726466342,
+    4.140513978711969,
+    3.285937711595944,
+    2.9184787496461526,
+    2.6828241944447315
+   ]
+  },
+  {
+   "name": "repartition v2",
+   "changes": [
+    {
+     "op": "add",
+     "part": "value",
+     "id": "debut_regle",
+     "name": "Première année d'autorisation obligatoire",
+     "unit": "année",
+     "kind": "decision",
+     "value": 2037,
+     "note": "Choisi d'après le modèle : c'est vers 2038 que le reste du pays n'a plus d'adultes en recherche de médecin. Plus tôt, le plafond lui prend des médecins dont il a encore besoin.",
+     "why": "Sans le gain retiré, un plafond dès 2028 fait pire que ne rien faire : on le reporte au moment où les médecins sont assez nombreux."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "places_par_depart",
+     "name": "Nouveaux médecins traitants autorisés pour un départ, hors zones peu dotées",
+     "unit": "médecins par départ",
+     "kind": "decision",
+     "value": 1.2,
+     "note": "Un peu plus d'un pour un, pour ne pas vider le reste du pays. Dans les zones peu dotées, aucune limite.",
+     "why": "C'est le cœur de la réponse : au-delà de ce nombre, la place s'ouvre dans une zone peu dotée. Une règle stricte d'un pour un viderait trop le reste du pays."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_reportee",
+     "name": "Part des médecins refusés qui s'installent alors en zone peu dotée",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.3,
+     "low": 0.1,
+     "high": 0.6,
+     "note": "Supposé, sans mesure disponible. D'après le Sénat, le conventionnement sélectif d'autres soignants a freiné les zones trop dotées sans afflux comparable vers les zones manquant de soignants. Notre règle couvre tout le reste du pays, donc sans zone voisine non régulée : c'est pourquoi le haut reste à 0,6. Les autres (70 %) restent remplaçants, deviennent salariés ou changent de voie.",
+     "url": "https://www.senat.fr/lessentiel/ppl24-605.pdf",
+     "why": "La seule expérience citée va contre 60 % : on retient une valeur prudente, qui reste une hypothèse.",
+     "quote": "le conventionnement sélectif a provoqué un appel d’air vers des zones déjà bien dotées mais non régulées"
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "perte_attrait",
+     "name": "Part de toutes les installations perdue parce que la règle décourage",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.03,
+     "low": 0,
+     "high": 0.1,
+     "note": "Supposé : des jeunes médecins préfèrent l'hôpital, le remplacement ou l'étranger. Aucune mesure trouvée pour la France.",
+     "why": "Effet indésirable compté : la contrainte peut éloigner du métier, même là où il n'y a pas de limite."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "arrivees",
+     "formula": "installations * part_devient_traitant * when(year >= debut_regle, 1 - perte_attrait, 1) * (1 + hausse_installations) ** max(0, year - 2029) * when(year == 2027, 1 - creux_2027, 1)",
+     "name": "Médecins traitants prêts à s'installer dans l'année",
+     "why": "Quand la règle s'applique, certains renoncent à s'installer. Le gain supposé de l'obligation de suivre des patients est retiré."
+    },
+    {
+     "op": "set",
+     "part": "stock",
+     "id": "indice_zip",
+     "change": "(arrivees * part_installations_zip + part_reportee * max(0, arrivees * (1 - part_installations_zip) - when(year >= debut_regle, places_par_depart * departs * indice_ailleurs * medecins_depart * (1 - part_medecins_zip), 1000000))) / (medecins_depart * part_medecins_zip) - departs * indice_zip",
+     "why": "Les zones peu dotées gardent leurs installations et reçoivent une partie des médecins refusés ailleurs."
+    },
+    {
+     "op": "set",
+     "part": "stock",
+     "id": "indice_ailleurs",
+     "change": "min(arrivees * (1 - part_installations_zip), when(year >= debut_regle, places_par_depart * departs * indice_ailleurs * medecins_depart * (1 - part_medecins_zip), 1000000)) / (medecins_depart * (1 - part_medecins_zip)) - departs * indice_ailleurs",
+     "why": "Hors zones peu dotées, les arrivées ne dépassent pas les places. Avant la règle, le plafond d'un million ne joue pas."
+    }
+   ],
+   "answer": "Pas de plafond tout de suite : tant qu'on manque de médecins presque partout, il fait plus de mal que de bien. À partir de 2037, quand les médecins seront plus nombreux, l'installation devient soumise à autorisation : libre dans les zones les moins bien dotées, limitée ailleurs à 12 arrivées pour 10 départs. Les médecins déjà installés ne sont pas concernés.",
+   "reading": "Le but n'est pas atteint, et notre réponse n'apporte rien d'ici dix ans. En 2036, il reste 4,98 millions d'adultes sans accès, exactement comme sans rien changer, contre 1 million visé. C'est normal : la règle ne commence qu'en 2037. Nous avons changé d'avis. Avec les valeurs corrigées, un plafond dès 2028 donnerait 5,80 millions en 2036, donc pire que ne rien faire. Il ne tiendrait même pas sa promesse : les zones peu dotées auraient 2,22 millions d'adultes sans médecin traitant, contre 2,14 sans la règle, et le reste du pays 2,08 millions au lieu de 1,34. Deux raisons : des refusés sont perdus, et la règle en décourage d'autres. Même sans aucun découragement, on finirait à 5,34 millions, mais les zones peu dotées y gagneraient un peu (1,98 million). Le plafond n'aide que lorsque le reste du pays a assez de médecins, vers 2038 dans ce modèle. À partir de 2037, il oriente alors une partie du surplus vers les zones peu dotées : en 2040, il reste 2,50 millions d'adultes sans accès, contre 2,62 sans la règle. Ce gain est petit et fragile : si la règle décourageait 10 % des installations au lieu de 3 %, on finirait 2040 à 2,84 millions, pire que ne rien faire. Répartir ne crée pas de médecins : pour les dix ans qui viennent, il faut d'abord plus de médecins ou plus de patients suivis par médecin.",
+   "left_out": [
+    "Les écarts à l'intérieur des deux blocs. D'après le Sénat, « 75,7 % des Français vivent sur des territoires caractérisés par un accès aux soins médicaux insuffisant » : un vrai plafond viserait surtout les communes les mieux dotées, ce que le modèle ne sait pas montrer, et il ne pourrait pas libérer beaucoup de médecins.",
+    "L'obligation de suivre vraiment des patients comme médecin traitant : retirée faute de preuve et de mécanisme. Elle pourrait être étudiée à part, sans plafond.",
+    "La ruée possible pour s'installer avant 2037, ou au contraire le découragement dès l'annonce de la règle : le modèle ne compte une perte qu'à partir de 2037. La vente de cabinets rendue plus chère ou plus rare n'est pas comptée non plus.",
+    "Le risque que des médecins travaillent hors convention, avec des tarifs peu remboursés, ou partent plus tôt à la retraite.",
+    "La stabilité : un médecin installé là par défaut peut repartir au bout de quelques années.",
+    "Les consultations avancées (quelques jours par mois en zone peu dotée) : elles aident à être vu, mais ne donnent pas toujours un médecin traitant.",
+    "La concentration dans les grandes villes classées peu dotées, au détriment des campagnes, crainte exprimée par le Sénat.",
+    "Une revue internationale résumée par Maire-info juge que ces règles « semblent donc avoir un impact positif sur l'équité » de la répartition, sans garantir la fin des pénuries (https://www.maire-info.com/sante-publique/les-strategies-pays-ocde-pour-en-finir-avec-la-desertification-medicale-article-25913). Le modèle n'en tire aucun chiffre."
+   ],
+   "series": [
+    7.7147555000000025,
+    7.520925309043361,
+    8.571248416554688,
+    8.35544291719389,
+    8.157694958197697,
+    7.866777510522023,
+    7.4819506461467755,
+    7.002286723223602,
+    6.426668658053404,
+    5.753787795460484,
+    4.982141381962815,
+    4.110029645318109,
+    3.5229019571304425,
+    3.0143800501675093,
+    2.4950342139731463
+   ]
+  },
+  {
+   "name": "nombre v0",
+   "changes": [
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_avec_assistant",
+     "name": "Part des médecins traitants aidés par un assistant médical en 2033",
+     "unit": "part",
+     "kind": "decision",
+     "value": 0.6,
+     "note": "Point de départ : « Environ 15 % des médecins généralistes libéraux exerçant comme médecin traitant disposent d'un assistant médical » (Cour des comptes, 2026). Les aides coûtaient 99 millions d'euros en 2025 pour ces généralistes ; à coût égal par médecin, 60 % coûteraient environ 400 millions par an.",
+     "why": "C'est le levier le plus rapide : il agit sur les médecins déjà en place, sans attendre dix ans de formation."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "gain_assistant",
+     "name": "Patients suivis en plus par un médecin qui a un assistant",
+     "unit": "part",
+     "kind": "estimated",
+     "value": 0.1,
+     "low": 0.03,
+     "high": 0.13,
+     "note": "19,5 % de hausse avec assistant, moins 6,6 % chez les médecins sans assistant : 12,9 % d'écart. Ramené à 10 %, car l'étude ne suit que 402 signataires et porte, selon l'Assurance maladie, sur des pionniers motivés. Le bas de la fourchette suppose que les suivants, moins volontaires, gardent surtout le temps gagné pour eux ou pour mieux soigner.",
+     "url": "https://www.caducee.net/actualite-medicale/16495/assistants-medicaux-la-cnam-annonce-une-progression-de-19-5-de-la-patientele-medecin-traitant-en-quatre-ans.html",
+     "quote": "progression moyenne de 6,6 %",
+     "why": "Le chiffre de 19,5 % souvent cité surestime l'effet : une partie de la hausse aurait eu lieu sans assistant."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "patients_par_medecin",
+     "formula": "patientele * (1 + evolution_patientele) ** (year - 2026) * (1 + gain_assistant * (part_avec_assistant - 0.15) * min(1, max(0, (year - 2027) / 6)))",
+     "why": "Les assistants arrivent peu à peu, de 2028 à 2033. On ne compte que ceux qui s'ajoutent aux 15 % déjà en place, dont l'effet est dans la patientèle de départ."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "places_internat",
+     "name": "Places d'internat de médecine générale ajoutées chaque année dès novembre 2028",
+     "unit": "places par an",
+     "kind": "decision",
+     "value": 1000,
+     "note": "En 2026 : « Avec 4.070 postes ouverts, la médecine générale représente la majorité des places, soit 40% » (L'Étudiant). Mille de plus sur 10 260 porteraient cette part à environ 50 %, à nombre total d'internes égal. Contrepartie, hors du modèle : environ 1 000 futurs spécialistes de moins par an.",
+     "why": "La hausse du nombre d'étudiants est déjà dans le modèle commun. Notre choix porte sur la part qui va vers la médecine générale."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "rendement_places",
+     "name": "Part de ces places qui donnent un médecin traitant libéral, de 2033 à 2036",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.3,
+     "low": 0.15,
+     "high": 0.5,
+     "note": "Supposé. Des places resteront vides, des diplômés choisiront l'hôpital ou le salariat, et beaucoup remplaceront plusieurs années avant de s'installer. Au-delà de 2036, cette part devrait monter ; on la laisse constante.",
+     "why": "Une place ouverte n'est pas un médecin traitant : il faut compter les pertes et le retard."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "remplacants_installes",
+     "name": "Remplaçants installés en plus chaque année, de 2028 à 2035, effet net",
+     "unit": "médecins par an",
+     "kind": "assumed",
+     "value": 250,
+     "low": 50,
+     "high": 500,
+     "note": "Supposé, à partir d'un vivier passé « de 7 060 en 2015 à près de 10 000 en 2025 » (Cour des comptes). On vise environ 350 installations de plus par an, moins 100 pour l'effet indésirable : avec moins de remplaçants, des médecins en place ne trouvent plus à se faire remplacer, réduisent leur activité ou arrêtent. Une partie du vivier s'est peut-être déjà installée lors du rebond de 2025.",
+     "why": "Ces médecins sont déjà formés : c'est la réserve la plus proche."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "departs_repousses",
+     "name": "Médecins de plus en activité grâce aux retraites repoussées",
+     "unit": "médecins",
+     "kind": "assumed",
+     "value": 800,
+     "low": 200,
+     "high": 1500,
+     "note": "Supposé : environ 2 000 départs par an x 20 % qui restent x 2 ans de plus = 800. Ce gain n'arrive qu'une fois, étalé sur 2028-2030 : un départ repoussé finit par avoir lieu.",
+     "why": "Garder plus longtemps ceux qui le veulent bien aide à passer le creux des prochaines années, mais ne règle rien à long terme."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "arrivees",
+     "name": "Nouveaux médecins traitants dans l'année, retraites repoussées comprises",
+     "formula": "installations * part_devient_traitant * (1 + hausse_installations) ** max(0, year - 2029) * when(year == 2027, 1 - creux_2027, 1) + when(year >= 2028, when(year <= 2035, remplacants_installes, 0), 0) + when(year >= 2028, when(year <= 2030, departs_repousses / 3, 0), 0) + when(year >= 2033, places_internat * rendement_places, 0)",
+     "why": "Ajoute nos trois sources de médecins à la trajectoire commune, chacune à sa date. Une place ouverte fin 2028 donne un médecin fin 2032, après quatre ans d'internat. Rien n'oriente ces médecins vers les zones peu dotées : ils se répartissent comme les installations actuelles."
+    }
+   ],
+   "answer": "Augmenter le nombre de généralistes et le temps qu'ils peuvent donner aux patients, sans obliger personne à s'installer quelque part : 1 000 places d'internat de médecine générale de plus par an dès novembre 2028, des locaux et un secrétariat prêts pour les remplaçants qui veulent s'installer, un allègement (gardes, cotisations, temps partiel) pour les médecins qui repoussent leur retraite. En parallèle, financer un assistant médical pour 60 % des médecins traitants en 2033, contre environ 15 % aujourd'hui.",
+   "reading": "Le but n'est pas atteint. En 2036, il resterait environ 2,3 millions d'adultes sans accès, contre 7,7 millions en 2026 et 4,7 millions si rien ne change ; le but est de 1 million. Notre réponse règle presque tout le manque de médecins traitants : il ne resterait dans ce cas que 0,1 million de personnes qui en cherchent un, toutes en zones peu dotées. Elle règle mal la distance : 2,2 millions resteraient suivis trop loin, presque autant qu'en 2026 (2,4). C'est notre point faible : nous n'orientons personne, et en 2036 le reste du pays a déjà assez de médecins, donc ceux qui s'y ajoutent ne font plus baisser le résultat. Même en 2040, on serait encore à 2 millions. Pris un par un, si on retire un levier, le résultat remonte à 2,9 sans les assistants ou sans les remplaçants, 2,6 sans les places d'internat, 2,5 sans les retraites repoussées. Les places d'internat arrivent trop tard pour peser beaucoup en dix ans. Le but n'est frôlé que si très peu de gens subissent la distance (2 % au lieu de 5 %), un chiffre que personne n'a mesuré. À l'inverse, si les installations retombent au niveau de 2024, il resterait 4,6 millions de personnes sans accès. Les effets des remplaçants, des retraites repoussées et des places d'internat sont supposés, faute de source.",
+   "left_out": [
+    "Les 1 000 spécialistes de moins formés chaque année si le nombre total d'internes ne bouge pas.",
+    "Le coût : environ 300 millions d'euros de plus par an pour les assistants, à coût égal par médecin, sans compter les locaux et les allègements pour les médecins en fin de carrière.",
+    "Le manque possible de maîtres de stage et de candidats aux postes d'assistant, qui retarderait le calendrier.",
+    "Les retraites repoussées sont réparties comme les installations (31,7 % en zones peu dotées), alors que ces médecins restent là où ils sont (environ 25 %) : cela nous avantage un peu.",
+    "La qualité : plus de patients par médecin peut vouloir dire des consultations plus courtes ou un délai plus long."
+   ],
+   "series": [
+    7.7147555000000025,
+    7.520925309043361,
+    8.245424452800975,
+    7.152832146520845,
+    6.089728901298176,
+    4.94557633309534,
+    4.533514550959455,
+    4.08990067085369,
+    3.600539210123606,
+    3.089391227620238,
+    2.5555658810507156,
+    2.4103258558403318,
+    2.3694921867427143,
+    2.3267319160403948,
+    2.2822763074718937
+   ]
+  },
+  {
+   "name": "nombre v2",
+   "changes": [
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_avec_assistant",
+     "name": "Part des médecins traitants aidés par un assistant médical en 2036",
+     "unit": "part",
+     "kind": "decision",
+     "value": 0.6,
+     "note": "Point de départ : « Environ 15 % des médecins généralistes libéraux exerçant comme médecin traitant disposent d'un assistant médical » (Cour des comptes, 2026). Passer à 60 % en dix ans demande environ 2 000 médecins équipés de plus par an, contre environ 1 100 en 2025 (1 550 contrats de plus, dont environ 72 % chez des médecins traitants). Il faut donc presque doubler le rythme, et le modèle suppose qu'on y arrive. Les aides coûtaient 99 millions d'euros en 2025 pour ces généralistes ; à coût égal par médecin, 60 % coûteraient environ 400 millions par an.",
+     "why": "Il agit sur les médecins déjà en place, sans attendre dix ans de formation. La date passe de 2033 à 2036, à un rythme plus crédible."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "gain_assistant",
+     "name": "Patients suivis en plus par un médecin qui a un assistant",
+     "unit": "part",
+     "kind": "estimated",
+     "value": 0.1,
+     "low": 0.03,
+     "high": 0.13,
+     "note": "19,5 % de hausse avec assistant, moins 6,6 % chez les médecins sans assistant : 12,9 % d'écart. Ramené à 10 %, car l'étude ne suit que 402 signataires et porte, selon l'Assurance maladie, sur des pionniers motivés. Le bas de la fourchette suppose que les suivants, moins volontaires, gardent surtout le temps gagné pour eux ou pour mieux soigner.",
+     "url": "https://www.caducee.net/actualite-medicale/16495/assistants-medicaux-la-cnam-annonce-une-progression-de-19-5-de-la-patientele-medecin-traitant-en-quatre-ans.html",
+     "quote": "progression moyenne de 6,6 %",
+     "why": "Le chiffre de 19,5 % souvent cité surestime l'effet : une partie de la hausse aurait eu lieu sans assistant."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "patients_par_medecin",
+     "formula": "patientele * (1 + evolution_patientele - gain_assistant * 0.15 / 6) ** (year - 2026) * (1 + gain_assistant * (part_avec_assistant - 0.15) * min(1, max(0, (year - 2028) / 10)))",
+     "why": "Nous comptons les nouveaux assistants à part : il faut donc retirer de la tendance stable ce qu'ils y apportaient, soit gain x 15 % des médecins / 6 ans, environ 0,25 % par an. Les assistants arrivent de 2026 à 2036, et le gain vient deux ans après eux : 80 % du gain est là en 2036."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "places_internat",
+     "name": "Places d'internat de médecine générale ajoutées chaque année dès novembre 2028",
+     "unit": "places par an",
+     "kind": "decision",
+     "value": 1000,
+     "note": "En 2026 : « Avec 4.070 postes ouverts, la médecine générale représente la majorité des places, soit 40% » (L'Étudiant). Mille de plus sur 10 260 porteraient cette part à environ 50 %, à nombre total d'internes égal. Contrepartie, hors du modèle : environ 1 000 futurs spécialistes de moins par an.",
+     "why": "La hausse du nombre d'étudiants est déjà dans le modèle commun. Notre choix porte sur la part qui va vers la médecine générale."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "rendement_places",
+     "name": "Part de ces places qui donnent un médecin traitant libéral, de 2033 à 2036",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.3,
+     "low": 0.15,
+     "high": 0.5,
+     "note": "Supposé. Des places resteront vides, des diplômés choisiront l'hôpital ou le salariat, et beaucoup remplaceront plusieurs années avant de s'installer. Au-delà de 2036, cette part devrait monter ; on la laisse constante.",
+     "why": "Une place ouverte n'est pas un médecin traitant : il faut compter les pertes et le retard."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "remplacants_installes",
+     "name": "Médecins traitants gagnés chaque année grâce aux remplaçants installés, de 2028 à 2035, effet net",
+     "unit": "médecins par an",
+     "kind": "assumed",
+     "value": 194,
+     "low": 40,
+     "high": 400,
+     "note": "Supposé, à partir d'un vivier passé « de 7 060 en 2015 à près de 10 000 en 2025 » (Cour des comptes). On vise 350 installations de plus par an, dont 84 % deviennent médecins traitants, comme les autres : 294. On retire 100 pour l'effet indésirable : avec moins de remplaçants, des médecins en place ne trouvent plus à se faire remplacer, réduisent leur activité ou arrêtent. Reste 194. La ligne des arrivées en retire encore la moitié trois ans plus tard, pour ceux qui se seraient installés de toute façon. Une partie du vivier s'est peut-être déjà installée lors du rebond de 2025.",
+     "why": "Ces médecins sont déjà formés : c'est la réserve la plus proche."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "departs_repousses",
+     "name": "Médecins de plus en activité grâce aux retraites repoussées",
+     "unit": "médecins",
+     "kind": "assumed",
+     "value": 800,
+     "low": 200,
+     "high": 1500,
+     "note": "Supposé : environ 2 000 départs par an x 20 % qui restent x 2 ans de plus = 800. Ce gain n'arrive qu'une fois, étalé sur 2028-2030 : un départ repoussé finit par avoir lieu.",
+     "why": "Garder plus longtemps ceux qui le veulent bien aide à passer le creux des prochaines années, mais ne règle rien à long terme."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "arrivees",
+     "name": "Nouveaux médecins traitants dans l'année, retraites repoussées comprises",
+     "formula": "installations * part_devient_traitant * (1 + hausse_installations) ** max(0, year - 2029) * when(year == 2027, 1 - creux_2027, 1) + when(year >= 2028, when(year <= 2035, remplacants_installes, 0), 0) - when(year >= 2031, when(year <= 2038, 0.5 * remplacants_installes, 0), 0) + when(year >= 2028, when(year <= 2030, departs_repousses / 3, 0), 0) + when(year >= 2033, places_internat * rendement_places, 0)",
+     "why": "Ajoute nos trois sources de médecins à la trajectoire commune, chacune à sa date. La moitié des remplaçants installés l'auraient fait trois ans plus tard : on les retire donc de 2031 à 2038 (la moitié et les trois ans sont supposés). Une place ouverte fin 2028 donne un médecin fin 2032, après quatre ans d'internat. Rien n'oriente ces médecins vers les zones peu dotées : ils se répartissent comme les installations actuelles."
+    }
+   ],
+   "answer": "Augmenter le nombre de généralistes et le temps qu'ils peuvent donner aux patients, sans obliger personne à s'installer quelque part : 1 000 places d'internat de médecine générale de plus par an dès novembre 2028, des locaux et un secrétariat prêts pour les remplaçants qui veulent s'installer, un allègement (gardes, cotisations, temps partiel) pour les médecins qui repoussent leur retraite. En parallèle, financer un assistant médical pour 60 % des médecins traitants en 2036, contre environ 15 % aujourd'hui.",
+   "reading": "Le but n'est pas atteint, et de plus loin qu'avant les critiques. En 2036, il resterait environ 3,4 millions d'adultes sans accès, contre 7,7 millions en 2026 et 5,0 millions si rien ne change ; le but est de 1 million. Avant correction, notre modèle donnait 2,6 millions : nous comptions deux fois une partie de l'effet des assistants, nous les faisions arriver trop vite, et nous comptions trop de remplaçants. Sur ces 3,4 millions, 0,9 million cherchent un médecin traitant sans en trouver, tous en zones peu dotées, et 2,5 millions sont suivis trop loin, autant qu'en 2026 (2,4). C'est notre point faible : nous n'orientons personne, et en 2036 le reste du pays a déjà assez de médecins, donc ceux qui s'y ajoutent n'y réduisent plus le nombre de personnes sans médecin traitant. En 2040, on serait encore à 2,3 millions, contre 2,6 si rien ne change : à cette date, notre avance fond, car la hausse déjà prévue du nombre de médecins fait une grande partie du travail. Pris un par un, si on retire un levier, le résultat remonte à 3,9 sans nouveaux assistants, 3,7 sans les remplaçants ou sans les places d'internat, 3,6 sans les retraites repoussées. Pour les assistants, une grande partie de cet effet viendrait de toute façon : par rapport à la tendance actuelle, notre plan ne gagne qu'environ 0,1 million de personnes. Si l'on n'équipe que 45 % des médecins au lieu de 60 %, on arrive à 3,5. Même si très peu de gens subissent la distance (2 % au lieu de 5 %, un chiffre que personne n'a mesuré), il resterait 1,9 million de personnes sans accès. Et si les installations retombent au niveau de 2024, on monterait à 7,3 millions, presque autant qu'en 2026. L'hypothèse la plus lourde est le nombre de patients par médecin : si sa tendance baisse de 1 % par an, on arrive à 6,9 millions. Les effets des remplaçants, des retraites repoussées et des places d'internat sont supposés, faute de source.",
+   "left_out": [
+    "Les 1 000 spécialistes de moins formés chaque année si le nombre total d'internes ne bouge pas.",
+    "Le coût : environ 300 millions d'euros de plus par an pour les assistants, à coût égal par médecin, sans compter les locaux et les allègements pour les médecins en fin de carrière.",
+    "Le manque possible de maîtres de stage et de candidats aux postes d'assistant, qui retarderait le calendrier.",
+    "Les retraites repoussées sont réparties comme les installations (31,7 % en zones peu dotées), alors que ces médecins restent là où ils sont (environ 25 %) : cela nous avantage un peu.",
+    "La qualité : plus de patients par médecin peut vouloir dire des consultations plus courtes ou un délai plus long.",
+    "La part des remplaçants qui se seraient installés de toute façon (la moitié, trois ans plus tard) est écrite dans la formule des arrivées, sans mesure ni fourchette.",
+    "La cible de 60 % de médecins aidés est supposée atteinte, alors qu'elle demande de presque doubler le rythme de 2025."
+   ],
+   "series": [
+    7.7147555000000025,
+    7.6317387544271105,
+    8.788192872420693,
+    8.010024944993413,
+    7.26881985898541,
+    6.452549190858557,
+    5.9382418959041114,
+    5.328897954056483,
+    4.33236481828615,
+    3.8605120523153174,
+    3.3627162073509167,
+    2.909078064314567,
+    2.424250578854296,
+    2.3688772761671144,
+    2.320699188462763
+   ]
+  },
+  {
+   "name": "partage v0",
+   "changes": [
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_aidee_depart",
+     "name": "Part des médecins traitants déjà aidés par un assistant médical",
+     "unit": "part",
+     "kind": "sourced",
+     "value": 0.15,
+     "low": 0.13,
+     "high": 0.18,
+     "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+     "quote": "Environ 15 % des médecins généralistes libéraux exerçant comme médecin traitant disposent d'un assistant médical",
+     "note": "Cour des comptes, septembre 2026. Fourchette supposée : le nombre de contrats a augmenté de 20 % en 2025.",
+     "why": "Point de départ : on ne compte comme gain que les équipes ajoutées à celles qui existent déjà."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "cible_aidee",
+     "name": "Part des médecins traitants à équiper d'une équipe d'ici 2036",
+     "unit": "part",
+     "kind": "decision",
+     "value": 0.8,
+     "note": "Assistant médical et infirmière partagée pour quatre médecins sur cinq.",
+     "why": "C'est la décision que nous proposons."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_cible_atteinte",
+     "name": "Part de cet objectif vraiment atteinte en 2036",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.75,
+     "low": 0.5,
+     "high": 0.9,
+     "note": "Supposé. À 0,75, 60 % des médecins sont équipés en 2036, soit environ 2 200 de plus par an. Repère : 9 304 contrats d'assistant signés fin 2025, toutes spécialités, en hausse de 20 % en un an, donc environ 1 550 de plus. Il faut donc aller plus vite qu'aujourd'hui. Freins : locaux trop petits, recrutement, refus de devenir employeur.",
+     "url": "https://lesgeneralistes-csmf.fr/download/221/cd-vendredi-12-juin-2026/27853/communique-cnamts-observatoire-de-lacces-aux-soins-11-06-2026.pdf",
+     "quote": "Au 31 décembre 2025, 9 304 contrats étaient signés, soit une hausse marquée de 20% en un an.",
+     "why": "Décider ne suffit pas : fin 2025, l'objectif public de 10 000 assistants n'était toujours pas atteint."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "gain_equipe",
+     "name": "Patients en plus pour un médecin qui passe à une équipe complète",
+     "unit": "part",
+     "kind": "estimated",
+     "value": 0.14,
+     "low": 0.05,
+     "high": 0.2,
+     "note": "Assistant : +19,5 % de patients en 4 ans, contre +6,6 % sans assistant, soit 12,9 points (402 premiers signataires, volontaires). Infirmière (dispositif Asalée, étude de l'Irdes) : +7,7 % de patients inscrits. Somme : 20,6 %. On en garde environ les deux tiers, choix de prudence : les volontaires étaient sans doute plus portés à grandir, et rien ne prouve que les deux gains s'additionnent.",
+     "url": "https://www.caducee.net/upld/2024/12/2024-12_dispositif-assistants-medicaux_points-de-repere-55_assurance-maladie.pdf",
+     "quote": "En moyenne elle augmente de 258 patients pour les signataires contre 85 pour les non signataires.",
+     "why": "C'est le cœur de notre réponse. Le chiffre brut de 19,5 % serait trompeur : les médecins sans assistant ont grandi aussi."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "gain_perdu",
+     "name": "Part de ce gain perdue parce que les consultations restantes sont plus lourdes",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.2,
+     "low": 0.05,
+     "high": 0.5,
+     "note": "Supposé, aucune mesure trouvée. Quand d'autres prennent les actes simples, il reste au médecin les cas longs, plus le temps pour encadrer et se coordonner.",
+     "why": "Effet indésirable connu de notre réponse : la consultation simple servait aussi de respiration dans la journée."
+    },
+    {
+     "op": "set",
+     "part": "value",
+     "id": "evolution_patientele",
+     "name": "Évolution annuelle du nombre de patients par médecin, sans nouvelles équipes",
+     "value": -0.003,
+     "low": -0.012,
+     "high": 0.006,
+     "note": "Supposé. La stabilité actuelle profite déjà des assistants : 15 % des médecins x environ 10 % de patients en plus, étalé sur six ans, donne environ 0,25 % par an. Sans nouvelles équipes, le nombre de patients par médecin baisserait donc un peu.",
+     "why": "Correction contre nous : garder 0 compterait deux fois l'effet des assistants, une fois dans la tendance et une fois dans notre proposition."
+    },
+    {
+     "op": "add",
+     "part": "line",
+     "id": "part_aidee",
+     "name": "Part des médecins traitants aidés par une équipe",
+     "unit": "part",
+     "formula": "part_aidee_depart + (cible_aidee * part_cible_atteinte - part_aidee_depart) * min(1, (year - 2026) / 10)",
+     "why": "Montée régulière sur dix ans, puis maintien. Même rythme dans toutes les zones."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "patients_par_medecin",
+     "formula": "patientele * (1 + evolution_patientele) ** (year - 2026) * (1 + gain_equipe * (1 - gain_perdu) * (delay(part_aidee, 2) - part_aidee_depart))",
+     "why": "Le nombre moyen de patients monte avec la part de médecins équipés. Retard de deux ans, car le gain mesuré s'étale sur quatre ans."
+    }
+   ],
+   "answer": "Équiper d'ici 2036 quatre médecins traitants sur cinq d'une équipe : un assistant médical (accueil, dossier, mesures, papiers) et une infirmière partagée entre cabinets (suivi du diabète, de la tension, prévention), les pharmaciens prenant vaccins, renouvellements et petits maux. L'aide publique devient durable, au lieu de diminuer avec les années, et n'est versée que si le médecin inscrit de nouveaux patients.",
+   "reading": "Le but n'est pas atteint. En 2036, il reste environ 4,3 millions d'adultes sans médecin voulu ou trop loin, contre 7,7 millions au début de 2026, et pour un but de 1 million. L'essentiel de cette baisse vient des nouveaux médecins déjà prévus, pas de nous. Sans nouvelles équipes, avec nos hypothèses, il en resterait 6,2 millions : notre réponse évite donc environ 1,9 million de cas. Mais face au modèle commun (4,7 millions), le gain n'est que de 0,5 million, car nous pensons que la tendance y est un peu trop favorable. Le nombre moyen de patients par médecin passe seulement de 1 037 à 1 047 : les équipes compensent surtout la baisse du temps de travail. Même avec tous les médecins équipés, le haut de notre fourchette de gain et aucune perte, il resterait 2,7 millions. Deux limites : environ 2,3 millions de gens suivis trop loin, sur lesquels nous n'agissons pas, et les zones peu dotées, où il manque encore 2 millions de places. Partager le travail aide, mais ne suffit pas : il faut aussi des médecins près des gens. Notre hypothèse la plus fragile est l'évolution du nombre de patients par médecin sans nouvelles équipes : à elle seule, elle fait varier le résultat de 2,7 à 8,5 millions.",
+   "left_out": [
+    "Le coût. Ordre de grandeur, pour les seuls assistants : 99 millions d'euros d'aides en 2025 pour environ 6 700 médecins, soit près de 15 000 euros chacun. Avec 60 % de médecins équipés, il faudrait plus de 400 millions par an, sans compter les infirmières.",
+    "Les infirmières et pharmaciens à trouver : ils manquent aussi par endroits, et ceux qui rejoignent les cabinets quittent un autre poste.",
+    "La qualité et le lien : voir plus souvent l'infirmière que le médecin peut convenir ou déplaire. Un suivi découpé entre plusieurs personnes peut laisser passer un problème.",
+    "L'effet des pharmaciens : nous n'avons pas trouvé de mesure du nombre de patients en plus par médecin, il compte donc pour zéro.",
+    "L'effet sur l'envie de s'installer ou de rester : le travail en équipe peut attirer, une liste de patients plus longue peut épuiser. Le sens est incertain, nous ne comptons rien.",
+    "La distance : avoir plus de patients par médecin n'ouvre aucun cabinet près de chez les gens, et peut remplir les cabinets plus loin.",
+    "Un ciblage des zones peu dotées : le modèle équipe toutes les zones au même rythme, alors qu'il vaudrait mieux commencer par elles."
+   ],
+   "series": [
+    7.7147555000000025,
+    7.653901443503865,
+    8.83151659880114,
+    8.52978676053811,
+    8.245475132837111,
+    7.867479008952589,
+    7.394528297995126,
+    6.825170144249798,
+    6.157765439569184,
+    5.390484971216692,
+    4.5213052044773825,
+    3.821650462462531,
+    3.3701326589468934,
+    2.9569740809129863,
+    2.5137250336037065
+   ]
+  },
+  {
+   "name": "partage v2",
+   "changes": [
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_aidee_depart",
+     "name": "Part des médecins traitants déjà aidés par un assistant médical",
+     "unit": "part",
+     "kind": "sourced",
+     "value": 0.15,
+     "low": 0.13,
+     "high": 0.18,
+     "url": "https://www.vie-publique.fr/files/rapport/pdf/304802.pdf",
+     "quote": "Environ 15 % des médecins généralistes libéraux exerçant comme médecin traitant disposent d'un assistant médical",
+     "note": "Cour des comptes, septembre 2026. Fourchette supposée : le nombre de contrats a augmenté de 20 % en 2025.",
+     "why": "Point de départ : on ne compte comme gain que les équipes ajoutées à celles qui existent déjà."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "cible_aidee",
+     "name": "Part des médecins traitants à équiper d'une équipe d'ici 2036",
+     "unit": "part",
+     "kind": "decision",
+     "value": 0.8,
+     "note": "Assistant médical et infirmière partagée pour quatre médecins sur cinq.",
+     "why": "C'est la décision que nous proposons."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_cible_atteinte",
+     "name": "Part de cet objectif vraiment atteinte en 2036",
+     "unit": "part",
+     "kind": "assumed",
+     "value": 0.6,
+     "low": 0.45,
+     "high": 0.8,
+     "note": "Supposé. À 0,6, 48 % des médecins traitants sont équipés en 2036, soit environ 1 470 de plus par an. Repère : 9 304 contrats d'assistant fin 2025, toutes spécialités, en hausse d'environ 1 550 en un an ; les médecins traitants en ont environ 6 700, soit près de 1 100 de plus par an si leur part est stable. Il faut donc aller un tiers plus vite qu'aujourd'hui. Freins : locaux trop petits, recrutement, refus de devenir employeur, infirmières à trouver.",
+     "url": "https://lesgeneralistes-csmf.fr/download/221/cd-vendredi-12-juin-2026/27853/communique-cnamts-observatoire-de-lacces-aux-soins-11-06-2026.pdf",
+     "quote": "Au 31 décembre 2025, 9 304 contrats étaient signés, soit une hausse marquée de 20% en un an.",
+     "why": "Décider ne suffit pas : fin 2025, l'objectif public de 10 000 assistants n'était toujours pas atteint. Valeur baissée de 0,75 à 0,6 après la critique R4 : le rythme actuel se mesure sur les seuls médecins traitants."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "gain_equipe",
+     "name": "Patients en plus pour un médecin qui passe à une équipe complète",
+     "unit": "part",
+     "kind": "estimated",
+     "value": 0.14,
+     "low": 0.05,
+     "high": 0.2,
+     "note": "Assistant : +19,5 % de patients en 4 ans, contre +6,6 % sans assistant, soit 12,9 points (402 premiers signataires, volontaires). Infirmière (dispositif Asalée, étude de l'Irdes) : +7,7 % de patients inscrits. Somme : 20,6 %. On en garde environ les deux tiers, choix de prudence : les volontaires étaient sans doute plus portés à grandir, et rien ne prouve que les deux gains s'additionnent. Ces hausses sont observées : elles contiennent déjà le poids des consultations plus lourdes et le temps passé à encadrer.",
+     "url": "https://www.caducee.net/upld/2024/12/2024-12_dispositif-assistants-medicaux_points-de-repere-55_assurance-maladie.pdf",
+     "quote": "En moyenne elle augmente de 258 patients pour les signataires contre 85 pour les non signataires.",
+     "why": "C'est le cœur de notre réponse. Le chiffre brut de 19,5 % serait trompeur : les médecins sans assistant ont grandi aussi."
+    },
+    {
+     "op": "add",
+     "part": "value",
+     "id": "part_aidee_tendance",
+     "name": "Part des médecins traitants aidés en 2036 si l'on continue au rythme actuel",
+     "unit": "part",
+     "kind": "estimated",
+     "value": 0.4,
+     "low": 0.3,
+     "high": 0.5,
+     "note": "15 % + 1 100 médecins de plus par an x 10 ans / 44 630 = 40 %. Les 1 100 sont estimés : hausse d'environ 1 550 contrats en 2025, toutes spécialités, x 6 700 / 9 304. Fourchette supposée. Pour voir l'avenir sans notre réponse, mettre l'objectif « à équiper d'ici 2036 » à zéro.",
+     "url": "https://lesgeneralistes-csmf.fr/download/221/cd-vendredi-12-juin-2026/27853/communique-cnamts-observatoire-de-lacces-aux-soins-11-06-2026.pdf",
+     "quote": "Au 31 décembre 2025, 9 304 contrats étaient signés, soit une hausse marquée de 20% en un an.",
+     "why": "Ajouté après la critique R6 : l'aide existe déjà, il ne faut nous attribuer que ce qui dépasse le rythme actuel."
+    },
+    {
+     "op": "set",
+     "part": "value",
+     "id": "evolution_patientele",
+     "name": "Évolution annuelle du nombre de patients par médecin, sans nouvelles équipes",
+     "value": -0.003,
+     "low": -0.012,
+     "high": 0.006,
+     "note": "Supposé. La stabilité actuelle profite déjà des assistants : 15 % des médecins x environ 10 % de patients en plus, étalé sur six ans, donne environ 0,25 % par an. Sans nouvelles équipes, le nombre de patients par médecin baisserait donc un peu.",
+     "why": "Correction contre nous : garder 0 compterait deux fois l'effet des assistants, une fois dans la tendance et une fois dans notre proposition."
+    },
+    {
+     "op": "add",
+     "part": "line",
+     "id": "part_aidee",
+     "name": "Part des médecins traitants aidés par une équipe",
+     "unit": "part",
+     "formula": "part_aidee_depart + (max(part_aidee_tendance, cible_aidee * part_cible_atteinte) - part_aidee_depart) * min(1, (year - 2026) / 10)",
+     "why": "Montée régulière sur dix ans, puis maintien. Même rythme dans toutes les zones. Jamais moins que ce que donnerait le rythme actuel."
+    },
+    {
+     "op": "set",
+     "part": "line",
+     "id": "patients_par_medecin",
+     "formula": "patientele * (1 + evolution_patientele) ** (year - 2026) * (1 + gain_equipe * (delay(part_aidee, 2) - part_aidee_depart))",
+     "why": "Le nombre moyen de patients monte avec la part de médecins équipés. Retard de deux ans, car le gain mesuré s'étale sur quatre ans. La perte séparée de 20 % est retirée après les critiques R5 et N4 : les gains mesurés la contiennent déjà."
+    }
+   ],
+   "answer": "Équiper le plus vite possible les médecins traitants d'une équipe, en visant quatre sur cinq (nous en attendons près d'un sur deux en 2036) : un assistant médical (accueil, dossier, mesures, papiers) et une infirmière partagée entre cabinets (suivi du diabète, de la tension, prévention), les pharmaciens prenant vaccins, renouvellements et petits maux. L'aide publique devient durable, au lieu de diminuer avec les années, et n'est versée que si le médecin inscrit de nouveaux patients. C'est un complément : cette réponse ne suffit pas seule.",
+   "reading": "Le but n'est pas atteint. En 2036, il reste environ 4,7 millions d'adultes sans médecin voulu ou trop loin, contre 7,7 millions au début de 2026, et pour un but de 1 million. L'essentiel de cette baisse vient des nouveaux médecins déjà prévus, pas de nous. Notre part est petite : si l'on continuait à équiper les médecins au rythme actuel, il resterait 5,1 millions avec nos hypothèses. Notre réponse évite donc environ 0,4 million de cas, et non 1,9 million comme nous l'avions écrit. Ce serait 0,9 million si les équipes formées au rythme actuel n'avaient qu'un assistant, sans infirmière. Face au modèle commun (5 millions), l'écart n'est que de 0,3 million. Le nombre moyen de patients par médecin passe seulement de 1 037 à 1 043 : les équipes compensent surtout la baisse du temps de travail. Même avec tous les médecins équipés en 2036 et le haut de notre fourchette de gain, il resterait 3 millions. Deux limites : environ 2,5 millions de gens suivis trop loin, sur lesquels nous n'agissons pas, et les zones peu dotées, où plus de 1,7 million d'adultes chercheraient encore un médecin. Partager le travail aide, mais ne suffit pas : il faut aussi des médecins près des gens. Notre hypothèse la plus fragile est l'évolution du nombre de patients par médecin sans nouvelles équipes : à elle seule, elle fait varier le résultat de 3 à 8,9 millions.",
+   "left_out": [
+    "Le coût. Ordre de grandeur, pour les seuls assistants : 99 millions d'euros d'aides en 2025 pour environ 6 700 médecins, soit près de 15 000 euros chacun. Avec 48 % de médecins équipés, il faudrait plus de 300 millions par an, sans compter les infirmières.",
+    "Les infirmières et pharmaciens à trouver : ils manquent aussi par endroits, et ceux qui rejoignent les cabinets quittent un autre poste.",
+    "La qualité et le lien : voir plus souvent l'infirmière que le médecin peut convenir ou déplaire. Un suivi découpé entre plusieurs personnes peut laisser passer un problème.",
+    "L'effet des pharmaciens : nous n'avons pas trouvé de mesure du nombre de patients en plus par médecin, il compte donc pour zéro.",
+    "L'effet sur l'envie de s'installer ou de rester : le travail en équipe peut attirer, une liste de patients plus longue peut épuiser. Le sens est incertain, nous ne comptons rien.",
+    "La distance : avoir plus de patients par médecin n'ouvre aucun cabinet près de chez les gens, et peut remplir les cabinets plus loin.",
+    "Un ciblage des zones peu dotées : le modèle équipe toutes les zones au même rythme, alors qu'il vaudrait mieux commencer par elles."
+   ],
+   "series": [
+    7.7147555000000025,
+    7.653901443503865,
+    8.83151659880114,
+    8.548027783675138,
+    8.282149480138852,
+    7.9228927512805924,
+    7.469101136507945,
+    6.9194356518787865,
+    6.272371680344378,
+    5.526195495371182,
+    4.679000418333397,
+    3.872677976765387,
+    3.428470203428291,
+    3.017060572302632,
+    2.5756717475134776
+   ]
+  }
+ ],
+ "formulas": [
+  {
+   "formula": "1 + 2 * 3",
+   "value": 7
+  },
+  {
+   "formula": "-2 ** 2",
+   "value": -4
+  },
+  {
+   "formula": "2 ** -1",
+   "value": 0.5
+  },
+  {
+   "formula": "2 ** 3 ** 2",
+   "value": 512
+  },
+  {
+   "formula": "(1 + 2) * 3",
+   "value": 9
+  },
+  {
+   "formula": "7 - 2 - 1",
+   "value": 4
+  },
+  {
+   "formula": "8 / 2 / 2",
+   "value": 2
+  },
+  {
+   "formula": "min(3, a, 5)",
+   "value": 2
+  },
+  {
+   "formula": "max(1)",
+   "value": 1
+  },
+  {
+   "formula": "when(year >= 2028, 10, 20)",
+   "value": 20
+  },
+  {
+   "formula": "when(a == 2, a ** 2, 1 / 0)",
+   "value": 4
+  },
+  {
+   "formula": "delay(grows, 1)",
+   "value": 3
+  },
+  {
+   "formula": "delay(grows, 100)",
+   "value": 1
+  },
+  {
+   "formula": "delay(grows * 2, 1)",
+   "value": 6
+  },
+  {
+   "formula": "grows",
+   "value": 5
+  },
+  {
+   "formula": ".5 + 1.",
+   "value": 1.5
+  },
+  {
+   "formula": "1 > 2",
+   "value": 0
+  },
+  {
+   "formula": "1 +",
+   "error": "incomplete"
+  },
+  {
+   "formula": "",
+   "error": "incomplete"
+  },
+  {
+   "formula": "(1",
+   "error": "parenthesis"
+  },
+  {
+   "formula": "1 2",
+   "error": "unexpected"
+  },
+  {
+   "formula": "1 $ 2",
+   "error": "unexpected"
+  },
+  {
+   "formula": "a.b",
+   "error": "unexpected"
+  },
+  {
+   "formula": "1 < 2 < 3",
+   "error": "unexpected"
+  },
+  {
+   "formula": "unknown + 1",
+   "error": "unknown_name"
+  },
+  {
+   "formula": "exec(1)",
+   "error": "unknown_function"
+  },
+  {
+   "formula": "when(1, 2)",
+   "error": "arguments"
+  },
+  {
+   "formula": "1 / 0",
+   "error": "division"
+  },
+  {
+   "formula": "(-1) ** 0.5",
+   "error": "not_a_number"
+  },
+  {
+   "formula": "10 ** 1000",
+   "error": "not_a_number"
+  },
+  {
+   "formula": "delay(a, -1)",
+   "error": "delay"
+  },
+  {
+   "formula": "test + 1",
+   "error": "loop"
+  },
+  {
+   "formula": "delay(test, 1)",
+   "error": "loop"
+  },
+  {
+   "formula": "__import__(1)",
+   "error": "unknown_function"
+  },
+  {
+   "formula": "year(1)",
+   "error": "unknown_function"
+  },
+  {
+   "formula": "min",
+   "error": "unknown_name"
+  },
+  {
+   "formula": "((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+   "error": "too_deep"
+  },
+  {
+   "formula": "------------------------------------------------------------1",
+   "error": "too_deep"
+  },
+  {
+   "formula": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+   "error": "too_long"
+  }
+ ]
+}

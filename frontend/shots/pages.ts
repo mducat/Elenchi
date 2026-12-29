@@ -9,9 +9,10 @@ type Who = 'visitor' | 'lea' | 'hugo' | 'newcomer' | 'guest' | 'moderator';
 const PAGES: [name: string, who: Who, path: (s: Scene) => string][] = [
 	['home-visitor', 'visitor', () => '/'],
 	['home', 'lea', () => '/'],
-	['debate', 'visitor', (s) => `/debates/${s.posts}`],
-	['debate-short', 'lea', (s) => `/debates/${s.tram}`],
-	['debate-two-answers', 'lea', (s) => `/debates/${s.heated}`],
+	['points', 'lea', (s) => `/debates/${s.heated}?tab=points`],
+	['debate', 'visitor', (s) => `/debates/${s.posts}?tab=overview`],
+	['debate-short', 'lea', (s) => `/debates/${s.tram}?tab=overview`],
+	['debate-two-answers', 'lea', (s) => `/debates/${s.heated}?tab=overview`],
 	['debate-defining', 'lea', (s) => `/debates/${s.freedom}`],
 	['concepts', 'lea', (s) => `/debates/${s.freedom}?tab=concepts`],
 	['concepts-empty', 'lea', (s) => `/debates/${s.tram}?tab=concepts`],
@@ -30,6 +31,13 @@ const PAGES: [name: string, who: Who, path: (s: Scene) => string][] = [
 	['synthesis', 'visitor', (s) => `/debates/${s.concluded}/synthesis`],
 	['debate-concluded', 'lea', (s) => `/debates/${s.concluded}`],
 	['support', 'lea', (s) => `/debates/${s.tram}/support`],
+	['own-view', 'lea', (s) => `/debates/${s.tram}/own-view`],
+	['own-view-guest', 'visitor', (s) => `/debates/${s.tram}/own-view`],
+	['facts-empty', 'lea', (s) => `/debates/${s.tram}/facts`],
+	['calculation', 'lea', (s) => `/debates/${s.posts}/calculation`],
+	['calculation-empty', 'lea', (s) => `/debates/${s.tram}/calculation`],
+	['predictions', 'lea', (s) => `/debates/${s.tram}/predictions`],
+	['predictions-empty', 'lea', (s) => `/debates/${s.posts}/predictions`],
 	['positions', 'lea', (s) => `/debates/${s.tram}/positions`],
 	['rules', 'lea', (s) => `/debates/${s.tram}/settings`],
 	['statement', 'lea', (s) => `/statements/${s.thesis}`],
@@ -56,7 +64,7 @@ const SCREENS = { desktop: { width: 1280, height: 900 }, phone: { width: 390, he
 /** A long page is cut into parts that stay readable; past the last one, its end is not shown. */
 const PART = { desktop: 1400, phone: 1700 };
 const PARTS = 4;
-const locale = process.env.SHOTS_LANG === 'en' ? 'en' : 'fr';
+const locale = (process.env.SHOTS_LANG ?? 'fr') as NonNullable<Parameters<typeof pageAs>[2]>;
 const only = process.env.SHOTS_ONLY?.split(',');
 
 for (const screen of ['desktop', 'phone'] as const)

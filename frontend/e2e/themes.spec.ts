@@ -6,7 +6,7 @@ const card = (page: Page, question: string) => page.locator('.debates li', { has
 
 test('a debate is filed under themes, by which others find it', async ({ browser, request }) => {
 	const [ana, ben] = [handle('ana'), handle('ben')];
-	const other = await newDebate(request, ben, { themes: ['HEALTH'] });
+	const other = await newDebate(request, ben, { themes: ['HEALTH'], language: 'fr' });
 	const page = await pageAs(browser, ana, 'fr');
 	await page.goto('/');
 	await page.getByRole('button', { name: 'Lancer un débat' }).click();
@@ -48,8 +48,8 @@ test('a debate is filed under themes, by which others find it', async ({ browser
 
 test('the list of debates goes on after the first ones', async ({ browser, request }) => {
 	const ana = handle('ana');
-	const first = await newDebate(request, ana, { themes: ['WORLD'] });
-	const second = await newDebate(request, ana, { themes: ['WORLD'] });
+	const first = await newDebate(request, ana, { themes: ['WORLD'], language: 'fr' });
+	const second = await newDebate(request, ana, { themes: ['WORLD'], language: 'fr' });
 	const page = await pageAs(browser, ana, 'fr');
 	await page.route('**/api/v1/debates?*', (r) => r.continue({ url: `${r.request().url()}&limit=1` })); // rather than many debates
 	await page.goto('/?theme=WORLD');

@@ -1,0 +1,72 @@
+package summary
+
+var portuguese = phrases{
+	open:             "“",
+	close:            "”",
+	colon:            ": ",
+	someone:          "Alguém",
+	placeholder:      "(enunciado)",
+	titleClaims:      "Teses principais",
+	titleOtherClaims: "Outras teses",
+	titleAgreed:      "Pontos de acordo",
+	titleDisputed:    "Pontos de desacordo",
+	titleLimits:      "Limites a ter em mente",
+	titleMissing:     "O que falta",
+	argues:           " sustenta que ",
+	because:          ", porque ",
+	and:              " e ",
+	comma:            ", ",
+	awaitsReview:     ". Este argumento ainda espera uma revisão.",
+	stands:           ". Por enquanto, ele se sustenta.",
+	fails:            ". Por enquanto, ele não se sustenta: uma objeção validada ficou sem resposta.",
+	undecided:        ". A situação dele é indecisa: objeções e contraobjeções se equilibram.",
+	proposes:         " propõe que ",
+	noArgumentYet:    ", sem argumento por enquanto.",
+	nobodyDisputes:   "Ninguém contesta que ",
+	noSourceYet:      ", mas nenhuma fonte foi dada ainda.",
+	nature: map[string]string{
+		"EMPIRICAL":    "um desacordo sobre os fatos",
+		"INFERENTIAL":  "um desacordo sobre o raciocínio, não necessariamente sobre os fatos",
+		"AXIOLOGICAL":  "um desacordo sobre valores ou prioridades",
+		"DEFINITIONAL": "um desacordo sobre o sentido dos termos",
+	},
+	theArgumentFor:        "o argumento a favor de ",
+	questionsReasoning:    " questiona o raciocínio que leva a ",
+	disputesPremise:       " contesta a premissa ",
+	contradicts:           " contradiz ",
+	doubts:                " duvida de ",
+	limits:                " acrescenta uma nuance, que não o derruba, a ",
+	limitsReasoning:       " acrescenta uma nuance ao raciocínio que leva a ",
+	objectionAwaitsReview: ". Esta objeção espera uma revisão.",
+	thisIs:                ". Trata-se de %s.",
+	openQuestionAbout:     "Pergunta em aberto sobre ",
+	openQuestionOn:        "Pergunta em aberto sobre o argumento ",
+	inSupportOf:           " a favor de ",
+	answerTo:              "Uma resposta a ",
+	awaitsAssessment:      " espera ser avaliada.",
+	isDisputed:            " está contestada.",
+	unsourced: func(n int) string {
+		return plFR(n, "%d enunciado de fato usado nos argumentos ainda não tem fonte, por exemplo ", "%d enunciados de fato usados nos argumentos ainda não têm fonte, por exemplo ")
+	},
+	headClaims: func(n int) string {
+		return plFR(n, "%d tese principal está na mesa", "%d teses principais estão na mesa")
+	},
+	headAnswers: func(n int) string {
+		return plFR(n, "%d resposta possível está na mesa", "%d respostas possíveis estão na mesa")
+	},
+	facing:         func(n int) string { return plFR(n, ", diante de %d objeção", ", diante de %d objeções") },
+	awaiting:       func(n int) string { return plFR(n, " (%d esperando revisão)", " (%d esperando revisão)") },
+	noObjectionYet: ", sem objeções por enquanto",
+	openQuestions: func(n int) string {
+		return plFR(n, "; %d pergunta continua em aberto", "; %d perguntas continuam em aberto")
+	},
+	nothingYet:  "Nada foi argumentado ainda.",
+	caveat:      "Gerado a partir dos enunciados do próprio debate. “Se sustenta” quer dizer que as objeções feitas até agora receberam resposta, não que seja verdade.",
+	holds:       " se sustenta por enquanto.",
+	doesNotHold: " não se sustenta por enquanto.",
+	isUndecided: " continua indecisa por enquanto.",
+	unargued:    " ainda não tem argumento revisado.",
+	severalHold: "%d delas se sustentam por enquanto.",
+	noneHolds:   "Nenhuma delas se sustenta por enquanto.",
+	noneArgued:  "Nenhuma delas tem ainda um argumento revisado.",
+}

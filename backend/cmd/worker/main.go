@@ -13,11 +13,14 @@ import (
 	"time"
 
 	"elenchi/internal/config"
+	"elenchi/internal/doi"
 	"elenchi/internal/live"
 	"elenchi/internal/metrics"
 	"elenchi/internal/pipeline"
 	"elenchi/internal/queue"
+	"elenchi/internal/recheck"
 	"elenchi/internal/store"
+	"elenchi/internal/webpage"
 )
 
 func main() {
@@ -60,6 +63,13 @@ func main() {
 		log.Info("graph projection enabled (Apache AGE)")
 	}
 
+	pages := recheck.Reader{}
+	if cfg.PageCopy {
+		pages.Pages = webpage.New()
+	}
+	if cfg.DOILookup {
+		pages.Publications = doi.New()
+	}
 	host, _ := os.Hostname()
 	r := &queue.Runner{
 		Q: st.Q, Concurrency: cfg.WorkerConcurrency, PollInterval: cfg.PollInterval,
@@ -67,9 +77,11 @@ func main() {
 		Handlers: map[string]queue.Handler{
 			queue.KindExtraction: (&pipeline.Extractor{Store: st, Redact: cfg.RedactPII, Enabled: cfg.ExtractionEnabled, Log: log}).Handle,
 			queue.KindEvaluation: (&pipeline.Evaluator{Store: st, AGEProjection: cfg.AGEProjection, Log: log}).Handle,
+			queue.KindReading:    (&pipeline.PageReader{Store: st, Reader: pages}).Handle,
 		},
 	}
 	log.Info("worker started", "env_file", cfg.EnvFile, "concurrency", cfg.WorkerConcurrency)
+	go (&pipeline.Follower{Store: st, Pages: cfg.PageCopy, Log: log}).Run(ctx)
 	_ = r.Run(ctx)
 	log.Info("worker stopped")
 }

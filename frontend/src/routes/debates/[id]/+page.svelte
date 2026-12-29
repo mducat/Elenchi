@@ -412,7 +412,7 @@
 		{:else if tab === 'review'}
 			{#key id}<LlmProposals debateId={id} items={proposed} onchange={refresh} />{/key}
 			<ReviewQueue debateId={id} {graph} onchange={refresh} />
-			{#if debate.language.startsWith('fr')}{#key id}<LikelyRepeats debateId={id} onchange={refresh} />{/key}{/if}
+			{#if /^(fr|en)\b/.test(debate.language)}{#key id}<LikelyRepeats debateId={id} onchange={refresh} />{/key}{/if}
 		{:else if tab === 'analysis'}
 			<EvaluationPanel debateId={id} {graph} whatif={page.url.searchParams.get('whatif') ?? ''} />
 			{#if debate.language.startsWith('fr')}

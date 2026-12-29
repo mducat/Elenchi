@@ -246,6 +246,47 @@ func TestLikelyRepeats(t *testing.T) {
 	call(t, h, ben, "DELETE", a.base+"/repeats/"+r.ID, "", 204, nil) // who said it can undo it, reviewer or not
 }
 
+// English claims are compared too, each with those of its language, and no other language is read.
+func TestLikelyRepeatsInEnglish(t *testing.T) {
+	hs := handles("ana", "ben", "admin")
+	ana, ben, admin := hs[0], hs[1], hs[2]
+	_, h := platformServer(t, func(c *config.Config) { c.ReviewPolicy, c.AdminHandles = "reviewers", []string{admin} })
+	debate := func(language string) alike {
+		var d idOnly
+		call(t, h, ana, "POST", "/api/v1/debates", js(map[string]string{"title": "City centre", "question": "Should we close the city centre to cars?",
+			"kind": "INQUIRY", "language": language}), 201, &d)
+		return alike{t, h, d.ID, "/api/v1/debates/" + d.ID}
+	}
+	claim := func(a alike, text, language string) string {
+		var c idOnly
+		call(t, h, ana, "POST", a.base+"/statements", js(map[string]string{"text": text, "kind": "FACT", "language": language}), 201, &c)
+		return c.ID
+	}
+	a := debate("en")
+	cars := claim(a, "Cars pollute the city", "en")
+	twin := claim(a, "The city is polluted by cars", "en")
+	claim(a, "Cars do not pollute the city", "en")
+	claim(a, "I support this proposal", "en")
+	claim(a, "I agree with this idea", "en")
+	claim(a, "Le péage urbain réduit la circulation", "fr")
+	claim(a, "Un péage urbain fait baisser le trafic", "fr")
+	if got, want := a.likely(ben), []string{twin + "=" + cars}; !slices.Equal(got, want) {
+		t.Fatalf("likely: %v, want %v", got, want)
+	}
+	if r := a.say(admin, cars, twin, true); r.Status != "VALIDATED" {
+		t.Errorf("a reviewer agrees with the rules: %+v", r)
+	}
+
+	b := debate("de")
+	one, two := claim(b, "Cars pollute the city", "de"), claim(b, "The city is polluted by cars", "de")
+	if got := b.likely(ben); len(got) != 0 {
+		t.Errorf("in German: %v", got)
+	}
+	if r := b.say(admin, one, two, true); r.Status != "PROPOSED" {
+		t.Errorf("said by hand in German: %+v", r)
+	}
+}
+
 // Claims are joined one after the other: each pair is between those that stand for the others.
 func TestRepeatsOfRepeats(t *testing.T) {
 	hs := handles("ana", "ben")

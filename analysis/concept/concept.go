@@ -12,6 +12,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -290,8 +291,60 @@ func union(a, b []string) []string {
 //go:embed data/concepts.fr.json
 var french []byte
 
-// French returns the embedded dictionary.
-var French = sync.OnceValues(func() (*Graph, error) { return Load(bytes.NewReader(french)) })
+//go:embed data/labels.en.tsv
+var englishLabels string
+
+var (
+	// French returns the embedded dictionary.
+	French = sync.OnceValues(func() (*Graph, error) { return Load(bytes.NewReader(french)) })
+	// English returns the same notions and links, under their English names.
+	English = sync.OnceValues(func() (*Graph, error) { return translated(englishLabels) })
+)
+
+// translated gives the notions of the French dictionary other labels, from lines "id, labels,
+// roles" separated by tabs. A notion without a line keeps its links but no text names it.
+func translated(labels string) (*Graph, error) {
+	g, err := French()
+	if err != nil {
+		return nil, err
+	}
+	rows := map[string][]string{}
+	for l := range strings.Lines(labels) {
+		if l = strings.TrimRight(l, "\r\n"); l != "" && l[0] != '#' {
+			f := strings.Split(l, "\t")
+			if g.concepts[f[0]] == nil && g.actions[f[0]] == nil || len(f) < 2 || rows[f[0]] != nil {
+				return nil, fmt.Errorf("labels: unknown or repeated line %q", l)
+			}
+			rows[f[0]] = f
+		}
+	}
+	names := func(id string) []string {
+		if rows[id] == nil {
+			return nil
+		}
+		return strings.Split(rows[id][1], ", ")
+	}
+	d := g.Dictionary()
+	for i := range d.Concepts {
+		d.Concepts[i].Labels = names(d.Concepts[i].ID)
+	}
+	for i := range d.Actions {
+		a := &d.Actions[i]
+		a.Labels = names(a.ID)
+		if f := rows[a.ID]; len(f) > 2 && f[2] != "" { // other prepositions: "responsible for"
+			a.Roles, a.Needs = map[string]string{}, ""
+			for _, r := range strings.Fields(f[2]) {
+				k, v, _ := strings.Cut(r, "=")
+				if k == "needs" {
+					a.Needs = v
+				} else {
+					a.Roles[k] = v
+				}
+			}
+		}
+	}
+	return New(d)
+}
 
 // Binary reports whether a process has only two states, such as allowed and forbidden, so
 // that denying one is stating the other.

@@ -1,0 +1,737 @@
+# English labels of the entries of concepts.fr.json: id, labels, then roles that differ from French.
+# actions
+interdire	ban, forbid, prohibit, outlaw, bar, banning, prohibition, exclude, exclusion, make illegal	sur=theme
+fermer	close, shut, closure, closing, shut down, close down
+autoriser	allow, authorise, permit, legalise, authorisation, legalisation, decriminalise, admit
+ouvrir	open, opening, open up
+diminuer	decrease, reduce, lower, fall, drop, go down, decline, disappear, remove, destroy, reduction, abolish, eliminate, eradicate, put an end to, put a stop to, end, end of, cut, cut down, slow, slow down, curb, halt, abandon, limit, cap, capping, limitation, restrict, restriction, elimination, abolition, removal, bring down, diminish, shrink, stop, hold back, get rid of, kill, collapse, scrap, do away with, alleviate, relieve, ease, disappearance, come down, minimise, lessen
+augmenter	increase, raise, rise, grow, go up, climb, worsen, create, aggravate, expand, develop, development, set up, establish, establishment of, introduce, introduction, creation, multiply, extend, intensify, found, launch, install, installation, boost, extension, expansion, push up, drive up, bring up, widen, put in place, heighten, start up, exacerbate, build up, soar
+ameliorer	improve, improvement, enhance, optimise, enhancement, perfect
+degrader	degrade, deteriorate, damage, spoil, degradation, deterioration, impair
+se-porter-mieux	be in better health, feel better, get better
+se-porter-mal	be in worse health, feel worse, get worse, fall ill
+beneficier	good, beneficial, benefit, help, profitable, advantageous, positive, favourable	object=theme
+nuire	bad, harm, harmful, hurt, penalise, negative, detrimental, disadvantage, be a disservice to	object=theme
+provenir	come, result, stem, arise, originate
+source	source, cause, origin
+dangereux	dangerous, toxic, risky, hazardous, unsafe
+etre-sur	safe, harmless
+etre-eleve	high, elevated
+etre-faible	low, moderate
+etre-cher	expensive, costly, pricey, cost a lot, dear
+bon-marche	cheap, affordable, inexpensive
+utile	useful, effective, efficient, usefulness, effectiveness, efficiency, helpful
+inutile	useless, pointless, serve no purpose, ineffective, inefficient, superfluous, futile, unnecessary, be of no use, unhelpful
+etre-juste	fair, just, equitable
+injuste	unfair, unjust, inequitable
+etre-vide	empty, vacant, unoccupied
+etre-occupe	occupied, inhabited
+attirer	attract, attractive, draw in, appeal
+fuir	drive away, scare away, repel, put off
+renforcer	strengthen, reinforce, consolidate, reinforcement, consolidation
+affaiblir	weaken, undermine, erode, weakening
+proteger	protect, preserve, safeguard, protection, preservation
+menacer	threaten, endanger, jeopardise, put at risk, put in danger
+faciliter	facilitate, simplify, simplification, make easier
+compliquer	complicate, hinder, hamper, make harder, obstruct, impede
+payer	pay, remunerate
+embaucher	hire, recruit, recruitment, hiring
+licencier	lay off, dismiss, dismissal, make redundant
+construire	build, construct, construction
+demolir	demolish, demolition, tear down
+polluer	pollute, contaminate
+depolluer	clean up, depollute
+propager	spread, circulate, propagate
+rassurer	reassure, comfort
+inquieter	worry, frighten, scare
+garder	keep, maintain, retain, conserve, continue
+surcharge	overcrowded, overloaded, saturated, packed, congested
+isoler	insulate, insulation
+renover	renovate, renovation, refurbish
+taxer	tax, taxation, taxing
+irriguer	irrigate, water, irrigation, watering
+financer	fund, finance, subsidise, funding, financing
+privatiser	privatise, privatisation
+nationaliser	nationalise, nationalisation
+surveiller	monitor, supervise, monitoring, watch over
+vacciner	vaccinate
+manquer	lack, shortage, shortfall, run out of	de=theme
+proposer	propose, suggest, recommend, advocate
+soutenir	support, approve, endorse, back, agree with, be in favour of, defend
+rejeter	reject, oppose, disapprove, condemn, denounce, be opposed to, disagree with
+accepter	accept, consent
+refuser	refuse
+apprendre	learn, study, learning, master
+enseigner	teach, teaching
+utiliser	use, usage, utilise, employ
+favoriser	promote, encourage, promotion, favour, foster, motivate, stimulate
+empecher	prevent, discourage, deter, block, stand in the way of
+garantir	guarantee, ensure, secure, assure
+combattre	fight, combat, fight against, tackle, struggle against
+respecter	respect, comply with, abide by
+violer	violate, violation, breach, infringe
+partager	share, pool, sharing, pooling
+investir	invest, investment
+remplacer	replace, substitute, replacement
+accueillir	welcome, host, take in, reception
+expulser	expel, deport, evict, deportation, expulsion, eviction, send back
+possible	possible, feasible, achievable, doable, viable
+impossible	impossible, unfeasible, unachievable
+necessaire	necessary, indispensable, essential, crucial, vital, needed, required
+facultatif	optional
+urgent	urgent
+facile	easy, simple, straightforward
+difficile	difficult, hard, complicated, complex, tough
+gratuit	free, free of charge
+harmoniser	harmonise, standardise, harmonisation, standardisation, unify
+coordonner	coordinate, coordination
+modifier	change, reform, modify, transform, modification, transformation, amend
+sanctionner	punish, sanction, fine
+controler	control, check, regulate, regulation, verify
+diffuser	broadcast, disseminate, dissemination
+organiser	organise, organisation
+informer	inform, raise awareness of
+ecouter	listen, consult, take into account, listen to
+resoudre	solve, resolve, fix, settle, address, remedy
+visible	visible, visibility
+important	important, major, key
+negligeable	negligible, insignificant, trivial, minor, irrelevant
+fabriquer	produce, manufacture, production, make
+elire	elect, appoint
+signer	sign, ratify, ratification
+exiger	demand, require, impose
+recolter	collect, gather, harvest
+comprendre	understand, comprehend, understanding
+visiter	travel
+diviser	divide, split, division
+unir	unite, bring together, unity
+coherent	coherent, consistent, coherence, consistency
+durable	sustainable, durable, sustainability
+ecologique-adj	ecological, environmentally friendly, green, eco friendly
+identique	identical, similar, the same, alike
+different	different, differ
+transparent	transparent
+legitime	legitimate, legitimacy
+illegitime	illegitimate
+obligatoire	compulsory, mandatory, obligatory
+choisir	choose, select, opt for, prefer, prioritise
+accorder	give, grant, award, allocate, provide
+rembourser	reimburse, refund, reimbursement, repay
+acheter	buy, purchase
+vendre	sell, sale
+prouver	prove, demonstrate
+appliquer	apply, implement, enforce, application, implementation, enforcement
+participer	participate, participation, take part
+gagner	gain, win, earn
+perdre	lose, loss
+adopter	adopt, adoption
+centraliser	centralise, centralisation
+decentraliser	decentralise, decentralisation
+accelerer	accelerate, speed up, acceleration, hasten
+reconnaitre	recognise, recognition, acknowledge
+habiter	live in, reside, inhabit
+cooperer	cooperate, collaborate, work together
+discuter	discuss, debate, negotiate
+economiser	save, saving, economise
+gaspiller	waste, squander
+compenser	compensate, compensation, offset
+relier	connect, link
+expliquer	explain, explanation
+dependre	depend, dependence, rely, dependency
+independant	independent, autonomous, independence, autonomy
+interessant	interesting, excellent, great, fantastic, wonderful
+absurde	absurd, ridiculous, stupid, nonsensical, silly
+logique	logical, sensible, reasonable, rational
+inacceptable	unacceptable, intolerable, outrageous, scandalous
+acceptable	acceptable, tolerable
+grave	serious, severe, disastrous, catastrophic, tragic
+etre-neutre	neutral, impartial, neutrality
+suffisant	sufficient, adequate
+insuffisant	insufficient, inadequate
+causer	cause, provoke, trigger, generate, induce, bring about
+conduire	lead	à=theme needs=à
+responsable	responsible	subject=cause pour=theme needs=pour
+du-a	due, attributable	subject=theme à=cause needs=à
+eviter	avoid, prevention, avert
+fondement	foundation, basis, cornerstone, pillar
+reposer	be based, rest, be founded	subject=theme sur=cause needs=sur
+favorable	in favour	de=theme
+oppose	opposed, hostile, against
+poser-probleme	problematic, pose a problem, be a problem
+obtenir	obtain, acquire
+capable	able, capable
+incapable	unable, incapable
+avoir-besoin	need, be in need of
+avoir-lieu	take place, happen, occur
+bonne-idee	good idea, great idea, good thing, good solution, excellent idea, very good idea
+mauvaise-idee	bad idea, terrible idea, bad thing, bad solution
+moteur-de	driver of, engine of
+garant	guarantor
+soigner	treat, cure, heal, care for
+voter-action	vote, voting
+voler-biens	steal, rob
+traduire	translate
+juger	judge
+gouverner	govern, rule
+prevenir-maladie	immunise
+# concepts
+vehicule	vehicle, motor vehicle
+voiture	car, automobile, motorcar, private car
+camion	lorry, truck, heavy goods vehicle, HGV
+deux-roues-motorise	motorbike, motorcycle, moped
+velo	bicycle, bike, cycle, cycling
+transport-en-commun	public transport, public transportation, mass transit
+bus	bus, coach
+trafic	traffic
+trafic-routier	road traffic, car traffic
+embouteillage	traffic jam, congestion, traffic congestion, gridlock
+peage-urbain	congestion charge, toll, urban toll, congestion pricing
+ville	town, city, urban area, urban
+centre-ville	city centre, town centre, downtown, centre
+peripherie	suburb, outskirts, suburban
+boulevard-peripherique	ring road, beltway
+habitant	resident, inhabitant, local people, local resident
+enfant	child, kid
+client	customer, client, shopper
+commerce	shop, store, retailer, retail
+commerce-local	local business, local shop, small shop
+chiffre-affaires	sales, turnover
+pollution	pollution
+pollution-air	air pollution, atmospheric pollution
+no2	NO2, nitrogen dioxide, nitrogen dioxide pollution, NO2 pollution
+co2	CO2, carbon dioxide, carbon emission
+qualite-air	air quality, quality of air
+asthme	asthma
+maladie	disease, illness, sickness
+sante	health
+nombre	number
+train	train, rail
+tgv	high speed train, high speed rail
+tramway	tram, tramway, streetcar
+metro	metro, underground, subway
+avion	plane, aeroplane, aircraft, airplane, flight
+trottinette	scooter, electric scooter, e scooter
+velo-electrique	electric bike, e bike, electric bicycle
+cycliste	cyclist
+pieton	pedestrian
+piste-cyclable	cycle path, cycle lane, bike lane, cycling lane
+stationnement	parking
+vitesse	speed
+carburant	fuel, motor fuel
+essence	petrol, gasoline
+gazole	diesel
+climat	climate
+rechauffement	global warming, climate change, climate crisis
+emission	emission, greenhouse gas emission
+energie-renouvelable	renewable energy, renewable, renewables
+eolien	wind turbine, wind power, wind energy, wind farm
+solaire	solar panel, solar power, solar energy, photovoltaic panel
+nucleaire	nuclear power, nuclear energy, nuclear, nuclear power station, nuclear power plant, nuclear plant
+charbon	coal
+centrale-charbon	coal fired power station, coal power plant, coal plant, coal power station
+electricite	electricity, electric power
+petrole	oil, petroleum
+gaz	gas, natural gas
+chauffage	heating
+depense	spending, expense, expenditure, bill
+emploi	job, employment
+chomage	unemployment, joblessness
+chomeur	unemployed, unemployed people, unemployed person, job seeker
+salarie	employee, worker, staff
+salaire	wage, salary, pay
+salaire-minimum	minimum wage
+employeur	employer, boss
+entreprise	company, business, firm, corporation, enterprise
+impot	tax, taxes
+cotisation	contribution, social contribution, social security contribution
+retraite	pension, retirement
+retraite-personne	pensioner, retiree, retired people
+teletravail	remote work, remote working, telework, teleworking, working from home, work from home
+croissance	growth, economic growth
+riche	rich, wealthy, rich people, wealthy people
+pauvre	poor, poor people, underprivileged
+pouvoir-achat	purchasing power, buying power
+dette	debt, public debt, national debt
+immigre	immigrant, migrant
+syndicat	union, trade union, labour union
+eleve	pupil, schoolchild
+collegien	middle school pupil, middle schooler
+lyceen	high school pupil, high school student, high schooler, secondary school pupil
+etudiant	student, university student
+professeur	teacher, schoolteacher
+ecole	school
+devoir	homework
+cantine	canteen, school canteen, school meal
+telephone	phone, telephone, mobile phone, smartphone, cell phone
+ecran	screen
+attention	attention, concentration
+inegalite	inequality, disparity
+harcelement	bullying, harassment
+adolescent	teenager, adolescent, teen
+medecin	doctor, physician
+infirmier	nurse
+hopital	hospital
+patient	patient, sick, sick people
+vaccin	vaccine, vaccination
+mortalite	mortality, number of deaths, death rate, death toll
+cancer	cancer
+tabac	tobacco, smoking, cigarette
+alcool	alcohol
+obesite	obesity
+stress	stress
+sport	sport, sports, exercise
+medicament	medicine, drug, medication
+logement	housing, home, dwelling, accommodation
+maison	house
+appartement	flat, apartment
+logement-social	social housing, council housing, public housing
+loyer	rent
+locataire	tenant, renter
+proprietaire	landlord, owner, homeowner
+location-touristique	tourist rental, holiday rental, short term rental, Airbnb
+ia	AI, artificial intelligence
+reseau-social	social media, social network, social networks
+donnee-personnelle	personal data, private data
+fausse-info	fake news, false information, misinformation, disinformation
+jeu-video	video game, computer game
+internet	internet, web
+anxiete	anxiety, anguish
+pesticide	pesticide, plant protection product, crop protection product
+glyphosate	glyphosate
+abeille	bee
+agriculteur	farmer
+viande	meat
+elevage	livestock farming, livestock, animal farming, factory farming
+bio	organic food, organic farming, organic
+nappe	groundwater, water table, aquifer
+animal	animal
+loup	wolf
+recolte	yield, harvest, crop yield
+agriculture	agriculture, farming, agricultural
+elu	elected official, politician, elected representative, elected politician
+depute	MP, member of parliament, parliamentarian, lawmaker
+maire	mayor
+citoyen	citizen
+electeur	voter, elector
+referendum	referendum
+abstention	abstention
+election	election, ballot
+gouvernement	government
+democratie	democracy, democratic process
+delinquance	crime, delinquency, criminality
+policier	police officer, policeman, cop
+voleur	thief, burglar, robber
+cambriolage	burglary, break in
+prison	prison, jail
+detenu	prisoner, inmate, detainee
+videosurveillance	camera, surveillance camera, video surveillance, CCTV, security camera
+recidive	reoffending, recidivism
+biodiversite	biodiversity
+productivite	productivity
+parent	parent
+bruit	noise
+union-europeenne	European Union, EU, Europe, European, Europa
+pays	country, nation, national
+langue	language
+esperanto	Esperanto
+anglais	English
+idee	idea, proposal, proposition
+peuple	people of a country, the people
+probleme	problem, issue, trouble
+solution	solution, remedy
+argent	money
+budget	budget, budgetary
+loi	law, legislation, legislative
+regle	rule, regulations
+droit-de-vote	right to vote, voting right, suffrage
+droits-humains	human rights, human right
+armee	army, armed forces, military
+commission-europeenne	European Commission, EU commission
+parlement-europeen	European Parliament, EU parliament
+immigration	immigration, migration
+frontiere	border, frontier
+culture	culture, cultural
+identite	identity
+education	education, schooling, educational
+apprentissage-langue	language learning, learning languages
+formation	vocational training, training, professional training
+recherche	research, scientific research
+environnement	environment, environmental
+energie	energy
+transport	transport, transportation
+securite	security, safety
+paix	peace
+guerre	war
+corruption	corruption
+transparence	transparency
+egalite	equality
+discrimination	discrimination
+liberte	freedom, liberty
+femme	woman, women
+homme	man, men
+jeune	young people, youth, young person, youngster
+personne-agee	elderly people, old people, elderly, senior, senior citizen
+handicap	disability, disabled people, handicap
+famille	family, household
+prix	price
+revenu	income, revenue, earnings
+concurrence	competition, competitive
+marche	market
+industrie	industry, industrial
+economie	economy, economic, economics
+crise	crisis
+avenir	future
+decision	decision
+information	information
+media	media, press, news media
+debat	debate, discussion
+moyen	means, tool
+objectif	goal, objective, aim, target
+avantage	advantage, benefit
+inconvenient	drawback, disadvantage, downside
+dechet	waste, garbage, rubbish, trash
+plastique	plastic
+eau	water
+foret	forest, woodland
+alimentation	food, diet, nutrition
+institution	institution, institutional
+institution-europeenne	European institution, EU institution
+conseil-union	Council of the European Union, Council of Ministers, Council of the EU
+conseil-europeen	European Council
+cour-justice-ue	European Court of Justice, Court of Justice of the European Union, ECJ, CJEU
+bce	European Central Bank, ECB
+parlement	parliament, parliamentary
+senat	senate
+senateur	senator
+depute-europeen	MEP, member of the European Parliament
+commissaire	European commissioner, commissioner
+ministre	minister
+president	president, presidency, presidential
+president-ue	president of the European Union, president of the EU, EU president, president of Europe
+chef-etat	head of state, head of government
+administration	administration, bureaucracy, administrative
+fonctionnaire	civil servant, public servant, official
+justice-institution	court, tribunal, judiciary
+juge	judge
+traite	treaty, international agreement
+libre-echange	free trade, free trade agreement
+constitution	constitution
+directive	directive, EU directive, European directive
+charte	charter
+souverainete	sovereignty
+subsidiarite	subsidiarity
+federalisme	federalism, federation, federal Europe, federal
+elargissement	enlargement, EU enlargement
+adhesion	accession, EU membership, membership
+brexit	Brexit
+lobby	lobby, lobbyist, lobbying
+initiative-citoyenne	European citizens initiative, citizens initiative, ECI
+petition	petition
+election-europeenne	European election, EU election
+liste-transnationale	transnational list
+vote	vote, voting
+unanimite	unanimity, unanimous vote, unanimity rule
+majorite	majority, majority vote, majority voting
+majorite-qualifiee	qualified majority, qualified majority voting
+suffrage-universel	universal suffrage, direct universal suffrage
+proportionnelle	proportional representation, proportional voting
+tirage-au-sort	sortition, drawing lots, random selection
+convention-citoyenne	citizens assembly, citizen assembly, citizens convention
+participation-citoyenne	citizen participation, participatory democracy, citizen involvement
+parti	party, political party
+populisme	populism, populist
+nationalisme	nationalism, nationalist
+etat	state
+etat-de-droit	rule of law
+collectivite	local authority, local government, municipality
+region	region, regional
+conference-avenir	conference on the future of Europe, CoFoE
+service-public	public service
+politique-publique	policy, public policy
+onu	UN, United Nations
+otan	NATO
+monde	world, planet, global, worldwide
+continent	continent
+france	France, French
+allemagne	Germany, German
+belgique	Belgium, Belgian
+espagne	Spain, Spanish
+italie	Italy, Italian
+pologne	Poland, Polish
+hongrie	Hungary, Hungarian
+suisse	Switzerland, Swiss
+royaume-uni	United Kingdom, UK, Britain, Great Britain, England, British
+russie	Russia, Russian
+ukraine	Ukraine, Ukrainian
+chine	China, Chinese
+etats-unis	United States, USA, US, America, American
+afrique	Africa, African
+turquie	Turkey, Turkish
+bruxelles	Brussels
+londres	London
+strasbourg	Strasbourg
+langue-commune	common language, shared language, lingua franca
+langue-officielle	official language
+langue-maternelle	mother tongue, native language, first language
+langue-etrangere	foreign language
+langue-regionale	regional language, minority language
+langue-travail	working language
+latin	Latin
+multilinguisme	multilingualism
+traduction	translation
+traducteur	translator, interpreter
+patrimoine	heritage, cultural heritage
+diversite	diversity, cultural diversity
+film	film, movie, cinema
+television	television, TV, TV channel
+journaliste	journalist, reporter
+erasmus	Erasmus, Erasmus programme
+universite	university, college
+diplome	degree, diploma, qualification
+echange-scolaire	school exchange, exchange programme, student exchange
+service-civique	civic service, civil service, community service
+jumelage	twinning
+religion	religion, religious
+laicite	secularism, separation of church and state
+islam	Islam, Muslim, Islamic
+christianisme	Christianity, Christian
+valeur	value
+sentiment-europeen	European identity, European spirit, sense of belonging
+citoyennete	citizenship, nationality
+passeport	passport
+drapeau	flag
+hymne	anthem
+jour-ferie	public holiday, bank holiday, national holiday
+fiscalite	tax policy, fiscal policy, tax system
+impot-societes	corporate tax, corporation tax
+impot-revenu	income tax
+tva	VAT, value added tax
+taxe-carbone	carbon tax, tax on carbon
+taxe-transactions	financial transaction tax, tax on financial transactions
+fraude-fiscale	tax evasion, tax avoidance, tax fraud
+paradis-fiscal	tax haven
+subvention	subsidy, grant
+banque	bank
+euro	euro
+monnaie	currency
+inflation	inflation
+capitalisme	capitalism, capitalist
+mondialisation	globalisation
+dumping-social	social dumping
+delocalisation	offshoring, relocation
+relocalisation	reshoring
+importation	import, imported goods
+exportation	export
+consommateur	consumer
+consommation	consumption
+produit	product, goods
+producteur	producer, manufacturer
+revenu-universel	universal basic income, basic income, UBI
+protection-sociale	social security, social protection, welfare state
+droit-du-travail	labour law, employment law
+temps-de-travail	working time, working hours
+conditions-travail	working conditions
+pauvrete	poverty
+pme	SME, small business, small company
+multinationale	multinational, multinational company, large corporation, big company
+actionnaire	shareholder
+profit	profit
+fonds	fund
+ecologie	ecology, environmental protection, protection of the environment
+transition-ecologique	green transition, energy transition, ecological transition
+developpement-durable	sustainable development
+empreinte-carbone	carbon footprint
+espece	species
+ecosysteme	ecosystem
+espace-vert	green space, park
+zone-naturelle	natural area, nature reserve, protected area
+ocean	ocean, sea
+arbre	tree
+sol	soil
+ecocide	ecocide
+hydrogene	hydrogen
+borne-recharge	charging station, charging point
+vehicule-electrique	electric vehicle, EV
+voiture-electrique	electric car
+reseau-ferroviaire	rail network, railway network, railway
+transport-ferroviaire	rail transport, train travel
+train-de-nuit	night train, sleeper train
+transport-aerien	air transport, air travel, air traffic, aviation, flying
+deplacement	journey, trip, travel
+voyageur	traveller, passenger
+emballage	packaging
+recyclage	recycling
+consigne	deposit scheme, deposit system
+obsolescence	planned obsolescence, obsolescence
+reparation	repair
+circuit-court	local product, short supply chain, local food
+pac	CAP, common agricultural policy
+ogm	GMO, genetically modified organism
+surconsommation	overconsumption
+bien-etre-animal	animal welfare
+refugie	refugee, asylum seeker
+asile	asylum
+clandestin	illegal immigrant, illegal migrant, undocumented migrant
+immigration-illegale	illegal immigration, illegal migration, irregular migration
+immigration-massive	mass immigration, mass migration
+passeur	smuggler, people smuggler, human trafficker
+frontex	Frontex, border guard
+schengen	Schengen, Schengen area, Schengen zone
+etranger	foreigner, foreign national, alien
+integration	integration
+regroupement-familial	family reunification
+pays-origine	country of origin, home country
+terrorisme	terrorism, terrorist
+criminel	criminal, offender
+peine	sentence, penalty
+police	police, police force
+soldat	soldier, troops
+armee-europeenne	European army, EU army, common army, European armed forces
+defense	defence, defence policy, defense
+politique-etrangere	foreign policy
+arme	weapon, arms
+arme-nucleaire	nuclear weapon, atomic bomb, nuclear bomb
+arme-autonome	autonomous weapon, killer robot
+sanction	sanction
+conflit	conflict
+droit	right
+egalite-femmes-hommes	gender equality, equality between women and men
+violence	violence
+viol	rape
+racisme	racism, racist
+homosexuel	homosexual, gay, gay people
+minorite	minority
+dignite	dignity, human dignity
+solidarite	solidarity
+liberte-expression	freedom of speech, free speech, freedom of expression
+vie-privee	privacy, private life
+avortement	abortion
+euthanasie	euthanasia
+soins-palliatifs	palliative care
+embryon	embryo
+soin	care, healthcare, health care
+systeme-sante	health system, healthcare system, health care system
+pandemie	pandemic, epidemic
+mental	mental health
+natalite	birth rate, natality
+sans-abri	homeless, homeless people, homeless person
+mineur	minor, underage
+adulte	adult, grown up
+numerique	digital, digital technology
+site-internet	website, web site
+plateforme	platform, online platform
+algorithme	algorithm
+donnees	data
+objet-connecte	connected device, smart device
+logiciel-libre	free software, open source software, open source
+geant-numerique	tech giant, big tech, GAFAM
+technologie	technology, technological
+science	science, scientific
+chercheur	researcher, scientist
+innovation	innovation
+espace-spatial	space exploration, space policy
+difference	difference, gap
+accord	agreement, deal
+cooperation	cooperation, collaboration
+projet	project
+programme	programme, program
+mesure	measure
+reforme	reform
+norme-technique	standard, norm
+choix	choice
+besoin	need
+risque	risk
+consequence	consequence, repercussion
+role	role
+cout	cost
+gestion	management
+opinion	opinion, view
+societe	society, social
+communaute	community
+progres	progress
+histoire	history, historical
+education-civique	civic education, citizenship education
+sensibilisation	awareness raising, awareness
+simplicite	simplicity
+sante-publique	public health
+bien-public	public good, common good
+accessibilite	accessibility
+signature	signature
+croissance-demographique	population growth, overpopulation
+ressource	resource
+catastrophe	disaster, catastrophe
+fossile	fossil fuel, fossil energy
+centrale	power station, power plant
+systeme	system, scheme
+personne	person, people
+humanite	humanity, mankind, humankind
+vie	life
+opportunite	opportunity, chance
+defi	challenge
+maniere	way, manner
+capacite	capacity, ability
+territoire	territory, land
+utilisateur	user
+dirigeant	leader
+association	association, charity, NGO, non profit
+procedure	procedure, process
+organisme	organisation, body, agency
+texte	text
+etude	study, report
+connaissance	knowledge
+competence	skill, competence
+relation	relationship, relation
+influence	influence
+puissance	power
+richesse	wealth
+justice-valeur	justice, fairness
+injustice	injustice, unfairness
+volonte	will, willingness
+engagement	commitment
+responsabilite	responsibility
+confiance	trust, confidence
+contrat	contract
+temps	time
+endroit	place, location, spot
+qualite	quality
+obstacle	obstacle, barrier
+danger	danger, threat, hazard
+peur	fear
+echec	failure
+victime	victim
+candidat	candidate
+mandat	term of office, mandate
+quota	quota
+critere	criterion
+priorite	priority
+annee	year
+generation	generation
+siecle	century
+civilisation	civilisation
+usine	factory
+vetement	clothing, clothes, garment
+route	road, street
+gare	station, train station, railway station
+navire	ship, vessel, boat
+kerosene	jet fuel, kerosene, aviation fuel
+billet	ticket
+livre	book
+stage	internship, traineeship
+metier	profession, occupation, trade
+contribuable	taxpayer
+investisseur	investor
+secteur	sector
+service	service
+crime	felony, murder
+gouvernance	governance
+publicite	advertising, advertisement
+alternative	alternative
+moteur	engine, motor
+pedale	pedal
+insecte	insect
+vent	wind
+soleil	sun
+uranium	uranium
+miel	honey
+nicotine	nicotine
+siege-social	head office, headquarters

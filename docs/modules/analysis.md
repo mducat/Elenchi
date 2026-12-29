@@ -29,7 +29,7 @@ dictionary.
 
 | Package | Role |
 |---|---|
-| `lexicon` | 537,000 French word forms with lemma and category, from the DELA dictionary |
+| `lexicon` | 537,000 French word forms with lemma and category, from the DELA dictionary; and English ones |
 | `concept` | The dictionary of meanings, a graph: concepts and actions |
 | `frame` | Text → clauses → *frame*: process, direction, object, place, cause, amounts; and the words left unread |
 | `match` | Two frames → verdict and its reasons; index keys for a database search |
@@ -356,7 +356,7 @@ duplicates, contrary ones as objections, with the reasons. Someone always confir
 `Repeats` looks for claims already published that say the same thing, for the "À relire" tab. It
 is stricter: every clause must be fully understood and find its equal on the other side. Claims
 are compared only when they have the same keys, so that a debate of 3,000 arguments takes less
-than half a second. On the 209 pairs of `testdata/pairs_*.tsv` it finds 19 of the 60 pairs that
+than half a second. It reads French and English. On the 209 French pairs of `testdata/pairs_*.tsv` it finds 19 of the 60 pairs that
 say the same, and none of the others.
 
 ## Measured
@@ -495,6 +495,47 @@ reading of 40 links found about one in five wrong at that point. That half had b
 an indication, not a measure.
 
 All three sets have now been read: annotate new sentences before measuring the next change.
+
+## English
+
+`analysis.English()` reads English; `go run ./cmd/analyze -en …` tries it. **The site only uses its `Repeats`**: the likely
+duplicates of an English debate, in the "To review" tab (`vocabulary.SupportsRepeats`). A debate only compares the claims in its own
+language, and the words added to an English debate do not serve. Everything else asks `vocabulary.Supports`, which answers for
+French only. The API loads the English word forms at the first request that needs them.
+
+What a language needs, and what it shares:
+
+| Shared with French | Written for English |
+|---|---|
+| The 759 notions, their links and definitions (`concepts.fr.json`) | Names for 734 of them, 1,828 words and expressions, `concept/data/labels.en.tsv`; the others only help French definitions |
+| Frames, with their French names inside ("pour", "manière") | The grammar: `frame/english.go` and `english_words.go`, about 1,850 lines |
+| Comparison, keys, repeats, `match` | 320,000 word forms, from the English DELA of Unitex |
+
+A line of `labels.en.tsv` may give other prepositions than French: "responsible **for**".
+
+Measured on 2026-12-29. The 208 pairs of `testdata/en/` are the French ones written in English, by the same author, before the
+grammar and the names. The real comments are the 9,828 English ones of the same consultation as the French ones, split in two by
+proposal; they stay out of the repository too.
+
+| | English, first version | French, after its rounds of corrections |
+|---|---|---|
+| Pairs set aside, all right (116) | 83, one wrong link | 83, no wrong link |
+| Pairs that say the same found by `Repeats` (59 and 60) | 24, none wrong | 19, none wrong |
+| Words of the frames known to the dictionary, real comments set aside | 47 % | 46 % |
+| Main verb right, real sentences set aside | 33 of 45 | 40 of 48 |
+| Main verb, subject and object right | 26 of 45 | 31 of 48 |
+| Links between comments on the same proposal, wrong in a quick reading | about 1 in 3 (20 of 60) | about 1 in 5 |
+
+- **`Repeats` is good enough to be shown**: in all the comments it proposed 31 pairs, and 24 since two corrections. One pair said
+  two different things ("GMT-1 should read GMT+1" and the reverse): names with a signed figure are now compared as written. Those
+  that said no more than "I support this proposal" are left out, as two people may mean two proposals. Most of the 24 are one
+  sentence copied with other punctuation; four or five are real rewordings.
+- **`Find` is not**: one link in three is wrong, mostly in sentences partly read. Corrections made on the other half of the comments
+  did not lower that on new links.
+- "Raising the minimum wage" and "the increase in the minimum wage", "housing prices" and "the price of housing" are read alike.
+- Not done: "it" and "they" are never replaced; the reasons shown are in French; expressions, places, real cases, concepts put
+  side by side, descriptions and shifts are read in French only.
+- The sentences, the pairs and 100 of the links have been read: take new ones before the next measure.
 
 ## Watch out
 

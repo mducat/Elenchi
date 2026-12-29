@@ -1,0 +1,119 @@
+# English versions of pairs_holdout.tsv and pairs_topics_holdout.tsv, same pairs in the same order,
+# written and committed BEFORE the English rules and labels. Do not tune on them.
+# domain	verdict	a	b
+city	same	Cars are banned from the city centre	The city centre is closed to automobiles
+city	same	Traffic has decreased	Traffic has gone down
+city	same	The congestion charge reduces traffic	A congestion charge brings traffic down
+city	same	The ban on cars improves air quality	Banning cars improves the quality of the air
+city	refines	Vehicles should be banned in town	Cars should be banned in town
+city	refines	Traffic has fallen in the centre	Traffic has fallen
+city	opposite	The congestion charge reduces traffic	The congestion charge increases traffic
+city	opposite	The centre must stay open to cars	The centre must be closed to cars
+city	opposite	The closure of the centre harms shops	The closure of the centre benefits shops
+city	quantity	The charge reduced traffic by 30%	The charge reduced traffic by 10%
+city	quantity	Half of the residents take the bus	A quarter of the residents take the bus
+city	none	Traffic harms health	The charge funds the buses
+city	none	Cars pollute	Cars are expensive
+city	none	Pollution increases asthma	Noise increases stress
+city	none	Closing the centre reduces traffic	Closing the centre reduces noise
+other	same	Higher taxes hold back growth	Raising taxes slows down growth
+other	same	Wind turbines produce little electricity	The electricity output of wind turbines is low
+other	same	Remote work makes employees more productive	Working from home improves the productivity of employees
+other	same	Homework widens inequalities	School work at home increases inequalities
+other	same	Nuclear power emits little CO2	Nuclear power stations release little carbon dioxide
+other	refines	Screens should be banned at school	Phones should be banned at school
+other	refines	Unemployment has gone down in France	Youth unemployment has gone down in France
+other	opposite	The vaccine protects children	The vaccine does not protect children
+other	opposite	The carbon tax lowers emissions	The carbon tax has no effect on emissions
+other	opposite	Uniforms reduce bullying	Uniforms make bullying worse
+other	quantity	Unemployment affects 7% of workers	Unemployment affects 9% of workers
+other	quantity	Rents have gone up by 5%	Rents have gone up by 12%
+other	none	Taxes fund schools	Schools train citizens
+other	none	The vaccine protects children	Children like sport
+other	none	Nuclear power is expensive	Nuclear power emits little CO2
+transport	same	Carpooling cuts household spending	Sharing a car costs families less
+transport	refines	Scooters are dangerous	Scooters are dangerous for pedestrians
+transport	opposite	Speed cameras save lives	Speed cameras do not save any lives
+transport	opposite	The motorway should be widened	The motorway should not be widened
+transport	quantity	The journey takes 20 minutes by train	The journey takes 45 minutes by train
+transport	quantity	A bus ticket costs 2 euros	A bus ticket costs 1 euro
+transport	none	Cycling is good for health	Electric bikes are expensive
+energy	same	Coal makes global warming worse	Burning coal speeds up climate change
+energy	same	We must close coal-fired power stations	Coal-fired power stations must close
+energy	same	The price of electricity has risen	Electricity has become more expensive
+energy	refines	Renewable energy creates jobs	Wind power creates jobs
+energy	refines	We should tax fuel	We should tax jet fuel
+energy	opposite	Nuclear power is safe	Nuclear power is dangerous
+energy	opposite	Wind turbines spoil the landscape	Wind turbines do not spoil the landscape
+energy	none	Gas is expensive	Gas is imported from Norway
+energy	none	Oil funds war	War raises the price of oil
+work	same	The four-day week improves the well-being of employees	Employees feel better with the four-day week
+work	same	Unemployment has decreased	There are fewer unemployed people
+work	same	Retirement at 64 is unfair	Retiring at 64 is unfair
+work	refines	The reform penalises workers	The reform penalises working women
+work	opposite	Apprenticeships make hiring easier	Apprenticeships hold back hiring
+work	none	Employees pay contributions	Contributions fund pensions
+school	same	Screens harm pupils' concentration	Screens reduce pupils' attention
+school	same	Reading enriches vocabulary	Reading develops vocabulary
+school	refines	Pupils read less	Secondary school pupils read less
+school	opposite	Uniforms reduce inequalities	Uniforms do not reduce inequalities
+school	opposite	Homework should be abolished	Homework should be kept
+school	none	Teachers prepare their lessons	Teachers mark papers
+school	none	Private school is expensive	Private schools take in struggling pupils
+health	same	Tobacco causes cancer	Smoking causes cancer
+health	same	There is a shortage of doctors in the countryside	There are not enough doctors in rural areas
+health	same	We should reimburse glasses	Glasses should be reimbursed
+health	refines	Sugar promotes obesity	Sugary drinks promote obesity
+health	refines	Hospitals lack beds	Public hospitals lack beds
+health	refines	Sport reduces stress	Swimming reduces stress
+health	opposite	Cannabis is harmless	Cannabis is dangerous
+health	opposite	Vaccines weaken the immune system	Vaccines strengthen the immune system
+health	none	Noise prevents people from sleeping	Coffee prevents people from sleeping
+housing	same	Rents have increased	Housing costs more
+housing	same	Tourist rentals push prices up	Airbnb raises rents
+housing	same	We need to build more social housing	We must build more council housing
+housing	same	Rent control protects tenants	Capping rents protects tenants
+housing	refines	Homes are badly insulated	Old homes are badly insulated
+housing	refines	We should help landlords	We should help landlords renovate
+housing	opposite	Evictions should be allowed in winter	Evictions should be banned in winter
+housing	opposite	The neighbourhood is quiet	The neighbourhood is noisy
+housing	none	Tenants pay rent	Landlords pay property tax
+housing	none	Renovating facades makes the city more beautiful	Renovating facades is expensive
+housing	none	Students are looking for housing	Students are looking for a job
+digital	same	Social media makes young people anxious	Social media increases teenagers' anxiety
+digital	refines	The internet uses a lot of electricity	Data centres use a lot of electricity
+digital	refines	We should regulate platforms	We should regulate video platforms
+digital	opposite	Electronic voting is reliable	Electronic voting is not reliable
+digital	opposite	5G is harmful	5G is harmless
+digital	opposite	Anonymity encourages harassment	Anonymity prevents harassment
+digital	quantity	80% of households have fibre	60% of households have fibre
+digital	none	Algorithms choose the videos	Videos make money
+digital	none	Hackers attack hospitals	Hospitals buy software
+digital	none	Robots replace workers	Workers repair robots
+farming	same	Pesticides kill bees	Plant protection products decimate bees
+farming	same	Eating less meat reduces emissions	Cutting meat consumption lowers emissions
+farming	same	Farmers earn a poor living	Farmers' income is low
+farming	same	We should ban glyphosate	Glyphosate should be banned
+farming	refines	Livestock farming pollutes rivers	Pig farming pollutes rivers
+farming	opposite	Hunting regulates wild boar	Hunting does not regulate wild boar
+farming	quantity	A third of food is wasted	A tenth of food is wasted
+farming	none	Cows produce milk	Cows emit methane
+farming	none	Supermarkets set prices	Supermarkets throw away unsold goods
+farming	none	Wolves kill sheep	Shepherds guard the sheep
+farming	none	Fertilisers increase yields	Fertilisers pollute the soil
+democracy	same	Young people vote little	Abstention is high among young people
+democracy	same	We should limit the holding of several offices	The holding of several offices should be limited
+democracy	refines	Elected officials are paid too much	MPs are paid too much
+democracy	opposite	Proportional representation weakens the government	Proportional representation strengthens the government
+democracy	opposite	Demonstrations are useful	Demonstrations are useless
+democracy	quantity	Parliament has 577 members	Parliament has 400 members
+democracy	none	The mayor chairs the council	The council votes on the budget
+democracy	none	Parties choose their candidates	Voters choose their MP
+democracy	none	The Senate examines the law	The Senate oversees the government
+democracy	none	Charities help the poor	Charities receive subsidies
+safety	same	Cameras deter thieves	Video surveillance deters burglars
+safety	same	We must recruit police officers	We need to hire police officers
+safety	same	Street lighting reassures residents	Lighting the streets reassures residents
+safety	opposite	Cannabis should be legalised	Cannabis should be banned
+safety	quantity	The town has installed 50 cameras	The town has installed 200 cameras
+safety	none	Prisons are expensive	Prisons are run-down

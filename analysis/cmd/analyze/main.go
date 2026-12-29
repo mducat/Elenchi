@@ -10,7 +10,7 @@
 //	analyze deduce  statements.json                 # what follows from them
 //	analyze answers "Faut-il fermer le centre ou instaurer un péage ?"
 //
-// -vocab adds a JSON concept dictionary; -json prints the full result.
+// -en reads English (a trial); -vocab adds a JSON concept dictionary; -json prints the full result.
 package main
 
 import (
@@ -33,9 +33,10 @@ func main() {
 
 func run() error {
 	vocab := flag.String("vocab", "", "extra concept dictionary (JSON)")
+	en := flag.Bool("en", false, "read English")
 	asJSON := flag.Bool("json", false, "print JSON")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: analyze [-vocab file] [-json] parse TEXT | read TEXT | reply CLAIM TEXT | compare TEXT TEXT | shift BEFORE AFTER | case TEXT | find STATEMENTS.json TEXT | deduce STATEMENTS.json | answers QUESTION")
+		fmt.Fprintln(os.Stderr, "usage: analyze [-en] [-vocab file] [-json] parse TEXT | read TEXT | reply CLAIM TEXT | compare TEXT TEXT | shift BEFORE AFTER | case TEXT | find STATEMENTS.json TEXT | deduce STATEMENTS.json | answers QUESTION")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -47,7 +48,11 @@ func run() error {
 		}
 		extra = append(extra, d)
 	}
-	a, err := analysis.French(extra...)
+	open := analysis.French
+	if *en {
+		open = analysis.English
+	}
+	a, err := open(extra...)
 	if err != nil {
 		return err
 	}

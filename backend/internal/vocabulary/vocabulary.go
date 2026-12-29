@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -40,8 +42,16 @@ type Attributes struct {
 }
 
 // Supports reports whether texts in a language can be analysed.
-func Supports(language string) bool {
-	return language == "fr" || len(language) > 2 && language[:3] == "fr-"
+func Supports(language string) bool { return Base(language) == "fr" }
+
+// SupportsRepeats reports whether claims of a language that say the same can be found. Nothing
+// else is read well enough in English.
+func SupportsRepeats(language string) bool { return Supports(language) || Base(language) == "en" }
+
+// Base is the language of a tag without its region: "fr" for "fr-CA".
+func Base(tag string) string {
+	base, _, _ := strings.Cut(tag, "-")
+	return base
 }
 
 // Sync writes the dictionary shipped with the module as the shared terms. The file is the
@@ -213,6 +223,17 @@ func Graph(terms []Term) (*concept.Graph, error) {
 		return nil, err
 	}
 	return g.With(debate)
+}
+
+var english = sync.OnceValues(func() (*analysis.Analyzer, error) { return analysis.English() })
+
+// RepeatsAnalyzer finds the claims of a debate that say the same, in its language. The words that
+// a debate adds only serve in French.
+func RepeatsAnalyzer(ctx context.Context, q *db.Queries, debate uuid.UUID, language string) (*analysis.Analyzer, error) {
+	if Base(language) == "en" {
+		return english()
+	}
+	return Analyzer(ctx, q, debate)
 }
 
 // Analyzer reads texts with the vocabulary of a debate.

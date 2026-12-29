@@ -75,3 +75,16 @@ test('the duplicates that the rules find are confirmed in one go', async ({ brow
 	const { edges } = await api<{ edges: { type: string; status: string }[] }>(request, ben, 'GET', `/debates/${id}/graph`);
 	expect(edges).toEqual([expect.objectContaining({ type: 'DUPLICATE_OF', status: 'VALIDATED' })]);
 });
+
+test('the rules find duplicates in English, not in German', async ({ browser, request }) => {
+	const [ana, ben] = [handle('ana'), handle('ben')];
+	const page = await pageAs(browser, ben, 'en');
+	for (const [language, found] of [['en', 1], ['de', 0]] as const) {
+		const { id } = await newDebate(request, ana, { language });
+		for (const text of ['Cars pollute the city', 'The city is polluted by cars', 'Cars do not pollute the city'])
+			await api(request, ana, 'POST', `/debates/${id}/statements`, { text, kind: 'FACT', language });
+		await page.goto(`/debates/${id}?tab=review`);
+		await expect(page.getByRole('tab', { name: 'To review' })).toHaveAttribute('aria-selected', 'true');
+		await expect(page.getByRole('region', { name: 'Likely duplicates' }).getByRole('article')).toHaveCount(found);
+	}
+});

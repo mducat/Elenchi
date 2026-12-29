@@ -97,7 +97,7 @@ in development Vite proxies `/api` to `localhost:8080` (override with `ELENCHI_A
   language files so that it reads as words.
 - To add a language: its catalog in `i18n/`, `LOCALES`, `LOADERS` and `QUOTES` in `i18n.svelte.ts`, its little words in
   `languages.ts`, `DebateLanguage` in `openapi.yaml`, then what the server writes (`internal/i18n` and where its `Words` are
-  used, `summary/phrases_*.go`, `domain/schemes_*.go`) and what `scripts/agents.py` and `dig.py` write themselves. The rules that read a text (`analysis/`) know French only.
+  used, `summary/phrases_*.go`, `domain/schemes_*.go`) and what `scripts/agents.py` and `dig.py` write themselves. The rules that read a text (`analysis/`) serve in French only, but for the likely duplicates, found in English too.
 - When the API contract changes, update `types.ts` as well.
 
 ## Checks

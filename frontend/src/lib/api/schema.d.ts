@@ -1767,7 +1767,7 @@ export interface paths {
         };
         /**
          * @description Claims of the debate that likely say the same thing, for somebody signed in. Worked out by
-         *     rules on each request, in French only. Leaves out the pairs that somebody already decided or
+         *     rules on each request, in French and English. Leaves out the pairs that somebody already decided or
          *     proposed, and those argued for or against each other.
          */
         get: operations["listLikelyRepeats"];

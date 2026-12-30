@@ -27,7 +27,7 @@ ELENCHI_SERVER=elenchi@my-server      # or a name of your .ssh/config
 - SSH with a key that asks nothing (an agent works). Connect once from a terminal, `ssh elenchi@my-server`, to check
   the fingerprint of the server and accept it: the launcher never accepts one for you, and never asks for a password.
 - `git`, and Docker with its compose and buildx plugins. Nothing else is installed.
-- Memory: about 150 MB in use at rest. Containers are capped at 2.4 GB in all, and building at 2 GB more, on one processor.
+- Memory: about 150 MB in use at rest. Containers are capped at 2.4 GB in all, and building at 4 GB more, on one processor.
 - About 6 GB of disk, for the images and what the builder keeps to go faster (`docker buildx rm elenchi-builder` frees that).
 
 ## Next to other services

@@ -733,7 +733,7 @@ class Server(Service):
     # Compiling happens in a container of its own, with bounded memory and one processor, and stopped afterwards:
     # the other services of the server must not feel it.
     BUILDER = ("docker buildx inspect elenchi-builder >/dev/null 2>&1 || docker buildx create --name elenchi-builder --driver docker-container"
-               " --driver-opt memory=2g --driver-opt memory-swap=2g --driver-opt cpu-period=100000 --driver-opt cpu-quota=100000"
+               " --driver-opt memory=4g --driver-opt memory-swap=4g --driver-opt cpu-period=100000 --driver-opt cpu-quota=100000"
                " --driver-opt default-load=true >/dev/null")
     OPTIONS = ("-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4",
                "-o", "LogLevel=ERROR")
@@ -923,8 +923,9 @@ class Server(Service):
                    f"else git clone {self.REPO} {folder}; cd {folder}; fi; git log -1 --format='version : %h %s'",
                    ("récupération du code", "Le code n'a pas pu être mis à jour sur le serveur"))
         self.set(BUSY, "Construction sur le serveur (plusieurs minutes la première fois)…")
+        build = f"{self.COMPOSE} --progress plain build --builder elenchi-builder"
         self.there(self.inside(f"{self.BUILDER}; trap 'docker buildx stop elenchi-builder' EXIT; "
-                               f"{self.COMPOSE} --progress plain build --builder elenchi-builder"),
+                               f"{build} db migrate; {build} site"),  # one after the other, for memory
                    ("construction", "La construction a échoué sur le serveur"))
         self.set(BUSY, "Migrations et démarrage sur le serveur…")
         self.there(self.inside(f"{self.COMPOSE} --progress plain run --rm -T migrate; {self.COMPOSE} --progress plain up -d; "

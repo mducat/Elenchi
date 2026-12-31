@@ -17,6 +17,7 @@ ELENCHI_SERVER=elenchi@my-server      # or a name of your .ssh/config
 | *Arrêter* | stops the containers. The data stays |
 | *Ouvrir le site du serveur* | opens `http://localhost:5174`, through the tunnel |
 
+- *Mettre à jour* makes a [backup](#backups) first, and stops there if it fails.
 - `git pull` takes what is on GitHub: a change that is only on the PC is not sent.
 - Closing the launcher, *Tout démarrer* and *Tout arrêter* change nothing on the server. Elenchi goes on there, and
   starts again with the machine. When the launcher opens it joins the server by itself, and again after a cut.
@@ -82,11 +83,32 @@ deploy/server/online.sh list
 
 How it works: a [Keycloak](https://www.keycloak.org) keeps the accounts, in a database of its own (about 650 MB of
 memory in all). Outside, only its sign-in and password pages answer, under `/auth`: its administration does not. The
-secrets are made on the server, in `deploy/server/.env`, which only its account can read. Losing this file or the volume
-`elenchi-server_accounts` loses the accounts: back both up, with the debates (`elenchi-server_dbdata`).
+secrets are made on the server, in `deploy/server/.env`, which only its account can read. It is part of the [backups](#backups),
+like the accounts.
 
 *Ouvrir le site du serveur* then opens the public address, since signing in only works there. Agents and connectors use
 it too.
+
+## Backups
+
+Each day, and before each *Mettre à jour*, the debates, the accounts and `.env` are copied together to a file of
+`deploy/server/backups`, on the server. It keeps one a day for two weeks, then the first of each month for a year.
+While the launcher is open, it copies the last one to the folder `backups` of the PC, and keeps 14 there: this is what
+is left if the server is lost. Those files hold everything, private debates and secrets of the server included: do not share them.
+
+```
+deploy/server/backup.sh list
+deploy/server/backup.sh now
+deploy/server/backup.sh restore elenchi-2026-12-31T012313Z.tar.gz
+```
+
+- `restore` puts the debates and the accounts back as they were, whatever was written since. It only replaces them once
+  the backup was read to the end, and what was there stays in a database named `before_…`
+  (`docker compose -f deploy/server/compose.yml exec db dropdb -U elenchi before_…` frees its room, and the same with
+  `accounts` and `-U keycloak`).
+- On a new server: *Démarrer* in the launcher, copy a file there, then `restore` with its path. The address and the
+  secrets come back too. If the proxy is elsewhere, run `online.sh setup` again with its new address.
+- The container `backup` turns *unhealthy* in `docker ps` when the last one is more than a day old. Its log says why.
 
 ## What does not follow
 

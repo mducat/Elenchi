@@ -6,6 +6,7 @@ Double-click Elenchi.cmd at the repository root. See docs/LAUNCHER.md.
 import collections
 import contextlib
 import ctypes
+import hashlib
 import hmac
 import json
 import os
@@ -730,6 +731,7 @@ class Server(Service):
     rebuild_label = "Mettre à jour"
     REPO = "https://github.com/mducat/Elenchi.git"
     COMPOSE = "docker compose -f deploy/server/compose.yml"
+    COPIES, KEPT = ROOT / "backups", 14
     # Compiling happens in a container of its own, with bounded memory and one processor, and stopped afterwards:
     # the other services of the server must not feel it.
     BUILDER = ("docker buildx inspect elenchi-builder >/dev/null 2>&1 || docker buildx create --name elenchi-builder --driver docker-container"
@@ -760,6 +762,7 @@ class Server(Service):
         super().__init__(stack)
         self.tunnel, self.target, self.linked, self.trouble = None, None, False, ""
         self.again, self.pause = 0, 5  # when to try the tunnel again, and how long to wait after that
+        self.copy_at = 0  # when to look for a new backup
 
     # -- settings
     def needed(self):
@@ -866,10 +869,37 @@ class Server(Service):
             if self.alive():
                 if self.state != RUNNING:
                     self.set(RUNNING)
+                if time.time() >= self.copy_at:
+                    self.copy_at = time.time() + 3600
+                    threading.Thread(target=self.copy_backup, daemon=True).start()
             elif new or self.state == RUNNING:  # otherwise an error stays readable
                 self.set(STOPPED, "Arrêté, ou ne répond pas")
         except Failure as e:
             self.apart(str(e))
+
+    def copy_backup(self):
+        """Keeps here the last backup of the server (deploy/server/backup.sh), in case the server itself is lost."""
+        def there(script, **out):
+            return subprocess.run(self.ssh(self.host(), "sh -c " + shlex.quote(f"cd {self.folder()} && {script}")), timeout=900,
+                                  stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW, **out)
+        try:
+            said = there("deploy/server/backup.sh newest", stdout=subprocess.PIPE).stdout.decode("utf-8", "replace")
+            m = re.search(r"^backup:(elenchi-[0-9TZ-]+\.tar\.gz):([0-9a-f]{64})$", said, re.M)
+            if not m or (self.COPIES / m[1]).exists():  # none yet, or a version of the server from before backups
+                return
+            self.COPIES.mkdir(exist_ok=True)
+            part = self.COPIES / (m[1] + ".part")
+            with open(part, "wb") as f:
+                there(f"cat deploy/server/backups/{m[1]}", stdout=f)
+            if hashlib.sha256(part.read_bytes()).hexdigest() != m[2]:
+                part.unlink()
+                raise OSError("copie incomplète")
+            part.replace(self.COPIES / m[1])
+            for old in sorted(self.COPIES.glob("elenchi-*.tar.gz"))[:-self.KEPT]:
+                old.unlink()
+            self.say(f"✓ sauvegarde du serveur copiée sur ce PC : backups\\{m[1]}")
+        except (OSError, subprocess.SubprocessError, Failure) as e:
+            self.say(f"✗ la sauvegarde du serveur n'a pas été copiée sur ce PC ({e}), nouvel essai dans une heure")
 
     def meet(self):
         """Joins the server now, or says why not."""
@@ -934,9 +964,10 @@ class Server(Service):
                                f"{build} db migrate; {build} site"),  # one after the other, for memory
                    ("construction", "La construction a échoué sur le serveur"))
         self.set(BUSY, "Migrations et démarrage sur le serveur…")
-        self.there(self.inside(f"{self.COMPOSE} --progress plain run --rm -T migrate; {self.COMPOSE} --progress plain up -d; "
+        self.there(self.inside(f"if [ -n \"$({self.COMPOSE} ps -q api)\" ]; then deploy/server/backup.sh now; fi; "  # not the first time
+                               f"{self.COMPOSE} --progress plain run --rm -T migrate; {self.COMPOSE} --progress plain up -d; "
                                "docker image prune -f --filter label=com.docker.compose.project=elenchi-server >/dev/null"),  # the versions before
-                   ("migrations et démarrage", "Le démarrage a échoué sur le serveur"))
+                   ("sauvegarde, migrations et démarrage", "Le démarrage a échoué sur le serveur"))
 
     def start(self):
         self.meet()

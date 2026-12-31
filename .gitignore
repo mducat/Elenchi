@@ -26,3 +26,7 @@ __pycache__/
 /Claude outputs/
 /logs/
 /frontend/shots-out/
+
+# Backups of a server, and the copies that the launcher keeps
+/deploy/server/backups/
+/backups/

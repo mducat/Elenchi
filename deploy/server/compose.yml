@@ -65,6 +65,21 @@ services:
     restart: unless-stopped
     mem_limit: 128m
 
+  # A copy of the databases each day, in deploy/server/backups (backup.sh).
+  backup:
+    image: elenchi-server-db
+    entrypoint: ["bash", "/server/backup.sh"]
+    command: ["_daily"]
+    volumes: [".:/server:ro", "./backups:/server/backups"]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck: # one is late
+      test: ["CMD-SHELL", "find /server/backups -name 'elenchi-*.tar.gz' -mmin -1560 | grep -q ."]
+      interval: 10m
+      start_period: 5m
+    restart: unless-stopped
+    mem_limit: 256m
+
   # Online only: what the proxy that holds the HTTPS of the machine talks to. Another port than the tunnel, since
   # rootless Docker cannot publish one port on two addresses.
   door:

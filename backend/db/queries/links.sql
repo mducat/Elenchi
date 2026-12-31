@@ -55,7 +55,7 @@ SELECT d.id, d.title, d.question, d.language, d.concluded_at, similarity(d.quest
                    AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id = s.id)
                  WHERE a.debate_id = d.id), '{}')::text[] AS answers
 FROM debate d
-WHERE d.visibility = 'PUBLIC'
-   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer'))
+WHERE d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
+   OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
 ORDER BY d.created_at DESC
 LIMIT sqlc.arg('max_results');

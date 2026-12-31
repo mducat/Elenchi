@@ -69,7 +69,7 @@ SELECT d.id AS debate_id, d.title AS debate_title, a.accepted_at, i.id AS infere
        h.id, h.canonical_id::uuid AS canonical_id, h.text, h.status, w.id AS former_id, w.text AS former_text
 FROM acceptance a
 JOIN inference i ON i.id = a.inference_id
-JOIN debate d ON d.id = i.debate_id
+JOIN debate d ON d.id = i.debate_id AND d.deleted_at IS NULL
 JOIN LATERAL (
   SELECT p.statement_id, p.ordinal, false AS concludes, COALESCE(p.scheme, '')::text AS own_scheme FROM inference_premise p WHERE p.inference_id = i.id
   UNION ALL SELECT i.conclusion_id, 0, true, ''
@@ -140,7 +140,7 @@ SELECT d.id AS debate_id, d.title AS debate_title, a.accepted_at,
 FROM acceptance a
 JOIN statement h ON h.canonical_id = a.statement_id AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = h.id)
 JOIN statement w ON w.id = (SELECT v.id FROM statement v WHERE v.canonical_id = a.statement_id AND v.created_at <= a.accepted_at ORDER BY v.version DESC LIMIT 1)
-JOIN debate d ON d.id IN (SELECT statement_debates(a.statement_id))
+JOIN debate d ON d.id IN (SELECT statement_debates(a.statement_id)) AND d.deleted_at IS NULL
 WHERE a.user_id = $1
 ORDER BY a.accepted_at DESC, a.statement_id
 `

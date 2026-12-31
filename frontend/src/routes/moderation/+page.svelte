@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Moderators' workspace: the report queue, appeals waiting for a second moderator,
-	// the audit log of every decision, and (for administrators) roles.
+	// the debates set aside, the audit log of every decision, and (for administrators) roles.
 	import { page } from '$app/state';
 	import { api, errorMessage } from '$lib/api';
 	import { session } from '$lib/session.svelte';
@@ -8,7 +8,7 @@
 	import Skeleton from '$lib/components/Skeleton.svelte';
 	import PlatformMetricsPanel from '$lib/components/PlatformMetricsPanel.svelte';
 	import SignalsPanel from '$lib/components/SignalsPanel.svelte';
-	import type { ModerationAction, ModerationActionKind, ModerationReportView } from '$lib/types';
+	import type { DebateSetAside, ModerationAction, ModerationActionKind, ModerationReportView } from '$lib/types';
 
 	const ALLOWED: Record<string, ModerationActionKind[]> = {
 		contribution: ['HIDE', 'RESTORE', 'WARN', 'SUSPEND', 'REINSTATE', 'DISMISS'],
@@ -17,12 +17,13 @@
 		claim_set: ['HIDE', 'RESTORE', 'WARN', 'SUSPEND', 'REINSTATE', 'DISMISS'],
 		user: ['WARN', 'SUSPEND', 'REINSTATE', 'DISMISS']
 	};
-	type Tab = 'reports' | 'appeals' | 'log' | 'signals' | 'roles' | 'metrics';
+	type Tab = 'reports' | 'appeals' | 'debates' | 'log' | 'signals' | 'roles' | 'metrics';
 	const initial = page.url.searchParams.get('tab') as Tab | null;
 	let tab = $state<Tab>(initial ?? 'reports');
 	let reports = $state<ModerationReportView[]>([]);
 	let appeals = $state<ModerationAction[]>([]);
 	let log = $state<ModerationAction[]>([]);
+	let aside = $state<DebateSetAside[]>([]);
 	let error = $state('');
 	let loaded = $state(false);
 	let info = $state('');
@@ -46,10 +47,10 @@
 	async function load() {
 		if (!caps?.moderate) return;
 		try {
-			const [rs, ap, lg] = await Promise.all([api.moderationReports(), api.moderationActions(true), api.moderationActions(false)]);
+			const [rs, ap, lg, ds] = await Promise.all([api.moderationReports(), api.moderationActions(true), api.moderationActions(false), api.debatesSetAside()]);
 			// Each report's form state must exist before the list renders.
 			for (const r of rs) choice[r.id] ??= { action: r.target_type === 'conflict' ? 'RETRACT' : r.target_type === 'user' ? 'WARN' : 'HIDE', reason: '' };
-			[reports, appeals, log] = [rs, ap, lg];
+			[reports, appeals, log, aside] = [rs, ap, lg, ds];
 			loaded = true;
 		} catch (e) {
 			error = errorMessage(e);
@@ -74,6 +75,16 @@
 		error = info = '';
 		try {
 			await api.decideAppeal(a.id, d, decision[a.id] ?? '');
+			info = t('mod.done');
+			load();
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+	async function bringBack(d: DebateSetAside) {
+		error = info = '';
+		try {
+			await api.moderateDebate(d.id, d.state === 'DELETED' ? 'UNDELETE' : 'UNARCHIVE', t('aside.mistake'));
 			info = t('mod.done');
 			load();
 		} catch (e) {
@@ -105,6 +116,7 @@
 	<div class="tabs" role="tablist" aria-label={t('mod.title')}>
 		<button role="tab" aria-selected={tab === 'reports'} onclick={() => (tab = 'reports')}>{t('mod.reports')}{#if groups.length}<span class="count">{groups.length}</span>{/if}</button>
 		<button role="tab" aria-selected={tab === 'appeals'} onclick={() => (tab = 'appeals')}>{t('mod.appeals')}{#if appeals.length}<span class="count alert">{appeals.length}</span>{/if}</button>
+		<button role="tab" aria-selected={tab === 'debates'} onclick={() => (tab = 'debates')}>{t('aside.tab')}{#if aside.length}<span class="count">{aside.length}</span>{/if}</button>
 		<button role="tab" aria-selected={tab === 'log'} onclick={() => (tab = 'log')}>{t('mod.log')}</button>
 		{#if caps.moderate_scope === 'platform'}<button role="tab" aria-selected={tab === 'signals'} onclick={() => (tab = 'signals')}>{t('signals.tab')}</button>{/if}
 		{#if caps.admin}<button role="tab" aria-selected={tab === 'roles'} onclick={() => (tab = 'roles')}>{t('mod.roles')}</button>{/if}
@@ -182,6 +194,21 @@
 		{:else}
 			<p class="muted empty">{t('mod.noAppeals')}</p>
 		{/each}
+	{:else if tab === 'debates'}
+		<p class="muted small">{t('aside.intro')}</p>
+		{#each aside as d (d.id)}
+			<article class="item">
+				<header>
+					<span class="type">{t(`aside.state.${d.state}`)}</span>
+					<span class="muted small">{#if d.moderator_handle}{t('mod.decidedBy', { handle: d.moderator_handle })}{' · '}{/if}{ago(d.since)}</span>
+				</header>
+				<p class="question">{#if d.state === 'ARCHIVED'}<a href={`/debates/${d.id}`}>{d.question}</a>{:else}{d.question}{/if}</p>
+				<p class="small muted">{t('aside.opened', { handle: d.author_handle })}{#if d.reason}{' · '}{t('mod.reasonLabel')} {d.reason}{/if}</p>
+				<button onclick={() => bringBack(d)}>{t(d.state === 'DELETED' ? 'aside.UNDELETE' : 'aside.UNARCHIVE')}</button>
+			</article>
+		{:else}
+			<p class="muted empty">{t('aside.none')}</p>
+		{/each}
 	{:else if tab === 'log'}
 		<div class="wide">
 		<table>
@@ -192,7 +219,7 @@
 						<td class="nowrap">{ago(a.created_at)}</td>
 						<td>{a.moderator_handle}</td>
 						<td><a href={`/moderation/actions/${a.id}`}>{t(`mod.action.${a.action}`)}</a></td>
-						<td>{tOr(`mod.target.${a.target_type}`, a.target_type)}{a.affected_handle ? ` · ${a.affected_handle}` : ''}</td>
+						<td>{tOr(`mod.target.${a.target_type}`, a.target_type)}{a.debate_title ? ` · ${a.debate_title}` : ''}{a.affected_handle ? ` · ${a.affected_handle}` : ''}</td>
 						<td>{a.reason}</td>
 						<td>{a.appeal_status === 'NONE' ? '—' : t(`mod.appealStatus.${a.appeal_status}`)}</td>
 					</tr>
@@ -229,6 +256,7 @@
 	.details { color: var(--ink-2); }
 	blockquote { margin: .3rem 0 .5rem; padding: .4rem .8rem; border-left: 3px solid var(--rule); font-size: 1.02rem; background: var(--paper); }
 	blockquote.hidden { opacity: .6; }
+	.question { margin: 0 0 .3rem; font-size: 1.02rem; overflow-wrap: anywhere; }
 	.empty { padding: 2rem 0; }
 	table { max-width: 64rem; }
 	@media (max-width: 760px) { table { width: 46rem; } .wide { overflow-x: auto; } }

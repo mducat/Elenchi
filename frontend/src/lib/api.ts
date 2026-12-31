@@ -7,7 +7,7 @@ import type {
 	ApiError, Conflict, ContributionAccepted, CriticalQuestion, Debate, DebateSettings, Evaluation, Feed, Graph, Inference,
 	ClaimElsewhere, LikelyRepeat, ComparableDebate, ComparisonView, ResolutionContent, ResolutionView, LinkedDebate, Repeat, SourceCreate, SourceFound, ContributionVersion, Job, ResearchTask, Scheme, ShownSet, Statement, StatementDetail, Suggestion, Value, ValueProfile, ConflictKind,
 	Semantics, Side, StatementKind, SourceLink, BreakdownResult, BreakdownReview, Verdict, DebateSummary, DebatePoints, DebateSupport, InOrder, PointPlace, DebateCalculation, CalcModel, CalcChange, CalcVerdict, NewCalcCritique, NotificationList, ModerationReportView, ModerationAction,
-	ModerationActionKind, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
+	ModerationActionKind, DebateAction, DebateSetAside, ReportReason, CrucialQuestion, User, UserSettings, Group, GroupDetail, GroupRole, ClaimReviewImportResult, PlatformMetrics, SearchResults,
 	WhatIf, DiscoveryItem, DiscoveryKind, UserProfile, IntegritySignal, Position, Standing, Synthesis, DebateAnswers, DebateConcepts, DebateWordings, Deduction, Exchange, PersonTurn, TurnMessage, Thesis, LlmConnector, LlmKey, LlmProposal, SubQuestions, VocabularyTerm, VocabularyRelation, VocabularyGraph, VocabularyDefinition, ObjectionType
 } from './types';
 import type { OwnChoices, OwnView, DebateDocument, DocumentCitation, DocumentPart, DocumentSent, IdeaMap, IdeaPage, Participants } from './types';
@@ -380,6 +380,8 @@ export const api = {
 		request<ModerationReportView[]>('GET', `/moderation/reports?status=${status}`),
 	actOnReport: (reportId: string, action: ModerationActionKind, reason: string) =>
 		request<ModerationAction>('POST', `/moderation/reports/${reportId}/actions`, { action, reason }),
+	debatesSetAside: () => request<DebateSetAside[]>('GET', '/moderation/debates'),
+	moderateDebate: (id: string, action: DebateAction, reason: string) => request<ModerationAction>('POST', `/debates/${id}/moderation`, { action, reason }),
 	moderationActions: (appeals = false) => request<ModerationAction[]>('GET', `/moderation/actions?appeals=${appeals}`),
 	moderationAction: (id: string) => request<ModerationAction>('GET', `/moderation/actions/${id}`),
 	appeal: (id: string, text: string) => request<ModerationAction>('POST', `/moderation/actions/${id}/appeal`, { text }),
@@ -400,6 +402,9 @@ export async function waitForJob(id: string, onUpdate?: (j: Job) => void, timeou
 		await new Promise((r) => setTimeout(r, 700));
 	}
 }
+
+/** Nobody can read it, or not the one who asks. */
+export const isGone = (e: unknown) => e instanceof HttpError && e.status === 404;
 
 export function errorMessage(e: unknown): string {
 	if (e instanceof HttpError) {

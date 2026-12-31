@@ -16,7 +16,7 @@
 	let told = $state('');
 	const former = $derived(wordings.question.slice(0, -1).reverse());
 	const now = $derived(wordings.question.at(-1)!);
-	const canWrite = $derived(!!session.handle && !debate.concluded_at && (debate.can_reword || debate.settings.participants !== 'MODELS'));
+	const canWrite = $derived(!!session.handle && !debate.concluded_at && !debate.archived_at && (debate.can_reword || debate.settings.participants !== 'MODELS'));
 	const by = (w: { author?: string; model?: string }) => w.model ?? w.author ?? t('notif.someone');
 
 	function done() {

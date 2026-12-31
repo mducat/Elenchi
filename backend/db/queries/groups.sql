@@ -43,12 +43,13 @@ WHERE m.group_id = $1
 ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'MODERATOR' THEN 1 ELSE 2 END, u.handle;
 
 -- name: ListGroupDebates :many
-SELECT * FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY created_at DESC;
+-- Those archived come last.
+SELECT * FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY archived_at IS NOT NULL, created_at DESC;
 
 -- name: ListVisibleDebates :many
 -- Public debates, plus the private debates of groups the viewer belongs to. Sub-questions are read from their debate.
 SELECT d.* FROM debate d
-WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+WHERE d.parent_id IS NULL AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND (sqlc.narg('before')::timestamptz IS NULL OR d.created_at < sqlc.narg('before'))
   AND (sqlc.narg('theme')::text IS NULL OR sqlc.narg('theme') = ANY (d.themes))
@@ -60,7 +61,7 @@ LIMIT $1;
 -- How many of these debates have each theme.
 SELECT t.theme::text AS theme, count(*) AS debates
 FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
-WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+WHERE d.parent_id IS NULL AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
    OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND (sqlc.narg('language')::text IS NULL OR split_part(lower(d.language), '-', 1) = sqlc.narg('language'))
 GROUP BY t.theme;
@@ -69,7 +70,7 @@ GROUP BY t.theme;
 -- How many of these debates are in each language, "fr-BE" being French.
 SELECT split_part(lower(d.language), '-', 1)::text AS language, count(*) AS debates
 FROM debate d
-WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+WHERE d.parent_id IS NULL AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
    OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
 GROUP BY 1
 ORDER BY 2 DESC, 1;
@@ -99,13 +100,14 @@ SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (
   UNION ALL SELECT e.debate_id FROM evaluation e WHERE sqlc.arg('kind')::text = 'evaluation' AND e.id = sqlc.arg('id')
   UNION ALL SELECT t.debate_id FROM research_task t WHERE sqlc.arg('kind')::text = 'task' AND t.id = sqlc.arg('id')
   UNION ALL SELECT x.debate_id FROM claim_set x WHERE sqlc.arg('kind')::text = 'claim_set' AND x.id = sqlc.arg('id')
+  UNION ALL SELECT d.id FROM debate d WHERE sqlc.arg('kind')::text = 'debate' AND d.id = sqlc.arg('id')
   UNION ALL SELECT d FROM statement_debates(sqlc.arg('id')) AS d WHERE sqlc.arg('kind')::text = 'statement'
 ) x;
 
 -- name: GroupModeratedDebates :many
--- Debates whose group the user moderates (owners and moderators).
+-- Debates whose group the user moderates (owners and moderators), even deleted.
 SELECT d.id FROM debate d
-JOIN group_member m ON m.group_id = d.group_id AND m.user_id = $1 AND m.role IN ('OWNER', 'MODERATOR');
+JOIN group_member m ON m.group_id = COALESCE(d.kept_group, d.group_id) AND m.user_id = $1 AND m.role IN ('OWNER', 'MODERATOR');
 
 -- name: IsGroupModerator :one
 SELECT EXISTS (SELECT 1 FROM group_member WHERE user_id = $1 AND role IN ('OWNER', 'MODERATOR'))::bool;
@@ -119,7 +121,7 @@ UPDATE debate SET group_id = $2, visibility = $3 WHERE id = $1 OR parent_id = $1
 SELECT sqlc.embed(d),
        GREATEST(similarity(d.title, sqlc.arg('q')::text), similarity(d.question, sqlc.arg('q')::text))::float8 AS score
 FROM debate d
-WHERE (d.visibility = 'PUBLIC'
+WHERE d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = sqlc.narg('viewer')))
   AND (d.title ILIKE sqlc.arg('pattern')::text OR d.question ILIKE sqlc.arg('pattern')::text
        OR d.title % sqlc.arg('q')::text OR d.question % sqlc.arg('q')::text)

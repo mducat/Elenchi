@@ -24,7 +24,7 @@ RETURNING sqlc.embed(k), sqlc.embed(u), EXISTS (SELECT 1 FROM debate_comparison 
 -- name: ListLLMDebates :many
 -- The debates that models may complete: public, not concluded, and not closed to them.
 SELECT * FROM debate
-WHERE visibility = 'PUBLIC' AND concluded_at IS NULL AND settings->'llm_gaps' IS DISTINCT FROM '[]'::jsonb
+WHERE visibility = 'PUBLIC' AND concluded_at IS NULL AND archived_at IS NULL AND settings->'llm_gaps' IS DISTINCT FROM '[]'::jsonb
   AND settings->>'participants' IS DISTINCT FROM 'PEOPLE'
   AND (sqlc.narg('before')::timestamptz IS NULL OR created_at < sqlc.narg('before'))
 ORDER BY created_at DESC

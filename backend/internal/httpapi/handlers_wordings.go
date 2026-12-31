@@ -71,7 +71,7 @@ func (s *Server) wordingsOf(ctx context.Context, q *db.Queries, d db.Debate, sna
 
 	u, signedIn := currentUser(ctx)
 	question := false
-	if signedIn && !d.ConcludedAt.Valid {
+	if signedIn && frozen(d) == nil {
 		question = s.debateView(ctx, d).CanReword
 		if question || !modelsOnly(d) {
 			if out.Answers, err = mayReword(ctx, q, snap, u, question); err != nil {
@@ -100,7 +100,7 @@ func (s *Server) wordingsOf(ctx context.Context, q *db.Queries, d db.Debate, sna
 		if p.Text == now { // somebody came to the same words
 			continue
 		}
-		v.CanDismiss = v.CanAdopt || signedIn && !d.ConcludedAt.Valid && p.CreatedBy == u.ID
+		v.CanDismiss = v.CanAdopt || signedIn && frozen(d) == nil && p.CreatedBy == u.ID
 		out.Proposals = append(out.Proposals, v)
 	}
 	return out, nil
@@ -212,8 +212,8 @@ func (s *Server) RewordDebate(ctx context.Context, req api.RewordDebateRequestOb
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(d); err != nil { // meanwhile
+			return err
 		}
 		snap, err := store.LoadSnapshot(ctx, q, d.ID)
 		if err != nil {

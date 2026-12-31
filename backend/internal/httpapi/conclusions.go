@@ -35,11 +35,26 @@ func errModelsOnly() error {
 	return errForbidden("models_only", "only language models write in this debate, until it is opened to people")
 }
 
+func errDebateArchived() error {
+	return errConflict("debate_archived", "this debate is archived: nothing changes in it any more")
+}
+
+// frozen says why nothing changes in a debate, if so.
+func frozen(d db.Debate) error {
+	if d.ArchivedAt.Valid {
+		return errDebateArchived()
+	}
+	if d.ConcludedAt.Valid {
+		return errDebateConcluded()
+	}
+	return nil
+}
+
 // unconcluded is a debate that the caller may read and in which things may change.
 func (s *Server) unconcluded(ctx context.Context, id uuid.UUID) (db.Debate, error) {
 	d, err := s.readableDebate(ctx, id)
-	if err == nil && d.ConcludedAt.Valid {
-		err = errDebateConcluded()
+	if err == nil {
+		err = frozen(d)
 	}
 	return d, err
 }
@@ -56,10 +71,18 @@ func (s *Server) openDebate(ctx context.Context, id uuid.UUID) (db.Debate, error
 // debateRoute matches what is addressed to something in a debate.
 var debateRoute = regexp.MustCompile(`^/api/v1/debates/([0-9a-fA-F-]{36})/(.+)$`)
 
+// ownBusiness is what somebody can do about a debate at any time, since it changes nothing in it or takes back what is theirs,
+// and what moderation does.
+func ownBusiness(method, path string) bool {
+	return path == "moderation" || path == "own-view" || path == "visit" || strings.HasPrefix(path, "points/") && strings.HasSuffix(path, "/choice") ||
+		path == "side" && method == http.MethodDelete || strings.HasPrefix(path, "documents/") && (method == http.MethodDelete || strings.HasSuffix(path, "/agents"))
+}
+
 // refuseClosed refuses whatever would change something in a concluded debate, or in one where only
 // models write except its settings, its wordings, its first step, its sub-questions, the exchanges of agents, the way out that they look for, its calculation, that visitors criticise as well, what they checked or started from and the documents added for them, before any handler
 // runs. What somebody accepts, answers for themselves, or takes as their view on a point, is not in the debate, nor are its themes, nor what the pages that it cites have become, and a document can be deleted, or kept from agents, at any time, as a side can stop being shown. Requests that name their debate in their body
 // are refused by their handler, which calls openDebate. So are those about predictions, whose date can come after the conclusion.
+// In an archived debate, only what somebody keeps for themselves or takes back can change, besides what moderation does.
 func (s *Server) refuseClosed(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || strings.HasSuffix(r.URL.Path, "/acceptance") {
@@ -68,11 +91,16 @@ func (s *Server) refuseClosed(next http.Handler) http.Handler {
 		}
 		var err error
 		if m := debateRoute.FindStringSubmatch(r.URL.Path); m != nil {
-			if id, bad := uuid.Parse(m[1]); bad == nil && m[2] != "conclusions" && m[2] != "reopening" && m[2] != "themes" && m[2] != "own-view" && m[2] != "visit" && !(strings.HasPrefix(m[2], "points/") && strings.HasSuffix(m[2], "/choice")) && !(m[2] == "side" && r.Method == http.MethodDelete) && !strings.HasPrefix(m[2], "watches") && !strings.HasPrefix(m[2], "predictions") &&
-				!(strings.HasPrefix(m[2], "documents/") && (r.Method == http.MethodDelete || strings.HasSuffix(m[2], "/agents"))) {
-				if m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "calculation") || strings.HasPrefix(m[2], "checks") || strings.HasPrefix(m[2], "situation") || m[2] == "documents" || m[2] == "documents/page" {
+			if id, bad := uuid.Parse(m[1]); bad == nil && !ownBusiness(r.Method, m[2]) {
+				switch {
+				case m[2] == "conclusions" || m[2] == "reopening" || m[2] == "themes" || strings.HasPrefix(m[2], "watches") || strings.HasPrefix(m[2], "predictions"):
+					var d db.Debate
+					if d, err = s.readableDebate(r.Context(), id); err == nil && d.ArchivedAt.Valid {
+						err = errDebateArchived()
+					}
+				case m[2] == "settings" || strings.HasPrefix(m[2], "wordings") || m[2] == "arguing" || strings.HasPrefix(m[2], "exchanges") || strings.HasPrefix(m[2], "subquestions") || strings.HasPrefix(m[2], "resolutions") || strings.HasPrefix(m[2], "calculation") || strings.HasPrefix(m[2], "checks") || strings.HasPrefix(m[2], "situation") || m[2] == "documents" || m[2] == "documents/page":
 					_, err = s.unconcluded(r.Context(), id)
-				} else {
+				default:
 					_, err = s.openDebate(r.Context(), id)
 				}
 			}
@@ -97,7 +125,9 @@ func (s *Server) objectOpen(ctx context.Context, kind string, id uuid.UUID) erro
 		return err
 	}
 	open, err := s.Store.Q.AnyOpen(ctx, debates)
-	if err == nil && !open.Unconcluded {
+	if err == nil && !open.Unconcluded && open.Archived {
+		err = errDebateArchived()
+	} else if err == nil && !open.Unconcluded {
 		err = errDebateConcluded()
 	} else if err == nil && !open.ToPeople {
 		err = errModelsOnly()
@@ -324,8 +354,8 @@ func (s *Server) ConcludeDebate(ctx context.Context, req api.ConcludeDebateReque
 		if err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid {
-			return errDebateConcluded()
+		if err := frozen(d); err != nil {
+			return err
 		}
 		read, err := synthesize(ctx, q, d.ID)
 		if err != nil {
@@ -383,6 +413,9 @@ func (s *Server) ReopenDebate(ctx context.Context, req api.ReopenDebateRequestOb
 		d, err := q.LockDebate(ctx, req.DebateId)
 		if err != nil {
 			return err
+		}
+		if d.ArchivedAt.Valid {
+			return errDebateArchived()
 		}
 		if !d.ConcludedAt.Valid {
 			return errConflict("not_concluded", "this debate is already open")

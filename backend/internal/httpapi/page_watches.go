@@ -300,6 +300,7 @@ func (s *Server) pageWatches(ctx context.Context, q *db.Queries, d db.Debate) (a
 		out.Facts = append(out.Facts, p)
 	}
 	out.MayFind, err = mayRecheck(ctx, q, d)
+	out.MayFind = out.MayFind && !d.ArchivedAt.Valid
 	out.MayRead = out.MayFind && s.Pages != nil && d.Visibility == "PUBLIC" && len(pages) > 0
 	return out, err
 }

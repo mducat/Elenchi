@@ -289,6 +289,16 @@ func applyModeration(ctx context.Context, q *db.Queries, a db.ModerationAction, 
 			return q.ReopenConflict(ctx, a.TargetID)
 		}
 		return q.RetractConflict(ctx, a.TargetID)
+	case db.ModerationActionKindARCHIVE, db.ModerationActionKindUNARCHIVE:
+		if (a.Action == db.ModerationActionKindARCHIVE) != reverse {
+			return q.ArchiveDebate(ctx, a.TargetID)
+		}
+		return q.UnarchiveDebate(ctx, a.TargetID)
+	case db.ModerationActionKindDELETE, db.ModerationActionKindUNDELETE:
+		if (a.Action == db.ModerationActionKindDELETE) != reverse {
+			return q.DeleteDebate(ctx, a.TargetID)
+		}
+		return q.RestoreDebate(ctx, a.TargetID)
 	case db.ModerationActionKindSUSPEND, db.ModerationActionKindREINSTATE:
 		if !a.AffectedUser.Valid {
 			return nil
@@ -318,7 +328,7 @@ func (s *Server) AppealModerationAction(ctx context.Context, req api.AppealModer
 		return nil, errNotFound("moderation action")
 	}
 	switch a.Action {
-	case db.ModerationActionKindDISMISS, db.ModerationActionKindRESTORE, db.ModerationActionKindREINSTATE:
+	case db.ModerationActionKindDISMISS, db.ModerationActionKindRESTORE, db.ModerationActionKindREINSTATE, db.ModerationActionKindUNARCHIVE, db.ModerationActionKindUNDELETE:
 		return nil, errUnprocessable("nothing_to_appeal", "this action did not restrict you")
 	}
 	out, err := s.Store.Q.AppealModerationAction(ctx, db.AppealModerationActionParams{ID: a.ID, AppealText: pg.Text(strings.TrimSpace(req.Body.Text))})
@@ -393,9 +403,11 @@ func (s *Server) ListModerationActions(ctx context.Context, req api.ListModerati
 		if !s.covers(ctx, s.Store.Q, scope, r.TargetType, r.TargetID) {
 			continue
 		}
-		v := toActionView(db.ModerationAction{ID: r.ID, ReportID: r.ReportID, ModeratorID: r.ModeratorID, Action: r.Action,
+		a := db.ModerationAction{ID: r.ID, ReportID: r.ReportID, ModeratorID: r.ModeratorID, Action: r.Action,
 			TargetType: r.TargetType, TargetID: r.TargetID, AffectedUser: r.AffectedUser, Reason: r.Reason, AppealStatus: r.AppealStatus,
-			AppealText: r.AppealText, AppealReason: r.AppealReason, CreatedAt: r.CreatedAt}, r.ModeratorHandle, pg.StrPtr(r.AffectedHandle))
+			AppealText: r.AppealText, AppealReason: r.AppealReason, CreatedAt: r.CreatedAt}
+		v := toActionView(a, r.ModeratorHandle, pg.StrPtr(r.AffectedHandle))
+		v.DebateTitle = s.titleOf(ctx, a)
 		out = append(out, v)
 	}
 	return api.ListModerationActions200JSONResponse(out), nil
@@ -459,7 +471,9 @@ func (s *Server) actionView(ctx context.Context, a db.ModerationAction) api.Mode
 			affected = &u.Handle
 		}
 	}
-	return toActionView(a, mod, affected)
+	v := toActionView(a, mod, affected)
+	v.DebateTitle = s.titleOf(ctx, a)
+	return v
 }
 
 func toActionView(a db.ModerationAction, moderator string, affected *string) api.ModerationAction {

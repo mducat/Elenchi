@@ -246,6 +246,9 @@ func (s *Server) GetStatement(ctx context.Context, req api.GetStatementRequestOb
 		}
 		models := modelsOnly(d)
 		ref := api.DebateRef{Id: d.ID, Title: d.Title, ConcludedAt: pg.TimePtr(d.ConcludedAt), ModelsOnly: &models}
+		if d.ArchivedAt.Valid {
+			ref.Archived = &d.ArchivedAt.Valid
+		}
 		if _, _, err := s.withDocuments(ctx, id); err == nil {
 			yes := true
 			ref.Documents = &yes

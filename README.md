@@ -242,6 +242,11 @@ in the debate in other words.
   warn, suspend/reinstate — settle every report on that item and are recorded in an audit log.
   The person concerned is notified and can appeal once; a *different* moderator decides. A
   suspended account can still read its notifications and appeal, nothing else.
+- **Setting a debate aside** (`httpapi/set_aside.go`, migration 0085), from its "More" menu, for moderators,
+  those of its group and administrators, once no agent is at work in it. *Archived*, it leaves the lists, the
+  search and the ideas, and is only read at its address. *Deleted*, it answers 404 to everybody; its texts stay
+  in the database, and *Moderation → Debates* restores it. Its sub-questions follow it. A deleted debate has the
+  visibility `DELETED` and no group, so a query that checks who can see a debate leaves it out by itself.
 - **Notifications** (bell in the header, `internal/notify`): objections to your claims,
   answers to questions on your arguments and judgements of your answers, validation of your
   proposals or the reason of their refusal, your post's breakdown being ready, the end of a

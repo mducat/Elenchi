@@ -148,8 +148,8 @@ func (s *Server) onExchange(ctx context.Context, debate, exchange uuid.UUID, do 
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(d); err != nil { // meanwhile
+			return err
 		}
 		all, err := s.exchangesOf(ctx, q, d)
 		if err != nil {

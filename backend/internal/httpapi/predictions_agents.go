@@ -21,7 +21,7 @@ import (
 // withPrediction tells the agent whose turn it is what it can do about it: name a figure, or say what its side expects.
 func (s *Server) withPrediction(ctx context.Context, d db.Debate, x db.LlmExchange, v *api.LLMExchange) error {
 	n := v.Next
-	if n == nil || n.Person || n.Last || n.Phase != api.PhaseArgue || v.Aside != nil || x.UpdatesAfter.Valid || d.ParentID.Valid || d.ConcludedAt.Valid || len(v.Turns) == 0 {
+	if n == nil || n.Person || n.Last || n.Phase != api.PhaseArgue || v.Aside != nil || x.UpdatesAfter.Valid || d.ParentID.Valid || frozen(d) != nil || len(v.Turns) == 0 {
 		return nil
 	}
 	all, err := predictionsOf(ctx, s.Store.Q, d.ID)

@@ -28,7 +28,7 @@ LEFT JOIN statement a ON a.id = q.answer_statement_id
 LEFT JOIN app_user u ON u.id = q.answered_by
 WHERE q.status = 'ANSWERED' AND q.updated_at >= $1
   AND NOT argument_withdrawn(i.id)
-  AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
+  AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND ($3::text IS NULL OR split_part(lower(d.language), '-', 1) = $3)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (c.id, q.answer_statement_id))
 ORDER BY q.updated_at DESC
@@ -102,9 +102,9 @@ SELECT s.id, s.text, s.kind::text AS kind, s.created_at, COALESCE(s.revision_rea
        (s.supersedes IS NOT NULL)::bool AS revised,
        d.id AS debate_id, d.title AS debate_title, COALESCE(u.handle, '')::text AS actor_handle
 FROM statement s
-JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
+JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at, d.archived_at, d.deleted_at, d.kept_visibility, d.kept_group FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id
-                AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
+                AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
                 AND ($2::text IS NULL OR split_part(lower(d.language), '-', 1) = $2)
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = s.created_by
@@ -190,7 +190,7 @@ LEFT JOIN app_user u ON u.id = k.created_by
 WHERE k.review_status = 'VALIDATED' AND COALESCE(k.reviewed_at, k.created_at) >= $1
   AND NOT claim_withdrawn(t.id) AND NOT claim_withdrawn(src.id)
   AND NOT argument_withdrawn(k.source_inference_id) AND NOT argument_withdrawn(k.target_inference_id)
-  AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
+  AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND ($3::text IS NULL OR split_part(lower(d.language), '-', 1) = $3)
   AND NOT EXISTS (SELECT 1 FROM moderation_hidden h WHERE h.target_type = 'statement' AND h.target_id IN (t.id, src.id))
   AND (k.target_inference_id IS NOT NULL
@@ -273,9 +273,9 @@ SELECT ss.statement_id, ss.role, ss.created_at, src.title AS source_title, src.h
 FROM statement_source ss
 JOIN source src ON src.id = ss.source_id
 JOIN statement s ON s.id = ss.statement_id
-JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
+JOIN LATERAL (SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at, d.archived_at, d.deleted_at, d.kept_visibility, d.kept_group FROM debate_statement ds JOIN debate d ON d.id = ds.debate_id
               WHERE ds.statement_id = s.id AND source_shown_in(ss.group_id, d.id)
-                AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
+                AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC' OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
                 AND ($2::text IS NULL OR split_part(lower(d.language), '-', 1) = $2)
               ORDER BY ds.added_at LIMIT 1) d ON true
 LEFT JOIN app_user u ON u.id = ss.created_by

@@ -197,9 +197,9 @@ func TestConclusion(t *testing.T) {
 
 // Whatever would change something in a concluded debate is refused, whichever way it comes.
 func TestConcludedDebateStays(t *testing.T) {
-	hs := handles("ana", "ben")
-	ana, ben := hs[0], hs[1]
-	h := devServer(t)
+	hs := handles("ana", "ben", "admin")
+	ana, ben, admin := hs[0], hs[1], hs[2]
+	h := devServerWith(t, func(c *config.Config) { c.AdminHandles = []string{admin} })
 	d, claim, argument := newArgument(t, h, ana)
 	call(t, h, ben, "POST", "/api/v1/inferences/"+argument+"/review", `{"decision":"VALIDATE"}`, 200, nil)
 	var other, objection, task idOnly
@@ -215,7 +215,7 @@ func TestConcludedDebateStays(t *testing.T) {
 	call(t, h, ana, "POST", "/api/v1/debates/"+d+"/conclusions", js(map[string]string{"snapshot_hash": synthesisOf(t, h, ana, d, "").Hash}), 201, nil)
 
 	ids := map[string]string{"debateId": d, "statementId": claim, "inferenceId": argument, "conflictId": objection.ID,
-		"contributionId": post.ID, "cqId": questions[0].ID, "taskId": task.ID, "labelId": uuid.NewString(), "proposalId": uuid.NewString(), "otherId": other.ID, "exchangeId": uuid.NewString(), "checkId": uuid.NewString(), "resolutionId": uuid.NewString(), "pointId": claim}
+		"contributionId": post.ID, "cqId": questions[0].ID, "taskId": task.ID, "labelId": uuid.NewString(), "proposalId": uuid.NewString(), "otherId": other.ID, "exchangeId": uuid.NewString(), "checkId": uuid.NewString(), "resolutionId": uuid.NewString(), "pointId": claim, "predictionId": uuid.NewString(), "forecastId": uuid.NewString(), "objectionId": uuid.NewString(), "watchId": uuid.NewString()}
 	bodies := map[string]string{
 		"/conflicts":                                          js(map[string]string{"debate_id": d, "kind": "REBUT", "source_statement_id": claim, "target_statement_id": other.ID, "rationale": "It was not that mild"}),
 		"/debates/{debateId}/settings":                        `{"participants":"BOTH","conclude":"RUNNERS","reopen":"ANYONE","themes":"RUNNERS","reword":"RUNNERS","repeats":"RULES","llm_gaps":[]}`,
@@ -228,7 +228,7 @@ func TestConcludedDebateStays(t *testing.T) {
 	}
 	// These change nothing in a debate, or open and conclude it. Models are refused in TestLLMAccess. What a conclusion stops of a
 	// prediction, whose date can come later, is in TestPredictions.
-	allowed := strings.Fields(`createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
+	allowed := strings.Fields(`moderateDebate createDebate concludeDebate reopenDebate previewAnalysis readAnswers findSimilarDebates findSource acceptStatement unacceptStatement
 		acceptInference unacceptInference setOwnView deleteOwnView deleteMySide visitDebate choosePointView createEvaluation createValueProfile createReport markNotificationsRead actOnReport
 		appealModerationAction decideAppeal setUserRole createGroup joinGroup rotateGroupInvite setGroupMemberRole removeGroupMember
 		dismissIntegritySignal deleteMe deleteDocument letAgentsRead reconcile unreconcile nameClaims changeClaimSet deleteClaimSet
@@ -239,20 +239,25 @@ func TestConcludedDebateStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	param, tried := regexp.MustCompile(`\{(\w+)\}`), 0
-	for path, item := range spec.Paths.Map() {
-		for method, op := range item.Operations() {
-			if method == "GET" || slices.ContainsFunc(allowed, func(id string) bool { return strings.EqualFold(id, op.OperationID) }) {
-				continue
+	param := regexp.MustCompile(`\{(\w+)\}`)
+	refusesAll := func(but []string, code string) {
+		t.Helper()
+		tried := 0
+		for path, item := range spec.Paths.Map() {
+			for method, op := range item.Operations() {
+				if method == "GET" || slices.ContainsFunc(but, func(id string) bool { return strings.EqualFold(id, op.OperationID) }) {
+					continue
+				}
+				tried++
+				to := param.ReplaceAllStringFunc(path, func(p string) string { return ids[strings.Trim(p, "{}")] })
+				refused(t, h, refusedCase{ana, method, "/api/v1" + to, bodies[path], 409, code})
 			}
-			tried++
-			to := param.ReplaceAllStringFunc(path, func(p string) string { return ids[strings.Trim(p, "{}")] })
-			refused(t, h, refusedCase{ana, method, "/api/v1" + to, bodies[path], 409, "debate_concluded"})
+		}
+		if tried < 30 {
+			t.Errorf("only %d operations tried", tried)
 		}
 	}
-	if tried < 30 {
-		t.Errorf("only %d operations tried", tried)
-	}
+	refusesAll(allowed, "debate_concluded")
 
 	// What they make of it is theirs alone.
 	call(t, h, ana, "PUT", "/api/v1/statements/"+claim+"/acceptance", "", 204, nil)
@@ -261,6 +266,14 @@ func TestConcludedDebateStays(t *testing.T) {
 	// A claim that an open debate has too can change there.
 	e, _, _ := newArgument(t, h, ana)
 	call(t, h, ana, "POST", "/api/v1/debates/"+e+"/inferences", js(map[string]any{"scheme": "causal_reasoning", "premise_ids": []string{claim}, "conclusion_id": statementsOf(t, h, e)[0]}), 201, nil)
+
+	// Once it is archived, it is not concluded again, nor reopened, and what could still come after a conclusion does not.
+	call(t, h, admin, "POST", "/api/v1/debates/"+e+"/moderation", `{"action":"ARCHIVE","reason":"A test"}`, 201, nil)
+	call(t, h, admin, "POST", "/api/v1/debates/"+d+"/moderation", `{"action":"ARCHIVE","reason":"A test"}`, 201, nil)
+	later := strings.Fields(`concludeDebate reopenDebate setDebateThemes readPagesAgain addPageReading setFactUse ruleOnFact followPages addPrediction changePrediction
+		deletePrediction setForecast deleteForecast explainForecast objectToPrediction replyToPredictionObjection sealPrediction openPredictionPage setPredictionResult settlePrediction`)
+	refusesAll(slices.DeleteFunc(allowed, func(id string) bool { return slices.Contains(later, id) }), "debate_archived")
+	call(t, h, ana, "DELETE", "/api/v1/statements/"+claim+"/acceptance", "", 204, nil)
 }
 
 func statementsOf(t *testing.T, h http.Handler, debate string) (ids []string) {

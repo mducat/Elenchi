@@ -42,7 +42,7 @@ func (q *Queries) CountGroupOwners(ctx context.Context, groupID uuid.UUID) (int6
 const countVisibleLanguages = `-- name: CountVisibleLanguages :many
 SELECT split_part(lower(d.language), '-', 1)::text AS language, count(*) AS debates
 FROM debate d
-WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+WHERE d.parent_id IS NULL AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
    OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
 GROUP BY 1
 ORDER BY 2 DESC, 1
@@ -77,7 +77,7 @@ func (q *Queries) CountVisibleLanguages(ctx context.Context, viewer uuid.NullUUI
 const countVisibleThemes = `-- name: CountVisibleThemes :many
 SELECT t.theme::text AS theme, count(*) AS debates
 FROM debate d CROSS JOIN LATERAL unnest(d.themes) AS t (theme)
-WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+WHERE d.parent_id IS NULL AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
    OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
   AND ($2::text IS NULL OR split_part(lower(d.language), '-', 1) = $2)
 GROUP BY t.theme
@@ -183,6 +183,7 @@ SELECT DISTINCT x.debate_id::uuid AS debate_id FROM (
   UNION ALL SELECT e.debate_id FROM evaluation e WHERE $1::text = 'evaluation' AND e.id = $2
   UNION ALL SELECT t.debate_id FROM research_task t WHERE $1::text = 'task' AND t.id = $2
   UNION ALL SELECT x.debate_id FROM claim_set x WHERE $1::text = 'claim_set' AND x.id = $2
+  UNION ALL SELECT d.id FROM debate d WHERE $1::text = 'debate' AND d.id = $2
   UNION ALL SELECT d FROM statement_debates($2) AS d WHERE $1::text = 'statement'
 ) x
 `
@@ -267,10 +268,10 @@ func (q *Queries) GetGroupMembership(ctx context.Context, arg GetGroupMembership
 
 const groupModeratedDebates = `-- name: GroupModeratedDebates :many
 SELECT d.id FROM debate d
-JOIN group_member m ON m.group_id = d.group_id AND m.user_id = $1 AND m.role IN ('OWNER', 'MODERATOR')
+JOIN group_member m ON m.group_id = COALESCE(d.kept_group, d.group_id) AND m.user_id = $1 AND m.role IN ('OWNER', 'MODERATOR')
 `
 
-// Debates whose group the user moderates (owners and moderators).
+// Debates whose group the user moderates (owners and moderators), even deleted.
 func (q *Queries) GroupModeratedDebates(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, groupModeratedDebates, userID)
 	if err != nil {
@@ -324,9 +325,10 @@ func (q *Queries) KeyOpensDebate(ctx context.Context, arg KeyOpensDebateParams) 
 }
 
 const listGroupDebates = `-- name: ListGroupDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY created_at DESC
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group FROM debate WHERE group_id = $1 AND parent_id IS NULL ORDER BY archived_at IS NOT NULL, created_at DESC
 `
 
+// Those archived come last.
 func (q *Queries) ListGroupDebates(ctx context.Context, groupID uuid.NullUUID) ([]Debate, error) {
 	rows, err := q.db.Query(ctx, listGroupDebates, groupID)
 	if err != nil {
@@ -352,6 +354,10 @@ func (q *Queries) ListGroupDebates(ctx context.Context, groupID uuid.NullUUID) (
 			&i.ParentID,
 			&i.ParentCamps,
 			&i.CountedAt,
+			&i.ArchivedAt,
+			&i.DeletedAt,
+			&i.KeptVisibility,
+			&i.KeptGroup,
 		); err != nil {
 			return nil, err
 		}
@@ -454,8 +460,8 @@ func (q *Queries) ListUserGroups(ctx context.Context, userID uuid.UUID) ([]ListU
 }
 
 const listVisibleDebates = `-- name: ListVisibleDebates :many
-SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at FROM debate d
-WHERE d.parent_id IS NULL AND (d.visibility = 'PUBLIC'
+SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at, d.archived_at, d.deleted_at, d.kept_visibility, d.kept_group FROM debate d
+WHERE d.parent_id IS NULL AND d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND ($3::timestamptz IS NULL OR d.created_at < $3)
   AND ($4::text IS NULL OR $4 = ANY (d.themes))
@@ -504,6 +510,10 @@ func (q *Queries) ListVisibleDebates(ctx context.Context, arg ListVisibleDebates
 			&i.ParentID,
 			&i.ParentCamps,
 			&i.CountedAt,
+			&i.ArchivedAt,
+			&i.DeletedAt,
+			&i.KeptVisibility,
+			&i.KeptGroup,
 		); err != nil {
 			return nil, err
 		}
@@ -556,10 +566,10 @@ func (q *Queries) RotateGroupInvite(ctx context.Context, arg RotateGroupInvitePa
 }
 
 const searchDebates = `-- name: SearchDebates :many
-SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at,
+SELECT d.id, d.title, d.question, d.kind, d.language, d.visibility, d.created_by, d.created_at, d.group_id, d.concluded_at, d.themes, d.settings, d.parent_id, d.parent_camps, d.counted_at, d.archived_at, d.deleted_at, d.kept_visibility, d.kept_group,
        GREATEST(similarity(d.title, $1::text), similarity(d.question, $1::text))::float8 AS score
 FROM debate d
-WHERE (d.visibility = 'PUBLIC'
+WHERE d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $2))
   AND (d.title ILIKE $3::text OR d.question ILIKE $3::text
        OR d.title % $1::text OR d.question % $1::text)
@@ -610,6 +620,10 @@ func (q *Queries) SearchDebates(ctx context.Context, arg SearchDebatesParams) ([
 			&i.Debate.ParentID,
 			&i.Debate.ParentCamps,
 			&i.Debate.CountedAt,
+			&i.Debate.ArchivedAt,
+			&i.Debate.DeletedAt,
+			&i.Debate.KeptVisibility,
+			&i.Debate.KeptGroup,
 			&i.Score,
 		); err != nil {
 			return nil, err

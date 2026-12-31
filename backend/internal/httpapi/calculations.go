@@ -114,7 +114,7 @@ type calculationRights struct {
 
 func (s *Server) calculationRights(ctx context.Context, d db.Debate) calculationRights {
 	u, signedIn := currentUser(ctx)
-	r := calculationRights{on: signedIn && !d.ConcludedAt.Valid, user: u.ID, runs: signedIn && s.debateView(ctx, d).CanSet}
+	r := calculationRights{on: signedIn && frozen(d) == nil, user: u.ID, runs: signedIn && s.debateView(ctx, d).CanSet}
 	r.writes = r.on && (r.runs || !modelsOnly(d))
 	return r
 }
@@ -219,8 +219,8 @@ func (s *Server) onCalculation(ctx context.Context, debate uuid.UUID, do func(q 
 		if err != nil {
 			return err
 		}
-		if now.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(now); err != nil { // meanwhile
+			return err
 		}
 		c, err := calculationOf(ctx, q, d.ID)
 		if err != nil {

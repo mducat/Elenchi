@@ -120,6 +120,7 @@
 						<p class="small muted">
 							<span class="vis" class:private={d.visibility === 'PRIVATE'}>{d.visibility === 'PRIVATE' ? t('groups.private') : t('groups.public')}</span>
 							· {ago(d.created_at)}{#if base(d.language) !== i18n.locale}{' · '}<span lang={d.language}>{languageName(d.language)}</span>{/if}
+							{#if d.archived_at}· {t('aside.since', { date: day(d.archived_at) })}{/if}
 							{#if d.concluded_at}· <a href={`/debates/${d.id}/synthesis`}>{t('conclude.since', { date: day(d.concluded_at) })}</a>{/if}
 						</p>
 					</article>

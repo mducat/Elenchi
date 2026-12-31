@@ -3,8 +3,8 @@ import { session } from './session.svelte';
 import { i18n } from './i18n.svelte';
 import type { Debate } from './types';
 
-/** Why nobody writes: the debate is concluded, or only language models write in it. */
-export type Closed = '' | 'concluded' | 'models';
+/** Why nobody writes: moderation archived the debate, it is concluded, or only language models write in it. */
+export type Closed = '' | 'archived' | 'concluded' | 'models';
 
 export const onScreen = $state<{ closed: Closed; defining: boolean; language: string }>({ closed: '', defining: false, language: '' });
 
@@ -25,7 +25,7 @@ export const writer = {
 export const writingIn = () => onScreen.language || i18n.locale;
 
 export function closedBy(d: Debate | null | undefined): Closed {
-	return d?.concluded_at ? 'concluded' : d?.settings.participants === 'MODELS' ? 'models' : '';
+	return d?.archived_at ? 'archived' : d?.concluded_at ? 'concluded' : d?.settings.participants === 'MODELS' ? 'models' : '';
 }
 
 /** For the pages of a debate and of a claim, as they are set up. */

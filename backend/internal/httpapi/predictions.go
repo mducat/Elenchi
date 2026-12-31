@@ -173,6 +173,7 @@ type predictionRights struct {
 
 func (s *Server) predictionRights(ctx context.Context, d db.Debate) predictionRights {
 	_, in := currentUser(ctx)
+	in = in && !d.ArchivedAt.Valid // nothing changes there, whoever reads it
 	r := predictionRights{calculationRights: s.calculationRights(ctx, d), signedIn: in}
 	r.wrote = in && (r.runs || !modelsOnly(d))
 	r.opens = s.Pages != nil && d.Visibility == "PUBLIC"
@@ -325,6 +326,9 @@ func (s *Server) onPredictions(ctx context.Context, debate uuid.UUID, id *uuid.U
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
 			return err
 		}
+		if d.ArchivedAt.Valid {
+			return errDebateArchived()
+		}
 		if d.ConcludedAt.Valid { // meanwhile, perhaps
 			may.on, may.writes = false, false
 		}
@@ -333,8 +337,8 @@ func (s *Server) onPredictions(ctx context.Context, debate uuid.UUID, id *uuid.U
 			return err
 		}
 		if id == nil {
-			if d.ConcludedAt.Valid {
-				return errDebateConcluded()
+			if err := frozen(d); err != nil {
+				return err
 			}
 			if len(all) >= maxPredictions {
 				return errConflict("too_many_predictions", "this debate has as many predictions as it can")

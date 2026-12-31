@@ -2,7 +2,7 @@
 UPDATE debate SET parent_id = $2, parent_camps = $3 WHERE id = $1 RETURNING *;
 
 -- name: ListSubDebates :many
-SELECT * FROM debate WHERE parent_id = $1 ORDER BY created_at, id;
+SELECT * FROM debate WHERE parent_id = $1 AND deleted_at IS NULL ORDER BY created_at, id;
 
 -- name: CountSubQuestions :exec
 -- What these debates came to is taken up in the one that they come from.

@@ -2775,6 +2775,33 @@ paths:
         '204': {description: Open again}
         default: {$ref: '#/components/responses/Error'}
 
+  /debates/{debateId}/moderation:
+    post:
+      operationId: moderateDebate
+      tags: [moderation]
+      description: >-
+        Sets aside a debate that is over, with its sub-questions, or brings it back. Archived, it is in no list any more, and
+        can be read at its address without anything changing in it. Deleted, nobody can read it until it is restored. For the
+        moderators of the platform, those of its group, and administrators. Refused while agents debate in it.
+      parameters: [{$ref: '#/components/parameters/DebateId'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [ARCHIVE, UNARCHIVE, DELETE, UNDELETE]}
+                reason: {type: string, maxLength: 2000, description: 'Told to whoever opened the debate, and required when it is somebody else'}
+      responses:
+        '201':
+          description: Action recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
   /debates/{debateId}/graph:
     get:
       operationId: getDebateGraph
@@ -3523,6 +3550,21 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ModerationAction'}
+        default: {$ref: '#/components/responses/Error'}
+
+  /moderation/debates:
+    get:
+      operationId: listDebatesSetAside
+      tags: [moderation]
+      description: The debates archived or deleted that the viewer may bring back, the latest first
+      responses:
+        '200':
+          description: Without the sub-questions that went with their debate
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/DebateSetAside'}
         default: {$ref: '#/components/responses/Error'}
 
   /moderation/actions:
@@ -4952,7 +4994,7 @@ components:
         list_length: {type: integer, enum: [8, 20, 50], description: How many of them are shown at first. 8 by default.}
     Debate:
       type: object
-      required: [id, title, question, kind, language, visibility, created_by, created_at, can_conclude, can_reopen, can_choose_themes, can_reword, can_set, settings, themes]
+      required: [id, title, question, kind, language, visibility, created_by, created_at, can_set_aside, can_conclude, can_reopen, can_choose_themes, can_reword, can_set, settings, themes]
       properties:
         id: {type: string, format: uuid}
         title: {type: string}
@@ -4967,6 +5009,8 @@ components:
         my_group_role: {type: string, description: The viewer's role in that group, when a member}
         parent: {$ref: '#/components/schemas/DebateRef', description: 'The debate that this one is a sub-question of'}
         concluded_at: {type: string, format: date-time, description: 'Since when nothing changes in the debate, until somebody reopens it'}
+        archived_at: {type: string, format: date-time, description: 'Since when moderation keeps it out of the lists, and nothing changes in it'}
+        can_set_aside: {type: boolean, description: 'The viewer may archive or delete the debate, or bring it back'}
         can_conclude: {type: boolean, description: The viewer may conclude the debate}
         can_reopen: {type: boolean, description: The viewer may reopen it once it is concluded}
         can_choose_themes: {type: boolean, description: The viewer may choose its themes}
@@ -8072,6 +8116,7 @@ components:
         id: {type: string, format: uuid}
         title: {type: string}
         concluded_at: {type: string, format: date-time, description: 'With the details of a claim: since when nothing changes in the debate'}
+        archived: {type: boolean, description: 'With the details of a claim: moderation archived the debate, and nothing changes in it'}
         models_only: {type: boolean, description: 'With the details of a claim: only language models write in the debate'}
         documents: {type: boolean, description: 'With the details of a claim: the debate is private and the caller reads its documents'}
 
@@ -8854,6 +8899,18 @@ components:
       properties:
         action: {type: string, enum: [HIDE, RESTORE, RETRACT, WARN, SUSPEND, REINSTATE, DISMISS]}
         reason: {type: string, minLength: 3, maxLength: 2000}
+    DebateSetAside:
+      type: object
+      required: [id, title, question, author_handle, state, since]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        question: {type: string}
+        author_handle: {type: string}
+        state: {type: string, enum: [ARCHIVED, DELETED]}
+        since: {type: string, format: date-time}
+        moderator_handle: {type: string}
+        reason: {type: string}
     ModerationAction:
       type: object
       required: [id, moderator_handle, action, target_type, target_id, reason, appeal_status, created_at]
@@ -8865,6 +8922,7 @@ components:
         target_type: {type: string}
         target_id: {type: string, format: uuid}
         affected_handle: {type: string}
+        debate_title: {type: string, description: 'The debate set aside or brought back, for whoever may know of it'}
         reason: {type: string}
         appeal_status: {type: string, enum: [NONE, PENDING, UPHELD, REVERSED]}
         appeal_text: {type: string}

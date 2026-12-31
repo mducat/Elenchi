@@ -478,7 +478,7 @@ func (q *Queries) SetSparePage(ctx context.Context, arg SetSparePageParams) erro
 
 const takeDuePlans = `-- name: TakeDuePlans :many
 UPDATE page_plan p SET next_at = clock_timestamp() + interval '1 month' FROM debate d
-WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.next_at <= clock_timestamp() RETURNING p.debate_id, p.by_id, p.next_at, p.created_at
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND d.archived_at IS NULL AND p.next_at <= clock_timestamp() RETURNING p.debate_id, p.by_id, p.next_at, p.created_at
 `
 
 // Those whose month has passed, which are then set for the next one. Not those of a debate that became private.
@@ -509,7 +509,7 @@ func (q *Queries) TakeDuePlans(ctx context.Context) ([]PagePlan, error) {
 
 const tellDueFacts = `-- name: TellDueFacts :many
 WITH told AS (
-  UPDATE page_watch w SET due_told = clock_timestamp() FROM page_plan p
+  UPDATE page_watch w SET due_told = clock_timestamp() FROM page_plan p JOIN debate d ON d.id = p.debate_id AND d.archived_at IS NULL AND d.deleted_at IS NULL
   WHERE p.debate_id = w.debate_id AND w.due_on <= current_date AND w.due_told IS NULL RETURNING p.debate_id AS debate, p.by_id AS follower
 ) SELECT DISTINCT t.debate, t.follower FROM told t
 `

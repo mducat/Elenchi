@@ -55,7 +55,8 @@ GROUP BY u.id, u.handle
 ORDER BY min(x.since), u.id;
 
 -- name: AnyOpen :one
--- Whether one of these debates is not concluded, and whether people can write in one of them.
-SELECT COALESCE(bool_or(concluded_at IS NULL), false)::bool AS unconcluded,
-       COALESCE(bool_or(concluded_at IS NULL AND settings->>'participants' IS DISTINCT FROM 'MODELS'), false)::bool AS to_people
-FROM debate WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+-- Whether one of these debates is neither concluded nor archived, whether one is archived, and whether people can write in one of them.
+SELECT COALESCE(bool_or(concluded_at IS NULL AND archived_at IS NULL), false)::bool AS unconcluded,
+       COALESCE(bool_or(archived_at IS NOT NULL), false)::bool AS archived,
+       COALESCE(bool_or(concluded_at IS NULL AND archived_at IS NULL AND settings->>'participants' IS DISTINCT FROM 'MODELS'), false)::bool AS to_people
+FROM debate WHERE id = ANY(sqlc.arg('ids')::uuid[]) AND deleted_at IS NULL;

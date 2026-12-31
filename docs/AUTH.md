@@ -38,6 +38,11 @@ Register a web application with your provider and set:
 | `ELENCHI_OIDC_CLIENT_ID` / `_SECRET` | from the provider |
 | `ELENCHI_SESSION_SECRET` | 32+ random characters, kept secret |
 
+Two more, when needed: `ELENCHI_OIDC_DISCOVERY_URL`, when the API reaches the provider at another address than
+browsers do (the ID tokens still have to name the issuer), and `ELENCHI_OIDC_PROMPT=login`, so that the provider asks
+for the password again after a sign-out. On a server, `deploy/server/online.sh` sets all of this up, with a Keycloak
+of its own: see [SERVER.md](SERVER.md).
+
 Redirect URI to register: `<ELENCHI_PUBLIC_URL>/api/v1/auth/callback`.
 GitHub is OAuth-only (not OpenID Connect): put Keycloak or another broker in front of it.
 

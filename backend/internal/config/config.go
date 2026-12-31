@@ -20,6 +20,8 @@ type Config struct {
 	// OIDC login (AuthMode "oidc"). The API runs the authorization-code flow with
 	// PKCE itself and keeps sessions server-side (HttpOnly cookie).
 	OIDCIssuer       string
+	OIDCDiscovery    string // where the API reaches the provider, when not at the issuer URL
+	OIDCPrompt       string // "login": the provider asks for the password at each sign-in
 	OIDCClientID     string
 	OIDCClientSecret string
 	OIDCScopes       []string
@@ -88,6 +90,8 @@ func Load() (Config, error) {
 		AllowedOrigins:      split(env("ELENCHI_ALLOWED_ORIGINS", "http://localhost:5173")),
 		AuthMode:            env("ELENCHI_AUTH_MODE", "dev"),
 		OIDCIssuer:          os.Getenv("ELENCHI_OIDC_ISSUER"),
+		OIDCDiscovery:       os.Getenv("ELENCHI_OIDC_DISCOVERY_URL"),
+		OIDCPrompt:          os.Getenv("ELENCHI_OIDC_PROMPT"),
 		OIDCClientID:        os.Getenv("ELENCHI_OIDC_CLIENT_ID"),
 		OIDCClientSecret:    os.Getenv("ELENCHI_OIDC_CLIENT_SECRET"),
 		OIDCScopes:          strings.Fields(env("ELENCHI_OIDC_SCOPES", "openid profile")),

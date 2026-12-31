@@ -782,7 +782,13 @@ class Server(Service):
         return shlex.quote(get("ELENCHI_SERVER_DIR", "elenchi").removeprefix("~/"))  # ssh starts in the home folder
 
     def url(self):
-        return f"http://localhost:{self.port()}"
+        """The public address once the server has one: signing in only works there."""
+        home = f"http://localhost:{self.port()}"
+        try:
+            site = json.loads(http_get(home + "/api/v1/auth/session", 3) or b"{}").get("site") or ""
+        except ValueError:
+            site = ""
+        return site if site.startswith("https://") else home
 
     # -- the tunnel
     def ssh(self, *args):
@@ -942,7 +948,7 @@ class Server(Service):
     def rebuild(self):
         self.meet()
         self.deploy()
-        self.wait_ready(90)
+        self.wait_ready(240)
 
     def stop(self):
         self.set(BUSY, "Arrêt sur le serveur…")
@@ -952,9 +958,10 @@ class Server(Service):
     def restart(self):
         self.set(BUSY, "Redémarrage sur le serveur…")
         self.there(self.inside(f"{self.COMPOSE} --progress plain run --rm -T migrate; "  # what is built may be newer than what runs
-                               f"{self.COMPOSE} --progress plain up -d --force-recreate --no-deps api worker site"),
+                               f"{self.COMPOSE} --progress plain up -d --force-recreate --no-deps "  # those of deploy/server/.env too
+                               f"$({self.COMPOSE} config --services | grep -vxE 'db|accounts|migrate')"),
                    ("relance", "La relance a échoué sur le serveur"))
-        self.wait_ready(90)
+        self.wait_ready(240)  # sign-in, when there is one, takes a minute to open
 
 
 class Stack:

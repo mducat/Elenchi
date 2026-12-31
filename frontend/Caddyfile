@@ -2,10 +2,11 @@
 	admin off
 }
 
-:8080 {
-	encode
+(elenchi) {
 	handle /api/* {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			import from_proxy
+		}
 	}
 	handle /healthz {
 		reverse_proxy api:8080
@@ -18,4 +19,45 @@
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# The address of a visitor is the one that the proxy in front saw, never one that the visitor claims.
+(from_proxy) {
+	header_up -True-Client-IP
+	header_up X-Forwarded-For {http.request.header.X-Real-IP}
+}
+
+# For the SSH tunnel, and for nobody else (docs/SERVER.md).
+:8080 {
+	encode
+	import elenchi
+}
+
+# For the proxy that holds the HTTPS of the machine, once Elenchi is online (the service "door").
+:8081 {
+	encode
+	# Even if the API were left in development mode, nobody could act as somebody else from here.
+	request_header -X-Elenchi-User
+	@elenchi not path /auth/* # Keycloak sets its own, and frames some of its pages
+	header @elenchi {
+		X-Content-Type-Options nosniff
+		?X-Frame-Options DENY
+		?Referrer-Policy same-origin
+	}
+
+	@www header_regexp name Host ^www\.(.+)$
+	redir @www https://{re.name.1}{uri} permanent
+
+	# Signing in and changing one's password only: the administration of Keycloak is not reachable from outside.
+	@signin path /auth/realms/elenchi/protocol/openid-connect/* /auth/realms/elenchi/login-actions/* /auth/realms/elenchi/account /auth/realms/elenchi/account/* /auth/resources/*
+	handle @signin {
+		reverse_proxy keycloak:8080 {
+			import from_proxy
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle /auth/* {
+		respond 404
+	}
+	import elenchi
 }

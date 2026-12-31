@@ -40,6 +40,8 @@ const (
 // Config holds what the login flow needs.
 type Config struct {
 	Issuer       string
+	Discovery    string // where the API reads the provider's settings, when it reaches it at another address than browsers do
+	Prompt       string // OIDC prompt parameter; "login" has the provider ask for the password each time
 	ClientID     string
 	ClientSecret string
 	Scopes       []string
@@ -57,9 +59,13 @@ type OIDC struct {
 
 // New performs OIDC discovery against the issuer.
 func New(ctx context.Context, cfg Config) (*OIDC, error) {
-	p, err := oidc.NewProvider(ctx, cfg.Issuer)
+	from := cfg.Issuer
+	if cfg.Discovery != "" { // the ID tokens must still name the issuer
+		ctx, from = oidc.InsecureIssuerURLContext(ctx, cfg.Issuer), cfg.Discovery
+	}
+	p, err := oidc.NewProvider(ctx, from)
 	if err != nil {
-		return nil, fmt.Errorf("OIDC discovery for %s: %w", cfg.Issuer, err)
+		return nil, fmt.Errorf("OIDC discovery at %s: %w", from, err)
 	}
 	scopes := cfg.Scopes
 	if len(scopes) == 0 {
@@ -100,7 +106,11 @@ func (o *OIDC) Begin(w http.ResponseWriter, returnTo string) (string, error) {
 		Name: flowCookie, Value: o.sign(payload), Path: flowPath, MaxAge: int(flowTTL.Seconds()),
 		HttpOnly: true, Secure: o.cfg.Secure, SameSite: http.SameSiteLaxMode,
 	})
-	return o.oauth.AuthCodeURL(st.State, oidc.Nonce(st.Nonce), oauth2.S256ChallengeOption(st.Verifier)), nil
+	opts := []oauth2.AuthCodeOption{oidc.Nonce(st.Nonce), oauth2.S256ChallengeOption(st.Verifier)}
+	if o.cfg.Prompt != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", o.cfg.Prompt))
+	}
+	return o.oauth.AuthCodeURL(st.State, opts...), nil
 }
 
 // Identity is what we keep from the ID token.

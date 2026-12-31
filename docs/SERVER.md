@@ -34,7 +34,8 @@ ELENCHI_SERVER=elenchi@my-server      # or a name of your .ssh/config
 
 - Everything is its own: compose project `elenchi-server`, with its network, its volume and its builder. No existing
   container, network, volume or reverse proxy is read or changed.
-- One port is published, `127.0.0.1:5174` of the server. The database and the API are not.
+- One port is published, `127.0.0.1:5174` of the server, and a second one once it is [online](#putting-it-online). The
+  databases and the API are not.
 - An account that may use Docker can become root of the machine, and so read what the other services keep. On a server
   that holds something precious, give Elenchi an account of its own with
   [rootless Docker](https://docs.docker.com/engine/security/rootless/) instead of adding it to the `docker` group.
@@ -44,10 +45,48 @@ ELENCHI_SERVER=elenchi@my-server      # or a name of your .ssh/config
 
 ## Who can reach it
 
-Development sign-in has no password: anyone who reaches the site can act as anyone. This is why it only listens on
-the server itself, and why the SSH tunnel is the only way in. People with an account on that server can reach it too.
-Do not put it behind your public proxy as it is: opening it to others needs `ELENCHI_AUTH_MODE=oidc` in
-`deploy/server/.env`, with the settings of [AUTH.md](AUTH.md).
+At first, only you. Development sign-in has no password: anyone who reaches the site can act as anyone. This is why it
+only listens on the server itself, and why the SSH tunnel is the only way in. People with an account on that server can
+reach it too. Do not put this port (5174) behind a public proxy.
+
+## Putting it online
+
+`deploy/server/online.sh`, run on the server with the account of Elenchi, turns passwords on and opens a second port
+for the proxy that already holds the HTTPS of the machine (Nginx Proxy Manager, Caddy, Traefik…). First point the domain
+at the server, and click *Mettre à jour* in the launcher.
+
+```
+cd ~/elenchi
+deploy/server/online.sh setup https://my-domain.org 172.18.0.1:5175 marie
+```
+
+- `172.18.0.1:5175` is where Elenchi listens for the proxy: `127.0.0.1` for a proxy that runs on the machine itself,
+  or the gateway of its Docker network for one in a container
+  (`docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}} {{end}}' <container>`). Never `0.0.0.0`: this
+  port has no HTTPS.
+- `marie` becomes administrator. If she already wrote under this name through the tunnel, her account keeps it all.
+- In the proxy, send the domain (and `www`, which is redirected) to `http://172.18.0.1:5175`, with a certificate and
+  HTTPS forced. The proxy must give the address of visitors in `X-Real-IP`, as Nginx Proxy Manager does.
+- With a gateway address, `net.ipv4.ip_nonlocal_bind=1` lets Elenchi start before that Docker network exists, when the
+  machine restarts. If the address of the network changes, run `setup` again with the new one.
+
+There is no sign-up: you make the accounts, and give each person the temporary password, which they replace at their
+first sign-in. Everybody can read public debates without an account.
+
+```
+deploy/server/online.sh add paul         # an account, and its temporary password
+deploy/server/online.sh password paul    # a new one, if it was forgotten
+deploy/server/online.sh block paul       # closes the account and its sessions; what it wrote stays
+deploy/server/online.sh list
+```
+
+How it works: a [Keycloak](https://www.keycloak.org) keeps the accounts, in a database of its own (about 650 MB of
+memory in all). Outside, only its sign-in and password pages answer, under `/auth`: its administration does not. The
+secrets are made on the server, in `deploy/server/.env`, which only its account can read. Losing this file or the volume
+`elenchi-server_accounts` loses the accounts: back both up, with the debates (`elenchi-server_dbdata`).
+
+*Ouvrir le site du serveur* then opens the public address, since signing in only works there. Agents and connectors use
+it too.
 
 ## What does not follow
 

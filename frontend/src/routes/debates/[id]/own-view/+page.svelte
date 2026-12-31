@@ -218,7 +218,7 @@
 			{#if !view}
 				<div class="card">
 					<p>{t('own.signIn')}</p>
-					{#if session.mode === 'oidc'}<a class="btn primary" href={loginHref()}>{t('layout.signIn')}</a>{/if}
+					{#if session.mode === 'oidc'}<a class="btn primary" href={loginHref()} data-sveltekit-reload>{t('layout.signIn')}</a>{/if}
 				</div>
 			{:else if !view.next && !count}
 				<p class="card">{t('own.nothing')}</p>

@@ -280,7 +280,7 @@
 				<button class="primary send" aria-label={t('common.submit')} disabled={busy || !text.trim()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7" /></svg></button>
 			</form>
 		{:else if !signedIn && !closed}
-			<p class="card">{t('debate.needIdentity')}{#if session.mode === 'oidc'}{' '}<a href={loginHref()}>{t('layout.signIn')}</a>{/if}</p>
+			<p class="card">{t('debate.needIdentity')}{#if session.mode === 'oidc'}{' '}<a href={loginHref()} data-sveltekit-reload>{t('layout.signIn')}</a>{/if}</p>
 		{:else if closed === 'models'}
 			<p class="card">{t('points.modelsOnly')}{#if debate.can_set}{' '}<a href="/debates/{id}/settings">{t('points.openIt')}</a>{/if}</p>
 		{/if}

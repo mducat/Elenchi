@@ -108,6 +108,7 @@
 <style>
 	section { display: grid; gap: 12px; margin: 0 0 32px; }
 	h2, h3, p, pre { margin: 0; }
+	h2 { scroll-margin-top: 96px; }
 	p { max-width: 46rem; }
 	.ask { display: grid; gap: 12px; }
 	pre { padding: 10px 14px; border: 1px solid var(--rule); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }

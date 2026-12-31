@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -S warning deploy/server/online.sh
+      - run: shellcheck -S warning deploy/server/*.sh
       - run: docker compose -f deploy/server/compose.yml --profile online config --quiet
       - run: jq -e .realm deploy/server/keycloak/elenchi-realm.json
       - run: docker run --rm -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile

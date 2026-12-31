@@ -98,12 +98,12 @@ setup() {
 	compose up -d --quiet-pull
 	echo "› la connexion s'ouvre, une minute environ…"
 	for _ in $(seq 90); do
-		if compose exec -T site wget -qO- http://api:8080/api/v1/auth/session 2>/dev/null | grep -q '"mode":"oidc"'; then
+		if [[ "$(compose exec -T site wget -qO- http://api:8080/api/v1/auth/session 2>/dev/null)" == *'"mode":"oidc"'* ]]; then
 			echo "✓ Elenchi demande maintenant un mot de passe, et écoute sur $door"
 			[ -n "$(keycloak 'kc get users -r '$REALM' -q username="$1" -q exact=true --fields id --format csv --noquotes' "$admin")" ] || add "$admin"
 			return
 		fi
-		! compose ps --status restarting --services 2>/dev/null | grep -q keycloak || break
+		[[ "$(compose ps --status restarting --services 2>/dev/null)" != *keycloak* ]] || break
 		sleep 2
 	done
 	die "Elenchi ne répond pas : regarde « docker compose -f deploy/server/compose.yml logs api keycloak »"

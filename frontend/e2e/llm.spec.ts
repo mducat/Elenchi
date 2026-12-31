@@ -7,9 +7,11 @@ test('a language model gets a key, proposes, and a person decides', async ({ bro
 
 	const page = await pageAs(browser, ana, 'fr');
 	await page.goto('/llm');
+	await page.getByRole('link', { name: 'Demander des arguments à votre modèle' }).click(); // not the connector
+	await expect(page.getByRole('heading', { name: 'Demander des arguments à votre modèle' })).toBeInViewport();
 	await page.getByLabel('Nom du modèle').fill('Modèle X');
 	await page.getByRole('button', { name: 'Créer une clé' }).click();
-	const key = (await page.getByLabel('Texte à donner au modèle').inputValue()).match(/elk_[\w-]+/)![0];
+	const key = (await page.getByLabel('À coller dans une conversation avec le modèle').inputValue()).match(/elk_[\w-]+/)![0];
 	await expect(page.getByRole('listitem').filter({ hasText: 'Modèle X' })).toContainText('jamais utilisée');
 
 	const asModel = async (method: string, path: string, data?: unknown) => {

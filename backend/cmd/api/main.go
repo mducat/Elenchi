@@ -63,8 +63,9 @@ func main() {
 		}
 	}
 	if cfg.AuthMode == "oidc" {
-		o, err := auth.New(ctx, auth.Config{
-			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+		o, err := signIn(ctx, log, auth.Config{
+			Issuer: cfg.OIDCIssuer, Discovery: cfg.OIDCDiscovery, Prompt: cfg.OIDCPrompt,
+			ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
 			Scopes: cfg.OIDCScopes, PublicURL: cfg.PublicURL, Secret: cfg.SessionSecret, Secure: cfg.CookieSecure,
 		})
 		if err != nil {
@@ -103,6 +104,22 @@ func main() {
 	defer cancel()
 	_ = hs.Shutdown(shutdown)
 	log.Info("api stopped")
+}
+
+// signIn waits for a provider that starts at the same time as the API (deploy/server).
+func signIn(ctx context.Context, log *slog.Logger, cfg auth.Config) (*auth.OIDC, error) {
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
+		o, err := auth.New(ctx, cfg)
+		if err == nil || ctx.Err() != nil || time.Now().After(deadline) {
+			return o, err
+		}
+		log.Warn("the sign-in provider does not answer yet", "err", err)
+		select {
+		case <-ctx.Done():
+		case <-time.After(3 * time.Second):
+		}
+	}
 }
 
 func level() slog.Level {

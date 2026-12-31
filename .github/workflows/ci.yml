@@ -52,6 +52,16 @@ jobs:
       - run: npm run check
       - run: npm run build
 
+  server:
+    # What a server runs (docs/SERVER.md) is read, not started.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck -S warning deploy/server/online.sh
+      - run: docker compose -f deploy/server/compose.yml --profile online config --quiet
+      - run: jq -e .realm deploy/server/keycloak/elenchi-realm.json
+      - run: docker run --rm -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
   e2e:
     # Browser journeys against the real API, worker and database. The API runs in development
     # auth mode, where anyone can act as anyone: here only, never where others can reach it.

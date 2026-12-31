@@ -20,7 +20,7 @@ import (
 // These routes are browser redirects and cookie plumbing, so they live outside the
 // generated JSON contract:
 //
-//	GET  /api/v1/auth/session   → {"mode":"dev|oidc","user":{…}|null,"login_url":"…"}
+//	GET  /api/v1/auth/session   → {"mode":"dev|oidc","user":{…}|null,"login_url":"…","site":"…"}
 //	GET  /api/v1/auth/login     → 302 to the identity provider (?return=/path)
 //	GET  /api/v1/auth/callback  → 302 back to the app with a session cookie
 //	POST /api/v1/auth/logout    → 204, session deleted
@@ -40,6 +40,7 @@ func (s *Server) authSession(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"mode": s.Cfg.AuthMode, "user": nil}
 	if s.Cfg.AuthMode == "oidc" {
 		out["login_url"] = "/api/v1/auth/login"
+		out["site"] = s.Cfg.PublicURL // sign-in only works there: the launcher opens it
 	}
 	if u, ok := currentUser(r.Context()); ok {
 		out["user"] = s.userView(r.Context(), u)

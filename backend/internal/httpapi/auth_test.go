@@ -200,7 +200,7 @@ func TestOIDCLoginFlow(t *testing.T) {
 	_, h, idp := testServer(t)
 	sub := "user-" + auth.RandomToken()[:8]
 
-	if w := do(h, req{method: "GET", path: "/api/v1/auth/session"}); !strings.Contains(w.Body.String(), `"mode":"oidc"`) || !strings.Contains(w.Body.String(), `"user":null`) {
+	if w := do(h, req{method: "GET", path: "/api/v1/auth/session"}); !strings.Contains(w.Body.String(), `"mode":"oidc"`) || !strings.Contains(w.Body.String(), `"user":null`) || !strings.Contains(w.Body.String(), `"site":"http://app.test"`) {
 		t.Fatalf("anonymous session = %s", w.Body)
 	}
 
@@ -282,6 +282,28 @@ func TestOIDCRejectsTamperingAndOpenRedirects(t *testing.T) {
 		if got := cb.Header().Get("Location"); got != "http://app.test/" {
 			t.Fatalf("return=%q redirected to %q", evil, got)
 		}
+	}
+}
+
+// On a server, the API reaches the provider inside its own network, and browsers at the public address.
+func TestOIDCDiscoveryAtAnotherAddress(t *testing.T) {
+	public := "https://elenchi.test/auth/realms/elenchi"
+	mux := http.NewServeMux()
+	inside := httptest.NewServer(mux)
+	defer inside.Close()
+	mux.HandleFunc("/realm/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"issuer": public, "authorization_endpoint": public + "/authorize",
+			"token_endpoint": inside.URL + "/token", "jwks_uri": inside.URL + "/jwks"})
+	})
+	cfg := auth.Config{Issuer: public, Discovery: inside.URL + "/realm", Prompt: "login", ClientID: "elenchi-web",
+		PublicURL: "https://elenchi.test", Secret: []byte(strings.Repeat("s", 32))}
+	o, err := auth.New(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := o.Begin(httptest.NewRecorder(), "/")
+	if err != nil || !strings.HasPrefix(to, public+"/authorize?") || !strings.Contains(to, "prompt=login") {
+		t.Fatalf("sent to %q, %v", to, err)
 	}
 }
 

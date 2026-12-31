@@ -112,7 +112,7 @@
 			<NotificationBell />
 
 			{#if session.mode === 'oidc' && !session.user}
-				<a class="btn signin" href={loginHref()}>{t('layout.signIn')}</a>
+				<a class="btn signin" href={loginHref()} data-sveltekit-reload>{t('layout.signIn')}</a>
 			{:else if session.mode !== 'unknown'}
 				<div class="account" bind:this={accountRoot}>
 					<button class="who" aria-haspopup="menu" aria-expanded={accountOpen} onclick={() => (accountOpen = !accountOpen)}
@@ -178,7 +178,7 @@
 	{#if session.mode === 'dev' && !session.handle}
 		<p class="notice small">{t('layout.readOnlyDev')}</p>
 	{:else if session.mode === 'oidc' && !session.user}
-		<p class="notice small">{t('layout.guest')} <a href={loginHref()}>{t('layout.signInToContribute')}</a></p>
+		<p class="notice small">{t('layout.guest')} <a href={loginHref()} data-sveltekit-reload>{t('layout.signInToContribute')}</a></p>
 	{/if}
 	{@render children()}
 </main>

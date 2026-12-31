@@ -2,7 +2,10 @@
 #
 # It is meant to share a machine with other services. Everything is its own (project, network, volume), memory is
 # bounded, and one port is published, on the loopback address of the server only: development sign-in has no
-# password, so the site is reached through an SSH tunnel. Do not publish it otherwise without ELENCHI_AUTH_MODE=oidc.
+# password, so the site is reached through an SSH tunnel.
+#
+# deploy/server/online.sh opens it to others: it writes .env, next to this file, which turns real sign-in on and
+# adds the services of the profile "online".
 name: elenchi-server
 
 x-backend: &backend
@@ -13,6 +16,8 @@ x-backend: &backend
   environment: &env
     DATABASE_URL: postgres://elenchi:elenchi@db:5432/elenchi?sslmode=disable
     ELENCHI_HTTP_ADDR: ":8080" # inside the network of this project
+    KEYCLOAK_ADMIN_PASSWORD: "" # in .env for Keycloak only
+    KEYCLOAK_DB_PASSWORD: ""
   depends_on:
     migrate: {condition: service_completed_successfully}
   restart: unless-stopped
@@ -60,5 +65,59 @@ services:
     restart: unless-stopped
     mem_limit: 128m
 
+  # Online only: what the proxy that holds the HTTPS of the machine talks to. Another port than the tunnel, since
+  # rootless Docker cannot publish one port on two addresses.
+  door:
+    image: elenchi-server-site
+    profiles: [online]
+    depends_on: [api, keycloak]
+    ports: ["${ELENCHI_DOOR:-127.0.0.1:5175}:8081"]
+    restart: unless-stopped
+    mem_limit: 128m
+
+  # Online only: accounts and passwords. Its administration is not published (frontend/Caddyfile): online.sh does it.
+  keycloak:
+    image: keycloak/keycloak:26.8.4
+    profiles: [online]
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://accounts:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      KC_HOSTNAME: ${ELENCHI_PUBLIC_URL:-http://localhost}/auth
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true" # the API talks to it inside this network
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_CACHE: local
+      ELENCHI_PUBLIC_URL: ${ELENCHI_PUBLIC_URL:-}
+      ELENCHI_OIDC_CLIENT_SECRET: ${ELENCHI_OIDC_CLIENT_SECRET:-}
+    volumes: ["./keycloak:/opt/keycloak/data/import:ro"] # read once, when its database is empty
+    depends_on:
+      accounts: {condition: service_healthy}
+    restart: unless-stopped
+    mem_limit: 1g
+
+  # Its own database: the one of Elenchi loads AGE, which stops the migrations of Keycloak.
+  accounts:
+    image: postgres:16-alpine
+    profiles: [online]
+    environment:
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      POSTGRES_DB: keycloak
+    volumes: [accounts:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    restart: unless-stopped
+    mem_limit: 256m
+
 volumes:
+  accounts:
   dbdata:

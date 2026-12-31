@@ -20,6 +20,9 @@ import (
 // Agents read one through the key of their exchange, which a member started.
 // Refusals are 404, never 403: the response must not confirm that the object exists.
 
+// deletedDebate is the visibility of one that moderation deleted: it is in no group either, until it is restored.
+const deletedDebate = "DELETED"
+
 type debateAccess struct {
 	visible   bool
 	groupID   uuid.NullUUID
@@ -52,6 +55,9 @@ func accessWith(ctx context.Context, q *db.Queries, debateID uuid.UUID) (debateA
 		return debateAccess{}, err
 	}
 	a := debateAccess{groupID: row.GroupID, groupRole: row.GroupRole}
+	if row.Visibility == deletedDebate { // for everybody: moderation lists it, to restore it
+		return a, nil
+	}
 	a.visible = row.Visibility == "PUBLIC" || a.groupRole != ""
 	if u, ok := currentUser(ctx); ok && row.Visibility != "PUBLIC" && isAdmin(u) {
 		a.visible = true // administrators can always investigate

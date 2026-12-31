@@ -26,7 +26,7 @@
 		api.getDebate(id).then(show, (e) => (error = errorMessage(e)));
 	});
 
-	const locked = $derived(!debate?.can_set || !!debate.concluded_at);
+	const locked = $derived(!debate?.can_set || !!debate.concluded_at || !!debate.archived_at);
 	const hidden = $derived(debate?.visibility === 'PRIVATE');
 	const changed = $derived(!!rules && JSON.stringify(tidy(rules)) !== JSON.stringify(tidy(debate!.settings)));
 	const who = $derived([{ value: 'RUNNERS' as const, label: t('rules.RUNNERS') }, { value: 'ANYONE' as const, label: t('rules.ANYONE') }]);
@@ -37,7 +37,7 @@
 {#if debate && rules}
 	<a class="crumb" href={`/debates/${id}`}>← {debate.title}</a>
 	<h1>{t('rules.title')}</h1>
-	<p class="intro">{t(debate.concluded_at ? 'rules.concluded' : debate.can_set ? 'rules.intro' : 'rules.readOnly')}</p>
+	<p class="intro">{t(debate.archived_at ? 'aside.closed' : debate.concluded_at ? 'rules.concluded' : debate.can_set ? 'rules.intro' : 'rules.readOnly')}</p>
 	<SettingsForm {changed} {locked} onsave={async () => show(await api.setDebateSettings(id, tidy(rules!)))}>
 		<section>
 			<h2>{t('participants.title')}</h2>

@@ -228,7 +228,7 @@ func (s *Server) ListDebateConcepts(ctx context.Context, req api.ListDebateConce
 	defined := slices.ContainsFunc(concepts, func(c debateConcept) bool { return len(c.meanings) > 0 })
 	out := api.DebateConcepts{Concepts: []api.Concept{}, Clashes: []api.ConceptClash{}, LikelyClashes: []api.ConceptClash{}, Suggested: []api.SuggestedConcept{}}
 	set := debateSettings(d)
-	out.CanStartArguing = set.Defining && !d.ConcludedAt.Valid && (runs || signedIn && defined && set.Participants != api.MODELS)
+	out.CanStartArguing = set.Defining && frozen(d) == nil && (runs || signedIn && defined && set.Participants != api.MODELS)
 
 	if vocabulary.Supports(d.Language) {
 		a, err := frenchAnalyzer()
@@ -451,8 +451,8 @@ func (s *Server) StartArguing(ctx context.Context, req api.StartArguingRequestOb
 // startArguing ends the first step of a locked debate, if it is still there.
 func startArguing(ctx context.Context, q *db.Queries, d db.Debate, actor uuid.UUID) (db.Debate, error) {
 	set := debateSettings(d)
-	if d.ConcludedAt.Valid {
-		return d, errDebateConcluded()
+	if err := frozen(d); err != nil {
+		return d, err
 	}
 	if !set.Defining {
 		return d, nil

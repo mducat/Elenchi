@@ -231,6 +231,12 @@
 		<p class="error" role="alert">{error}</p>
 	{:else if queue === null}
 		<div class="card sk" aria-hidden="true"></div>
+	{:else if debate?.archived_at}
+		<section class="card end">
+			<h2>{t('aside.since', { date: day(debate.archived_at) })}</h2>
+			<p>{t('aside.closed')}</p>
+			<div class="actions"><a class="btn primary" href={`/debates/${id}`}>{t('participants.read')}</a></div>
+		</section>
 	{:else if debate?.concluded_at}
 		<section class="card end">
 			<h2>{t('conclude.since', { date: day(debate.concluded_at) })}</h2>

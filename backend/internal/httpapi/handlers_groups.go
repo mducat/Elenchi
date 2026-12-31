@@ -251,6 +251,7 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 	out := make([]api.Debate, 0, len(ds))
 	for _, d := range ds {
 		v := toDebate(d)
+		v.CanSetAside = signedIn && (isAdmin(viewer) || isModerator(viewer) && d.Visibility == "PUBLIC")
 		v.CanSet = signedIn && (d.CreatedBy == viewer.ID || isReviewer(viewer))
 		if d.GroupID.Valid {
 			gid := d.GroupID.UUID
@@ -268,7 +269,8 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 			}
 			if r := roles[gid]; r != "" {
 				v.MyGroupRole = &r
-				v.CanSet = v.CanSet || debateAccess{groupRole: r}.groupModerator()
+				runs := debateAccess{groupRole: r}.groupModerator()
+				v.CanSet, v.CanSetAside = v.CanSet || runs, v.CanSetAside || runs
 			}
 		}
 		if d.ParentID.Valid {
@@ -276,8 +278,9 @@ func (s *Server) debateViews(ctx context.Context, ds []db.Debate) []api.Debate {
 				v.Parent = &api.DebateRef{Id: p.ID, Title: p.Title}
 			}
 		}
+		v.CanSet = v.CanSet && !d.ArchivedAt.Valid
 		v.Settings = debateSettings(d)
-		may := func(who api.WhoMay) bool { return v.CanSet || signedIn && who == api.ANYONE }
+		may := func(who api.WhoMay) bool { return v.CanSet || signedIn && who == api.ANYONE && !d.ArchivedAt.Valid }
 		v.CanConclude, v.CanReopen, v.CanChooseThemes, v.CanReword = may(v.Settings.Conclude), may(v.Settings.Reopen), may(v.Settings.Themes), may(v.Settings.Reword)
 		out = append(out, v)
 	}

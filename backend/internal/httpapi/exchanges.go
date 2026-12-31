@@ -451,8 +451,8 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 		}
 		mayStop := signedIn && (runs || r.UserID == u.ID)
 		mayRun := mayStop && inside
-		v.CanContest = mayRun && !d.ConcludedAt.Valid
-		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && !d.ConcludedAt.Valid && modelsOnly(d) {
+		v.CanContest = mayRun && frozen(d) == nil
+		if sides := sidesOf(x, theirs); mayRun && len(sides) >= minCamps && len(sides) < maxCamps && x.Camps && frozen(d) == nil && modelsOnly(d) {
 			latest := len(out) == 0
 			v.CanJoin = &latest
 			if latest {
@@ -484,7 +484,7 @@ func (s *Server) exchangesOf(ctx context.Context, q *db.Queries, d db.Debate) ([
 				yes := true
 				v.Digging = &yes
 			}
-			v.CanDefend = mayRun && !d.ConcludedAt.Valid && modelsOnly(d) && v.Led == nil // agents answer what a moderator asks by itself
+			v.CanDefend = mayRun && frozen(d) == nil && modelsOnly(d) && v.Led == nil // agents answer what a moderator asks by itself
 		}
 		if len(out) == 0 && x.Camps { // the latest
 			if err := setCalculation(ctx, q, d, x, his, sidesOf(x, theirs), held, &v); err != nil {
@@ -538,8 +538,8 @@ func (s *Server) StartExchange(ctx context.Context, req api.StartExchangeRequest
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(d); err != nil { // meanwhile
+			return err
 		}
 		if !modelsOnly(d) {
 			return errConflict("not_among_models", "agents take turns in a debate of language models only")

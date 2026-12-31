@@ -511,7 +511,7 @@ func (q *Queries) SettlePrediction(ctx context.Context, arg SettlePredictionPara
 
 const takeDuePredictions = `-- name: TakeDuePredictions :many
 UPDATE prediction p SET opened_at = clock_timestamp() FROM debate d
-WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.open_for IS NOT NULL AND p.opened_at IS NULL
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND d.archived_at IS NULL AND p.open_for IS NOT NULL AND p.opened_at IS NULL
   AND p.sealed_at IS NOT NULL AND p.outcome IS NULL AND p.due <= current_date RETURNING p.id, p.debate_id, p.past, p.measure, p.unit, p.margin, p.start, p.url, p.backup_url, p.due, p.void_if, p.author_id, p.model, p.created_at, p.changed_at, p.sealed_at, p.outcome, p.readings, p.result_url, p.result_note, p.result_by, p.result_model, p.result_at, p.settled_by, p.settled_why, p.settled_at, p.open_for, p.opened_at
 `
 

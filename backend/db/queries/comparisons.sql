@@ -49,7 +49,7 @@ SELECT d.id, d.title, d.question, d.created_at, similarity(lower(d.question), lo
        EXISTS (SELECT 1 FROM debate_comparison c WHERE c.end_reason = 'DONE'
                AND c.first_id IN (d.id, sqlc.arg('id')::uuid) AND c.second_id IN (d.id, sqlc.arg('id')::uuid))::bool AS compared
 FROM debate d
-WHERE d.visibility = 'PUBLIC' AND d.id <> sqlc.arg('id')::uuid
+WHERE d.visibility = 'PUBLIC' AND d.archived_at IS NULL AND d.id <> sqlc.arg('id')::uuid
   AND (SELECT x.end_reason FROM llm_exchange x WHERE x.debate_id = d.id ORDER BY x.created_at DESC, x.id LIMIT 1) IN ('DONE', 'LIMIT')
 ORDER BY likeness DESC, d.created_at DESC
 LIMIT 50;

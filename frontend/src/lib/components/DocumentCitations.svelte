@@ -10,7 +10,7 @@
 	let { claim, debates }: { claim: string; debates: DebateRef[] } = $props();
 	let quotes = $state<DocumentCitation[]>([]);
 	let error = $state('');
-	const here = $derived(writer.handle && debates.find((d) => d.documents && !d.concluded_at)); // where one can be quoted
+	const here = $derived(writer.handle && debates.find((d) => d.documents && !d.concluded_at && !d.archived)); // where one can be quoted
 	const load = () => api.documentCitations(claim).then((q) => (quotes = q), (e) => (error = errorMessage(e)));
 	onMount(load);
 	async function remove(c: DocumentCitation) {

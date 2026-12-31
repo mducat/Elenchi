@@ -69,12 +69,12 @@ SELECT p.*, u.handle FROM page_plan p JOIN app_user u ON u.id = p.by_id WHERE p.
 -- name: TakeDuePlans :many
 -- Those whose month has passed, which are then set for the next one. Not those of a debate that became private.
 UPDATE page_plan p SET next_at = clock_timestamp() + interval '1 month' FROM debate d
-WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.next_at <= clock_timestamp() RETURNING p.*;
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND d.archived_at IS NULL AND p.next_at <= clock_timestamp() RETURNING p.*;
 
 -- name: TellDueFacts :many
 -- The followed debates that have a fact whose day has come, each fact once.
 WITH told AS (
-  UPDATE page_watch w SET due_told = clock_timestamp() FROM page_plan p
+  UPDATE page_watch w SET due_told = clock_timestamp() FROM page_plan p JOIN debate d ON d.id = p.debate_id AND d.archived_at IS NULL AND d.deleted_at IS NULL
   WHERE p.debate_id = w.debate_id AND w.due_on <= current_date AND w.due_told IS NULL RETURNING p.debate_id AS debate, p.by_id AS follower
 ) SELECT DISTINCT t.debate, t.follower FROM told t;
 

@@ -28,7 +28,7 @@
 	});
 
 	const mine = $derived(!!a && a.affected_handle === session.user?.handle);
-	const appealable = $derived(!!a && mine && a.appeal_status === 'NONE' && !['DISMISS', 'RESTORE', 'REINSTATE'].includes(a.action));
+	const appealable = $derived(!!a && mine && a.appeal_status === 'NONE' && !['DISMISS', 'RESTORE', 'REINSTATE', 'UNARCHIVE', 'UNDELETE'].includes(a.action));
 	const canDecide = $derived(!!a && !!session.user?.capabilities?.moderate && a.appeal_status === 'PENDING' && a.moderator_handle !== session.user?.handle && !mine);
 
 	async function appeal(e: SubmitEvent) {
@@ -54,7 +54,7 @@
 {#if a}
 	<p class="eyebrow">{t('mod.decision')}</p>
 	<h1>{t(`mod.action.${a.action}`)}</h1>
-	<p class="muted">{tOr(`mod.target.${a.target_type}`, a.target_type)}{a.affected_handle ? ` · ${a.affected_handle}` : ''} · {t('mod.decidedBy', { handle: a.moderator_handle })} · {ago(a.created_at)}</p>
+	<p class="muted">{tOr(`mod.target.${a.target_type}`, a.target_type)}{a.debate_title ? ` · ${a.debate_title}` : ''}{a.affected_handle ? ` · ${a.affected_handle}` : ''} · {t('mod.decidedBy', { handle: a.moderator_handle })} · {ago(a.created_at)}</p>
 	<blockquote>{a.reason}</blockquote>
 	{#if a.action === 'SUSPEND' && mine && a.appeal_status !== 'REVERSED'}<p class="notice small">{t('mod.suspendedNote')}</p>{/if}
 

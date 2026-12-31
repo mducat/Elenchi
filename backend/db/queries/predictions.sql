@@ -84,7 +84,7 @@ UPDATE prediction SET open_for = $2, opened_at = NULL WHERE id = $1 AND sealed_a
 -- name: TakeDuePredictions :many
 -- Those whose date has come, each once, unless somebody gave the figure already or the debate became private.
 UPDATE prediction p SET opened_at = clock_timestamp() FROM debate d
-WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND p.open_for IS NOT NULL AND p.opened_at IS NULL
+WHERE d.id = p.debate_id AND d.visibility = 'PUBLIC' AND d.archived_at IS NULL AND p.open_for IS NOT NULL AND p.opened_at IS NULL
   AND p.sealed_at IS NOT NULL AND p.outcome IS NULL AND p.due <= current_date RETURNING p.*;
 
 -- name: ClosePredictionPagesByUser :exec

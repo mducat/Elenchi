@@ -17,6 +17,8 @@ export interface Debate {
 	group_id?: UUID; group_name?: string; my_group_role?: GroupRole;
 	/** Nothing changes in it from then on, until somebody reopens it. */
 	concluded_at?: string; themes: Theme[];
+	/** Moderation keeps it out of the lists, and nothing changes in it. */
+	archived_at?: string; can_set_aside: boolean;
 	/** What the reader may do in it; `can_set`: change its settings. */
 	can_conclude: boolean; can_reopen: boolean; can_choose_themes: boolean; can_reword: boolean; can_set: boolean;
 	settings: DebateSettings;
@@ -377,7 +379,7 @@ export interface ClaimElsewhere {
 	claim_id: UUID; canonical_id: UUID; statement_id: UUID; text: string; debate: LinkedDebate;
 	standing?: AnswerStanding; reasons: number; objections: number; removable: boolean;
 }
-export interface DebateRef { id: UUID; title: string; concluded_at?: string; models_only?: boolean; documents?: boolean }
+export interface DebateRef { id: UUID; title: string; concluded_at?: string; archived?: boolean; models_only?: boolean; documents?: boolean }
 export interface StatementDetail {
 	statement: Statement; versions: Statement[]; sources: SourceLink[]; occurrences: Occurrence[];
 	relations: StatementRelation[]; similar: SimilarStatement[];
@@ -505,7 +507,12 @@ export interface Notification {
 }
 export interface NotificationList { items: Notification[]; unread: number; awaiting_review: { debate_id: UUID; title: string; count: number }[] }
 
-export type ModerationActionKind = 'HIDE' | 'RESTORE' | 'RETRACT' | 'WARN' | 'SUSPEND' | 'REINSTATE' | 'DISMISS';
+export type ModerationActionKind = 'HIDE' | 'RESTORE' | 'RETRACT' | 'WARN' | 'SUSPEND' | 'REINSTATE' | 'DISMISS' | DebateAction;
+/** What moderation does with a whole debate. */
+export type DebateAction = 'ARCHIVE' | 'UNARCHIVE' | 'DELETE' | 'UNDELETE';
+export interface DebateSetAside {
+	id: UUID; title: string; question: string; author_handle: string; state: 'ARCHIVED' | 'DELETED'; since: string; moderator_handle?: string; reason?: string;
+}
 export interface ModerationReportView {
 	id: UUID; target_type: 'contribution' | 'statement' | 'conflict' | 'claim_set' | 'user'; target_id: UUID; reason: string; details?: string;
 	status: string; created_at: string; reporter_handle: string; reports_on_target: number; target_text: string; edited_since?: boolean;
@@ -513,7 +520,7 @@ export interface ModerationReportView {
 }
 export interface ModerationAction {
 	id: UUID; report_id?: UUID; moderator_handle: string; action: ModerationActionKind; target_type: string; target_id: UUID;
-	affected_handle?: string; reason: string; appeal_status: 'NONE' | 'PENDING' | 'UPHELD' | 'REVERSED';
+	debate_title?: string; affected_handle?: string; reason: string; appeal_status: 'NONE' | 'PENDING' | 'UPHELD' | 'REVERSED';
 	appeal_text?: string; appeal_reason?: string; created_at: string;
 }
 export type ReportReason = 'HARASSMENT' | 'SPAM' | 'MISINFORMATION_PROCESS' | 'PRIVACY' | 'OTHER';

@@ -40,7 +40,7 @@ func setCalculation(ctx context.Context, q *db.Queries, d db.Debate, x db.LlmExc
 			v.NotCalculated = pg.StrPtr(s.Note)
 		}
 	}
-	if x.EndedAt.Valid || v.Aside != nil || x.UpdatesAfter.Valid || d.ParentID.Valid || d.ConcludedAt.Valid || !modelsOnly(d) || !*debateSettings(d).Calculation {
+	if x.EndedAt.Valid || v.Aside != nil || x.UpdatesAfter.Valid || d.ParentID.Valid || frozen(d) != nil || !modelsOnly(d) || !*debateSettings(d).Calculation {
 		return nil
 	}
 	v.CalculationStep = calculationStep(c, steps, turns, sides, seats, *v.Next, mayCheck(d, 0) > 0)
@@ -198,8 +198,8 @@ func (s *Server) WriteMyCalculation(ctx context.Context, req api.WriteMyCalculat
 		if err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid {
-			return errDebateConcluded()
+		if err := frozen(d); err != nil {
+			return err
 		}
 		all, err := s.exchangesOf(ctx, q, d) // as it stands now that nobody else writes
 		if err != nil {

@@ -14,21 +14,23 @@ import (
 )
 
 const anyOpen = `-- name: AnyOpen :one
-SELECT COALESCE(bool_or(concluded_at IS NULL), false)::bool AS unconcluded,
-       COALESCE(bool_or(concluded_at IS NULL AND settings->>'participants' IS DISTINCT FROM 'MODELS'), false)::bool AS to_people
-FROM debate WHERE id = ANY($1::uuid[])
+SELECT COALESCE(bool_or(concluded_at IS NULL AND archived_at IS NULL), false)::bool AS unconcluded,
+       COALESCE(bool_or(archived_at IS NOT NULL), false)::bool AS archived,
+       COALESCE(bool_or(concluded_at IS NULL AND archived_at IS NULL AND settings->>'participants' IS DISTINCT FROM 'MODELS'), false)::bool AS to_people
+FROM debate WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 type AnyOpenRow struct {
 	Unconcluded bool `json:"unconcluded"`
+	Archived    bool `json:"archived"`
 	ToPeople    bool `json:"to_people"`
 }
 
-// Whether one of these debates is not concluded, and whether people can write in one of them.
+// Whether one of these debates is neither concluded nor archived, whether one is archived, and whether people can write in one of them.
 func (q *Queries) AnyOpen(ctx context.Context, ids []uuid.UUID) (AnyOpenRow, error) {
 	row := q.db.QueryRow(ctx, anyOpen, ids)
 	var i AnyOpenRow
-	err := row.Scan(&i.Unconcluded, &i.ToPeople)
+	err := row.Scan(&i.Unconcluded, &i.Archived, &i.ToPeople)
 	return i, err
 }
 
@@ -181,7 +183,7 @@ func (q *Queries) ListDebatePeople(ctx context.Context, debateID uuid.UUID) ([]L
 }
 
 const lockDebate = `-- name: LockDebate :one
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE id = $1 FOR UPDATE
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group FROM debate WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
@@ -203,6 +205,10 @@ func (q *Queries) LockDebate(ctx context.Context, id uuid.UUID) (Debate, error) 
 		&i.ParentID,
 		&i.ParentCamps,
 		&i.CountedAt,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.KeptVisibility,
+		&i.KeptGroup,
 	)
 	return i, err
 }

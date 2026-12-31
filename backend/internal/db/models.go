@@ -468,6 +468,10 @@ const (
 	ModerationActionKindSUSPEND   ModerationActionKind = "SUSPEND"
 	ModerationActionKindREINSTATE ModerationActionKind = "REINSTATE"
 	ModerationActionKindDISMISS   ModerationActionKind = "DISMISS"
+	ModerationActionKindARCHIVE   ModerationActionKind = "ARCHIVE"
+	ModerationActionKindUNARCHIVE ModerationActionKind = "UNARCHIVE"
+	ModerationActionKindDELETE    ModerationActionKind = "DELETE"
+	ModerationActionKindUNDELETE  ModerationActionKind = "UNDELETE"
 )
 
 func (e *ModerationActionKind) Scan(src interface{}) error {
@@ -513,7 +517,11 @@ func (e ModerationActionKind) Valid() bool {
 		ModerationActionKindWARN,
 		ModerationActionKindSUSPEND,
 		ModerationActionKindREINSTATE,
-		ModerationActionKindDISMISS:
+		ModerationActionKindDISMISS,
+		ModerationActionKindARCHIVE,
+		ModerationActionKindUNARCHIVE,
+		ModerationActionKindDELETE,
+		ModerationActionKindUNDELETE:
 		return true
 	}
 	return false
@@ -528,6 +536,10 @@ func AllModerationActionKindValues() []ModerationActionKind {
 		ModerationActionKindSUSPEND,
 		ModerationActionKindREINSTATE,
 		ModerationActionKindDISMISS,
+		ModerationActionKindARCHIVE,
+		ModerationActionKindUNARCHIVE,
+		ModerationActionKindDELETE,
+		ModerationActionKindUNDELETE,
 	}
 }
 
@@ -1388,21 +1400,25 @@ type CriticalQuestion struct {
 }
 
 type Debate struct {
-	ID          uuid.UUID          `json:"id"`
-	Title       string             `json:"title"`
-	Question    string             `json:"question"`
-	Kind        QuestionKind       `json:"kind"`
-	Language    string             `json:"language"`
-	Visibility  string             `json:"visibility"`
-	CreatedBy   uuid.UUID          `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	GroupID     uuid.NullUUID      `json:"group_id"`
-	ConcludedAt pgtype.Timestamptz `json:"concluded_at"`
-	Themes      []string           `json:"themes"`
-	Settings    json.RawMessage    `json:"settings"`
-	ParentID    uuid.NullUUID      `json:"parent_id"`
-	ParentCamps []string           `json:"parent_camps"`
-	CountedAt   pgtype.Timestamptz `json:"counted_at"`
+	ID             uuid.UUID          `json:"id"`
+	Title          string             `json:"title"`
+	Question       string             `json:"question"`
+	Kind           QuestionKind       `json:"kind"`
+	Language       string             `json:"language"`
+	Visibility     string             `json:"visibility"`
+	CreatedBy      uuid.UUID          `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	GroupID        uuid.NullUUID      `json:"group_id"`
+	ConcludedAt    pgtype.Timestamptz `json:"concluded_at"`
+	Themes         []string           `json:"themes"`
+	Settings       json.RawMessage    `json:"settings"`
+	ParentID       uuid.NullUUID      `json:"parent_id"`
+	ParentCamps    []string           `json:"parent_camps"`
+	CountedAt      pgtype.Timestamptz `json:"counted_at"`
+	ArchivedAt     pgtype.Timestamptz `json:"archived_at"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	KeptVisibility pgtype.Text        `json:"kept_visibility"`
+	KeptGroup      uuid.NullUUID      `json:"kept_group"`
 }
 
 type DebateAnswer struct {

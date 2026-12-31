@@ -2,7 +2,7 @@
 	import { tick } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { api, errorMessage } from '$lib/api';
+	import { api, errorMessage, isGone } from '$lib/api';
 	import { session } from '$lib/session.svelte';
 	import { day, i18n, t, type MessageKey } from '$lib/i18n.svelte';
 	import { opensOnPoints } from '$lib/points';
@@ -64,7 +64,8 @@
 	let version = $state(0); // bumps on refresh so the summary refetches
 	let debate = $state<Debate | null>(null);
 	const closed = $derived(closedBy(debate));
-	const defining = $derived(!!debate?.settings.defining && !debate.concluded_at);
+	const over = $derived(!!debate?.concluded_at || !!debate?.archived_at); // nothing changes in it
+	const defining = $derived(!!debate?.settings.defining && !over);
 	readOnlyWhen(() => closed, () => defining, () => debate?.language);
 	let feed = $state<Feed | null>(null);
 	let graph = $state<Graph>({ nodes: [], edges: [], withdrawn: [], truncated: false, total_arguments: 0 });
@@ -120,7 +121,7 @@
 			points = seen;
 			if (arrived !== of) {
 				arrived = of;
-				first = !debate.concluded_at && !debate.settings.defining && !exchanges.some((x) => !x.ended_at) && opensOnPoints(seen?.points) ? 'points' : 'overview';
+				first = !over && !debate.settings.defining && !exchanges.some((x) => !x.ended_at) && opensOnPoints(seen?.points) ? 'points' : 'overview';
 				tab = tabOf(page.url);
 			}
 			// The older posts that were asked for stay.
@@ -133,6 +134,7 @@
 			api.links(of).then((l) => of === id && (links = l), () => {});
 			api.hints(of).then((l) => of === id && (hints = l), () => {});
 		} catch (e) {
+			if (isGone(e)) debate = null; // deleted meanwhile
 			error = errorMessage(e);
 		}
 	}
@@ -202,6 +204,15 @@
 			debate = await api.startArguing(id);
 			await refresh();
 			go('overview');
+		} catch (e) {
+			error = errorMessage(e);
+		}
+	}
+	async function unarchive() {
+		error = '';
+		try {
+			await api.moderateDebate(id, 'UNARCHIVE', t('aside.mistake'));
+			await refresh();
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -285,7 +296,7 @@
 					</a>
 				{/if}
 				<a class="btn" href={`/debates/${id}/graph`}>{t('debate.graphView')}</a>
-				<DebateTools debateId={id} title={debate.title} onimported={refresh} />
+				<DebateTools {debate} onchange={refresh} />
 			</div>
 		</div>
 		<DebateThemes {debate} onchange={(d) => (debate = d)} />
@@ -300,19 +311,24 @@
 		{/each}
 	</div>
 
-	{#if tab !== 'overview' && !debate.concluded_at && exchanges[0]?.next?.person && exchanges[0].seats.some((s) => s.by === session.handle && (!s.side || s.side === (exchanges[0].next!.camp ?? exchanges[0].next!.role)))}
+	{#if tab !== 'overview' && !over && exchanges[0]?.next?.person && exchanges[0].seats.some((s) => s.by === session.handle && (!s.side || s.side === (exchanges[0].next!.camp ?? exchanges[0].next!.role)))}
 		<div class="card asks">
 			<p><strong>{t('seat.yourTurn')}</strong> {t('seat.agentsWait')}</p>
 			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
 		</div>
 	{/if}
-	{#if tab !== 'overview' && !debate.concluded_at && wayOut?.waiting?.mine && wayOut.waiting.next?.person && !wayOut.waiting.outdated}
+	{#if tab !== 'overview' && !over && wayOut?.waiting?.mine && wayOut.waiting.next?.person && !wayOut.waiting.outdated}
 		<div class="card asks">
 			<p><strong>{t('seat.yourTurn')}</strong> {t('seat.agentsWait')}</p>
 			<button class="primary" onclick={() => { go('overview'); scrollTo({ top: 0 }); }}>{t('seat.answer')}</button>
 		</div>
 	{/if}
-	{#if exchanges[0]?.aside}
+	{#if debate.archived_at}
+		<div class="card asks">
+			<p><strong>{t('aside.since', { date: day(debate.archived_at) })}</strong> {t('aside.closed')}</p>
+			{#if debate.can_set_aside}<button onclick={unarchive}>{t('aside.UNARCHIVE')}</button>{/if}
+		</div>
+	{:else if exchanges[0]?.aside}
 		<div class="card asks" role="status">
 			<p><strong>{t('subs.aside')}</strong> {exchanges[0].aside.question}</p>
 			<a class="btn" href="/debates/{exchanges[0].aside.debate_id}">{t('subs.follow')}</a>
@@ -331,7 +347,7 @@
 
 	<div role="tabpanel" class="panel">
 		{#if graph.truncated}<p class="notice closed">{t('debate.partial', { n: graph.nodes.filter((n) => n.type === 'INFERENCE').length, total: graph.total_arguments })}</p>{/if}
-		{#if debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
+		{#if !debate.archived_at && debate.concluded_at && (tab === 'discussion' || tab === 'questions' || tab === 'review')}
 			<p class="notice closed">{t('conclude.closed')}{#if debate.can_reopen}{' '}<a href={`/debates/${id}/synthesis?reopen`}>{t('conclude.reopen')}</a>{/if}</p>
 		{/if}
 		{#if defining}
@@ -350,8 +366,8 @@
 			{#if exchanges.some((x) => x.situation.length || x.checks.length)}<FactNews debateId={id} {version} />{/if}
 			{#if wordings}<WordingProposals {debate} {wordings} {concepts} onchange={refresh} />{/if}
 			{#if debate.settings.participants === 'MODELS'}
-				{#key id}<Resolution debateId={id} {version} open={!debate.concluded_at} known={wayOut} exchange={exchanges[0]} />
-					<Exchange debateId={id} {version} open={!debate.concluded_at} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} calculates={debate.settings.calculation} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
+				{#key id}<Resolution debateId={id} {version} open={!over} known={wayOut} exchange={exchanges[0]} />
+					<Exchange debateId={id} {version} open={!over} answers={answers?.answers ?? []} known={exchanges} checks={debate.settings.fact_checks} starts={debate.settings.starting_facts} calculates={debate.settings.calculation} parent={debate.parent} documents={documents ?? undefined} isPrivate={debate.visibility === 'PRIVATE'} />
 					<Situation debateId={id} exchange={exchanges[0]} contestable={exchanges.some((x) => x.can_contest)} larger={!!debate.parent} onchange={refresh} />
 					<FactChecks debateId={id} {exchanges} onchange={refresh} />
 					{#if debate.parent}<LargerDebate parent={debate.parent} />
@@ -359,12 +375,12 @@
 					{#if exchanges[0]?.ended_at && exchanges[0].end_reason !== 'STOPPED' && debate.visibility === 'PUBLIC'}<CompareWith debateId={id} />{/if}{/key}
 			{/if}
 			{#if concepts?.concepts.length}{@render words(concepts)}{/if}
-			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || debate.concluded_at ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
+			<DebateSummary debateId={id} {version} {reading} {standing} {answers} {concepts} rewordable={!session.handle || over ? undefined : { may: wordings?.answers ?? [], propose: !closed }} onchange={refresh}
 				onquestions={() => go('questions')} onpoint={(point) => go('arguments', point)} />
 			{#if calculation?.shared}<CalcCard debateId={id} calculation={{ ...calculation, shared: calculation.shared }} />{/if}
 			{#if predictions?.predictions.length}<PredictionsCard debateId={id} predictions={predictions.predictions} />{/if}
 			{#if concepts && !concepts.concepts.length && concepts.suggested.length && !closed}{@render words(concepts)}{/if}
-			{#if !debate.concluded_at && stats.args + stats.objections}
+			{#if !over && stats.args + stats.objections}
 				<div class="card synthesis">
 					<p>{t('synthesis.what')}{#if debate.can_conclude}{' '}{t('conclude.fromThere')}{/if}</p>
 					<a class="btn" href={`/debates/${id}/synthesis`}>{t('synthesis.openDraft')}</a>
@@ -398,7 +414,7 @@
 			</div>
 
 		{:else if tab === 'documents'}
-			{#if documents}{#key id}<Documents debateId={id} {documents} open={!!session.handle && !debate.concluded_at} claim={page.url.searchParams.get('claim') ?? ''} onchange={refresh} />{/key}{/if}
+			{#if documents}{#key id}<Documents debateId={id} {documents} open={!!session.handle && !over} claim={page.url.searchParams.get('claim') ?? ''} onchange={refresh} />{/key}{/if}
 		{:else if tab === 'discussion'}
 			{#if feed}
 				{#key id}

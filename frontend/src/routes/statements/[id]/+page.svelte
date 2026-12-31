@@ -128,8 +128,8 @@
 		return n;
 	});
 	const firstDebate = $derived(graphs[0] ?? d?.debates?.[0]);
-	const openDebate = $derived(d?.debates.find((x) => !x.concluded_at && !x.models_only));
-	readOnlyWhen(() => !d?.debates.length || openDebate ? '' : d.debates.some((x) => !x.concluded_at) ? 'models' : 'concluded');
+	const openDebate = $derived(d?.debates.find((x) => !x.concluded_at && !x.archived && !x.models_only));
+	readOnlyWhen(() => !d?.debates.length || openDebate ? '' : d.debates.some((x) => !x.concluded_at && !x.archived) ? 'models' : d.debates.some((x) => x.archived) ? 'archived' : 'concluded');
 </script>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}

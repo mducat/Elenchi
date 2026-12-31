@@ -2156,6 +2156,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debates/{debateId}/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sets aside a debate that is over, with its sub-questions, or brings it back. Archived, it is in no list any more, and can be read at its address without anything changing in it. Deleted, nobody can read it until it is restored. For the moderators of the platform, those of its group, and administrators. Refused while agents debate in it. */
+        post: operations["moderateDebate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/debates/{debateId}/graph": {
         parameters: {
             query?: never;
@@ -2826,6 +2843,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["actOnReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/debates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The debates archived or deleted that the viewer may bring back, the latest first */
+        get: operations["listDebatesSetAside"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4036,6 +4070,13 @@ export interface components {
              * @description Since when nothing changes in the debate, until somebody reopens it
              */
             concluded_at?: string;
+            /**
+             * Format: date-time
+             * @description Since when moderation keeps it out of the lists, and nothing changes in it
+             */
+            archived_at?: string;
+            /** @description The viewer may archive or delete the debate, or bring it back */
+            can_set_aside: boolean;
             /** @description The viewer may conclude the debate */
             can_conclude: boolean;
             /** @description The viewer may reopen it once it is concluded */
@@ -7386,6 +7427,8 @@ export interface components {
              * @description With the details of a claim: since when nothing changes in the debate
              */
             concluded_at?: string;
+            /** @description With the details of a claim: moderation archived the debate, and nothing changes in it */
+            archived?: boolean;
             /** @description With the details of a claim: only language models write in the debate */
             models_only?: boolean;
             /** @description With the details of a claim: the debate is private and the caller reads its documents */
@@ -8209,6 +8252,19 @@ export interface components {
             action: "HIDE" | "RESTORE" | "RETRACT" | "WARN" | "SUSPEND" | "REINSTATE" | "DISMISS";
             reason: string;
         };
+        DebateSetAside: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            question: string;
+            author_handle: string;
+            /** @enum {string} */
+            state: "ARCHIVED" | "DELETED";
+            /** Format: date-time */
+            since: string;
+            moderator_handle?: string;
+            reason?: string;
+        };
         ModerationAction: {
             /** Format: uuid */
             id: string;
@@ -8220,6 +8276,8 @@ export interface components {
             /** Format: uuid */
             target_id: string;
             affected_handle?: string;
+            /** @description The debate set aside or brought back, for whoever may know of it */
+            debate_title?: string;
             reason: string;
             /** @enum {string} */
             appeal_status: "NONE" | "PENDING" | "UPHELD" | "REVERSED";
@@ -12243,6 +12301,38 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    moderateDebate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                debateId: components["parameters"]["DebateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "ARCHIVE" | "UNARCHIVE" | "DELETE" | "UNDELETE";
+                    /** @description Told to whoever opened the debate, and required when it is somebody else */
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Action recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationAction"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getDebateGraph: {
         parameters: {
             query?: {
@@ -13393,6 +13483,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModerationAction"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listDebatesSetAside: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Without the sub-questions that went with their debate */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DebateSetAside"][];
                 };
             };
             default: components["responses"]["Error"];

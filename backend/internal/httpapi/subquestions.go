@@ -363,7 +363,7 @@ func (s *Server) familyOf(ctx context.Context, q *db.Queries, d db.Debate) (fami
 		}
 		f.runs = a.groupModerator() || f.runs && a.groupRole != ""
 	}
-	f.runs = f.runs && !d.ConcludedAt.Valid && modelsOnly(d) && !d.ParentID.Valid
+	f.runs = f.runs && frozen(d) == nil && modelsOnly(d) && !d.ParentID.Valid
 	if f.subs, err = s.subDebatesOf(ctx, q, d, f.latest); err != nil {
 		return f, err
 	}

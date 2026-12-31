@@ -208,7 +208,7 @@ SELECT s.id, s.canonical_id::uuid AS canonical_id, s.text, ds.debate_id
 FROM debate_statement ds
 JOIN statement s ON s.id = ds.statement_id
 JOIN debate d ON d.id = ds.debate_id
-WHERE (d.visibility = 'PUBLIC'
+WHERE d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
   AND (s.language = 'fr' OR s.language LIKE 'fr-%')
   AND s.status <> 'RETRACTED'
@@ -259,7 +259,7 @@ func (q *Queries) ListReadableClaims(ctx context.Context, arg ListReadableClaims
 
 const listReadableConceptNames = `-- name: ListReadableConceptNames :many
 SELECT DISTINCT c.name FROM debate_concept c JOIN debate d ON d.id = c.debate_id
-WHERE (d.visibility = 'PUBLIC'
+WHERE d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $1))
   AND (d.language = 'fr' OR d.language LIKE 'fr-%')
 ORDER BY c.name

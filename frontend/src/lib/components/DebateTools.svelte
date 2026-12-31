@@ -1,13 +1,16 @@
 <script lang="ts">
-	// "More" menu of a debate: its synthesis, what others accept, its rules, export the argument graph (AIF / JSON-LD) and import
+	// "More" menu of a debate: its synthesis, what others accept, its rules, setting it aside for moderators, export the argument graph (AIF / JSON-LD) and import
 	// a published fact-check (schema.org ClaimReview) as a source.
 	import { api, errorMessage } from '$lib/api';
 	import { download, slug } from '$lib/download';
 	import { t, quoted } from '$lib/i18n.svelte';
-	import type { ClaimReviewImportResult } from '$lib/types';
+	import type { ClaimReviewImportResult, Debate, DebateAction } from '$lib/types';
+	import DebateAside from './DebateAside.svelte';
 	import { writer } from '$lib/writing.svelte';
 
-	let { debateId, title, onimported }: { debateId: string; title: string; onimported?: () => void } = $props();
+	let { debate, onchange }: { debate: Debate; onchange?: () => void } = $props();
+	const debateId = $derived(debate.id);
+	let aside = $state<DebateAction | null>(null);
 
 	let open = $state(false);
 	let importing = $state(false);
@@ -32,7 +35,7 @@
 		error = '';
 		try {
 			const data = await api.exportDebate(debateId, format);
-			download(JSON.stringify(data, null, 2), format === 'jsonld' ? 'application/ld+json' : 'application/json', `${slug(title)}.${format === 'jsonld' ? 'jsonld' : 'aif.json'}`);
+			download(JSON.stringify(data, null, 2), format === 'jsonld' ? 'application/ld+json' : 'application/json', `${slug(debate.title)}.${format === 'jsonld' ? 'jsonld' : 'aif.json'}`);
 			open = false;
 		} catch (e) {
 			error = errorMessage(e);
@@ -53,7 +56,7 @@
 		try {
 			result = await api.importClaimReview(debateId, parsed);
 			doc = '';
-			onimported?.();
+			onchange?.();
 		} catch (err) {
 			error = errorMessage(err);
 		}
@@ -103,9 +106,19 @@
 					<strong>ClaimReview</strong><span>{t('tools.claimReview')}</span>
 				</button>
 			{/if}
+			{#if debate.can_set_aside}
+				<p class="label">{t('mod.title')}</p>
+				{#each debate.archived_at ? ['UNARCHIVE', 'DELETE'] as const : ['ARCHIVE', 'DELETE'] as const as a (a)}
+					<button role="menuitem" onclick={() => { aside = a; open = false; }}>
+						<strong>{t(`aside.${a}`)}</strong><span>{t(`aside.${a}.short`)}</span>
+					</button>
+				{/each}
+			{/if}
 		</div>
 	{/if}
 </div>
+
+{#if aside}<DebateAside {debate} action={aside} onclose={() => (aside = null)} {onchange} />{/if}
 
 {#if error && !importing}<p class="error small" role="alert">{error}</p>{/if}
 

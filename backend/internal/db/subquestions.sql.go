@@ -70,7 +70,7 @@ func (q *Queries) DismissSubQuestion(ctx context.Context, arg DismissSubQuestion
 }
 
 const listSubDebates = `-- name: ListSubDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE parent_id = $1 ORDER BY created_at, id
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group FROM debate WHERE parent_id = $1 AND deleted_at IS NULL ORDER BY created_at, id
 `
 
 func (q *Queries) ListSubDebates(ctx context.Context, parentID uuid.NullUUID) ([]Debate, error) {
@@ -98,6 +98,10 @@ func (q *Queries) ListSubDebates(ctx context.Context, parentID uuid.NullUUID) ([
 			&i.ParentID,
 			&i.ParentCamps,
 			&i.CountedAt,
+			&i.ArchivedAt,
+			&i.DeletedAt,
+			&i.KeptVisibility,
+			&i.KeptGroup,
 		); err != nil {
 			return nil, err
 		}
@@ -208,7 +212,7 @@ func (q *Queries) ProposeSubQuestion(ctx context.Context, arg ProposeSubQuestion
 }
 
 const setDebateParent = `-- name: SetDebateParent :one
-UPDATE debate SET parent_id = $2, parent_camps = $3 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at
+UPDATE debate SET parent_id = $2, parent_camps = $3 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group
 `
 
 type SetDebateParentParams struct {
@@ -236,6 +240,10 @@ func (q *Queries) SetDebateParent(ctx context.Context, arg SetDebateParentParams
 		&i.ParentID,
 		&i.ParentCamps,
 		&i.CountedAt,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.KeptVisibility,
+		&i.KeptGroup,
 	)
 	return i, err
 }

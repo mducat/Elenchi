@@ -766,7 +766,7 @@ SELECT s.id, s.text, s.language, d.id AS debate_id, d.title AS debate_title
 FROM statement s
 JOIN debate_statement ds ON ds.statement_id = s.id
 JOIN debate d ON d.id = ds.debate_id
-WHERE d.visibility = 'PUBLIC' AND d.concluded_at IS NULL
+WHERE d.visibility = 'PUBLIC' AND d.concluded_at IS NULL AND d.archived_at IS NULL
   AND s.language LIKE $1::text || '%'
   AND s.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)
@@ -982,7 +982,7 @@ SELECT s.id, s.text, s.kind::text AS kind,
 FROM statement s
 JOIN debate_statement ds ON ds.statement_id = s.id
 JOIN debate d ON d.id = ds.debate_id
-WHERE (d.visibility = 'PUBLIC'
+WHERE d.archived_at IS NULL AND (d.visibility = 'PUBLIC'
        OR EXISTS (SELECT 1 FROM group_member m WHERE m.group_id = d.group_id AND m.user_id = $3))
   AND s.status <> 'RETRACTED'
   AND NOT EXISTS (SELECT 1 FROM statement n WHERE n.supersedes = s.id)

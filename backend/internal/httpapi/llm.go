@@ -522,8 +522,8 @@ func (s *Server) ProposeToDebate(ctx context.Context, req api.ProposeToDebateReq
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(d); err != nil { // meanwhile
+			return err
 		}
 		p, err = s.propose(ctx, q, d, key, *req.Body, nil)
 		return err
@@ -966,7 +966,7 @@ func (s *Server) ListLLMProposals(ctx context.Context, req api.ListLLMProposalsR
 		return out, nil
 	}
 	rows, err := s.Store.Q.ListLLMProposals(ctx, db.ListLLMProposalsParams{DebateID: d.ID, Viewer: viewerID(ctx)})
-	if err != nil || len(rows) == 0 || d.ConcludedAt.Valid || modelsOnly(d) {
+	if err != nil || len(rows) == 0 || frozen(d) != nil || modelsOnly(d) {
 		return out, err
 	}
 	snap, o, err := s.openingsNow(ctx, s.Store.Q, d)

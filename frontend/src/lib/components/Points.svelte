@@ -9,12 +9,13 @@
 	import { loginHref, session } from '$lib/session.svelte';
 	import { colours } from '$lib/theses';
 	import type { Debate, DebatePoints, Point, PointPlace, PointPost, PointSaying, PointView } from '$lib/types';
+	import type { Closed } from '$lib/writing.svelte';
 	import InOrder from './InOrder.svelte';
 	import PointGestures from './PointGestures.svelte';
 	import PointNews from './PointNews.svelte';
 
 	let { debate, points, closed, defining, camps, onchange }: {
-		debate: Debate; points: DebatePoints; closed: '' | 'concluded' | 'models'; defining: boolean;
+		debate: Debate; points: DebatePoints; closed: Closed; defining: boolean;
 		/** The camps of its agents, in the order that gives them their colour. */
 		camps: string[]; onchange: () => Promise<void>;
 	} = $props();

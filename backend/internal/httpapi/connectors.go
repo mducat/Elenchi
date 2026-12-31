@@ -169,8 +169,8 @@ func (s *Server) RunExchange(ctx context.Context, req api.RunExchangeRequestObje
 		if d, err = q.LockDebate(ctx, d.ID); err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(d); err != nil { // meanwhile
+			return err
 		}
 		all, err := q.ListExchanges(ctx, d.ID)
 		if err != nil {

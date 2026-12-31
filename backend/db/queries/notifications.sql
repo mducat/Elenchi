@@ -11,11 +11,13 @@ WHERE u.id = sqlc.arg('user_id')
 SELECT n.*, a.handle AS actor_handle
 FROM notification n LEFT JOIN app_user a ON a.id = n.actor_id
 WHERE n.user_id = sqlc.arg('user_id')
+  AND (n.type = 'MODERATION' OR NOT EXISTS (SELECT 1 FROM debate d WHERE d.id = n.debate_id AND d.deleted_at IS NOT NULL))
 ORDER BY n.created_at DESC
 LIMIT sqlc.arg('max_results');
 
 -- name: CountUnreadNotifications :one
-SELECT count(*)::int FROM notification WHERE user_id = $1 AND read_at IS NULL;
+SELECT count(*)::int FROM notification n WHERE n.user_id = $1 AND n.read_at IS NULL
+  AND (n.type = 'MODERATION' OR NOT EXISTS (SELECT 1 FROM debate d WHERE d.id = n.debate_id AND d.deleted_at IS NOT NULL));
 
 -- name: MarkAllNotificationsRead :exec
 UPDATE notification SET read_at = now() WHERE user_id = $1 AND read_at IS NULL;
@@ -52,6 +54,6 @@ WITH mine AS (
 )
 SELECT d.id, d.title, count(*)::int AS awaiting
 FROM pending p JOIN mine USING (debate_id) JOIN debate d ON d.id = p.debate_id
-WHERE d.concluded_at IS NULL
+WHERE d.concluded_at IS NULL AND d.archived_at IS NULL AND d.deleted_at IS NULL
 GROUP BY d.id, d.title
 ORDER BY awaiting DESC;

@@ -16,7 +16,7 @@ import (
 const createDebate = `-- name: CreateDebate :one
 INSERT INTO debate (id, title, question, kind, language, visibility, created_by, group_id, themes)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at
+RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group
 `
 
 type CreateDebateParams struct {
@@ -60,12 +60,16 @@ func (q *Queries) CreateDebate(ctx context.Context, arg CreateDebateParams) (Deb
 		&i.ParentID,
 		&i.ParentCamps,
 		&i.CountedAt,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.KeptVisibility,
+		&i.KeptGroup,
 	)
 	return i, err
 }
 
 const getDebate = `-- name: GetDebate :one
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate WHERE id = $1
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group FROM debate WHERE id = $1
 `
 
 func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
@@ -87,6 +91,10 @@ func (q *Queries) GetDebate(ctx context.Context, id uuid.UUID) (Debate, error) {
 		&i.ParentID,
 		&i.ParentCamps,
 		&i.CountedAt,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.KeptVisibility,
+		&i.KeptGroup,
 	)
 	return i, err
 }
@@ -142,7 +150,7 @@ func (q *Queries) ListDebateAuthorship(ctx context.Context, debateID uuid.UUID) 
 }
 
 const listDebates = `-- name: ListDebates :many
-SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at FROM debate
+SELECT id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group FROM debate
 WHERE visibility = 'PUBLIC'
   AND ($2::timestamptz IS NULL OR created_at < $2)
 ORDER BY created_at DESC
@@ -179,6 +187,10 @@ func (q *Queries) ListDebates(ctx context.Context, arg ListDebatesParams) ([]Deb
 			&i.ParentID,
 			&i.ParentCamps,
 			&i.CountedAt,
+			&i.ArchivedAt,
+			&i.DeletedAt,
+			&i.KeptVisibility,
+			&i.KeptGroup,
 		); err != nil {
 			return nil, err
 		}
@@ -206,7 +218,7 @@ func (q *Queries) SetDebateLanguage(ctx context.Context, arg SetDebateLanguagePa
 }
 
 const setDebateSettings = `-- name: SetDebateSettings :one
-UPDATE debate SET settings = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at
+UPDATE debate SET settings = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group
 `
 
 type SetDebateSettingsParams struct {
@@ -233,12 +245,16 @@ func (q *Queries) SetDebateSettings(ctx context.Context, arg SetDebateSettingsPa
 		&i.ParentID,
 		&i.ParentCamps,
 		&i.CountedAt,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.KeptVisibility,
+		&i.KeptGroup,
 	)
 	return i, err
 }
 
 const setDebateThemes = `-- name: SetDebateThemes :one
-UPDATE debate SET themes = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at
+UPDATE debate SET themes = $2 WHERE id = $1 RETURNING id, title, question, kind, language, visibility, created_by, created_at, group_id, concluded_at, themes, settings, parent_id, parent_camps, counted_at, archived_at, deleted_at, kept_visibility, kept_group
 `
 
 type SetDebateThemesParams struct {
@@ -265,6 +281,10 @@ func (q *Queries) SetDebateThemes(ctx context.Context, arg SetDebateThemesParams
 		&i.ParentID,
 		&i.ParentCamps,
 		&i.CountedAt,
+		&i.ArchivedAt,
+		&i.DeletedAt,
+		&i.KeptVisibility,
+		&i.KeptGroup,
 	)
 	return i, err
 }

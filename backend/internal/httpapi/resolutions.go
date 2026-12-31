@@ -249,7 +249,7 @@ func (s resolutionSteps) objects(proposal int, side string, outright bool) bool 
 
 // resolvable gives the latest exchange of a debate if one can start from it, and its sides.
 func resolvable(d db.Debate, all []api.LLMExchange) (*api.LLMExchange, []string) {
-	if len(all) == 0 || all[0].EndedAt == nil || *all[0].EndReason == api.ExchangeStopped || d.ConcludedAt.Valid || !modelsOnly(d) {
+	if len(all) == 0 || all[0].EndedAt == nil || *all[0].EndReason == api.ExchangeStopped || frozen(d) != nil || !modelsOnly(d) {
 		return nil, nil
 	}
 	sides := []string{string(api.RoleFor), string(api.RoleAgainst)}
@@ -454,8 +454,8 @@ func (s *Server) whileLocked(ctx context.Context, debate, id uuid.UUID, do func(
 		if err != nil {
 			return err
 		}
-		if d.ConcludedAt.Valid { // meanwhile
-			return errDebateConcluded()
+		if err := frozen(d); err != nil { // meanwhile
+			return err
 		}
 		all, err := s.exchangesOf(ctx, q, d)
 		if err != nil {
